@@ -314,6 +314,8 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
   const lines: string[] = [], problems: string[] = [];
   const clock = window.__labClock;
   await lab.abandonRun();
+  const drawing = lab.drawing;
+  lab.drawing = true;
   for (const id of ids) {
     openHeroSelect(id);
     try {
@@ -339,6 +341,7 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
         const pose = () => [joints.chest, head, joints.handL, joints.handR].map(node =>
           [node.position.x, node.position.y, node.position.z, node.rotation.x, node.rotation.y, node.rotation.z].join(',')).join('/');
         const cast = hero.cast, held = pose();
+        const merged = hero.player.heroAsOne.merged;
         const face = meshesNamed(head, 'face')[0];
         const status = document.querySelector<HTMLElement>('#heroes .hl-status')!;
         const start = clock.realNow();
@@ -381,10 +384,14 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
           problems.push(id + ': a skin change replaced the rig or restarted the showcase');
         if (faces.length !== 1 || faces[0] === face || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
           problems.push(`${id}: failed to show ${preset}`);
+        await lab.step(1);
+        if (!merged || !hero.player.heroAsOne.merged)
+          problems.push(id + ': changed the gear rendering path during ' + preset);
         lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames, ${shift.toFixed(2)} px shift`);
       }
     } finally { closeHeroSelect(); }
   }
+  lab.drawing = drawing;
   return { text: lines.join('\n'), problems };
 }
 
@@ -453,9 +460,9 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
 /** Render the same mounts from the same angles on both sides of an A/B.
  * Walk every base, going through inventory data even for jewellery. */
 async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
-  const id = 'mage', cls = CLASSES[id];
   const scene = studio(true), player = lab.player;
-  if (player.cls.id !== id) throw new Error('use --class mage with --wardrobe');
+  const id = player.cls.id, cls = CLASSES[id];
+  if (id !== 'mage' && id !== 'warrior') throw new Error('use --class mage or warrior with --wardrobe');
   const root = player.model.root, home = root.parent, j = player.model.joints!, original = player.gear;
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
@@ -470,12 +477,13 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
     for (let i = 0; i < sets; i++) {
       const entries = slots.map(slot => {
         const bases = basesFor(slot, cls);
-        const base = jewelry && slot === 'chest' ? 'Robes' : jewelry && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
+        const base = jewelry && id === 'mage' && slot === 'chest' ? 'Robes' : jewelry && id === 'mage' && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
         const rarity = jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
-        return [slot, makeItem({ cls, slot, base, rarity, school: slot === 'weapon' ? 'arcane' : undefined })] as const;
+        return [slot, makeItem({ cls, slot, base, rarity, school: id === 'mage' && slot === 'weapon' ? 'arcane' : undefined })] as const;
       });
       const names = entries.map(([, item]) => item.base);
       const equipped = Object.fromEntries(entries);
+      if (id === 'warrior' && gearOf(cls, equipped).twoHanded) { delete equipped.offhand; names[1] = 'Two-handed'; }
       if (jewelry) { delete equipped.weapon; delete equipped.offhand; }
       player.gear = gearOf(cls, equipped);
       player.model.setGear?.(player.gear);
@@ -493,7 +501,9 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
       ] : [
         { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
-        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), [1, -0.1, 0.18]) },
+        ...(id === 'warrior' ? [{ name: 'Waist and tassets', camera: cameraOn(frame(j.hips, 0, -0.02, 0.15, 0.31), [-0.25, 0.1, 1]) }] : []),
+        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), player.gear.shield ? [-0.55, 0.18, -1] : [1, -0.1, 0.18]) },
+        id === 'warrior' ? { name: names[1], camera: cameraOn(frame(j.chest, 0, 0.14, 0, 0.35), [0, 0.08, -1]) } :
         { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },
       ]);
       if (jewelry) {

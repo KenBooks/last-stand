@@ -293,6 +293,10 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
     if (restedToStand(player, at, facing)) {
       castShadows(player, false);
       standing.push(player);
+    } else {
+      // heroIn attaches the copy. Keep it off stage between poses, including
+      // if the camera turns away before the last settling step.
+      G.scene.remove(player.obj);
     }
   }
   // (posed in turn, one a frame, each with the time since his last pose: posed every frame, the two heroes on the
@@ -482,7 +486,7 @@ export async function prepareSpareHero(id: string, step: () => Promise<void>, ms
     const look = profileLook(profile);
     await readyLook(id, look);
     if (profileLook(profile).preset !== look.preset) return;
-    const player = await builtInSlices(Player.inSteps(id, profile.equipped, true, look), step, ms);
+    const player = await builtInSlices(Player.inSteps(id, profile.equipped, true, look, true), step, ms);
     // A rapid second pick can finish out of order, especially on a cached head.
     if (profileLook(profileOf(id)).preset !== look.preset) { player.dispose(); return; }
     spares.get(id)?.player.dispose();
@@ -519,7 +523,7 @@ export function queueHallBehind(): void {
     // (the profile his class's hall hero is being built in, or was: `profileOf`)
     const profile = profileOf(id);
     const gear = gearOf(profile);
-    buildLater(`spare ${id}`, Player.inSteps(id, profile.equipped, true, buildableLook(id, profileLook(profile))), (player) => {
+    buildLater(`spare ${id}`, Player.inSteps(id, profile.equipped, true, buildableLook(id, profileLook(profile)), true), (player) => {
       player.stowed();
       spares.set(id, { player, gear });
     });

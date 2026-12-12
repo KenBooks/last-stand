@@ -556,8 +556,13 @@ export class HeroAsOne {
 
   /** Marks the merge dirty (e.g. gear, dye, or hair change), immediately restoring original pieces so the change
    *  renders with zero frame stall, then deferring the merged rebuild until edits settle. */
-  invalidate(): void {
-    if (this.built) {
+  invalidate(defer = true): void {
+    // A look change keeps the outfit. Reuse its slots at the very next draw:
+    // the glow samples local coordinates, which differ on unmerged pieces.
+    if (!defer) {
+      this.setAside();
+      this.deferFrames = 0;
+    } else if (this.built) {
       this.setAside();
       this.deferFrames = REBUILD_DELAY_FRAMES;
     } else if (this.deferFrames > 0) {

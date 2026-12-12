@@ -58,7 +58,8 @@ const skill: ChannelSkill<RampageState> = {
       const heat = player.frenzy, way = { x: Math.sin(player.facing), z: Math.cos(player.facing) };
       let dealt = 0;
       const hits = sweep(player, { ...def, damage: def.damage * PACE * builtUp(st.landed) }, player.facing, {
-        knock: def.knock, blow: { dir: way, lift: 0.2 }, scale: cleanHit, sharp: punchSharp(punchDrive(player, player.facing)), mark: (e, k) => fistMark(e, heat, k > 1 ? 8 : 4),
+        knock: def.knock, blow: { dir: way, lift: 0.2 }, scale: cleanHit, sharp: punchSharp(punchDrive(player, player.facing)), mark: (e, k) =>
+          fistMark(e, heat, k > 1 ? 8 : 4, player.facing + (st.blows % 2 ? -0.7 : 0.7), builtUp(st.landed)),
         dealt: (amount) => { dealt += amount; },
       });
       if (hits) {

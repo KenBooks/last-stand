@@ -1,5 +1,6 @@
 // Thunder Crescent: a great weapon driven into the ground looses a crackling arc of lightning along it, striking each foe
 // it passes once.
+import { warBurst, warLight } from '../../fx/warriorLight';
 import { Node, Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -39,7 +40,7 @@ const swung = new WeakSet<object>();
 const skill: InstantSkill = {
   anim: 'smite',
   hits: (def) => [{ per: 'foe', base: (def as Def).damage, type: 'lightning' }],
-  warm: () => [slashMesh(ARC, 0.45, 0xffffff, true).mesh],
+  warm: () => [warLight('steel'), slashMesh(ARC, 0.45, 0xffffff, true).mesh],
   charging(player) {
     const c = player.casting;
     if (c && !swung.has(c)) { swung.add(c); sfx.crescentSwing(c.fireAt - c.t); }
@@ -101,7 +102,7 @@ const skill: InstantSkill = {
           light.peak = LIGHT * yardFadeAt(pos.x + dir.x * R, pos.z + dir.z * R);
         }
         const fade = Math.min(1, t / 0.08) * Math.min(1, (life - t) / 0.2) * yardFade;
-        const flicker = 0.75 + Math.random() * 0.25;
+        const flicker = 0.94 + 0.06 * Math.sin(t * 16);
         layers[0].mat.uniforms.uFade.value = fade * 0.16 * flicker;
         layers[1].mat.uniforms.uFade.value = fade * 0.2 * flicker;
 
@@ -140,6 +141,7 @@ const skill: InstantSkill = {
           const at = new Vec3(e.pos.x, e.height * 0.6, e.pos.z);
           lightning(new Vec3(fx, group.position.y + 0.4, fz), at, { color: def.color, intensity: 3, life: 0.14, branches: 2 });
           burst(at, { count: 12, color: 0xcfe4ff, speed: 5, life: 0.35, size: 0.2 });
+          warBurst('steel', at, 0x92cdff, 1.4, facing, at.y);
           sfx.crescentArc();
         }
         _crescentFoes.length = 0;

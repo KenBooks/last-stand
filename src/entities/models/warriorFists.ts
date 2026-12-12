@@ -582,7 +582,8 @@ export function fistRush(j: Joints, run: number, eyes: boolean): void {
     place(j, false, onScreen(j, [0.5, -0.9, 0.4], _far), run, eyes);
   } else {
     between(j, _mid);
-    place(j, true, _far.set(_mid.x + 0.04, _mid.y - 0.04, _mid.z + 0.2), run);
+    // Leave room in front of the lead shoulder for the folded forearm.
+    place(j, true, _far.set(_mid.x + 0.04, _mid.y - 0.04, _mid.z + 0.27), run);
     place(j, false, _far.set(_mid.x - 0.24, _mid.y - 0.42, _mid.z - 0.1), run);
   }
   lineTo(fistLine.L, [0, 1, 0], run);

@@ -16,7 +16,7 @@ export default {
   options: {
     classes: { kind: 'list', usage: 'a,b', help: 'the heroes (warrior, mage, ranger by default)' },
     jewelry: { kind: 'switch', help: 'compare the worn Mage necklaces and rings with their actual inventory icons' },
-    wardrobe: { kind: 'switch', help: 'show each Mage equipment base in five outfits, including finger and chest close-ups' },
+    wardrobe: { kind: 'switch', help: 'show Mage or Warrior equipment bases in outfits, including finger and chest close-ups' },
     headwear: { kind: 'switch', help: 'show the bare head and every head item on each preset' },
     switches: { kind: 'switch', help: 'time a first and second round through the Look page buttons' },
     canary: {

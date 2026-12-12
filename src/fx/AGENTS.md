@@ -16,6 +16,7 @@ An effect's material is wrapped in `nearGlow()` and its light held to the budget
 
 - `stormArc.ts` draws the leader and its forks in one mesh, then the return stroke, crown and ground arcs in another. Each link to another foe takes one mesh. Keep the tap free of floor flashes. The arrival callback uses the original travel distance before raising the visual endpoint to the floor. Check the held crystal and impact with `lab staffs --class mage` and the brightness with `lab cast stormcall --class mage --gear lightning`.
 - `stormCharge.ts` uses three moving layers in one six-triangle mesh. Check it at full draw with `lab staffs --class mage`. Use `lab.screenNow` while holding a cast. The usual `lab.screen` advances the simulation without mouse input, which previously pictured the release flash in place of the charge.
+- `warriorLight.ts` shares a ridged mesh per shape. The sun matches the shield, ground bursts use the landing point, and a charge follows the active cast. Keep contact glints bounded even when one sweep hits a crowd. Check the cast with the right equipment in `lab cast` and its release with `lab heard`.
 
 ## Gotchas
 

@@ -1,5 +1,6 @@
 // Procedural sound effects with WebAudio (no audio files; the music is `music.ts`), and the volumes the settings set.
 import { draughtBuffer } from './sounds/draught';
+import { breath, bronze, drawSteel, leap, pulseRush } from './sounds/warrior';
 import { stormGather, stormLand, stormLeap } from './sounds/stormcall';
 import { readCookie, writeCookie } from './cookies';
 import { AudioBudget, type SoundPriority } from './audioBudget';
@@ -937,7 +938,8 @@ function cleaveBite(heft: Heft): void {
   crack(v, 0, [0.2, 0.24, 0.28][heft], lane, 2000);
   thump(v, 0, [1300, 1000, 750][heft], 60, [0.36, 0.46, 0.6][heft], [0.32, 0.42, 0.6][heft], lane, 4);
   crunch(v, 0, [0.16, 0.2, 0.26][heft], [0.12, 0.15, 0.2][heft], lane);
-  iron(v, 0, 5, [1700, 1200, 650][heft], [6500, 5000, 3000][heft], 0.09, [0.35, 0.45, 0.6][heft], lane);
+  bronze(v, [665, 438, 292][heft], 0.068, 0.54, lane, 0.009);
+  iron(v, 0, 3, [1700, 1200, 650][heft], [6500, 5000, 3000][heft], 0.09, [0.35, 0.45, 0.6][heft], lane);
   v.start(); v.stopAt(v.t + 1.1);
 }
 
@@ -964,7 +966,8 @@ function fangBite(i: number): void {
   crack(v, 0, 0.18, lane, 2600);
   thump(v, 0, 1500 * (i ? 1.1 : 1), 70, 0.34, 0.3, lane, 3.5);
   crunch(v, 0, 0.14, 0.11, lane);
-  iron(v, 0, 4, 2000, 7000, 0.08, 0.35, lane);
+  bronze(v, i ? 968 : 706, 0.056, 0.32, lane);
+  iron(v, 0, 2, 2000, 7000, 0.065, 0.25, lane);
   v.start(); v.stopAt(v.t + 0.9);
 }
 
@@ -991,7 +994,10 @@ function crescentStrike(): void {
   thump(v, 0, 1100, 50, 0.55, 0.75, v.out, 4.5);
   rumble(v, 0.02, 0.24, 1.1);
   crack(v, 0, 0.26);
-  grit(v, 7, 0.01, 0.18, 500, 2200, 0.3);
+  // A crack close by, with the rolling return arriving first from the left.
+  grit(v, 4, 0.01, 0.18, 500, 2200, 0.24);
+  breath(v, 0.11, 0.67, 0.24, 975, v.lane(1, -0.6));
+  breath(v, 0.23, 0.96, 0.21, 560, v.lane(1, 0.45));
   // the clap
   const clap = v.sweep('lowpass', 6500, 280, 0.55, 0.9);
   v.loop(clap); clap.connect(drive(3)).connect(v.hit(0.2, 0.6, v.out, 0.002));
@@ -1023,7 +1029,8 @@ function shieldBlock(): void {
   const wood = v.c.createBiquadFilter(); wood.type = 'bandpass'; wood.frequency.value = 240 + Math.random() * 50; wood.Q.value = 1.1;
   v.loop(wood); wood.connect(drive(4)).connect(v.hit(0.4, 0.3, lane, 0.002));
   thump(v, 0, 1100, 60, 0.4, 0.4, lane, 4);
-  iron(v, 0, 6, 600, 3200, 0.14, 0.55, lane);
+  bronze(v, 272, 0.092, 0.72, lane, 0.006);
+  iron(v, 0, 3, 600, 3200, 0.11, 0.41, lane);
   iron(v, 0.03, 2, 2400, 5600, 0.05, 0.2, lane);
   v.start(); v.stopAt(v.t + 1.1);
 }
@@ -1070,7 +1077,12 @@ function tempestSpin(turns: number, heft: Heft): () => void {
   // the edge, on the other side of the turn
   const edgePan = c.createStereoPanner(); edgePan.connect(v.out); follow(-0.7, edgePan.pan);
   const edge = c.createBiquadFilter(); edge.type = 'highpass'; edge.frequency.value = [6000, 5000, 3600][heft];
-  const edgeG = c.createGain(); edgeG.gain.value = 0.022; edgeG.connect(edgePan);
+  const whistle = c.createBiquadFilter();
+  whistle.type = 'bandpass'; whistle.Q.value = 9;
+  whistle.frequency.value = centre * 1.86;
+  follow(centre * 0.61, whistle.frequency);
+  v.loop(whistle); whistle.connect(v.lane(0.102, 0));
+  const edgeG = c.createGain(); edgeG.gain.value = 0.015; edgeG.connect(edgePan);
   v.loop(edge); edge.connect(edgeG);
   v.start();
   return () => {
@@ -1126,6 +1138,7 @@ function bullCharge(brace: number, run: number): void {
 function bullLaunch(): void {
   const v = voice(0, 0.35);
   smash(v, 0, 0.24, 0.15);
+  bronze(v, 352, 0.053, 0.29, v.out, 0.056);
   whump(v, 0, 0.45, 0.45);
   thump(v, 0, 900, 110, 0.4, 0.5, v.out, 4.5);
   v.start(); v.stopAt(v.t + 0.8);
@@ -1167,7 +1180,8 @@ function bullLand(): void {
   v.loop(dust); dust.connect(drive(3)).connect(v.hit(0.17, 0.6, v.out, 0.003));
   const skid = v.sweep('bandpass', 1600, 380, 0.36, 0.9);
   v.loop(skid); skid.connect(v.flange(v.hit(0.12, 0.4, v.out, 0.01), 2.5, 2, 3.2, 0.4));
-  grit(v, 10, 0.15, 0.5, 250, 1400, 0.24);
+  bronze(v, 178, 0.087, 0.85, v.out, 0.043);
+  grit(v, 7, 0.15, 0.5, 250, 1400, 0.24);
   v.start(); v.stopAt(v.t + 1.7);
 }
 
@@ -1217,8 +1231,10 @@ function punchLand(way: number, heat = 0): void {
   const smack = v.c.createBiquadFilter(); smack.type = 'bandpass'; smack.frequency.value = 1100 * k; smack.Q.value = 1.1;
   v.loop(smack); smack.connect(drive(5)).connect(blowAt(v, 0, 0.3, 0.07, lane, 0.0008));
   // its weight
-  whump(v, 0, 0.5 + 0.15 * hot, 0.2 + 0.08 * hot, lane);
-  thump(v, 0, 900 * k, 110, 0.36 + 0.1 * hot, 0.24 + 0.1 * hot, lane, 4.5);
+  // The left-hand jab snaps back sooner. The hook keeps a low, longer body.
+  const jab = way < 0;
+  whump(v, 0.006, 0.43 + 0.15 * hot, (jab ? 0.14 : 0.21) + 0.06 * hot, lane);
+  thump(v, 0.012, (jab ? 930 : 680) * k, jab ? 123 : 83, 0.33 + 0.1 * hot, 0.22 + 0.1 * hot, lane, 4.5);
   // the meat giving, and with the Frenzy up, bone
   crunch(v, 0.004, 0.12 + 0.08 * hot, 0.1 + 0.05 * hot, lane);
   if (hot > 0.4) grit(v, Math.round(3 + 5 * hot), 0.01, 0.08, 500, 2600, 0.1 * hot);
@@ -1247,6 +1263,8 @@ function berserkRoar(): void {
   v.loop(throat); throat.connect(v.flange(v.hit(0.17, 1.7, v.out, 0.16), 3, 1.5, 7, 0.45));
   const chest = v.c.createBiquadFilter(); chest.type = 'lowpass'; chest.frequency.value = 380;
   v.loop(chest); chest.connect(drive(5)).connect(v.hit(0.3, 1.8, v.out, 0.12));
+  breath(v, 0.19, 1.14, 0.32, 1220);
+  thump(v, 0.36, 295, 48, 0.24, 0.65);
   whump(v, 0.05, 0.55, 0.5);
   thump(v, 0.05, 800, 110, 0.4, 0.5, v.out, 4.5);
   v.start(); v.stopAt(v.t + 1.8);
@@ -1273,7 +1291,8 @@ function groundPound(lead: number): void {
   whump(v, at, 0.6, 0.8);
   thump(v, at, 950, 110, 0.5, 1, v.out, 5);
   rumble(v, at + 0.02, 0.32, 1.4);
-  grit(v, 12, at + 0.15, 0.6, 250, 1400, 0.22);
+  thump(v, at + 0.116, 410, 51, 0.32, 0.62);
+  grit(v, 9, at + 0.15, 0.6, 250, 1400, 0.22);
   v.start(); v.stopAt(v.t + at + 1.9);
 }
 
@@ -1284,6 +1303,7 @@ function groundPound(lead: number): void {
 function strikeGather(dur: number): () => void {
   const v = voice(0.05, 0.25);
   const { c, t } = v;
+  drawSteel(v, dur);
   const closing: BiquadFilterNode[] = [];
   const swell = (from: number, peak: number, to: AudioNode): GainNode => {
     const g = c.createGain(); g.gain.setValueAtTime(from, t); g.gain.exponentialRampToValueAtTime(peak, t + dur);
@@ -1320,7 +1340,8 @@ function strikeGather(dur: number): () => void {
 function strikeLand(size: number): void {
   const v = voice(0, 0.65);
   const s = 0.55 + 0.45 * size;
-  smash(v, 0, 0.45 * s, 0.3 * s);
+  bronze(v, 214, 0.12 * s, 0.92, v.out, 0.016);
+  smash(v, 0, 0.4 * s, 0.28 * s);
   whump(v, 0, 0.5 * s, 0.85);
   thump(v, 0, 1000, 110, 0.5 * s, 1.1, v.out, 5);
   rumble(v, 0.02, 0.34 * s, 1.5);
@@ -1367,7 +1388,8 @@ function bellow(): void {
   }
   thump(v, 0, 1200, 110, 0.3, 0.5);
   // the shields rising
-  [0.12, 0.2, 0.28].forEach((at, i) => iron(v, at, 2, 900, 2800, 0.05, 0.22, v.lane(1, (i - 1) * 0.6)));
+  // The three spectral shields lock into a fifth and its octave.
+  [196, 294, 392].forEach((hz, i) => bronze(v, hz, 0.069, 0.93, v.lane(1, (i - 1) * 0.58), 0.095 + i * 0.09));
   const light = c.createBiquadFilter(); light.type = 'highpass'; light.frequency.value = 5200;
   v.loop(light); light.connect(v.flange(blowAt(v, 0.1, 0.05, 1.1, v.out, 0.2), 2, 1.5, 0.8, 0.6));
   v.start(); v.stopAt(t + 1.6);
@@ -1378,7 +1400,7 @@ function bellow(): void {
 function wardHit(): void {
   const v = voice(0, 0.4);
   thump(v, 0, 900, 200, 0.3, 0.26, v.out, 2.5);
-  iron(v, 0, 3, 900, 2800, 0.09, 0.2);
+  bronze(v, 392, 0.08, 0.46);
   const shimmer = v.sweep('bandpass', 3400, 1500, 0.3, 1.2);
   v.loop(shimmer); shimmer.connect(v.flange(v.hit(0.14, 0.34, v.out, 0.005), 1.5, 1, 9, 0.7));
   v.start(); v.stopAt(v.t + 0.7);
@@ -2057,7 +2079,10 @@ export const sfx = {
   /** Steel Tempest held, the blades going round `turns` times a second (returns its stop(), which winds it down) */
   tempest: guard((turns: number, heft: Heft) => tempestSpin(turns, heft), 'cue'),
   tempestBite: guard((heft: Heft) => { if (throttle('tempestBite', 170)) return; tempestBite(heft); }, 'detail'),
-  /** Bull Rush: set off (its brace and run, s), its push-off, a footfall (`side`: +1 the right), a body met, its stop */
+  /** The unarmed rush and leap. */
+  bloodrush: guard((brace: number, run: number) => pulseRush(brace, run)),
+  pounce: guard((up: boolean) => leap(up)),
+  /** Bull Rush and its push-off, footfalls, contact and stop. */
   bullRush: guard((brace: number, run: number) => { bullCharge(brace, run); }),
   bullLaunch: guard(() => { bullLaunch(); }),
   bullStep: guard((side: number) => { bullStep(side); }, 'detail'),

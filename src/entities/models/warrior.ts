@@ -19,6 +19,7 @@ import { fitArm, solveArm, type ArmResult, recall, remembered, type ArmMemory } 
 import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
+import { backcloth, fittings, guardHairs, sun } from './warriorDress';
 import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
@@ -560,10 +561,10 @@ const HIGH_ON = [0.5, 0.8];
  *  it lands there, by at most `most` (m at a man's size: `holdAtFloor`) */
 const SQUAT = tunable('warriorSquat', { slope: 0.96, most: 0.3 });
 /** a two-hander's Power Strike lands bowed `bend` at the spine (rad) and its hips `dip` down (m at a man's size) */
-const LAND_BODY = tunable('warriorLandBody', { bend: 0.75, dip: -0.12 });
+const LAND_BODY = tunable('warriorLandBody', { bend: 0.63, dip: -0.055 });
 /** a two-hander's blow into the ground lands with the left foot `front` ahead of him and the right `back` (m at a
  *  man's size, `CHOP_FEET`'s otherwise) */
-const LAND_FEET = tunable('warriorLandFeet', { front: 0, back: -0.15 });
+const LAND_FEET = tunable('warriorLandFeet', { front: -0.09, back: -0.15, width: 0.24, toe: 0.46 });
 const _landFeet = [0, 0, 0, 0, 0, 0];
 /** how far a blow into the ground turns its blade edge first (`holdAtFloor`) */
 const EDGE_ON = tunable('warriorEdge', { k: 1 });
@@ -660,8 +661,8 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // and horizon of a night sky turn it black: a cool rim of light on its bevels keeps the steel readable
   const bladeM = kit.rim({ color: 0xa9adb5, metalness: 0.92, roughness: 1, ...tex(steelMaps(), 1, 0.8), roughnessMap: null }, 0x9aa8c0, 0.3);
   const darkSteel = kit.std({ color: 0x5b5f68, metalness: 0.9, roughness: 1, ...tex(steelMaps(), 1, 0.6) });
-  const brass = kit.std({ color: 0xb08a4a, metalness: 1, roughness: 0.38 });
-  const leather = kit.std({ color: 0x4e3222, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
+  const brass = kit.std({ color: 0xe4af60, metalness: 0.8, roughness: 0.38 });
+  const leather = kit.std({ color: 0x673425, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
   const leatherDark = kit.std({ color: 0x2c1d14, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
   // the trousers' hide: lighter than the straps over it and lit at its edges, so a leg's shape reads against the dark
   // (in the straps' own near-black a leg was a flat silhouette, #520)
@@ -729,6 +730,20 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // crosses the wrap's top a few mm under its surface, and showed through it there as a row of teeth)
   S.add(belt(0.173, 0.153, 0.246, 0.032, 0.012), leather, j.spine);
   yield;
+  // Piped edges and a double row of brass keepers over the russet waist wrap.
+  for (const [y, g] of [[0.219, 0.006], [0.098, 0]] as const) {
+    S.add(belt(0.166 + g, 0.143 + g, y, 0.004, 0.002, 0, 14), brass, j.spine);
+  }
+  // Centre the oval fasteners on the *outer* ellipse of each strap, with
+  // their frames tangent to the leather and the tongues pinned at one end.
+  for (const side of [-1, 1]) for (const [y, g] of [[0.19, 0.006], [0.125, 0]] as const) {
+    const rx = 0.17 + g, rz = 0.147 + g, a = side * 0.47;
+    const x = rx * Math.sin(a), z = rz * Math.cos(a);
+    const yaw = Math.atan2(rz * Math.sin(a), rx * Math.cos(a));
+    const frame = shapes.torus(0.019, 0.003, 4, 12).scale(1.15, 1, 1);
+    const pin = shapes.box(0.027, 0.004, 0.004).translate(side * 0.008, 0, 0.002);
+    S.add(merge([frame, pin]), brass, j.spine, [x, y, z + 0.0025], [0, yaw, 0]);
+  }
   // rivets along each band
   const studs: Geometry[] = [];
   const studAt = (p: Vec3, n: Vec3, r: number) => {
@@ -739,16 +754,23 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   };
   for (const [y, g] of [[0.19, 0.006], [0.125, 0]] as const) for (let k = 0; k < 14; k++) {
     const a = (k / 14 - 0.5) * 2.6;
-    studAt(V(Math.sin(a) * (0.165 + g), y - 0.02, Math.cos(a) * (0.142 + g)), V(Math.sin(a), 0, Math.cos(a)), 0.005);
+    if (Math.abs(Math.abs(a) - 0.47) < 0.13) continue;
+    studAt(V(Math.sin(a) * (0.17 + g), y - 0.02, Math.cos(a) * (0.147 + g)), V(Math.sin(a), 0, Math.cos(a)), 0.005);
     yield;
   }
   S.add(merge(studs.splice(0)), brass, j.spine);
   yield;
   // the breastplate, engraved across the front (projected straight on), and a plain back plate
-  const bp = plate(breast, 28, 14, 0.008);
+  const bp = plate(breast, 28, 14, 0);
   projectUV(bp, steelRegion('chest'), (x, y) => [(x + 0.22) / 0.44, (y + 0.12) / 0.42]);
-  A.add(bp, cuirass, j.chest);
-  A.add(plate(back, 20, 10, 0.008), cuirassBack, j.chest);
+  const finish = { brass, steel: plateM, dark: darkSteel, leather, cloth };
+  const shell = new Sculpt(), hauberk = new Sculpt();
+  shell.add(bp, cuirass, j.chest);
+  shell.add(plate(back, 20, 10, 0), cuirassBack, j.chest);
+  hauberk.add(scaleUV(plate(breast, 22, 10, 0), 3, 2), mail, j.chest);
+  hauberk.add(scaleUV(plate(back, 20, 10, 0), 3, 2), mail, j.chest);
+  const shells = shell.build(), links = hauberk.build();
+  backcloth(A, j.chest, back, finish);
   A.add(edgeTube(breast, 'v1', 0.008, 28), plateM, j.chest);
   A.add(edgeTube(back, 'v1', 0.008, 20), plateM, j.chest);
   for (let k = 0; k <= 16; k++) {
@@ -766,14 +788,17 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const pts: Vec3[] = [V(s * 0.1, 0.27, -0.1), V(s * 0.115, 0.29, -0.02), V(s * 0.105, 0.25, 0.09)];
     for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(onPlate(lerp(s * 0.1, -s * 0.16, t), lerp(0.2, -0.04, t), 0.004)); }
     A.add(strap(pts, 0.04, 0.007), leather, j.chest);
-    const mid = onPlate(s * -0.01, 0.1, 0.012);
-    A.add(buckle(0.05, 0.05), plateM, j.chest, mid.toArray(), [0, 0, s * 0.62]);
+    for (const k of [3, 7]) A.add(stud(0.005), brass, j.chest, pts[k].clone().add(V(0, 0, 0.005)).toArray());
     yield;
   }
-
+  const pin = new Sculpt();
+  pin.add(disc(0.037, 0.012, 16), darkSteel, j.chest, onPlate(0, 0.11, 0.017).toArray());
+  pin.add(sun(0.036, 0.011, 16), brass, j.chest, onPlate(0, 0.11, 0.025).toArray());
+  pin.add(stud(0.012), brass, j.chest, onPlate(0, 0.11, 0.025).toArray());
   yield;
+  const clasp = pin.build();
   // --- fur collar round the neck and over the shoulder tops
-  const collar = yield* furTuftsSteps(rng, 280, (i, o) => {
+  const collar = yield* furTuftsSteps(rng, 130, (i, o) => {
     // (rooted on the gambeson's shoulders as they slope: on a ring round the old barrel's top, the tufts before and
     // behind the neck stood in the air off shoulders that are thin front to back)
     // (and only on cloth that stays with the chest: rooted where the cloth round an armhole goes up with a raised arm,
@@ -788,8 +813,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     }
     const sa = Math.sin(a), ca = Math.cos(a);
     o.d.set(sa, 0.5 + rng() * 0.5, ca);
-  }, 0.06, 0.011);
+  }, 0.044, 0.017);
   S.add(collar, furM, j.chest);
+  yield* guardHairs(kit, S, j.chest);
   yield;
   // a high collar of the gambeson inside the fur, round the neck as the tunic's neckline is (centred on the chest, his
   // neck came out through it behind), and the neck; drawn in at its top's sides to the neck's own section, which is narrower
@@ -818,8 +844,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     };
     const lames = [lame(0.14, -0.35, 0.0, -0.01), lame(0.135, -0.05, 0.45, 0), lame(0.13, 0.35, 1.45, 0.01)];
     for (const [i, L] of lames.entries()) {
-      A.add(plate(L, 18, 6, 0.007), i === 2 ? plateM : darkSteel, sh);
-      A.add(edgeTube(L, 'v0', 0.006, 18), plateM, sh);
+      A.add(plate(L, 16, 5, 0.007), i === 2 ? plateM : darkSteel, sh);
+      A.add(edgeTube(L, 'v0', 0.005, 16), brass, sh);
+      A.add(plate((u, v, o) => L(u, 0.105 + v * 0.078, o).multiplyScalar(1.014), 16, 1, 0), brass, sh);
     }
     const md = disc(0.04, 0.014);
     projectUV(md, steelRegion('disc'), (x, y) => [(x / 0.04 + 1) / 2, (y / 0.04 + 1) / 2]);
@@ -850,8 +877,6 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     H.add(scaleUV(lathe([[0.052, -0.26], [0.06, -0.2], [0.066, -0.1], [0.07, -0.05], [0.068, -0.035]], 16), 2, 1), leather, el);
     // its top closed under the elbow's fur (through the eyes, with the fur hidden, it would show open)
     H.add(shapes.circle(0.069, 16).rotateX(-Math.PI / 2), leather, el, [0, -0.037, 0]);
-    const vb: SurfaceFn = (u, v, out) => { const a = (u - 0.5) * 1.8, y = lerp(-0.24, -0.06, v), r = 0.066 + 0.01 * sm(-0.24, -0.08, y) + 0.004; return out.set(s * Math.cos(a) * r, y, Math.sin(a) * r); };
-    H.add(plate(vb, 10, 8, 0.005), plateM, el);
     for (const y of [-0.09, -0.2]) H.add(belt(0.072, 0.072, y, 0.018, 0.006, 0, 14), leatherDark, el);
     // the glove's cuff: from under the bracer down over the wrist into the palm, following the hand, so the hand joins the forearm (the bracer ends above the wrist)
     // (flattened as the palm is, its end inside it: round, a 7 cm tube's rim stood out of a 3 cm palm)
@@ -916,13 +941,20 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const foot = [V(0, -0.028, -0.05), V(0, -0.03, 0.04), V(0, -0.037, 0.14), V(0, -0.046, 0.21)];
     S.add(scaleUV(taperTube(foot, (t) => 0.05 - 0.02 * t * t, 12, 12), 1, 2), leather, an, [0, 0, 0], [0, 0, 0], [1.12, 0.82, 1]);
     S.add(taperTube(foot.map((p) => V(0, 0, p.z)), (t) => 0.056 - 0.02 * t * t, 12, 12), leatherDark, an, [0, -0.064, 0], [0, 0, 0], [1.15, 0.2, 1.04]);
-    S.add(shapes.sphere(0.047, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), plateM, an, [0, -0.042, 0.165], [0.5, 0, 0], [1.1, 0.9, 1.3]);
+    const toe: SurfaceFn = (u, v, p) => {
+      const a = Math.PI * u, r = 0.056 - 0.013 * v - 0.042 * v ** 12;
+      return p.set(Math.cos(a) * r, -0.06 + r * Math.sin(a) * 1.02, 0.117 + 0.113 * v);
+    };
+    S.add(plate(toe, 10, 9, 0, undefined, V(0, -0.06, 0.17)), darkSteel, an);
+    S.add(edgeTube(toe, 'v0', 0.003, 10), brass, an);
     yield;
   }
 
   yield;
   // --- below the belt: a mail skirt with leather tassets over it
   S.add(belt(0.168, 0.145, 0.01, 0.06, 0.012), leather, j.spine);
+  S.add(shapes.torus(0.046, 0.004, 5, 24), brass, j.spine, [0, 0.01, 0.159]);
+  S.add(sun(0.04, 0.011, 12), brass, j.spine, [0, 0.01, 0.161]);
   const bk = disc(0.046, 0.016);
   projectUV(bk, steelRegion('disc'), (x, y) => [(x / 0.046 + 1) / 2, (y / 0.046 + 1) / 2]);
   S.add(bk, engraved, j.spine, [0, 0.01, 0.152]);
@@ -935,7 +967,10 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // (its top gathered under the waist belt, against the leather there: hung below the belt and wider than it, the ring between
   // the two was open, and the trousers' tops showed through it at the sides, standing too; the hips' flare is the drape's; seven
   // rows, as the hand on the shield's grip lay between two of six)
-  const skirt = new Skirt({ r0: 0.145, r1: 0.25, len: 0.39, depth: 0.8, folds: 7, foldAmp: 0.03, flare: 0.7, rows: 7 });
+  const skirt = new Skirt({
+    r0: 0.145, r1: 0.25, len: 0.39, depth: 0.8, folds: 7, foldAmp: 0.03, flare: 0.7, rows: 7,
+    belt: { x: 0.197, z: 0.167, bottom: a => -0.07 - 0.05 * Math.sin(a + 0.8) - 0.02 * Math.cos(a) },
+  });
   const skirtMesh = new Mesh(skirt.geo, mail);
   skirtMesh.position.y = 0.07; skirtMesh.castShadow = skirtMesh.receiveShadow = true;
   j.hips.add(skirtMesh);
@@ -952,33 +987,52 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   }
   // (and the seat between the thighs' tops: the mail hangs clear of it behind)
   legBodies.add([j.hips, new Vec3(0.06, -0.06, -0.03)], [j.hips, new Vec3(-0.06, -0.06, -0.03)], 0.108 + GAP);
-  const capsL = handCapsules(handL);
-  for (const [a, b, r] of [...capsL, ...handCapsules(handR)]) handBodies.add(a, b, r + HAND_GAP);
+  const capsL = handCapsules(handL), capsR = handCapsules(handR);
+  for (const [a, b, r] of [...capsL, ...capsR]) handBodies.add(a, b, r + HAND_GAP);
   const cuffR = () => (gloved ? [0.075, 0.055] : [0.058, 0.053]);
   const fores = ([[j.elbowL, j.handL], [j.elbowR, j.handR]] as const).map(([el, hd]) => handBodies.add([el, new Vec3(0, -0.5 * j.P.foreL, 0)], [hd, O()], 0));
   yield;
-  // (a left hand with no weapon in it, empty or on the shield's grip, swung out just enough to rest on the mail rather than in it:
-  // armOffThigh)
-  const freePts = [...capsL.flatMap(([a, b, r]) => [[a, r], [b, r]] as [JointPoint, number][]), [[j.elbowL, new Vec3(0, -0.5 * j.P.foreL, 0)], 0], [[j.handL, O()], 0]] as [JointPoint, number][];
-  const placeBodies = (free: number) => {
+  // When a hand hangs free, move the whole arm only as far as the mail over its own thigh requires.
+  const freeArm = (caps: typeof capsL, shoulder: Node, elbow: Node, hand: Node, side: number, thigh: number) => {
+    const pts = caps.flatMap(([a, b, r]) => [[a, r], [b, r]] as [JointPoint, number][]);
+    const fore: [JointPoint, number] = [[elbow, new Vec3(0, -0.5 * j.P.foreL, 0)], 0];
+    const wrist: [JointPoint, number] = [[hand, O()], 0];
+    pts.push(fore, wrist);
+    return (ra: number, rb: number, weight: number) => {
+      fore[1] = ra; wrist[1] = rb;
+      armOffThigh(skirtMesh, shoulder, side, legBodies.list[thigh], HAND_GAP, pts, weight);
+    };
+  };
+  const clearLeft = freeArm(capsL, j.shoulderL, j.elbowL, j.handL, 1, 0);
+  const clearRight = freeArm(capsR, j.shoulderR, j.elbowR, j.handR, -1, 2);
+  const placeBodies = (left: number, right: number) => {
     const [ra, rb] = cuffR();
     for (const f of fores) { f.ra = ra + HAND_GAP; f.rb = rb + HAND_GAP; }
     legBodies.place(skirtMesh);
-    if (free) { freePts[freePts.length - 2][1] = ra; freePts[freePts.length - 1][1] = rb; armOffThigh(skirtMesh, j.shoulderL, 1, legBodies.list[0], HAND_GAP, freePts, free); }
+    if (left) clearLeft(ra, rb, left);
+    if (right) clearRight(ra, rb, right);
     handBodies.place(skirtMesh);
   };
-  const tassets: { g: Node; s: number }[] = [];
+  const tassets: { g: Node; s: number; sn: number; cs: number; length: number }[] = [];
   for (const s of [1, -1]) {
-    for (const [k, off] of [[0, 0.55], [1, 1.05]] as const) {
+    for (const [k, off] of [[0, 0.48], [1, 1.11]] as const) {
       const g = joint(j.hips, s * Math.sin(off) * 0.2, 0.05, Math.cos(off) * 0.172);
       g.rotation.order = 'YXZ'; g.rotation.y = s * off;
-      const tf: SurfaceFn = (u, v, out) => { const x = (u - 0.5) * 0.12, yb = -0.3 + k * 0.04 + 0.03 * (2 * u - 1) ** 2; return out.set(x, lerp(yb, 0, v), 0.012 * Math.sin(u * Math.PI)); };
+      const tf: SurfaceFn = (u, v, out) => { const x = (u - 0.5) * 0.108, yb = -0.3 + k * 0.04 + 0.03 * (2 * u - 1) ** 2; return out.set(x, lerp(yb, 0, v), 0.012 * Math.sin(u * Math.PI)); };
       const ta = new Sculpt();
       ta.add(plate(tf, 6, 8, 0.008, undefined, V(0, -0.15, -0.1)), leather, g);
+      for (const row of [0.15, 0.26]) {
+        const seam: SurfaceFn = (u, v, p) => {
+          tf(0.08 + 0.84 * u, row + 0.16 * Math.abs(u - 0.5) + v * 0.034, p);
+          p.z += 0.003;
+          return p;
+        };
+        ta.add(plate(seam, 6, 1, 0, undefined, V(0, -0.15, -0.1)), brass, g);
+      }
       ta.add(edgeTube(tf, 'v0', 0.004, 8, 0.02), leatherDark, g);
       for (let q = 0; q < 4; q++) { const p = tf(0.2 + q * 0.2, 0.85, new Vec3()); ta.add(stud(0.006), plateM, g, [p.x, p.y, p.z + 0.008]); }
       ta.build();
-      tassets.push({ g, s });
+      tassets.push({ g, s, sn: Math.sin(s * off), cs: Math.cos(off), length: 0.30 - k * 0.04 });
     }
     yield;
   }
@@ -1022,7 +1076,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const ring = (el: (a: number) => number, lift: number, n: number) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2 - Math.PI; return shell(a, el(a), lift); });
     // a rolled rim, the brow band over it, four bands meeting at the crown and a rivet on top
     const rim = ring(rimEl, 1, 48);
-    h.add(taperTube([...rim, rim[0]], () => 0.0055, lod(96, 48), 6), plateM, helm);
+    h.add(taperTube([...rim, rim[0]], () => 0.0055, lod(80, 40), 6), brass, helm);
     h.add(strap(ring((a) => rimEl(a) + 0.13, 0, 48), 0.032, 0.0035, true, out, 96), darkSteel, helm);
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
@@ -1180,21 +1234,15 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     w.add(scaleUV(shapes.cylinder(0.33, 0.33, 0.03, 36), 2, 2), wood, shield, [0, 0, 0], [Math.PI / 2, 0, 0]);
     w.add(scaleUV(shapes.cylinder(0.315, 0.315, 0.006, 36), 2, 2), paint, shield, [0, 0, 0.016], [Math.PI / 2, 0, 0]);
     // plank seams
-    for (const x of [-0.2, -0.1, 0, 0.1, 0.2]) { const h = 2 * Math.sqrt(0.315 ** 2 - x * x); w.add(shapes.box(0.004, h, 0.004), leatherDark, shield, [x + 0.05, 0, 0.019]); }
+    for (const x of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25]) { const h = 2 * Math.sqrt(0.315 ** 2 - x * x); w.add(shapes.box(0.004, h, 0.004), leatherDark, shield, [x, 0, 0.019]); }
     w.add(shapes.torus(0.325, 0.02, 8, 40), plateM, shield, [0, 0, 0.01]);
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; w.add(stud(0.01), plateM, shield, [Math.cos(a) * 0.29, Math.sin(a) * 0.29, 0.018]); }
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; w.add(stud(0.01), brass, shield, [Math.cos(a) * 0.29, Math.sin(a) * 0.29, 0.018]); }
     w.add(lathe([[0.1, 0], [0.098, 0.015], [0.08, 0.035], [0.05, 0.055], [0.001, 0.065]], 20), plateM, shield, [0, 0, 0.015], [Math.PI / 2, 0, 0]);
+    w.add(sun(0.28, 0.085, 16), plateM, shield, [0, 0, 0.024]);
+    w.add(shapes.torus(0.103, 0.006, 5, 26), brass, shield, [0, 0, 0.03]);
     w.build();
-    // four iron straps radiating from the boss
-    const bars = new Sculpt();
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4;
-      bars.add(shapes.box(0.035, 0.18, 0.008), darkSteel, shield, [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.021], [0, 0, a - Math.PI / 2]);
-      bars.add(stud(0.008), plateM, shield, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.025]);
-      bars.add(stud(0.008), plateM, shield, [Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0.025]);
-    }
-    bars.build();
   }
+  const worn = yield* fittings(j, kit, handL, helm, shield, finish);
   const palm = joint(shield, 0, 0, 0.1);
 
   yield;
@@ -1207,7 +1255,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // two-hander's by its right)
   const eyesR = new ViewFade(), eyesL = new ViewFade();
   const clothes = S.build(), gloves = H.build(), sleeves = B.build(), plates = A.build();
-  const harness: Node[] = [...plates, skirtMesh, ...tassets.map((t) => t.g)];
+  const harness: Node[] = [...plates, ...shells, ...links, ...clasp, skirtMesh, ...tassets.map((t) => t.g)];
   const furs = [...clothes, ...plates, ...gloves].filter((m) => m.material === furM).map((m) => { m.userData.fur = true; return new FurSway(m, furM); });
   const elbowFur = [j.elbowL, j.elbowR].flatMap((e) => e.children.filter((c) => c.userData.fur));
   yield;
@@ -1218,7 +1266,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     .add('offhand', [...[...offWeapons.values()].map((w) => w.group), shield])
     .add('head', [helm])
     .add('chest', harness)
-    .add('hands', gloves)
+    .add('ring', worn.parts('ring'))
+    .add('amulet', worn.parts('amulet'))
+    .add('hands', [...gloves, ...worn.parts('hands')])
     .add('hands', [handL.glove, handR.glove], { inPlace: true });
   /** a hands item worn (the elbows' fur is the bracers') */
   let gloved = true;
@@ -1282,7 +1332,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** where an action puts the feet this frame (standing): the left foot's spot and turn, then the right's (LegIK.stance); null the fighting stance */
   let feet: readonly number[] | null = null;
   /** through the eyes, how far Power Strike's blow is still held after the cast (1 at the end, fading) */
-  let chopTail = 0;
+  let chopTail = 0, gripSlide = 0;
   /** a two-hander's way back to its guard out of a move, faded by the weapon (`backOut`), in the chest's frame: the
    *  grip, the weapon's turn (its way and its flat's) and the elbow as drawn last frame, where the way back left from,
    *  and where the pose holds them now. Each model's own: shared by every warrior, the hall of heroes' copy went back
@@ -1300,6 +1350,10 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** `CHOP_FEET` taken `k` of the way to a two-hander's landing stance (`LAND_FEET`: the left foot's step in). */
   function landFeet(k: number): readonly number[] {
     for (let i = 0; i < 6; i++) _landFeet[i] = CHOP_FEET[i];
+    // Open the left knee and load both feet, leaving space under the hands.
+    _landFeet[0] = lerp(CHOP_FEET[0], LAND_FEET.width, k);
+    _landFeet[2] = lerp(CHOP_FEET[2], LAND_FEET.toe, k);
+    _landFeet[3] = lerp(CHOP_FEET[3], -0.21, k);
     _landFeet[1] = lerp(CHOP_FEET[1], LAND_FEET.front, k);
     _landFeet[4] = lerp(CHOP_FEET[4], LAND_FEET.back, k);
     return _landFeet;
@@ -1314,6 +1368,11 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     // (a cropped look's tufts under the helm too)
     helm.visible = gear.helm; for (const m of [...head.hair, ...(head.crop ? [head.crop] : [])]) m.visible = !gear.helm;
     for (const o of harness) o.visible = gear.chest;
+    const mailCoat = gear.bases?.chest === 'Hauberk';
+    for (const o of shells) o.visible = gear.chest && !mailCoat;
+    for (const o of links) o.visible = gear.chest && mailCoat;
+    for (const o of clasp) o.visible = gear.chest && (!gear.bases?.amulet || gear.bases.amulet === 'Choker');
+    worn.set(gear);
     gloved = gear.hands;
     for (const o of gloves) o.visible = gloved;
     for (const o of sleeves) o.visible = !gloved;
@@ -1391,18 +1450,19 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
    *  lose balance"). (Placed by the hands, the arm then turned about the shoulder until the head was on the floor:
    *  off a step it swung into his belly, 11 to 13 cm, and the left hand let go. With the hands raised over a foe's
    *  top, the arms went up overhead after the blow had come down, the shoulder 119 degrees past its raise.) */
-  function holdAtFloor(k: number): void {
+  function holdAtFloor(k: number, power = false): void {
     root.updateMatrixWorld(true);
     const s = root.scale.x, len = tip.position.y * s;
     const way = _hw2.set(0, 0, 1).transformDirection(root.matrixWorld), level = Math.hypot(way.x, way.z) || 1;
     const fx = way.x / level, fz = way.z / level;
     const feet = root.getWorldPosition(_hw1);
     // (his right is the way he faces turned a quarter round, -z for +x)
-    const ax = feet.x + (fx * GROUND.ahead - fz * GROUND.side) * s, az = feet.z + (fz * GROUND.ahead + fx * GROUND.side) * s;
+    const ahead = power ? 0.78 : GROUND.ahead, side = power ? -0.04 : GROUND.side;
+    const ax = feet.x + (fx * ahead - fz * side) * s, az = feet.z + (fz * ahead + fx * side) * s;
     // (over the ground he stands on: over the ground ahead, on a plinth in the hall of heroes the hands came down by
     // its height, the weapon stood straight down and the left hand let go of it, "holding it with just one hand")
     const base = groundHeight(feet.x, feet.z);
-    let ay = base + GROUND.high * s;
+    let ay = base + (power ? 0.82 : GROUND.high) * s;
     // (the weapon headed `GROUND.yaw` to his right of straight ahead, its butt out past his left hip)
     const turn = GROUND.yaw, wx = fx * Math.cos(turn) - fz * Math.sin(turn), wz = fz * Math.cos(turn) + fx * Math.sin(turn);
     let down = downTo(ax, az, wx, wz, len, ay);
@@ -1566,6 +1626,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** how far a two-hander is on the shoulder (`SHOULDER_AT`), and how long the left hand has left to take its lower
    *  grip as it comes off (s: `TAKE_HOLD`) */
   let shouldered = 0, shoulderT = 0, takingHold = 0;
+  const shoulderArc = new Vec3();
   /** how far the left hand is still off a two-hander's lower grip for the shoulder carry: up with the carry, down over
    *  `TAKE_HOLD` once it's off (with the carry's own share, cut at once for a move, the hand came from hanging onto the
    *  haft in a frame, 39 cm, as Power Strike began) */
@@ -2896,6 +2957,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     let stop = 0, aimDown = 0, fall = 0, bladeUp = 0;
     // (how far the floor's stop turns the weapon down onto it, where that's less than its lift's share: `stop`)
     let settle = -1;
+    let releaseGrip = 0;
     // and how far it owns one leg (a step in, a lunge) while the other stands: standing only, moving the IK steps
     let ownL = 0, ownR = 0;
     const still = 1 - Math.min(1, move * 4);
@@ -3188,7 +3250,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // Power Strike (PS_*): the arms raise the weapon overhead and tremble while the charge builds, then bring it down
         const w = ramp(k, 0, 0.1), blow = ramp(k, 0.9, 0.97), lift = ramp(k, 0, 0.3);
         const shake = (1 - blow) * lift * Math.sin(t * 45) * 0.02 * (0.5 + ramp(k, 0.3, 0.88));
-        const pitch = curve(PS_PITCH, k) + shake, bend = curve(two ? [[0, -0.55], [1, -0.55]] : PS_ELBOW, k);
+        // Keep the elbows in front of the ears under the load. Reaching vertically
+        // across the head twisted the upper arm past its limit. Take the last
+        // part of the lift at the elbow so the grip still comes up over the brow.
+        const reach = curve(PS_PITCH, k) + shake;
+        const fold = two ? Math.max(0, -2.87 - reach) : 0;
+        const pitch = reach + fold, bend = two ? -0.55 - fold : curve(PS_ELBOW, k);
         R.x = lerp(R.x, pitch, w); R.z = lerp(R.z, two ? PS_ACROSS : 0, w); R.y = (two ? 0 : 0.25) * w;
         j.elbowR.rotation.x = lerp(j.elbowR.rotation.x, bend, w);
         // (the blade kept along the arm, so it's driven down into the ground before him, where the skill strikes:
@@ -3229,7 +3296,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // by the shoulder's turn across, its upper arm lay level across the chest at shoulder height, the forearm
         // folded down to the left hip, "broken" to the owner)
         const end = two && held ? w * ramp(k, PS_LAND.from, PS_LAND.to) : 0;
-        if (end > 0) holdAtFloor(end);
+        if (end > 0) holdAtFloor(end, true);
         // (and its weapon turned onto the floor in the fist and stopped by it, as Thunder Crescent's is: held as placed,
         // its head stopped 63 to 67 cm over the floor, "should land on the ground")
         if (end > 0) { aimDown = end; stop = end; fall = 1; }
@@ -3239,7 +3306,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // (but turned down onto the floor only as the blow lands: by the fall's share, the first frame of the landing
         // turned the arm 65 degrees down about the shoulder onto the stage under a plinth in the hall of heroes, and
         // the axe's tip jumped 2 m for a frame)
-        if (two && held) settle = end;
+        if (two && held) {
+          settle = end;
+          // Let the forward hand run up to meet the lower hand as the
+          // shoulders unwind. Keep the pommel clear of the bent knee.
+          releaseGrip = ramp(k, 0.81, 0.957) * w;
+        }
         // (a one-hander's turned down onto the floor about the shoulder as it lands, and stopped by it)
         if (!two && held) { stop = w * ramp(k, PS_LAND.from, PS_LAND.to); fall = 1; }
       } else if (a.name === 'smite' && !fp) {
@@ -3516,7 +3588,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       }
     }
     if (!fp && two && !a && runK > 0 && st.dead < 0) holdInChest(ARM_R, RUN_TWO_AT, RUN_TWO_DIR, RUN_TWO_POLE, runK * (1 - onShoulder));
-    if (!fp && two && onShoulder > 0 && st.dead < 0) holdInChest(ARM_R, SHOULDER_AT, SHOULDER_DIR, SHOULDER_POLE, onShoulder, SHOULDER_FLAT);
+    if (!fp && two && onShoulder > 0 && st.dead < 0) {
+      // Carry the hand forward around the breastplate before settling at the shoulder.
+      shoulderArc.copy(SHOULDER_AT);
+      shoulderArc.z += 0.16 * Math.sin(Math.PI * onShoulder);
+      holdInChest(ARM_R, shoulderArc, SHOULDER_DIR, SHOULDER_POLE, onShoulder, SHOULDER_FLAT);
+    }
     // (a two-handed move placed by the weapon)
     if (!fp && two && twoHold.k > 0 && st.dead < 0) holdInChest(ARM_R, twoHold.at, twoHold.dir, twoHold.pole, twoHold.k, twoHold.flat, twoHold.flatK);
     // (a two-hander's way back to its guard out of a move, placed by the weapon: its grip and way eased from where the
@@ -4079,6 +4156,16 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       pickSlide = 0;
       twoSit.slid = 0;
     }
+    // Keep a palm's breadth between the hands. Return with the shoulders
+    // during recovery, including when walking cuts the pose short.
+    gripSlide = !two || fp || twoSits || st.dead >= 0 ? 0 : Math.max(releaseGrip, gripSlide - dt * 4);
+    if (gripSlide > 0 && held?.off != null) {
+      const by = gripSlide * Math.min(0.15, -held.off - 0.14);
+      slideGrip(by * root.scale.x);
+      grip.userData.slidesAlong = true;
+      // The lower hand rides most of the movement back towards the body.
+      offGrip.position.y = held.off + 0.42 * by;
+    }
     if (stop > 0 && held && st.dead < 0) {
       const lifted = groundStop(stop, fall >= 1, settle < 0 ? stop : settle);
       // (lifted off something standing high, a pillar's face, a stone, a foe's top, before the blow reached the floor
@@ -4209,14 +4296,34 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
 
     // the mail skirt swings with the legs, draped over them and the hands; the tassets on each side ride their own thigh
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
-    for (const ta of tassets) ta.g.rotation.x = -(0.12 + Math.max(-0.05, ta.s > 0 ? fL : fR) * 0.75 + move * 0.05);
     // (the cloth round each armhole part of the way with its arm, as posed)
     sets.bend();
     root.updateMatrixWorld(true);
     // (sat, the free hand rests on the thigh)
-    placeBodies(!fp && st.dead < 0 && !(offHeld && !sheathed) && !twoHeld ? 1 - satBy(st.sit) : 0);
+    const standing = !fp && st.dead < 0 ? 1 - satBy(st.sit) : 0;
+    placeBodies(!(offHeld && !sheathed) && !twoHeld ? standing : 0, freeR && !a ? standing * (1 - fistsUp) : 0);
     // (through the eyes the body isn't drawn, nor its shadow: the mail swings undraped)
     skirt.update(fL, fR, move, t, dt, fp ? undefined : legBodies.list, fp ? undefined : handBodies.list, satBy(st.sit));
+
+    // Hinge each leather panel over the actual drape. In a wide stance the
+    // chainmail can bulge well beyond the thigh even after the leg stops.
+    if (skirtMesh.visible && !fp) {
+      const p = skirt.geo.attributes.position;
+      for (const { g, sn, cs, s, length } of tassets) {
+        let tilt = 0.12 + Math.max(-0.05, s > 0 ? fL : fR) * 0.75 + move * 0.05;
+        for (let i = 0; i < p.count; i++) {
+          const down = g.position.y - skirtMesh.position.y - p.getY(i);
+          if (down < 0.035 || down > length + 0.02) continue;
+          const x = p.getX(i) - g.position.x, z = p.getZ(i) - g.position.z;
+          const across = Math.abs(x * cs - z * sn);
+          if (across > 0.083) continue;
+          const out = x * sn + z * cs + 0.006 - Math.max(0, across - 0.054) * 0.38;
+          if (out > 0 && down * down + out * out < (length + 0.02) ** 2)
+            tilt = Math.max(tilt, Math.atan2(out, down));
+        }
+        g.rotation.x = -Math.max(tilt, damp(-g.rotation.x, tilt, 16, dt));
+      }
+    }
 
     // the flask comes out of the fist and is put away again (before the fist closes round it: shown a frame before
     // it was first held, it lay the way the last drink left it, 70 degrees off, for that frame)
@@ -4267,6 +4374,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     else if (fistedR > FIST.from) {
       if (fp) rollForearm(handR, j.elbowR, j.handR, fistLine.R);
       closeFist(handR, knuckles(grip, fistLine.R, j.handR));
+      // Squaring the knuckles to the target turns the visible fist after
+      // fitting the arm. Keep that final turn within the forearm's range.
+      if (!fp && bare) wristInGrip(false, handR.vis.quaternion);
     }
     else {
       poseHand(handR, lerp(0.5 + Math.sin(t * 1.3) * 0.05, FIST.curl, fistedR), lerp(0.1, FIST.spread, fistedR));
@@ -4278,6 +4388,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     else if (fisted > FIST.from) {
       if (fp) rollForearm(handL, j.elbowL, j.handL, fistLine.L);
       closeFist(handL, knuckles(gripL, fistLine.L, j.handL));
+      if (!fp && bare) wristInGrip(true, handL.vis.quaternion);
     }
     else {
       poseHand(handL, shield.visible ? 1.35 : lerp(0.5 + Math.sin(t * 1.3 + 1) * 0.05, FIST.curl, fisted), lerp(0.08, FIST.spread, fisted));
@@ -4338,7 +4449,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     },
     // (the fight forgotten too: a hall's hero chosen away from as his showcase's strike landed stood on its dais finishing
     // it, the end of the blow held on one bent knee, "warrior is dancing on one leg like irish dancer")
-    reset: () => { legs.reset(); fade.reset(); fightT = -9; fistsUp = 0; lastName = ''; lastK = 1; tailT = 0; chopTail = 0; },
+    reset: () => { legs.reset(); fade.reset(); fightT = -9; fistsUp = 0; lastName = ''; lastK = 1; tailT = 0; chopTail = 0; gripSlide = 0; },
     // through the eyes the fur at the elbows passes right by the camera: a ring of spikes filling the view
     // (bare, the arms are drawn at the world's own lens, as large as he is: `bareEyes`)
     armsFov: () => (bareEyes ? null : EYES.fov),

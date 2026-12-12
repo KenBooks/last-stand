@@ -40,7 +40,7 @@ import { onPr1352 } from './loot/pr1352Homestead'; // PR 1352's Homestead seed: 
 import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
 import { initGround, updateGround, clearGround } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
-import { buildableLook, chooseLooks, profileLook, readyLook } from './game/looks';
+import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave } from './game/run';
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
@@ -86,7 +86,7 @@ import { onHeroWrittenElsewhere } from './loot/heroElsewhere';
 import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } from './ui/photo';
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
-import { hallOpen, prepareHeroSelection, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
+import { hallHeroes, hallOpen, prepareHeroSelection, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
 import { buildBehind } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
@@ -115,7 +115,7 @@ import { initAltCursor, updateAltCursor } from './ui/altCursor';
 import {
   compileTheBiome, compileTheLobby, otherHeroesSkillsAhead, queueHeroesBehind, warmLobby, warmTheRest,
 } from './game/warmup';
-import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
+import { hurry, isAllWarm, isReadying, isWarming, want, warmed, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
 import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleHallQuality, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
@@ -416,13 +416,11 @@ async function boot() {
   await spawnDummiesInSteps();
   // a first visit opens on the hero selection screen, no hero chosen yet: the logo's exit gathers into its logo
   const firstVisit = !hasSavedClass();
+  if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
   initTraining(firstVisit);
   if (!firstVisit) lobbyLaidOut();
-  // the lobby's shaders compiled before it shows with its own hero's alone, the fight's and the other heroes' behind it
-  // (game/warmup.ts): a first visit opens on the hall of heroes, its room warmed with the lobby's and its other heroes
-  // once the loading screen has left, a hero at a time, each shown on his plinth as he's warm (from play, "we can only
-  // load currently selected/default hero... and then load the two others": warmed under the loading screen, a low-end
-  // laptop's froze; asked for before it left, they held its wait for smooth frames 4.1 s, a task of 2.5 s in it)
+  // The first hall shows all three plinths in its first frame. Its playable
+  // copies are made in slices under the loading screen (hallOverTheVillage).
   await loadingStep(firstVisit ? 'Readying the hall' : 'Warming the hearth', 0.6);
   const warmingLobby = warmLobby(firstVisit, loadingStep);
   const warmView = RUST.backend === 'webgpu' && !firstVisit;
@@ -434,8 +432,7 @@ async function boot() {
   await Promise.all([warmingLobby, warmView ? sceneReady(render, undefined, false) : undefined]);
   ghostsWarmed();
   const { built: fightWarmed } = warmTheRest(loadingLeft);
-  if (firstVisit) void loadingLeft.then(() => want('heroes'));
-  else void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
+  if (!firstVisit) void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
   // (on WebGPU the lobby held 66 to 108 frames a second for the 8 s the fight warmed behind it, where under the loading
   // screen, in long slices, it takes a moment on a return; what a first visit hasn't done by then goes on behind)
   await loadingStep('Readying the fight', 0.7);
@@ -470,8 +467,11 @@ async function boot() {
   updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
-  if (firstVisit) await hallOverTheVillage();
-  await sceneReady(render);
+  if (firstVisit) {
+    await hallOverTheVillage();
+    // Overlap the final frames with preparing playable copies of the row.
+    await Promise.all([sceneReady(render), warmed('heroes')]);
+  } else await sceneReady(render);
   // (and the bottom bar's sculpted pieces, made in a worker since the boot began: shown as they came, the bar
   // stood in pieces for the lobby's first second)
   await barPiecesReady();
@@ -481,6 +481,9 @@ async function boot() {
   markLoaded();
   loadingDone(() => {
     revealed = true;
+    if (firstVisit) performance.mark('hall revealed', {
+      detail: hallHeroes().filter(h => h.player.obj.visible).map(h => h.id),
+    });
     recorder.revealed(!navigator.serviceWorker?.controller);
     startHeartbeat();
     // the overlays down the left (performance, network, the battle log) once the loading screen is gone (_perf.scss)
@@ -1171,6 +1174,10 @@ async function hallOverTheVillage(): Promise<void> {
   openHeroSelect(G.player.cls.id, true);
   showMenu(false);
   lobbyLaidOut();
+  // The hall now owns the exact profiles the playable copies must match.
+  // Draw the complete row before sceneReady settles the first frame.
+  want('heroes');
+  for (const hero of hallHeroes()) hero.player.obj.visible = true;
 }
 
 /** PR 1349's preview opens at a stash chest (`loot/pr1349Stash.ts`): before the hall's on its porch, or in the Homestead at its

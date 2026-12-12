@@ -1,6 +1,7 @@
 // Power Strike: a second and a half of gathering strength around the weapon, then a crushing overhead blow.
+import { warBurst, warCharge, warLight } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
-import { addEffect, shockwave, groundFlash, crackDecal } from '../../fx/effects';
+import { addEffect, glowRing, groundFlash, crackDecal } from '../../fx/effects';
 import { scorchMark } from '../../fx/marks';
 import { particles, col, debris, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
@@ -39,15 +40,19 @@ function reachBefore(p: Vec3, dir: Vec3): number {
 
 const skill: InstantSkill = {
   anim: 'chop',
+  warm: () => [warLight('gather'), warLight('quake')],
   hits: (def) => [{ per: 'foe', base: (def as Def).damage, type: 'physical' }],
   charging(player, rawDef, k, dt) {
     const def = rawDef as Def;
     const c = player.casting;
     if (c && !charged.has(c)) {
       charged.add(c);
+      warCharge(player, 0xffb84d);
       // (a cast cut short, a guard broken under it, lets its sound sink away: watched, as nothing says a cast ended)
       const quiet = sfx.strikeCharge(c.fireAt - c.t);
-      if (quiet) addEffect({ update: () => { if (c.fired) return false; if (player.casting === c) return true; quiet(); return false; }, dispose() {} });
+      // Release on completion, interruption and scene teardown. The voice keeps
+      // its natural tail once it has reached the downbeat.
+      if (quiet) addEffect({ update: () => !c.fired && player.casting === c, dispose: quiet });
     }
     // keep turning towards the aim while charging
     c?.target.copy(player.aim);
@@ -82,14 +87,15 @@ const skill: InstantSkill = {
     // (stopped short on a prop or the wall, the blow's mark is as small as the room before it: full size, its cracks
     // spread round his feet and its ring over the wall and past it)
     const k = reach < LANDS ? STOPPED_SIZE : 1;
-    shockwave(c, { color: def.color, intensity: 2.5, from: 0.3 * k, to: 3.2 * k, life: 0.45 });
-    shockwave(c, { color: 0xffffff, intensity: 1.2, from: 0.2 * k, to: 2 * k, life: 0.3 });
+    glowRing(c, { color: def.color, intensity: 0.78, from: 0.3 * k, to: 3.2 * k, life: 0.37 });
+    warBurst('quake', c, 0xff9a34, 3.25 * k, facing);
+    warBurst('rush', c, 0xffefab, 2.7 * k, facing);
     groundFlash(c, { color: def.color, intensity: 1.6, radius: 2.4 * k, life: 0.35 });
     crackDecal(c, { size: 3.6 * k, color: 0xffa050, intensity: 1.8, life: 3 });
     scorchMark(c, { size: 5.2 * k, life: 7 });
     debris(c, { count: 30, speed: 8 });
     smokePuff(c, { count: 12, color: 0x2a241c, size: 1.2, sizeEnd: 3.4, speed: 3 });
-    flash({ color: def.color, intensity: 26, distance: 10, life: 0.4, pos: { x: c.x, y: 1.2, z: c.z } });
+    flash({ color: def.color, intensity: 19, distance: 10, life: 0.4, pos: { x: c.x, y: 1.2, z: c.z } });
     addShake(0.75);
     sfx.strike(k);
     // the chop drives what it kills down into the floor ahead, high on the body; the bodies lying round where it

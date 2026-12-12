@@ -45,7 +45,7 @@ import { groundSamples } from './groundItems';
 import { compileOutline, warmOutline, type OutlineTarget } from '../ui/overlay/outline';
 import { pingSamples } from '../ui/ping';
 import { leavesSamples } from '../ui/villageMapLeaves';
-import { buildHallAhead, hallOpen, prepareSpareHero } from './hall';
+import { buildHallAhead, hallFocus, hallHeroes, hallOpen, prepareSpareHero } from './hall';
 import {
   approached, heroWarming, isReadying, isWarm, markWarm, want, wanted, warming, warmingRuns, type Need,
 } from './warm';
@@ -287,7 +287,7 @@ export type WarmStep = (label: string, progress: number) => Promise<void>;
 /** What the lobby shows and can do, warmed before it shows (the lobby's dummies already stand in it, its effects,
  *  loot and skills made with its hero: `compileTheLobby`); the fight's foes built meanwhile (`buildAhead`). With
  *  `hall` (a first visit, which opens on the hero selection screen), the hall of heroes' room too, drawn in the
- *  village's place; its other heroes are warmed after the reveal, a hero at a time (`warmTheRest`). Each of its
+ *  village's place; its other heroes are warmed with the fight (`warmTheRest`). Each of its
  *  long stretches is told to `step` first (the loading screen's: a name and how far along the bar). */
 export async function warmLobby(hall = false, step: WarmStep = async () => undefined): Promise<void> {
   // (the hero's class with all it can wear: equipping anything in the lobby compiles nothing)
@@ -626,6 +626,19 @@ function heroModelParts(): Part[] {
   }));
 }
 
+async function readyHeroes(parts: Part[]): Promise<void> {
+  const pending = parts.filter(part => part.ready);
+  for (const part of pending) heroWarming(part.name, 0.75);
+  while (pending.length) {
+    const model = hallHeroes()[hallFocus()]?.player.cls.model;
+    const index = pending.findIndex(part => part.name === model);
+    const [part] = pending.splice(Math.max(0, index), 1);
+    await part.ready!(nextFrame);
+    heroWarming(part.name, 1);
+    performance.mark('hero ready ' + part.name);
+  }
+}
+
 /** the warm-ups after the lobby shows, one after another: each sets the render target, and the needs' run apart */
 let turn: Promise<unknown> = Promise.resolve();
 /** `fn` in its turn, the ledger's programs made in it the boot's (`behindTheLobby`), the frames of its time left out
@@ -714,7 +727,7 @@ async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) =
     progress(BUILT * (i + 1) / parts.length);
   }
   const took = await warmBuilt(built, { progress: (s) => progress(BUILT + (1 - BUILT) * s) });
-  for (const part of parts) await part.ready?.(nextFrame);
+  if (need === 'heroes') await readyHeroes(parts);
   performance.measure(`warm the ${need} at once`, { start, duration: performance.now() - start, detail: took });
 }
 
@@ -962,19 +975,29 @@ export function warmTheRest(left: Promise<void>): { fight: Promise<void>; built:
     builtNow();
     await effectsQuartered(left);
   };
-  const fightWarm = warmNeed('fight', theFight(), behind, last).then(() => {
+  // A first visit has already built the all-gear models. Submit them with the fight,
+  // before the reveal queues unrelated scene and reduced-resolution pipelines.
+  // Their playable copies need the starter gear rolled by openHall, so keep those
+  // separate. A return still builds everything in small slices behind the village.
+  const jobs = heroParts();
+  const firstHall = hallWarm;
+  const combat = firstHall ? [...theFight(), ...jobs] : theFight();
+  const fightWarm = warmNeed('fight', combat, behind, last).then(() => {
     rememberWarmed();
     performance.mark('fight warm');
   });
   void fightWarm.then(builtNow);
   // (begun under the loading screen, in its long slices: main.ts waits for it there, as long as `FIGHT_UNDER_LOADING`)
   want('fight');
-  // (the heroes' behind the fight's: they stand in the hall of heroes, which the hero walks to after)
-  const heroesBehind = async (): Promise<void> => {
+  // A first visit already has a posed hall. Do not wait on fightWarm here:
+  // its final, quarter-resolution effects wait for the loading screen to leave.
+  const heroes = firstHall ? Promise.all([wanted('heroes'), built]).then(async () => {
+    await readyHeroes(jobs);
+    markWarm('heroes');
+  }) : warmNeed('heroes', jobs, async () => {
     await behind();
     await Promise.race([fightWarm, approached('heroes')]);
-  };
-  const heroes = warmNeed('heroes', heroParts(), heroesBehind);
+  });
   // (a house's room has nothing to warm: no program of three's is compiled for it, and the engine is handed it
   // ahead, src/engine `prepareAhead`. Warmed in its turn behind the fight's and the heroes' builds, a house
   // walked to straight from the hall waited 15 s under its bar, from play "this still took 15sec or so")

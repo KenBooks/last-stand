@@ -1,4 +1,5 @@
 // Rending Cleave: a wide melee sweep in front of the caster that restores energy per hit.
+import { warBurst } from '../../fx/warriorLight';
 import { ColorRepresentation } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -68,7 +69,11 @@ export function sweep(player: Player, def: Needs<'damage' | 'range' | 'arc'>, fa
     const sharp = opts.sharp?.(d - e.radius, e);
     const dealt = hitEnemy(e, def.damage * k, { by: player, skill: def, sharp, tags: def.tags, type: opts.type ?? 'physical', knock: opts.knock, from: p, blow });
     opts.dealt?.(dealt);
-    if (opts.mark) opts.mark(e, k); else sparks(e.pos.x, e.height * 0.55, e.pos.z, 0xffd9a0, 8);
+    if (opts.mark) opts.mark(e, k);
+    else {
+      warBurst('steel', e.pos, 0xffcd7e, 1, facing + swing * 0.85, e.height * 0.55);
+      sparks(e.pos.x, e.height * 0.55, e.pos.z, 0xffd9a0, 8);
+    }
     hits++;
   }
   // and the props in reach take the blow too (a log is several circles, but one prop takes one blow)

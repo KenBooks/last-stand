@@ -5,7 +5,7 @@
 // face painted on the page held its main thread 1.5 s and a head's hair 200 to 270 ms.
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
 import { lookOf, looksOf, type HeroLook } from '../data/heroLooks';
-import { chooseHead, headMade, headOfPreset, preloadHead, readyHead, type HeadSpec } from '../entities/models/head';
+import { chooseHead, headFor, headMade, headOfLook, headOfPreset, preloadHead, readyHead, type HeadSpec } from '../entities/models/head';
 import { heroDetail } from '../entities/models/armor';
 import { faceComing, readyFace } from '../core/textures';
 import { peekProfile, saveProfile } from '../loot/profile';
@@ -31,16 +31,35 @@ export function readyLook(classId: string, look: HeroLook): Promise<void> {
   return Promise.all([readyFace(head.who), readyHead(head, heroDetail())]).then(() => undefined);
 }
 
+// On desktops with spare cores, start the alternate looks while the first
+// hall warms. Interleave classes so each gets a second look early. The
+// current focus can still jump ahead via previewLooks and share these jobs.
+export function previewHallLooks(active: () => boolean): void {
+  if (navigator.hardwareConcurrency < 12 || typeof Worker === 'undefined') return;
+  const choices = CLASS_IDS.map(id => {
+    const model = CLASSES[id].model;
+    return looksOf(model).filter(def => def.face !== headFor(model).who);
+  });
+  const heads: HeadSpec[] = [];
+  for (let i = 0; choices.some(group => i < group.length); i++) {
+    for (const group of choices) if (group[i]) heads.push(headOfLook(group[i]));
+  }
+  void previewHeads(heads, active);
+}
+
 /** Start the focused hero's alternatives before a click. Use this detail only:
  * browsing the hall mustn't add every preset to future Auto quality changes. */
 export async function previewLooks(id: string, shown: string, active: () => boolean): Promise<void> {
   const others = looksOf(CLASSES[id].model).filter(def => def.id !== shown);
+  return previewHeads(others.map(headOfLook), active);
+}
+
+async function previewHeads(heads: HeadSpec[], active: () => boolean): Promise<void> {
   const detail = heroDetail();
   const next = async () => {
     while (active() && detail === heroDetail()) {
-      const def = others.shift();
-      if (!def) return;
-      const head = headOfPreset(CLASSES[id].model, def.id)!;
+      const head = heads.shift();
+      if (!head) return;
       await Promise.all([readyFace(head.who), preloadHead(head, detail)]);
     }
   };

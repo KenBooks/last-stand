@@ -4,6 +4,7 @@
 // lands, and he's free at once for whatever he casts next. (It pinned the foe under four blows after the landing,
 // taken out: from play, "lets change pounce to only jump, this allows stacking it with other attacks naturally", then
 // "lets change pounce strike to attack with both hands from two opposite sides" and "no, pounce does damage".)
+import { warBurst } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { dazeEnemy, hitEnemy } from '../damage';
@@ -99,7 +100,7 @@ function airTrail(p: Vec3, dir: Vec3, high: number, speed: number): void {
 function comeDown(at: Vec3, high: number): void {
   const hard = Math.min(1, 0.4 + high / POUNCE.top * 0.6);
   shockwave(at, { color: EARTH, intensity: 1.6 * hard, from: 0.2, to: 1.6 + 1.4 * hard, life: 0.35 });
-  shockwave(at, { color: 0xffffff, intensity: 0.6 * hard, from: 0.15, to: 1 + 0.8 * hard, life: 0.22 });
+  warBurst('quake', at, EARTH, 1.4 + 1.6 * hard);
   crackDecal(at, { size: 1.4 + 1.2 * hard, color: EARTH, intensity: 1.2, life: 2.5 });
   smokePuff(at, { count: 12, color: DUST, alpha: 0.55, size: 0.8, sizeEnd: 2.4, speed: 3.2, life: 1 });
   debris({ x: at.x, y: 0, z: at.z }, { count: Math.round(8 + 10 * hard), speed: 4 + 3 * hard });
@@ -154,7 +155,7 @@ const skill: InstantSkill = {
     const far = Math.min(1, go / def.range);
     const dur = POUNCE.least + (POUNCE.leap - POUNCE.least) * far, hold = POUNCE.after * dur / POUNCE.leap;
     let down = false;
-    sfx.bullLaunch(); sfx.grunt(player.frenzy / FRENZY.cap);
+    sfx.pounce(true); sfx.grunt(player.frenzy / FRENZY.cap);
     const lift = Math.min(POUNCE.top, go * POUNCE.rise);
     springOff(p.clone(), dir);
     // (he faces the way he leaps: cast over a punch held charged, the cast kept his body on the way it faced, and he
@@ -177,7 +178,7 @@ const skill: InstantSkill = {
         down = true;
         comeDown(player.pos.clone(), lift);
         if (player.local) addShake(0.34);
-        sfx.bullLand();
+        sfx.pounce(false);
         if (foe.alive && !foe.hero && !foe.boss) dazeEnemy(foe, POUNCE.pin, player);
         // (his two fists meeting on it from both sides, the model's: a blow into its body, what it kills thrown
         // back off it)

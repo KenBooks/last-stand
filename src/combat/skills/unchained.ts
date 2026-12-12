@@ -1,5 +1,6 @@
 // Unchained: the warrior with both hands empty (#400). An instant roar: for `duration` s his Frenzy doesn't decay and
 // its cap is `FRENZY.unchained` (combat/frenzy.ts), heat rising off him all the while.
+import { warBurst, warLight } from '../../fx/warriorLight';
 import { G } from '../../state';
 import { addEffect, shockwave, groundFlash } from '../../fx/effects';
 import { particles, col } from '../../fx/particles';
@@ -14,11 +15,13 @@ const HEAT = 0xff5a2a;
 
 const skill: InstantSkill = {
   anim: null,
+  warm: () => [warLight('rage')],
   cast(player, rawDef) {
     const def = rawDef as Def;
     const until = G.time + def.duration;
     player.unchainedUntil = until;
     const p = player.pos;
+    warBurst('rage', p, HEAT, 2.3, player.facing);
     shockwave(p, { color: HEAT, intensity: 1.6, from: 0.3, to: 3.2, life: 0.4 });
     groundFlash(p, { color: HEAT, intensity: 0.8, radius: 2.2, life: 0.3 });
     flash({ color: HEAT, intensity: 8, distance: 6, life: 0.3, pos: { x: p.x, y: 1.4, z: p.z } });

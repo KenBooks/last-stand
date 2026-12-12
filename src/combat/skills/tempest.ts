@@ -3,6 +3,7 @@
 // that ring, and dust kicked up where it strikes; let go, the whirl runs down and fades rather than vanishing. All of
 // it is lit steadily (nothing pulses with the strikes): the trails overlap round the circle, so a patch of the screen
 // the whirl turns past keeps about the same light.
+import { warBurst } from '../../fx/warriorLight';
 import { Node } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -98,7 +99,9 @@ const skill: ChannelSkill<TempestState> = {
       const a = arcOf(b);
       // (a trail's head is at its arc's +heading end, which the group turns onto the blade: the others follow it)
       a.mesh.rotation.y = -i * Math.PI * 2 / BLADES.length;
+      // The leading edge stays on the blade. The lower wakes bank in opposite directions.
       a.mesh.position.y = b.y;
+      a.mesh.rotation.z = [0, 0.13, -0.17][i];
       a.mesh.name = `Steel Tempest: trail ${i + 1}`;
       group.add(a.mesh); arcs.push(a);
     });
@@ -173,6 +176,7 @@ const skill: ChannelSkill<TempestState> = {
       const e = _tempestFoes[i];
       if (!e.alive || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > def.radius + e.radius) continue;
       hitEnemy(e, def.damage * share, { by: player, skill: def, tags: def.tags, type: 'physical', knock: 0.8, from: p, blow: { dir: swingWay(p, e.pos, 1, SWIRL, 1), lift: 0.3, on: swingOn(p, e.pos, 1, e.radius) } });
+      warBurst('steel', e.pos, 0xffcd90, 0.6, head, e.height * 0.55);
       sparks(e.pos.x, e.height * 0.55, e.pos.z, 0xffe0b0, 4);
       hits++;
     }
