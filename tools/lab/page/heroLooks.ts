@@ -27,6 +27,7 @@ export interface HeroLooksOptions {
   classes?: string[];
   switches?: boolean;
   headwear?: boolean;
+  wardrobe?: boolean;
   /** plant the faults the measure is for: each must be caught */
   canary?: boolean;
 }
@@ -384,9 +385,61 @@ async function headwear(lab: Lab, ids: string[]): Promise<Report> {
   return { text: lines.join('\n'), problems, moments };
 }
 
+/** Render the same mounts from the same angles on both sides of an A/B.
+ * Walk every base, going through inventory data even for jewellery. */
+async function wardrobe(lab: Lab): Promise<Report> {
+  const id = 'mage', cls = CLASSES[id];
+  const scene = studio(true), player = lab.player;
+  if (player.cls.id !== id) throw new Error('use --class mage with --wardrobe');
+  const root = player.model.root, home = root.parent, j = player.model.joints!, original = player.gear;
+  const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
+  const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
+  const sets = Math.max(...slots.map(slot => basesFor(slot, cls).length));
+  const frame = (joint: Node, x: number, y: number, z: number, size: number) => {
+    const centre = joint.getWorldPosition(new Vec3()).add(new Vec3(x, y, z));
+    const half = new Vec3(size, size, size);
+    return new Box3(centre.clone().sub(half), centre.clone().add(half));
+  };
+  try {
+    for (let i = 0; i < sets; i++) {
+      const entries = slots.map(slot => {
+        const bases = basesFor(slot, cls), base = bases[i % bases.length];
+        return [slot, makeItem({ cls, slot, base, school: slot === 'weapon' ? 'arcane' : undefined })] as const;
+      });
+      const names = entries.map(([, item]) => item.base);
+      player.gear = gearOf(cls, Object.fromEntries(entries));
+      player.model.setGear?.(player.gear);
+      await lab.step(12);
+      player.heroAsOne.pause();
+      scene.add(root);
+      root.updateMatrixWorld(true);
+      const { triangles, meshes } = countsOf(root);
+      const counts = `${triangles.toLocaleString('en')} triangles in ${meshes} meshes`;
+      lines.push(names.join(' / ') + ': ' + counts);
+      const { tiles, least } = await shoot(lab, scene, [
+        { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
+        { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
+        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), [1, -0.1, 0.18]) },
+        { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },
+      ]);
+      if (least < 0.02) problems.push(names[0] + ': empty view');
+      moments.push({ label: names[3], tiles, notes: [counts, ...names] });
+      home?.add(root);
+      player.heroAsOne.resume();
+    }
+  } finally {
+    home?.add(root);
+    player.heroAsOne.resume();
+    player.gear = original;
+    player.model.setGear?.(original);
+  }
+  return { text: lines.join('\n'), problems, moments };
+}
+
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
-  await lab.setup({});
+  await lab.setup(options.wardrobe ? { view: 'third' } : {});
+  if (options.wardrobe) return wardrobe(lab);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);
   if (options.switches) return timeSwitches(lab, options.classes ?? [...CLASS_IDS]);
   const scene = studio(true);
