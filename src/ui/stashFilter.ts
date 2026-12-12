@@ -62,7 +62,10 @@ function sync(): void {
 /** True when there is no filter or the item has one of the chosen stats. */
 export const matchesFilter = (it: Item): boolean => (sync(), !active.length) || active.some((k) => valueFor(it, k) > 0);
 
-/** Stash order: matches first (by the stat with one filter, by power with several), then the
+/** Whether a filter is set: the grids then draw its matches first (`sortStash`), else each item in its cell. */
+export const filterSet = (): boolean => (sync(), active.length > 0);
+
+/** Stash order while a filter is set: matches first (by the stat with one filter, by power with several), then the
  *  rest; best first otherwise (the sort is stable, so ties keep that order). */
 export function sortStash(items: Item[]): Item[] {
   sync();

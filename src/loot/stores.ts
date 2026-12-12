@@ -1,6 +1,7 @@
 // The hero's two stores of items, the inventory he carries (I, anywhere) and the stash in the village's chest, as plain
-// rules on lists: where a save from before the stash was split puts its items, and where banked loot goes. Pure (no
-// storage, no game state), so `stores.test.ts` runs them under Node: `npm run loot:test`.
+// rules on lists: where a save from before the stash was split puts its items, where banked loot goes, and which cell
+// of its store's grid each item stands in. Pure (no storage, no game state), so `stores.test.ts` runs them under Node:
+// `npm run loot:test`.
 import type { Item } from '../types';
 
 /** the two stores: what the hero carries, and the chest's */
@@ -25,22 +26,118 @@ export function splitOldStore(old: Item[], order: ItemOrder, sizes: StoreSizes):
   return { inventory: sorted.slice(0, sizes.inventory), stash: sorted.slice(sizes.inventory) };
 }
 
-/** The final stores and the items displaced past both of their capacities. */
-export interface Banked extends Stores { overflow: Item[] }
+/** The final stores, the items displaced past both of their capacities, and which item took which one's place: an
+ *  item new to a store's id to the id of an item that left that store (its cell is the newcomer's: `arrangeCells`). */
+export interface Banked extends Stores { overflow: Item[]; took: Map<string, string> }
 
-/** Rank the two stores and new spoils together. Carry the first page of gear and stash the next.
- *  Existing items win ties and pending trades keep their items. */
+/**
+ * Spoils (`loot`) banked into the two stores, moving as little as it can: the rank (`order`, rarity then power) only
+ * decides what goes, never where the rest stand (from the owner: "if some items need to go, other items stay in the
+ * same order they were placed"). Past both stores' room the weakest of everything goes (`overflow`), never an item a
+ * trade holds (`locked`); stored items win ties over spoils. The spoils go into the inventory; past its room the best
+ * of the carried and the spoils are carried and the rest stashed. A stash over its size (an older build's bank) sends
+ * its best up into the inventory's room. With no spoils and both stores within their sizes, nothing moves.
+ */
 export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes,
   locked?: ReadonlySet<string>): Banked {
-  const rank: ItemOrder = (a, b) => Number(locked?.has(b.id) ?? false) - Number(locked?.has(a.id) ?? false)
-    || order(a, b);
-  const capacity = sizes.inventory + sizes.stash;
+  const held = (it: Item): number => Number(locked?.has(it.id) ?? false);
+  const rank: ItemOrder = (a, b) => held(b) - held(a) || order(a, b);
+  // (a stable sort: on a tie the stored item, listed first, stays above the spoil)
   const ranked = [...stores.inventory, ...stores.stash, ...loot].sort(rank);
-  return {
-    inventory: ranked.slice(0, sizes.inventory),
-    stash: ranked.slice(sizes.inventory, capacity),
-    overflow: ranked.slice(capacity),
-  };
+  const overflow = ranked.slice(sizes.inventory + sizes.stash);
+  const gone = new Set(overflow);
+  const stays = (it: Item): boolean => !gone.has(it);
+  const carried = [...stores.inventory.filter(stays), ...loot.filter(stays).sort(rank)];
+  const carriedBest = bestOf(carried, sizes.inventory, rank);
+  let inventory = carried.filter((it) => carriedBest.has(it));
+  let stash = [...stores.stash.filter(stays), ...carried.filter((it) => !carriedBest.has(it))];
+  const over = stash.length - sizes.stash;
+  if (over > 0) {
+    const up = bestOf(stash, Math.min(over, sizes.inventory - inventory.length), rank);
+    inventory = [...inventory, ...stash.filter((it) => up.has(it))];
+    stash = stash.filter((it) => !up.has(it));
+  }
+  const took = new Map<string, string>();
+  pairPlaces(stores.inventory, inventory, took);
+  pairPlaces(stores.stash, stash, took);
+  return { inventory, stash, overflow, took };
+}
+
+/** The best `count` of `items` by `rank` (all of them when they're no more). */
+function bestOf(items: Item[], count: number, rank: ItemOrder): Set<Item> {
+  if (items.length <= count) return new Set(items);
+  return new Set(items.slice().sort(rank).slice(0, Math.max(0, count)));
+}
+
+/** Each item new to a store (`after`, not in `before`) paired with one that left it, in order, into `took`. */
+function pairPlaces(before: Item[], after: Item[], took: Map<string, string>): void {
+  const now = new Set(after);
+  const was = new Set(before);
+  const left = before.filter((it) => !now.has(it));
+  const came = after.filter((it) => !was.has(it));
+  came.forEach((it, i) => {
+    if (i < left.length) took.set(it.id, left[i].id);
+  });
+}
+
+/** A store's grid: each cell the id of the item standing there, or null (empty). Kept in the profile
+ *  (`Profile.cells`), so the player's arrangement stays as he left it. */
+export type Cells = (string | null)[];
+
+/**
+ * The cells of a store holding `items`, from its cells before (`cells`): an item still there keeps its cell, an item
+ * that left leaves its cell empty, and an item new to the store takes the cell of the item it took the place of
+ * (`took`, `placeBanked`'s) where that's free, else the first free cell. At least `size` cells, more where the store
+ * is over its size; nothing ever moves an item already placed.
+ */
+export function arrangeCells(items: readonly Item[], cells: readonly (string | null)[] | undefined, size: number,
+  took?: ReadonlyMap<string, string>): Cells {
+  const present = new Set(items.map((it) => it.id));
+  const cellBefore = new Map<string, number>();
+  (cells ?? []).forEach((id, at) => {
+    if (id !== null && !cellBefore.has(id)) cellBefore.set(id, at);
+  });
+  const next: Cells = Array.from({ length: Math.max(size, cells?.length ?? 0) }, () => null);
+  const placed = new Set<string>();
+  for (const [id, at] of cellBefore) {
+    if (!present.has(id)) continue;
+    next[at] = id;
+    placed.add(id);
+  }
+  const rest: Item[] = [];
+  for (const it of items) {
+    if (placed.has(it.id)) continue;
+    const at = cellBefore.get(took?.get(it.id) ?? '');
+    if (at === undefined || next[at] !== null) {
+      rest.push(it);
+      continue;
+    }
+    next[at] = it.id;
+    placed.add(it.id);
+  }
+  let free = 0;
+  for (const it of rest) {
+    if (placed.has(it.id)) continue;
+    while (free < next.length && next[free] !== null) free++;
+    next[free] = it.id;
+    placed.add(it.id);
+  }
+  while (next.length > size && next[next.length - 1] === null) next.pop();
+  return next;
+}
+
+/** `cells` with the item `id` put in cell `at` where that's empty (a drop on an empty cell), else as they were. */
+export function putInCell(cells: Cells, id: string, at: number): Cells {
+  if (at < 0 || at >= cells.length || cells[at] !== null || cells.includes(id)) return cells;
+  const next = cells.slice();
+  next[at] = id;
+  return next;
+}
+
+/** Each cell's item (null: empty), as the store's grid draws it. */
+export function itemsByCell(items: readonly Item[], cells: Cells): (Item | null)[] {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  return cells.map((id) => (id === null ? null : byId.get(id) ?? null));
 }
 
 /** Items over what the inventory holds (a trade that came in with an item picked up meanwhile): the first `over`

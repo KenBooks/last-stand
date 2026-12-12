@@ -357,6 +357,10 @@ export interface Profile {
   /** the village chest's: `RUN.stores.stash` items (more where an old build banked into it, or a bank or a trade
    *  found both stores full: loot/stores.ts) */
   stash: Item[];
+  /** where each item of the two stores stands in its grid, an id a cell (null: empty; `loot/stores.ts`
+   *  `arrangeCells`): the player's arrangement, kept through moves, banks and loads. None: a save from before it,
+   *  laid out in its stores' order */
+  cells?: Partial<Record<'inventory' | 'stash', (string | null)[]>>;
   /** bestReached: highest attempted normal wave per biome (including deaths); bestWave: best wave cleared in any biome; bestBanked: per biome, the best wave whose spoils were banked
    *  (the lobby's starting-wave range); kills and time (seconds) over every run, counted since save slots came */
   records: { bestWave: number; bestBanked: Partial<Record<BiomeId, number>>; bestReached: Partial<Record<BiomeId, number>>; runs: number; banked: number; bestScore: number; kills?: number; time?: number;

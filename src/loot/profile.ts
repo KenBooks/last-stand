@@ -15,7 +15,7 @@ import { seedPr1076Curios } from './pr1076Curios'; // PR 1076's test curios: to 
 import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to remove, unbind these lines only
 import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insights: to remove, unbind these lines only
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
-import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
+import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, type Cells, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
 import { seedPr1304Trophies } from './pr1304Trophies'; // PR 1304's test trophies: to remove, unbind these lines only
 import { seedPr1352Homestead } from './pr1352Homestead'; // PR 1352's Homestead seed: to remove, unbind these lines only
@@ -63,7 +63,23 @@ function fresh(classId: string): Profile {
   seedPr1349Stash(p, true); // PR 1349's test stash
   seedPr1352Homestead(p); // PR 1352's Homestead seed
   seedPr1384Gear(p, true); // PR 1384's wardrobe
+  arrange(p);
   return p;
+}
+
+/** `p`'s cells made to fit its stores as they are now (`arrangeCells`): an item that left leaves its cell empty, a
+ *  new one takes the cell of the one it took the place of (`took`) or the first free. Before every save, so a move
+ *  leaves every other item where it stood. */
+function arrange(p: Profile, took?: ReadonlyMap<string, string>): void {
+  p.cells = {
+    inventory: arrangeCells(p.inventory, p.cells?.inventory, RUN.stores.inventory, took),
+    stash: arrangeCells(p.stash, p.cells?.stash, RUN.stores.stash, took),
+  };
+}
+
+/** A store's cells, each an item's id or null, in the order its grid draws them. */
+export function cellsOf(p: Profile, store: StoreId): Cells {
+  return arrangeCells(p[store], p.cells?.[store], RUN.stores[store]);
 }
 
 /** Its class's starter stash into the inventory of a profile that hasn't had it, as much as it holds; whether it gave
@@ -106,11 +122,13 @@ function read(key: string, classId: string, repair?: { needed: boolean }): Profi
   // (gear over what honest play could roll is cut down: exactly, where the save was edited by hand; #1058)
   legalProfile(p, CLASSES[classId], strict);
   attune(p, classId);
-  const { inventory, stash } = placeBanked(p, [], byValue, RUN.stores);
+  // (the stores trimmed to their sizes, the weakest let go; within them nothing moves: `placeBanked`)
+  const { inventory, stash, took } = placeBanked(p, [], byValue, RUN.stores);
   const changed = inventory.length !== p.inventory.length || stash.length !== p.stash.length
     || inventory.some((item, i) => item !== p.inventory[i]) || stash.some((item, i) => item !== p.stash[i]);
   p.inventory = inventory;
   p.stash = stash;
+  arrange(p, took);
   if (repair) repair.needed = split || changed;
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
@@ -156,6 +174,7 @@ export function loadProfile(classId: string): Profile {
 /** Saves `p` in the save slot in use, or in `slot` (a trade settled after the player switched slot: loot/trade.ts). */
 export function saveProfile(p: Profile, slot = saveSlot()): void {
   p.saved = Date.now();
+  arrange(p);
   try { localStorage.setItem(KEY(p.classId, slot), signedProfile(p)); } catch { /* ignore */ }
   forgetSaves(KEY(p.classId, slot));
   if (slot === 1) cloudTouched();
@@ -236,31 +255,43 @@ export function equipItem(p: Profile, itemId: string, to?: Slot): void {
   if (prev) list.splice(idx, 0, prev);
   if (bumped) { delete p.equipped[clash!]; list.unshift(bumped); }
   p.equipped[slot] = item;
+  // (what was worn takes the cell of the item put on)
+  if (prev) arrange(p, new Map([[prev.id, item.id]]));
   saveProfile(p);
   emit('itemEquipped', item);
 }
 
-/** A worn item taken off, into the inventory (or the stash, dropped on it at the chest); nothing when that's full. */
-export function unequip(p: Profile, slot: Slot, into: StoreId = 'inventory'): void {
+/** A worn item taken off, into the inventory (or the stash, dropped on it at the chest): into cell `at` where it was
+ *  dropped on an empty one, else the first free; nothing when that's full. */
+export function unequip(p: Profile, slot: Slot, into: StoreId = 'inventory', at?: number): void {
   const it = p.equipped[slot];
   if (!it || isFull(p, into)) return;
   delete p.equipped[slot];
-  p[into].unshift(it);
+  intoCell(p, into, it, at);
   saveProfile(p);
 }
 
-/** An item moved between the inventory and the stash (at the chest), to `to` or else to the other store; whether it
- *  moved (not when the store it goes to is full, nor while it's in a trade). */
-export function moveItem(p: Profile, itemId: string, to?: StoreId): boolean {
+/** An item moved between the inventory and the stash (at the chest), to `to` or else to the other store: into cell
+ *  `at` where it was dropped on an empty one, else the first free, every other item left where it stands (its own
+ *  cell left empty). Whether it moved (not when the store it goes to is full, nor while it's in a trade). */
+export function moveItem(p: Profile, itemId: string, to?: StoreId, at?: number): boolean {
   const from = storeOf(p, itemId);
   if (!from || tradeLocked.has(itemId)) return false;
   const into = to ?? otherStore(from);
   if (into === from || isFull(p, into)) return false;
   const it = p[from].find((i) => i.id === itemId)!;
   p[from] = p[from].filter((i) => i !== it);
-  p[into].unshift(it);
+  intoCell(p, into, it, at);
   saveProfile(p);
   return true;
+}
+
+/** `it` put into `store`, in cell `at` where that's empty (the cells as they stand, so it's free of him), else the
+ *  first free cell as the profile is saved. */
+function intoCell(p: Profile, store: StoreId, it: Item, at?: number): void {
+  const cells = cellsOf(p, store);
+  p[store].unshift(it);
+  if (at !== undefined) (p.cells ??= {})[store] = putInCell(cells, it.id, at);
 }
 
 /** Two items of the two stores exchanged (an item dropped onto one of the other store's at the chest): each takes the
@@ -275,6 +306,8 @@ export function exchangeItems(p: Profile, itemId: string, ontoId: string): boole
   const it = p[from][at];
   p[from][at] = p[into][ontoAt];
   p[into][ontoAt] = it;
+  // (each in the cell the other left)
+  arrange(p, new Map([[itemId, ontoId], [ontoId, itemId]]));
   saveProfile(p);
   return true;
 }
@@ -309,6 +342,7 @@ export function bankItems(p: Profile, items: Item[]): { inventory: number; stash
   const placed = placeBanked(p, items, byValue, RUN.stores, tradeLocked);
   p.inventory = placed.inventory;
   p.stash = placed.stash;
+  arrange(p, placed.took);
   p.records.banked += items.length;
   saveProfile(p);
   emit('spoilsBanked');

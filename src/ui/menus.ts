@@ -14,8 +14,8 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
-import { otherStore, type StoreId } from '../loot/stores';
+import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
+import { itemsByCell, otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, floorOpen, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
@@ -30,7 +30,7 @@ import { renderAttributes } from './attributes';
 import { initStoreSplit } from './storeSplit';
 import { initWhatsNew, seeWhatsNew } from './whatsNew';
 import { lobbyStowed, watchLobbyStowed } from './lobbyStowed';
-import { initStashFilter, renderStashFilter, openStashFilter, sortStash, matchesFilter } from './stashFilter';
+import { initStashFilter, renderStashFilter, openStashFilter, sortStash, matchesFilter, filterSet } from './stashFilter';
 import { setVolumes, sfx, volumeSettings, type Volumes } from '../core/audio';
 import { isTouch } from './touch';
 import { perfHudSize, setPerfHudSize, type PerfHudSize } from './perfHud';
@@ -417,11 +417,13 @@ export function initMenus(h: MenuHooks): void {
       e.preventDefault();
       const onto = itemUnder(e.target);
       if (!drag || !takesDrop(into, onto)) return;
-      if (drag.from === 'equip') unequip(G.profile, drag.slot, into);
+      // (an empty cell let go on is where it goes; anywhere else, the first free)
+      const at = cellUnder(e.target);
+      if (drag.from === 'equip') unequip(G.profile, drag.slot, into, at);
       else if (onto && isFull(G.profile, into)) {
         if (STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
       }
-      else moveItem(G.profile, drag.item.id, into);
+      else moveItem(G.profile, drag.item.id, into, at);
       sfx.click();
       endDrag();
       changed();
@@ -1036,8 +1038,8 @@ export function renderMenu(recompute = true): void {
   if (recompute) G.player.recomputeStats(p.equipped);
   renderAttributes($('#stats'));
 
-  // the inventory, and the stash (shown at the chest alone; sorted: rarity desc, then power; the stat filter moves its
-  // matches first)
+  // the inventory, and the stash (shown at the chest alone; each item in its cell, where the player left it: never
+  // sorted, but the stat filter, while one is set, draws its matches first)
   renderStashFilter();
   const eqPower = new Map<Slot, number>();
   for (const slot of SLOTS) {
@@ -1049,7 +1051,8 @@ export function renderMenu(recompute = true): void {
   renderLoadoutEditor();
 }
 
-/** A store's grid: its count, its items' cells and the empty cells after them. */
+/** A store's grid: its count, and its cells, each its item or empty (`Profile.cells`: a move or a bank leaves every
+ *  other item where it stands); with a stat filter set, its matches first and the empty cells after them. */
 function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
   const items = G.profile[store], size = RUN.stores[store];
   const asked = exchanging && storeOf(G.profile, exchanging.id) === otherStore(store) ? ' · tap to exchange' : '';
@@ -1057,18 +1060,23 @@ function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
   const grid = $(`#${store}`);
   // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
   if (grid.dataset.kitKeyed === undefined) grid.dataset.kitKeyed = '';
-  const sorted = sortStash(items);
+  const empty = (emptyCells[store] ??= []);
+  const inCells = STORE_CELLS.kept && !filterSet();
+  const shown: (Item | null)[] = inCells ? itemsByCell(items, cellsOf(G.profile, store)) : sortStash(items);
+  for (let i = shown.length; i < size; i++) shown.push(null);
   const cells: HTMLElement[] = [];
-  for (const it of sorted) {
+  shown.forEach((it, at) => {
+    if (!it) {
+      cells.push(empty[at] ??= emptyCell(at));
+      return;
+    }
     const d = stashCells.get(it) ?? stashCell(it);
     const eqp = eqPower.get(it.slot);
     const names = 'sitem' + (newIds.has(it.id) ? ' new' : '') + (eqp === undefined || itemPower(it) > eqp ? ' up' : '')
       + (matchesFilter(it) ? '' : ' filtered') + (it === exchanging ? ' exchanging' : '');
     if (d.className !== names) d.className = names;
     cells.push(d);
-  }
-  const empty = (emptyCells[store] ??= []);
-  for (let i = sorted.length; i < size; i++) cells.push(empty[i] ??= emptyCell());
+  });
   // (remove departed cells first: otherwise removing cell #0 shifts all the remaining cells via `insertBefore`)
   const keep = new Set<Element>(cells);
   for (let i = grid.children.length - 1; i >= 0; i--) {
@@ -1129,6 +1137,18 @@ function exchangeFrom(it: Item): boolean {
   return done;
 }
 
+/** The empty cell `target` is, by its place in its grid (none: an item's cell or the grid's gaps). */
+function cellUnder(target: EventTarget | null): number | undefined {
+  // (a filter draws its matches first, so a cell's place in the grid is no cell of the store's then)
+  if (!(target instanceof HTMLElement) || target.dataset.cell === undefined || target.dataset.item) return undefined;
+  if (!STORE_CELLS.kept || filterSet()) return undefined;
+  return Number(target.dataset.cell);
+}
+
+/** whether each store item is drawn in its own cell (`lab storecells --canary` turns it off: the grid sorted by
+ *  rarity, then power, as it was drawn before cells were kept) */
+export const STORE_CELLS = { kept: true };
+
 /** The id of the store item whose cell `target` is in, or null (an empty cell, the grid's gaps). */
 function itemUnder(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null;
@@ -1143,9 +1163,10 @@ function itemUnder(target: EventTarget | null): string | null {
 const stashCells = new WeakMap<Item, HTMLElement>();
 const emptyCells: Partial<Record<StoreId, HTMLElement[]>> = {};
 
-/** An empty cell of a store. */
-function emptyCell(): HTMLElement {
+/** An empty cell of a store, the `at`th of its grid (an item dropped on it goes there). */
+function emptyCell(at: number): HTMLElement {
   const d = document.createElement('div');
+  d.dataset.cell = String(at);
   d.className = 'sitem';
   d.style.cursor = 'var(--cursor)';
   return d;

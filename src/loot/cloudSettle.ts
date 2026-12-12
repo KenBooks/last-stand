@@ -25,9 +25,9 @@ function ordered(value: unknown): unknown {
   return Object.fromEntries(keys.map((key) => [key, ordered(record[key])]));
 }
 
-/** A hero's gear in both stores as one set: loading him shares it out between the inventory and the stash by value
- *  and writes him at once (src/loot/stores.ts; a save from before the split has no inventory), so which store holds
- *  a piece, and in what order, is no progress. */
+/** A hero's gear in both stores as one set: loading him trims his stores and writes him at once
+ *  (src/loot/stores.ts; a save from before the split has no inventory), so which store holds a piece, in what order
+ *  and in which cell (`Profile.cells`), is no progress. */
 function gearOf(profile: Record<string, unknown>): string[] {
   const store = (key: string): unknown[] => (Array.isArray(profile[key]) ? profile[key] as unknown[] : []);
   return [...store('inventory'), ...store('stash')].map((item) => JSON.stringify(ordered(item))).sort();
@@ -43,6 +43,7 @@ function progressOf(name: string, value: string): string {
     profile.gear = gearOf(profile);
     delete profile.inventory;
     delete profile.stash;
+    delete profile.cells;
     return JSON.stringify(ordered(profile));
   } catch {
     return value;
