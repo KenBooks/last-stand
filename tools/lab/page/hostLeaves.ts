@@ -7,6 +7,7 @@ import { fight, fightRole, role } from '../../../src/net/role';
 import { hostsRoom, leaveRoom, session } from '../../../src/net/session';
 import { handoverFaults } from '../../../src/net/hostHandover';
 import { fightServer } from '../../../src/net/fightServer';
+import { MACHINE } from '../../../src/net/machinePower';
 import type { Lab } from './lab';
 
 /** What a game knows of its room, its host and the run's fight. */
@@ -24,6 +25,8 @@ export interface HostLeavesState {
   partners: string[];
   /** whether every hero it shows wears a colour none of the others does */
   coloursApart: boolean;
+  /** what this game last told the relay of its machine (ms; null nothing yet) */
+  machineSaid: number | null;
   /** whether the room's fight server is in the room as this game knows it */
   serverIn: boolean;
   /** this run's fight: this game's part in it, whether it's the server's */
@@ -57,6 +60,7 @@ export function hostLeavesState(): HostLeavesState {
     slot: G.player.slot,
     partners: [...session.peers.values()].map((peer) => `${peer.tag} ${peer.slot}`).sort(),
     coloursApart: colours.every((colour) => colour !== null) && new Set(colours).size === colours.length,
+    machineSaid: MACHINE.said,
     serverIn: fightServer.id !== '',
     fightRole: fightRole(),
     onServer: fight.server,
@@ -71,6 +75,11 @@ export function hostLeavesState(): HostLeavesState {
 /** The canary's fault: the room broken up as its host leaves, as it was before it was handed on. */
 export function hostLeavesBreakUp(_lab: Lab, fault: { on: boolean }): void {
   handoverFaults.breakUp = fault.on;
+}
+
+/** What this game says of its machine as it next joins a room (ms; null: its own measure). */
+export function hostLeavesMachine(_lab: Lab, said: { ms: number | null }): void {
+  MACHINE.sayInstead = said.ms;
 }
 
 /** The host's Start pressed. */

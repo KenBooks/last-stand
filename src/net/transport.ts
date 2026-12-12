@@ -23,6 +23,8 @@ export interface Link {
   leave(): void;
   /** whether the relay hands a room on as its host leaves (`heir` with the leave: net/hostHandover.ts) */
   handsOn(): boolean;
+  /** this machine's measure (ms, net/machinePower.ts) told the relay, which hands the room to a machine fit to host it */
+  power(ms: number): void;
   /** whether the relay vouches for `peer` as our fight server (`server/relay/fights.mjs`): a game takes the server's
    *  word from no other peer, whatever its hello says */
   isServer(peer: string): boolean;
@@ -162,6 +164,8 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
   /** the peers the relay vouches for as our fight server, the relay's version, a host's ask on its way */
   const servers = new Set<string>();
   let relayVersion = 0;
+  /** what this game last said of its machine (ms; 0 nothing yet), said again on every hi: a restarted relay forgot it */
+  let powerSaid = 0;
   let fightAsked: ((answer: FightAnswer) => void) | null = null;
   const host = new URL(server).host;
   watchServer(host);
@@ -180,6 +184,10 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
       leave() { left = true; for (const t of missing.values()) clearTimeout(t); missing.clear(); netLog('left the room'); ws?.close(LEFT_CODE, 'left'); },
       isServer: (peer) => servers.has(peer),
       handsOn: () => relayVersion >= HEIRS_RELAY,
+      power(ms) {
+        powerSaid = ms;
+        if (relayVersion >= HEIRS_RELAY) toServer({ t: 'power', ms });
+      },
       askFight() {
         if (relayVersion < FIGHTS_RELAY) return Promise.resolve({ ok: false, why: 'old relay' });
         fightAsked?.({ ok: false, why: 'asked again' });
@@ -235,8 +243,9 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
             sock.close();
             return;
           }
-          // (a host's password, set on every hi: a restarted relay has forgotten it)
+          // (a host's password, set on every hi: a restarted relay has forgotten it, as it has the machine's measure)
           if (opening?.password) toServer({ t: 'lock', pw: opening.password });
+          if (powerSaid && relayVersion >= HEIRS_RELAY) toServer({ t: 'power', ms: powerSaid });
           // (the peers already there are met once the session has its handlers on the link, after it's resolved)
           if (!opened) {
             opened = true; resolve(link); setTimeout(() => sock.onmessage(text, at), 0);
@@ -324,6 +333,7 @@ function localLink(code: string): Link {
     isServer: (peer) => servers.has(peer),
     // (no relay to hand a room on: its host gone, the room breaks up, as on a relay before it could)
     handsOn: () => false,
+    power() {},
     askFight: () => Promise.resolve({ ok: false, why: 'local' }),
   };
 }

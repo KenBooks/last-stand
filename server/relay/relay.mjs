@@ -6,6 +6,8 @@
 //   relay -> game  { t: 'hi', self, peers, v } on joining (v: what this relay can do, 2 with rooms.mjs), { t: 'join', p },
 //                  { t: 'leave', p, host? }, { ch, d, from }: a room's host gone, `host` the peer that holds it now
 //   game <-> relay { t: 'ping', n } / { t: 'pong', n } the game's round trip
+//   game -> relay  { t: 'power', ms }             its machine's measure, for who takes the room as its host leaves
+//                                                 (heirs.mjs)
 //   GET /health                                   200 "ok"
 //   GET /rooms?app=<app>                          the public rooms of the page's site (rooms.mjs)
 //   ws(s)://host/agent/open, /agent/join          an agent invited into a preview's game (agents.mjs): never co-op's
@@ -17,13 +19,14 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { agentRooms, DEFAULT_AGENT_ORIGINS } from './agents.mjs';
 import { fightRooms } from './fights.mjs';
+import { heirAmong, powerOf } from './heirs.mjs';
 import {
   addressOf, cardOf, hashPassword, LISTS_PER_MINUTE, listRooms, openingOf, passwordFits, passwordOf, PerMinute, siteOf,
   TRIES_PER_MINUTE,
 } from './rooms.mjs';
 
 /** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs), 3 a fight server
- *  (fights.mjs) */
+ *  (fights.mjs), 4 a room handed on as its host leaves (heirs.mjs) */
 export const RELAY_VERSION = 4;
 
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
@@ -53,7 +56,8 @@ const LEFT = new Set([1000, 1005]);
 /**
  * Starts a relay on `port` (0: any free one). `origins` the pages it takes, `grace` how long a dropped peer is held
  * (ms). `faults` are the lab's canaries alone, never set by the deploy: `anyPassword` lets any password in,
- * `listPrivate` lists private rooms. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
+ * `listPrivate` lists private rooms, `heirByJoin` hands a room to the player in it longest whatever his machine
+ * or his way to the relay. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
  * builds, never production's), `agentTtl` how long an invitation's code is good unjoined (ms), `fightToken` the
  * token our fight server proves itself with (fights.mjs; '' none, no server let in), `ping` how often every socket is
  * pinged, one that answered none since the last closed (ms). Resolves to the HTTP server once it listens.
@@ -176,12 +180,14 @@ export function startRelay({
     });
   }
 
-  /** The player a room passes to as its host leaves: the one in it longest whose socket is open, else the one in it
-   *  longest ('' none: only its fight server, or nobody, is left). */
+  /** The player a room passes to as its host leaves (heirs.mjs: his machine fit to run its fight, the least round
+   *  trip, the one in it longest; '' none: only its fight server, or nobody, is left). */
   function heirOf(room) {
-    const players = [...room.peers].filter(([, peer]) => !peer.fight);
-    const open = players.find(([, peer]) => peer.ws);
-    return (open ?? players[0])?.[0] ?? '';
+    const players = [...room.peers].filter(([, peer]) => !peer.fight)
+      .map(([id, peer]) => ({ id, open: Boolean(peer.ws), power: peer.power ?? null, rtt: peer.rtt ?? null }));
+    // (our fight server in the room runs its fights: no player's machine does)
+    const serverFights = [...room.peers.values()].some((peer) => peer.fight && peer.ws);
+    return heirAmong(players, { serverFights, byJoin: Boolean(faults.heirByJoin) });
   }
 
   function dropIfEmpty(key, room) { if (!room.peers.size && rooms.get(key) === room) rooms.delete(key); }
@@ -219,7 +225,14 @@ export function startRelay({
     ws.send(JSON.stringify(servers.length ? { ...hi, fs: servers } : hi));
     const bucket = { msgs: RATE.msgs * 2, bytes: RATE.bytes * 2, at: Date.now() };
     ws.alive = true;
-    ws.on('pong', () => { ws.alive = true; });
+    // (each pong timed: the round trip a room's heir is judged by, heirs.mjs; the first asked for at once)
+    ws.on('pong', () => {
+      ws.alive = true;
+      const trip = Date.now() - ws.pingedAt;
+      if (peer.ws === ws && Number.isFinite(trip)) peer.rtt = peer.rtt == null ? trip : peer.rtt * 0.7 + trip * 0.3;
+    });
+    ws.pingedAt = Date.now();
+    ws.ping();
     ws.on('message', (raw, binary) => {
       const now = Date.now(), dt = (now - bucket.at) / 1000; bucket.at = now;
       bucket.msgs = Math.min(RATE.msgs * 2, bucket.msgs + dt * RATE.msgs) - 1;
@@ -230,6 +243,7 @@ export function startRelay({
       // (the game's own ping, answered straight back for its round trip)
       if (m?.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', n: m.n })); return; }
       if (m?.t === 'lock' || m?.t === 'card') { void fromHost(room, id, m); return; }
+      if (m?.t === 'power') { peer.power = powerOf(m); return; }
       // (the host's ask for its fights on our server, answered by the service: fights.mjs)
       if (m?.t === 'fight?') {
         if (room.meta?.owner === id) fights.ask(room, key, (answer) => send(peer, JSON.stringify(answer)));
@@ -263,7 +277,12 @@ export function startRelay({
 
   // a socket that stops answering pings is closed (and its peer leaves after the grace); old counts let go
   const pinger = setInterval(() => {
-    for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+    for (const ws of wss.clients) {
+      if (!ws.alive) { ws.terminate(); continue; }
+      ws.alive = false;
+      ws.pingedAt = Date.now();
+      ws.ping();
+    }
     tries.prune();
     lists.prune();
     agents.tick();

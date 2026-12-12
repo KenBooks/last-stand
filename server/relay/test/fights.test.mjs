@@ -122,15 +122,16 @@ test('the service\'s refusal reaches the host with its reason', async () => {
 });
 
 test('no server peer gets into a room whose host never asked, nor one without the token', async () => {
+  // (the service in before the host's ask, as in play: started as the host asked, the relay might read the ask first)
+  const fights = await service();
+  answering(fights, { ok: true });
   const code = newCode();
   const host = game(code, 'h', '&host=1');
   await host.t('hi');
   const unasked = listen(new WebSocket(`ws://${base}/room/${APP}/${code}?id=srv&fs=1`));
   await assert.rejects(unasked.opened);
-  const fights = await service();
-  answering(fights, { ok: true });
   host.send({ t: 'fight?' });
-  await host.t('fight');
+  assert.equal((await host.t('fight')).ok, true, 'the service never took the room');
   const forged = await serverPeer(code, 'srv', 'a-players-guess');
   assert.equal(await forged.closed, 4003);
   for (const socket of [host, fights]) socket.ws.close();

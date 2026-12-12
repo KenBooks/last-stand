@@ -42,6 +42,7 @@ const $ = (s: string): HTMLElement => document.querySelector<HTMLElement>(s)!;
 // and the graph's time)
 export { perfClock } from '../core/perfClock';
 import { perfClock } from '../core/perfClock';
+import { jsBench } from '../perf/jsBench';
 import { shownBox } from './kit/press';
 
 /** One frame: rAF time, interval since the previous one, our total / update / render time,
@@ -402,15 +403,6 @@ function longFramesText(): string[] {
   if (!longFramesSeen()) return ['Long frames: not reported by this browser'];
   const worst = [...longFrames].sort((a, b) => b.frame.duration - a.frame.duration).slice(0, 6);
   return [`Long frames (50 ms+, the main thread's work in them, ms): ${longFrames.length} in the window`, ...worst.map(longFrameLine)];
-}
-
-/** A fixed CPU workload: how fast this machine runs our kind of JS right now (ms). */
-function jsBench(): number {
-  const a = new Float32Array(4096);
-  const t = perfClock.now();
-  for (let r = 0; r < 120; r++) for (let i = 0; i < a.length; i++) a[i] = a[i] * 0.98 + Math.sin(i * 0.01 + r);
-  const ms = perfClock.now() - t;
-  return a[7] > 1e9 ? -1 : ms;   // reads the result so the loop can't be optimised away
 }
 
 function report(): string {

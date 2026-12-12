@@ -22,6 +22,7 @@ import { fight, fightHost, readying, role } from './role';
 import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
 import { serverGoneMidRun } from './fightTakeover';
 import { handedOn, handoverNote, runHandedOn } from './hostHandover';
+import { reportMachine } from './machinePower';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
 import { followedInto, inOwnHouse } from '../game/home';
@@ -432,6 +433,7 @@ export function leaveRoom(): void {
   clearPendingRoom();
   if (link) { link.send('ctl', { t: 'bye' }); link.leave(); }
   link = null;
+  reportMachine(null);
   // the lobby floor is the host's: a guest leaving it leaves what's there (the host keeps it)
   if (session.status === 'joined') clearGround();
   setGroundNet(null);
@@ -489,6 +491,8 @@ function wire(l: Link): void {
     if (role.current === 'guest' || session.status === 'joining') send('hello', hello(), peer);
   });
   l.onLeave((peer, heir) => peerLeft(peer, heir));
+  // (the relay told how fit this machine is to host the room, as its host may leave: net/machinePower.ts)
+  reportMachine(l);
   l.onMessage((ch, data, from, at) => {
     const m = data as Record<string, unknown>;
     if (ch === 'hello') onHello(from, m);

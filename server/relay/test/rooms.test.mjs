@@ -219,6 +219,25 @@ test('a host who leaves hands the room to the player in it longest', async () =>
   first.ws.close();
 });
 
+test('a host who leaves hands the room to a player whose machine runs its fight, not one too slow', async () => {
+  const { code, host } = await openRoom({ max: 3 });
+  const slow = connect(code, 'p1');
+  await slow.t('hi');
+  await sleep(20);
+  const fast = connect(code, 'p2');
+  await fast.t('hi');
+  await slow.t('join');
+  // (each game's measure of its machine: the one in the room longest five times slower)
+  slow.send({ t: 'power', ms: 50 });
+  fast.send({ t: 'power', ms: 10 });
+  await sleep(20);
+  host.ws.close(1000, 'left');
+  assert.equal((await slow.t('leave')).host, 'p2', 'the room went to the slow machine, by the order joined');
+  assert.equal((await fast.t('leave')).host, 'p2');
+  slow.ws.close();
+  fast.ws.close();
+});
+
 test('a joiner whose socket dropped keeps its place for the grace', async () => {
   await withGrace(LONG_GRACE, async () => {
     const { code, host } = await openRoom({ max: 2 });
