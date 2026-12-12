@@ -13,6 +13,7 @@ import { WholeTrack, type Track } from '../../../src/core/musicTrack';
 import { checkJoins, cleanJoin, type Lateness, type Samples } from '../../music/joins';
 import { Ears } from './musicTap';
 import { FetchLog, hrefOf } from './fetchLog';
+import { forgetMusicBytes } from '../../../src/core/musicBytes';
 import quietBeginnings from '../../../src/audio/music/quiet-beginnings.mp3?url';
 import shadowedDusk from '../../../src/audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../../../src/audio/music/sunlit-battle.mp3?url';
@@ -47,6 +48,12 @@ const VISIT_FADE: Fade = { in: 0.05, out: 0.05 };
 const HELD_MS = 5000;
 /** the most a streamed track schedules past the audio's clock (s: a chunk's 3 s and the 1 s it's scheduled ahead) */
 const MOST_SCHEDULED_S = 4.2;
+/** a lap's two parts (s): played from just past the loop's start, then from this far before its end on through the
+ *  seam, as long as each part plays once heard */
+const LAP_INTO_LOOP = 0.5;
+const LAP_BEFORE_END = 2.5;
+const LAP_FIRST_S = 10;
+const LAP_SEAM_S = 6;
 /** how late the canary reads every other chunk (samples) */
 const CANARY_LATE = 37;
 /** the rate the chunks are decoded at for their joins (their own: none resampled) */
@@ -98,6 +105,8 @@ function decodedBytes(track: Track): number {
 /** A visit to `track` from its top: stepped until heard, then `VISIT_S` more, then let go. */
 async function visit(ctx: AudioContext, track: Track, urls: string[]): Promise<Visit> {
   const hrefs = new Set(urls.map(hrefOf));
+  // (measured as a first visit: the page keeps every file it fetched, src/core/musicBytes.ts)
+  forgetMusicBytes();
   const fetched = new FetchLog((url) => hrefs.has(url));
   const ears = new Ears();
   const began = window.__labClock.realNow();
@@ -168,6 +177,67 @@ async function heldLine(ctx: AudioContext, track: Track, problems: string[]): Pr
   }
 }
 
+/** Stepped as the game steps a wanted track until it's heard, then `seconds` more; whether it was heard. */
+async function playFor(ctx: AudioContext, track: Track, ears: Ears, seconds: number): Promise<boolean> {
+  if ((await untilHeard(ctx, track, ears)) === null) return false;
+  const until = window.__labClock.realNow() + seconds * 1000;
+  while (window.__labClock.realNow() < until) {
+    track.load(ctx);
+    track.step(ctx, STEP_MS / 1000, true, VISIT_FADE);
+    await realWait(STEP_MS);
+  }
+  return true;
+}
+
+/**
+ * A lap of the loop played as its two ends: from just past its start until the chunks there are let go, then from
+ * just before its end on through the seam into those chunks again, which must not be fetched again (held as they
+ * came). With `letGoBetween`, the canary, the files fetched are let go between the two, as before they were kept.
+ */
+async function lapLine(ctx: AudioContext, id: TrackId, chunks: Chunks, letGoBetween: boolean): Promise<Lap> {
+  const track = new StreamedTrack(id, chunks, () => undefined);
+  const hrefs = new Set(chunks.urls.map(hrefOf));
+  // (from none kept, so the lap's own first part fetches what its second must not fetch again)
+  forgetMusicBytes();
+  const fetched = new FetchLog((url) => hrefs.has(url));
+  const ears = new Ears();
+  const [loopStart, loopEnd] = chunks.manifest.loop.map((frame) => frame / chunks.manifest.rate);
+  try {
+    track.leftAt(ctx, loopStart + LAP_INTO_LOOP);
+    const first = await playFor(ctx, track, ears, LAP_FIRST_S);
+    if (letGoBetween) forgetMusicBytes();
+    track.leftAt(ctx, loopEnd - LAP_BEFORE_END);
+    const seam = await playFor(ctx, track, ears, LAP_SEAM_S);
+    // (through the seam: back in the loop's first seconds)
+    const crossed = track.position(ctx) < loopStart + LAP_SEAM_S;
+    const again = [...fetched.counts.entries()].filter(([, count]) => count > 1);
+    const names = again.map(([url]) => url.split('/').pop()?.replace(/-[\w-]+\.webm$/, '') ?? url);
+    return { heard: first && seam, crossed, fetchedAgain: names };
+  } finally {
+    fetched.remove();
+    ears.remove();
+    track.dispose(ctx);
+  }
+}
+
+/** What a lap through the seam did. */
+interface Lap {
+  heard: boolean;
+  crossed: boolean;
+  /** the chunks fetched more than once, by name */
+  fetchedAgain: string[];
+}
+
+/** A lap in words, and its problems: not heard, not through the seam (it measured nothing), or a chunk fetched
+ *  again. */
+function judgeLap(id: TrackId, lap: Lap, problems: string[]): string {
+  if (!lap.heard) problems.push(`${id}'s lap wasn't heard`);
+  if (!lap.crossed) problems.push(`${id}'s lap never came through its seam: it measured nothing`);
+  if (lap.fetchedAgain.length) problems.push(`${id}'s lap fetched ${lap.fetchedAgain.join(', ')} again`);
+  const again = lap.fetchedAgain.length ? `${lap.fetchedAgain.length} chunks fetched again` : 'no chunk fetched again';
+  return `a lap through the seam: ${lap.crossed ? 'through it' : 'never through it'}, ${again}`;
+}
+
 /** A visit in words, and its problems against the budgets. */
 function judgeVisit(id: TrackId, visited: Visit, problems: string[]): string {
   const kb = (bytes: number) => `${(bytes / 1024).toFixed(0)} KB`;
@@ -222,7 +292,12 @@ export async function musicStream(lab: Lab, options: MusicStreamOptions): Promis
     lines.push(`  ${judgeVisit(id, await visit(ctx, streamed, chunks.urls), problems)}`);
     const held = new StreamedTrack(id, chunks, () => problems.push(`${id}: a chunk wouldn't decode`));
     lines.push(`  ${await heldLine(ctx, held, problems)}`);
+    lines.push(`  ${judgeLap(id, await lapLine(ctx, id, chunks, false), problems)}`);
     if (!options.canary) continue;
+    const lapProblems: string[] = [];
+    judgeLap(id, await lapLine(ctx, id, chunks, true), lapProblems);
+    const lapCaught = lapProblems.some((problem) => problem.includes('again'));
+    lines.push(canaryLine('the chunks\' bytes let go between the lap\'s two parts', lapCaught, problems));
     const late = await joinsLine(id, chunks, (index) => (index % 2 === 1 ? CANARY_LATE : 0));
     lines.push(canaryLine(`every other chunk ${CANARY_LATE} samples late`, !late.clean, problems));
     const wholeProblems: string[] = [];

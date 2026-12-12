@@ -9,6 +9,8 @@ export function hrefOf(url: string): string {
 /** The bytes of each address `wanted` takes, fetched while it's on, by address. */
 export class FetchLog {
   readonly bytes = new Map<string, number>();
+  /** how many times each was fetched */
+  readonly counts = new Map<string, number>();
   private readonly original = window.fetch;
 
   constructor(private readonly wanted: (url: string) => boolean) {
@@ -16,7 +18,9 @@ export class FetchLog {
     window.fetch = async function fetchLogged(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
       const response = await log.original.call(window, input, init);
       const url = hrefOf(input instanceof Request ? input.url : String(input));
-      if (log.wanted(url)) log.bytes.set(url, (await response.clone().arrayBuffer()).byteLength);
+      if (!log.wanted(url)) return response;
+      log.counts.set(url, (log.counts.get(url) ?? 0) + 1);
+      log.bytes.set(url, (await response.clone().arrayBuffer()).byteLength);
       return response;
     };
   }

@@ -7,6 +7,7 @@
 // A chunk is fetched as any file is (the service worker keeps it once fetched: offline, what was heard plays).
 import type { ChunkManifest, TrackId } from '../data/music';
 import { Track, type Piece } from './musicTrack';
+import { musicBytes } from './musicBytes';
 
 const MANIFESTS = import.meta.glob<ChunkManifest>('../audio/music/*/chunks.json', { eager: true, import: 'default' });
 const CHUNK_URLS = import.meta.glob<string>('../audio/music/*/*.webm', {
@@ -236,9 +237,8 @@ export class StreamedTrack extends Track {
   private async fetchChunk(ctx: BaseAudioContext, index: number): Promise<AudioBuffer | null> {
     let data: ArrayBuffer;
     try {
-      const response = await fetch(this.chunks.urls[index]);
-      if (!response.ok) throw new Error(`${response.status}`);
-      data = await response.arrayBuffer();
+      // (fetched once a page: musicBytes.ts)
+      data = await musicBytes(this.chunks.urls[index]);
     } catch {
       this.retryAt = performance.now() + RETRY_MS;
       return null;

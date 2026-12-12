@@ -3,6 +3,7 @@
 // samples come and are played is its kind's: streamed in chunks (`musicStream.ts`), or the whole MP3 decoded (below:
 // the fallback where the browser can't decode Opus).
 import { musicOutput } from './audio';
+import { musicBytes } from './musicBytes';
 import { TRACKS, type Fade, type TrackId } from '../data/music';
 
 /** the music's level under the effects' */
@@ -93,6 +94,12 @@ export abstract class Track {
     this.letGo();
   }
 
+  /** Where it plays from next (s), stopped (for the lab: a lap's seam reached without a minute's wait). */
+  leftAt(ctx: BaseAudioContext, at: number): void {
+    this.stop(ctx);
+    this.offset = at;
+  }
+
   /** Stopped, silenced and let go for good (another kind of track plays it from now on). */
   dispose(ctx: BaseAudioContext): void {
     this.level = 0;
@@ -141,7 +148,8 @@ export class WholeTrack extends Track {
 
   private async fetched(ctx: BaseAudioContext): Promise<void> {
     try {
-      const data = await (await fetch(this.url)).arrayBuffer();
+      // (fetched once a page: musicBytes.ts)
+      const data = await musicBytes(this.url);
       this.buffer = await ctx.decodeAudioData(data);
     } catch {
       // no music, the game plays on without it

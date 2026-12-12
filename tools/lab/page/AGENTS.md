@@ -174,7 +174,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   run past it (`MOST_SCHEDULED_S`). Its MP3 canary passes over the budgets (the whole track fetched and decoded).
   A chunk started at its span's own start is a stalled track started again (the lab's stepped frames hold the page
   as a long task does): allowed where it's the chunk that follows. `music`'s fetches over its round are logged
-  from its start (`fetchLog.ts`): the page's resource timings lose the boot's past their 250 entries.
+  from its start (`fetchLog.ts`): the page's resource timings lose the boot's past their 250 entries. Its lap
+  plays a loop's two ends (10 s from its start, then from 2.5 s before its end on through the seam: a real lap is
+  70 to 104 s) and fails a chunk fetched twice; each visit and lap starts from no file kept (`forgetMusicBytes`), or
+  the visit before had fetched them and the lap read nothing.
 - `navField.ts`: `lab navfield` makes the foes' flow fields through `flowFieldForWasm`, the one way in both sides of
   an A/B export, the player stood at each place and the game's time moved on 0.25 s a field (past a field's refresh,
   so each is made again in the buffers it has, as in play); the time and where he stood are put back and the fields
