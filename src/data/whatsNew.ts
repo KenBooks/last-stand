@@ -61,4 +61,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-11 1337 No cloud save conflict when both sides hold the same progress',
   '2026-12-11 1369 What\'s new: this list, its badge counting what came since you looked',
   '2026-12-12 1390 A fight on our server goes on when the server restarts',
+  '2026-12-12 1391 The room goes on when its host leaves: another player hosts it',
 ];
