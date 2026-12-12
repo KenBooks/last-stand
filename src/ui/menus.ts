@@ -14,8 +14,9 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
-import { roomToWear, slotToSwap } from '../loot/wear';
+import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, roomOf, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
+import { placesOff, slotToSwap } from '../loot/wear';
+import { floatText } from './floaters';
 import { tradeLocked } from '../loot/trade';
 import { itemsByCell, otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, floorOpen, previewDrop } from '../game/groundItems';
@@ -425,7 +426,7 @@ export function initMenus(h: MenuHooks): void {
       if (drag.from === into) placeWithin(G.profile, drag.item.id, onto, at);
       else if (drag.from === 'equip') {
         const wearing = onto ? swapSlot(onto) : null;
-        if (onto && wearing) equipItem(G.profile, onto, wearing, drag.slot);
+        if (onto && wearing) equipItem(G.profile, onto, wearing, { dropped: drag.slot, spare: spareOf(onto) });
         else unequip(G.profile, drag.slot, into, at);
       }
       else if (onto && STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
@@ -890,7 +891,7 @@ function makeEquipSlot(slot: Slot): EquipSlot {
     e.preventDefault();
     if (!drag || !fits()) return;
     if (drag.from === 'equip') swapWorn(G.profile, drag.slot, slot);
-    else { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot); }
+    else { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot, { spare: spareOf(drag.item.id) }); }
     sfx.click();
     endDrag();
     changed();
@@ -910,7 +911,8 @@ function makeEquipSlot(slot: Slot): EquipSlot {
       ? `In the off-hand its damage bonus (the implicit) counts at ${OFFHAND_WEAPON * 100}%<br>${how()}` : how() };
   });
   const doUnequip = () => {
-    if (!state.item || isFull(G.profile, 'inventory')) return;
+    if (!state.item) return;
+    if (isFull(G.profile, 'inventory')) { sayFull('Inventory full'); return; }
     unequip(G.profile, slot);
     hideTooltip();
     sfx.click();
@@ -1135,13 +1137,47 @@ function swapSlot(onto: string): Slot | null {
   return item && slot && wears(item, slot) ? slot : null;
 }
 
-/** Whether the stored `item` put on in `slot` goes on: it fits the slot, and its store has the room for what it
- *  takes off (a two-hander over a one-hander and a shield takes two off: the item's cell and a free one). */
+/** Whether the stored `item` put on in `slot` goes on: it fits the slot, and there's room for what it takes off
+ *  (a two-hander over a one-hander and a shield takes two off: the item's cell and a free one, of its own store or
+ *  the open other: `spareOf`). */
 function wears(item: Item, slot: Slot): boolean {
   const store = storeOf(G.profile, item.id);
   const hands = handsOf(G.profile);
   if (!store || tradeLocked.has(item.id) || !hands.slotsFor(item).includes(slot)) return false;
-  return roomToWear(G.profile.equipped, item, slot, hands, G.profile[store].length, RUN.stores[store]);
+  const spare = spareOf(item.id);
+  const own = roomOf(G.profile, store);
+  return placesOff(G.profile.equipped, item, slot, hands, own, spare && roomOf(G.profile, spare)) !== null;
+}
+
+/** The other store a second piece taken off for the stored item `id` may go to, where it's open (from the owner:
+ *  "should only move to stash if stash is open"): an item of the stash's puts it in the inventory, always open;
+ *  an item of the inventory's in the stash only at the chest, where it shows. */
+function spareOf(id: string): StoreId | undefined {
+  const store = storeOf(G.profile, id);
+  if (store === 'stash') return 'inventory';
+  return store === 'inventory' && atChest() ? 'stash' : undefined;
+}
+
+/** What's full where a stored item can't go on for want of a cell: its store, and the open other one. */
+function fullFor(it: Item): string {
+  const store = storeOf(G.profile, it.id) ?? 'inventory';
+  return spareOf(it.id) ? 'Inventory and stash full' : `${titled(store)} full`;
+}
+
+/** A store's name as a message begins with it. */
+const titled = (store: StoreId): string => store[0].toUpperCase() + store.slice(1);
+
+/** whether a click refused for want of a cell says so over the hero (`lab wearswaps --canary silent`: off, as
+ *  before, which its click steps must catch) */
+export const SAY_FULL = { on: true };
+
+/** `text` said over the hero, as the floor says a pickup with no room (`Inventory full`, `game/groundItems.ts`;
+ *  from the owner, of a worn piece clicked with the inventory full: "need a message"). */
+function sayFull(text: string): void {
+  if (!SAY_FULL.on) return;
+  floatText(G.player.pos.x, 2.6, G.player.pos.z, text, 'info', '#ffcf70');
+  // (the knock a skill not ready gives: a soft no)
+  sfx.denied('cooldown');
 }
 
 /** Whether the item dragged now, let go on its own store's grid onto `onto` (an item's id; null or none: an empty
@@ -1235,10 +1271,19 @@ function stashCell(it: Item): HTMLElement {
   d.firstElementChild?.setAttribute('data-kit-svg', iconMarkup);
   bindSlotFocus(d, it.slot);
   bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: cellFoot(it) }));
-  const equip = () => { newIds.delete(it.id); equipItem(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
+  const equip = () => {
+    if (!wears(it, slotToWear(G.profile, it))) { sayFull(fullFor(it)); return; }
+    newIds.delete(it.id);
+    equipItem(G.profile, it.id, undefined, { spare: spareOf(it.id) });
+    hideTooltip();
+    sfx.click();
+    changed();
+  };
   const throwOut = () => { newIds.delete(it.id); toss(discard(G.profile, it.id)); };
   // (at the chest: to the other store, or nothing where it's full; the touch sheet's Move says which)
   const move = () => {
+    const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
+    if (isFull(G.profile, into)) { sayFull(`${titled(into)} full`); return; }
     if (!moveItem(G.profile, it.id)) return;
     newIds.delete(it.id);
     hideTooltip();
@@ -1275,7 +1320,7 @@ function stashCell(it: Item): HTMLElement {
 /** What a store item's card says at its foot: what a click, a right-click and a drag do with it where it's shown. */
 function cellFoot(it: Item): string {
   const equip = wears(it, slotToWear(G.profile, it)) ? 'Click, right-click or drag to equip'
-    : `Equipping it takes off two items: your ${storeOf(G.profile, it.id) ?? 'inventory'} needs a free slot`;
+    : `Equipping it takes off two items: ${fullFor(it)}, free a slot first`;
   return `${equip}${moveFoot(it)}`;
 }
 

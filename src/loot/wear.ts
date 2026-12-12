@@ -2,7 +2,7 @@
 // profile, no storage), so `npm run loot:test` holds every way of wearing gear (wear.test.ts). From the owner: "it
 // should also be possible to equip two handed instead of one handed and shield... as long as there is space to take
 // off 2 items (1 available slot, 1 replacing current)", "and vice versa", and of a worn item dragged onto a stored
-// one: "we need swap without free slot".
+// one: "we need swap without free slot"; of the second piece off: "should only move to stash if stash is open".
 import type { Item, Slot } from '../types';
 
 /** The gear worn, by slot. */
@@ -26,12 +26,22 @@ export function takenOff(worn: Worn, item: Item, slot: Slot, hands: Hands): Slot
   return slots;
 }
 
-/** Whether a store holding `held` items of `size` takes what `item`, one of them, put on in `slot` takes off: the
- *  item's own cell is freed, so one comes off with no room, two need a free cell. */
-export function roomToWear(worn: Worn, item: Item, slot: Slot, hands: Hands, held: number, size: number): boolean {
-  // (one off for one on never grows the store: taken even by an over-full one, an old build's bank)
-  const off = takenOff(worn, item, slot, hands).length;
-  return off <= 1 || held - 1 + off <= size;
+/** A store's fill: the items it holds and how many it may. */
+export interface Room {
+  held: number;
+  size: number;
+}
+
+/** Where each piece `item` put on in `slot` takes off goes, in `takenOff`'s order: `own`, the store the item came
+ *  from, or `spare`, the other store where it's open (the stash at the chest alone; the inventory always). The
+ *  first goes into the item's own cell, freed, so one comes off with no room (even into an over-full store, an old
+ *  build's bank); a second into a free cell of its own store, else of the open other one. Null: no room for it. */
+export function placesOff(worn: Worn, item: Item, slot: Slot, hands: Hands, own: Room, spare?: Room):
+  ('own' | 'spare')[] | null {
+  const off = takenOff(worn, item, slot, hands);
+  if (off.length <= 1) return off.map(() => 'own');
+  if (own.held < own.size) return ['own', 'own'];
+  return spare && spare.held < spare.size ? ['own', 'spare'] : null;
 }
 
 /** The slot a stored item `onto` is put on in, so that the worn item in `dragged` comes off for it (a worn item

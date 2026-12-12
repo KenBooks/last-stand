@@ -188,17 +188,15 @@ async function reload(lab: Lab, problems: string[]): Promise<string> {
   return `loaded again: ${countShifted(before, after, '')} items moved`;
 }
 
-/** how many commons of level 1 are rolled for one weaker than every planted item before giving up */
-const WEAKEST_TRIES = 50;
-
-/** A common of level 1 that ranks below every one of `others` (its stats roll at random, so rolled till it does). */
+/** A common of level 1 with no stats, which ranks below every one of `others` (a roll's stats are random: one rolled
+ *  till it ranked below every planted item failed to in 50 rolls once). Checked, as a planted item could tie it. */
 function weakerThanAll(others: Item[]): Item {
-  for (let attempt = 0; attempt < WEAKEST_TRIES; attempt++) {
-    const rolled = makeItem({ slot: 'ring', rarity: 'common', cls: G.player.cls, ilvl: 1 });
-    const candidate = { ...rolled, id: 'lab-cells-weakest' };
-    if (others.every((it) => byValue(it, candidate) < 0)) return candidate;
+  const rolled = makeItem({ slot: 'ring', rarity: 'common', cls: G.player.cls, ilvl: 1 });
+  const weakest = { ...rolled, stats: {}, id: 'lab-cells-weakest' };
+  if (others.some((it) => byValue(it, weakest) >= 0)) {
+    throw new Error('storecells: a planted item ranks no higher than a bare common');
   }
-  throw new Error(`storecells: no common of level 1 in ${WEAKEST_TRIES} ranked below every planted item`);
+  return weakest;
 }
 
 /** Spoils banked into two full stores: the weakest of everything let go, the newcomer in its cell, the rest still. */

@@ -12,7 +12,7 @@ import type { Player } from '../entities/player';
 type WorldPos = { x: number; y: number; z: number };
 export type FloatKind = 'dmg' | 'crit' | 'head' | 'heal' | 'player' | 'info';
 
-interface Floater { label: Label; x: number; y: number; z: number; t: number; life: number; vx: number; active: boolean }
+interface Floater { label: Label; x: number; y: number; z: number; t: number; life: number; vx: number; active: boolean; text: string }
 interface Anchored { label: Label; at: () => WorldPos | null; clamp: boolean; hides: boolean; underHeroes: boolean }
 
 const floats: Floater[] = [];
@@ -185,7 +185,7 @@ export function floatText(x: number, y: number, z: number, text: string | number
   if (floats.length < MAX_FLOATS) {
     const label = new Label(ORDER.float);
     label.ax = label.ay = 0.5;
-    slot = { label, x: fx, y, z: fz, t: 0, life, vx, active: true };
+    slot = { label, x: fx, y, z: fz, t: 0, life, vx, active: true, text: formatted };
     floats.push(slot);
     floatActiveCount++;
   } else {
@@ -199,6 +199,7 @@ export function floatText(x: number, y: number, z: number, text: string | number
     slot.life = life;
     slot.vx = vx;
     slot.active = true;
+    slot.text = formatted;
   }
 
   if (isNumericFloater(formatted)) {
@@ -382,6 +383,8 @@ export function onLayout(hook: () => void): void { layoutHooks.push(hook); }
 
 /** For a harness (tools/lab): how many numbers and words float now. */
 export const floatersShown = (): number => floatActiveCount;
+/** What the floating texts shown now say (the lab reads a message said over the hero by it). */
+export const floatersSaying = (): string[] => floats.filter((float) => float.active).map((float) => float.text);
 
 export function clearFloaters(): void {
   for (const f of floats) f.label.remove();

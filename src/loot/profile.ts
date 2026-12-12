@@ -24,7 +24,7 @@ import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove
 import { seedPr1349Stash } from './pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
-import { roomToWear, takenOff, type Hands } from './wear';
+import { placesOff, takenOff, type Hands, type Room } from './wear';
 import { forgetSaves, keptSave } from './savesKept';
 
 const KEY = (classId: string, slot?: number) => saveKey(`last-stand.profile.${classId}.v1`, slot);
@@ -242,19 +242,29 @@ export function slotToWear(p: Profile, item: Item): Slot {
   return fitsOffhand(item, cls) && main && !isTwoHanded(main, cls) && !p.equipped.offhand ? 'offhand' : item.slot;
 }
 
+/** A store's fill, for the wearing rules (`wear.ts`). */
+export const roomOf = (p: Profile, store: StoreId): Room => ({ held: p[store].length, size: RUN.stores[store] });
+
 /** A class's hands, for the wearing rules (`wear.ts`). */
 export function handsOf(p: Profile): Hands {
   const cls = CLASSES[p.classId];
   return { twoHanded: (it) => isTwoHanded(it, cls), slotsFor: (it) => slotsFor(p, it) };
 }
 
+/** How a stored item goes on (`equipItem`): `dropped`, the slot whose wearer takes the item's cell where two come off
+ *  (a worn piece dragged onto it lands where it was let go); `spare`, the other store where it's open, for a second
+ *  piece taken off its own store has no room for (the stash at the chest alone; the inventory always). */
+export interface Wearing {
+  dropped?: Slot;
+  spare?: StoreId;
+}
+
 /** An item moved from a store into a slot: what that takes off (the slot's wearer, and a hand it can't share: a
  *  two-hander takes the off-hand off, an off-hand a two-hander) goes into the store it came from, the first into
- *  its cell, the second into the first free one, refused where there's none (`roomToWear`). Without a slot it goes
- *  in its own, except a one-handed weapon fills an empty off-hand next to another one-hander. `dropped`: the slot
- *  whose wearer takes the item's cell where two come off (a worn piece dragged onto it lands where it was let go).
- *  Whether it went on. */
-export function equipItem(p: Profile, itemId: string, to?: Slot, dropped?: Slot): boolean {
+ *  its cell, the second into the first free one, or the open other store's (`placesOff`), refused where there's
+ *  none. Without a slot it goes in its own, except a one-handed weapon fills an empty off-hand next to another
+ *  one-hander. Whether it went on. */
+export function equipItem(p: Profile, itemId: string, to?: Slot, how: Wearing = {}): boolean {
   const store = storeOf(p, itemId);
   // (an item in an open trade's offer stays where it is until the trade is over: loot/trade.ts)
   if (!store || tradeLocked.has(itemId)) return false;
@@ -264,15 +274,19 @@ export function equipItem(p: Profile, itemId: string, to?: Slot, dropped?: Slot)
   const slot = to ?? slotToWear(p, item);
   const hands = handsOf(p);
   if (!hands.slotsFor(item).includes(slot)) return false;
-  if (!roomToWear(p.equipped, item, slot, hands, list.length, RUN.stores[store])) return false;
+  const places = placesOff(p.equipped, item, slot, hands, roomOf(p, store), how.spare && roomOf(p, how.spare));
+  if (!places) return false;
   const slotsOff = takenOff(p.equipped, item, slot, hands);
+  const dropped = how.dropped;
   if (dropped && slotsOff.includes(dropped)) slotsOff.sort((a, b) => Number(b === dropped) - Number(a === dropped));
   const off = slotsOff.map((worn) => {
     const it = p.equipped[worn]!;
     delete p.equipped[worn];
     return it;
   });
-  list.splice(idx, 1, ...off);
+  list.splice(idx, 1, ...off.filter((_, at) => places[at] === 'own'));
+  // (a second piece its store has no room for goes to the open other store's first free cell)
+  if (how.spare) p[how.spare].unshift(...off.filter((_, at) => places[at] === 'spare'));
   p.equipped[slot] = item;
   // (the first taken off takes the cell of the item put on)
   if (off.length) arrange(p, new Map([[off[0].id, item.id]]));
