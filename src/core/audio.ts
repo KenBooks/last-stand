@@ -1,5 +1,6 @@
 // Procedural sound effects with WebAudio (no audio files; the music is `music.ts`), and the volumes the settings set.
 import { draughtBuffer } from './sounds/draught';
+import { stormGather, stormLand, stormLeap } from './sounds/stormcall';
 import { readCookie, writeCookie } from './cookies';
 import { AudioBudget, type SoundPriority } from './audioBudget';
 
@@ -750,106 +751,6 @@ function cinderBlast(): void {
   const bed = glide(v, 'bandpass', 0.75, [[0.15, 1450], [0.33, 720], [0.62, 1250], [1.24, 340]]);
   v.loop(bed); bed.connect(swellAt(v, 0.12, 0.32, 0.19, 0.96, lane));
   v.start(); v.stopAt(t + 1.3);
-}
-
-/** Stormcall's charge gathering over `dur` s, then held at full for as long as its key is: an arc sputtering at the
- *  orb in each ear, slow and dull at first, a fast harsh buzz by the full charge, static spitting over it, a hiss of
- *  charged air, and a pressure of dark noise swelling under it. It starts from nothing, so a tap has no blip of it
- *  before its spark. Returns a stop(): the strike's own sounds take over as it's let go. */
-function stormGather(dur: number): () => void {
-  const v = voice(0.03, 0.2);
-  const { c, t } = v;
-  const swell = (from: number, peak: number, to: AudioNode): GainNode => {
-    const g = c.createGain(); g.gain.setValueAtTime(from, t); g.gain.exponentialRampToValueAtTime(peak, t + dur); g.connect(to); return g;
-  };
-  // the arc
-  for (const [pan, from, full] of [[-0.5, 0.5, 1], [0.5, 0.65, 1.25]]) {
-    const f = glide(v, 'bandpass', 0.72, [[0, 750], [dur * 0.76, 1800], [dur, 3900]]);
-    const s = v.arc(f, from); s.playbackRate.setValueAtTime(from, t); s.playbackRate.exponentialRampToValueAtTime(full, t + dur);
-    f.connect(drive(2.5)).connect(swell(0.006, 0.17, v.lane(1, pan)));
-  }
-  // the static
-  const spit = v.sweep('bandpass', 2600, 4600, dur, 0.7);
-  v.crackle(spit, 1.2); spit.connect(swell(0.02, 0.3, v.out));
-  // the charged air
-  const air = v.sweep('highpass', 7000, 4200, dur, 0.7);
-  v.loop(air); air.connect(v.flange(swell(0.002, 0.03, v.out), 1.5, 1, 5, 0.5));
-  // the pressure
-  const low = v.sweep('lowpass', 200, 700, dur, 0.9);
-  v.loop(low); low.connect(drive(3)).connect(swell(0.01, 0.12, v.out));
-  v.start();
-  let done = false;
-  return () => { if (!done) v.end(0.08); done = true; };
-}
-
-/** Stormcall let go (`power` 0..1), the arc leaping from the orb: a crack, and the arc's buzz quickening and
- *  brightening as it goes. */
-function stormLeap(power: number): void {
-  const v = voice(0, 0.2);
-  const { t } = v;
-  const size = 0.6 + 0.4 * power, long = 0.1 + 0.1 * power, lane = v.lane(1, Math.random() * 0.3 - 0.15);
-  crack(v, 0, 0.2 * size, lane, 3000);
-  const f = v.sweep('bandpass', 1100, 4200, long, 0.5);
-  const s = v.arc(f, 1.1); s.playbackRate.setValueAtTime(1.1, t); s.playbackRate.exponentialRampToValueAtTime(1.9, t + long);
-  f.connect(drive(3)).connect(v.hit(0.5 * size, 0.16 + 0.14 * power, lane, 0.002));
-  v.start(); v.stopAt(t + 0.5);
-}
-
-/** Stormcall striking (`power` 0..1). The crack: the whole band at once, driven. The discharge: the arc's harsh
- *  buzz on what it struck, slowing and darkening as it dies, sparks spitting off it. A tap's is that alone, a short
- *  hard zap, a little apart in colour each time. A charged one's is thunder too: the air tearing in a run of cracks
- *  after the first, each later, fainter and darker, a blow, and the thunder rolling away as booms at uneven times,
- *  each fainter, from side to side (a rumble wavering at a steady rate was an engine). */
-function stormLand(power: number): void {
-  const v = voice(0, 0.3 + 0.3 * power);
-  const { c, t } = v;
-  const size = 0.6 + 0.4 * power, k = 0.9 + Math.random() * 0.2;
-  // the crack
-  const first = c.createBiquadFilter(); first.type = 'lowpass'; first.frequency.value = 9000;
-  v.loop(first); first.connect(drive(4)).connect(v.hit(0.36 * size, 0.1 + 0.06 * power, v.out, 0.001));
-  // the discharge, held as an arc holds: at its level for `dies` s, half gone by then, and cut off (shaped as a
-  // blow, it was 20 dB down in a tenth of a second, a tick)
-  const dies = 0.26 + 0.25 * power;
-  const held = (peak: number): GainNode => {
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.002);
-    g.gain.linearRampToValueAtTime(peak * 0.5, t + dies); g.gain.exponentialRampToValueAtTime(0.0001, t + dies + 0.09);
-    g.connect(v.out); return g;
-  };
-  const zap = v.sweep('bandpass', 3200 * k, 900, dies, 0.5);
-  const s = v.arc(zap, 1.5 * k); s.playbackRate.setValueAtTime(1.5 * k, t); s.playbackRate.exponentialRampToValueAtTime(0.8 * k, t + dies);
-  zap.connect(drive(3.5)).connect(held(0.26 * size));
-  // its growl: the same arc slower and dark, the buzz's body in the mids (bright alone, a tap was a tick)
-  const growl = c.createBiquadFilter(); growl.type = 'lowpass'; growl.frequency.value = 1400 * k; growl.Q.value = 0.7;
-  const g = v.arc(growl, 0.9 * k); g.playbackRate.setValueAtTime(0.9 * k, t); g.playbackRate.exponentialRampToValueAtTime(0.55 * k, t + dies);
-  growl.connect(drive(4)).connect(held(0.22 * size));
-  // the sparks
-  const sparks = c.createBiquadFilter(); sparks.type = 'bandpass'; sparks.frequency.value = 5000; sparks.Q.value = 0.7;
-  v.crackle(sparks, 1.7); sparks.connect(v.hit(0.25 * size, 0.2 + 0.2 * power, v.out, 0.001));
-  if (power > 0.3) {
-    // the tear
-    const cracks = 4 + Math.round(4 * power);
-    for (let i = 0; i < cracks; i++) {
-      // A second tear as the return stroke reaches its apex.
-      const at = (i % 2 ? 0.172 : 0.016) + Math.random() ** 1.3 * 0.105;
-      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 7000 - 15000 * at;
-      v.loop(f); f.connect(drive(3)).connect(blowAt(v, at, 0.3 * power * (1 - 2 * at), 0.07 + Math.random() * 0.06, v.lane(1, Math.random() * 1.2 - 0.6), 0.001));
-    }
-    // the blow
-    const sh = drive(3.2); sh.connect(v.hit(0.3 * power, 0.6));
-    const o = v.osc('sine', 110, sh); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.45);
-    // the thunder rolling away
-    const long = 1.2 + 1.2 * power;
-    const roll = glide(v, 'lowpass', 0.85, [[0, 940], [0.18, 410], [0.48, 670], [long, 125]]), dark = drive(2.5);
-    v.loop(roll); roll.connect(dark);
-    dark.connect(blowAt(v, 0.03, 0.12 * power, long, v.out, 0.05));
-    const booms = 5 + Math.round(3 * power);
-    for (let i = 0; i < booms; i++) {
-      const at = 0.08 + Math.random() * long * 0.7;
-      const peak = 0.3 * power * (1 - at / long) * (0.5 + 0.5 * Math.random());
-      dark.connect(blowAt(v, at, peak, 0.5 + Math.random() * 0.5, v.lane(1, Math.random() * 1.4 - 0.7), 0.05 + Math.random() * 0.08));
-    }
-  }
-  v.start(); v.stopAt(t + 0.8 + 2.2 * power);
 }
 
 /** Lifethread held, a beam of life: a soft swell as it takes hold, then warm air breathing in each ear through a slow
@@ -2099,7 +2000,7 @@ export const sfx = {
   /** Stormcall's charge, gathered over `dur` s and held (returns a stop()) */
   stormCharge: guard((dur: number) => stormGather(dur), 'cue'),
   /** Stormcall let go, and its strike landing (`power` 0..1: how far it was charged) */
-  storm: guard((power: number = 1) => { if (throttle('storm', 60)) return; stormLeap(power); }),
+  storm: guard((power: number = 1, travel: number = 0.3) => { if (throttle('storm', 60)) return; stormLeap(power, travel); }),
   stormStrike: guard((power: number = 1) => { if (throttle('stormStrike', 60)) return; stormLand(power); }),
   /** Lifethread's beam held (returns a stop()) */
   thread: guard(() => threadHeld(), 'cue'),
