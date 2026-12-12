@@ -117,7 +117,7 @@ import {
 } from './game/warmup';
 import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
-import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleQuality } from './core/quality';
+import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleHallQuality, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
 const COARSE_HANDS_UNDER = 0.2;
 import { framesUncapped, runFrames } from './core/frameLoop';
@@ -1642,17 +1642,17 @@ function frame(timestamp: number): void {
   // (the developer mode's time: frozen, slowed, a step)
   const simDt = dev ? dev.simDt(dt) : dt;
   if (!G.paused && revealed && simDt > 0) {
-    // (the loading's frames aren't the device's: the hall's three staged heroes, a warm-up, the loading bar, a program
+    // (the loading's frames aren't the device's: a warm-up, the loading bar, a program
     // compiled at a draw; Auto starts again a settle after them)
     const compiled = programsCompiledInGame();
     const loading = loadingFrame({
-      warming: isWarming(), readying: isReadying(), hall: hallOpen(),
+      warming: isWarming(), readying: isReadying(),
       compiled: compiled !== compiledBefore || rustSwitching(),
     });
     compiledBefore = compiled;
     // (each of Auto's steps marked in the performance trace: a slow start is Auto walking down from High; a step a
     // fight held comes at its end, under a loading screen too)
-    const stepped = loading ? holdQuality() : sampleQuality(rawDt);
+    const stepped = loading ? holdQuality() : hallOpen() ? sampleHallQuality(rawDt) : sampleQuality(rawDt);
     if (stepped) recorder.mark(`quality auto: ${stepped}`);
     // (in a room, a slow frame steps the real time since the last step: core/steadySteps.ts)
     const now = performance.now();

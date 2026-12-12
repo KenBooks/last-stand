@@ -19,7 +19,7 @@ import { TAU } from '../util';
 import { groundHeight } from '../world/ground';
 import { hallSpot } from '../world/heroHall';
 import { heroDetail } from '../entities/models/armor';
-import { applyShadowDetail, qualityLevel } from '../core/quality';
+import { applyShadowDetail, endHallQuality, qualityLevel } from '../core/quality';
 import type { QualityLevel } from '../data/quality';
 import type { Profile } from '../types';
 import { buildFirst, buildLater, finishNow, finishInSlices, queued } from './behind';
@@ -692,6 +692,7 @@ export function closeHall(): void {
   for (const h of heroes) endShowcase(h);
   for (const h of heroes) G.scene.remove(h.player.obj);
   heroes = [];
+  endHallQuality();
   clearTimeout(previewTimer);
   restyling.clear();
   dragged = null;

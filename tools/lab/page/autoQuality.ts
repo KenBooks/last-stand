@@ -27,9 +27,10 @@ import { AUTO_QUALITY } from '../../../src/data/quality';
 import type { QualityLevel } from '../../../src/data/quality';
 import {
   autoAtBottom, autoSettled, autoTrying, bootAuto, holdQuality, loadingFrame, noteGpuFrame, qualityLevel,
-  qualitySetting, sampleQuality, setQuality, useQuality,
+  qualitySetting, sampleQuality, sampleHallQuality, endHallQuality, setQuality, useQuality,
 } from '../../../src/core/quality';
 import { STATE } from '../../../src/perf/traceFormat';
+import { heroDetail } from '../../../src/entities/models/armor';
 import { scenePixels } from '../../../src/core/renderer';
 import { removeCookie, writeCookie } from '../../../src/core/cookies';
 import { bestCases } from './autoBest';
@@ -45,6 +46,7 @@ const TRIAL_COOKIE = 'last-stand-quality-trial';
 export interface TraceFrames {
   code: string;
   gpuName: string;
+  hallOnly?: boolean;
   /** when the game was shown (ms from the first frame): Auto samples nothing before */
   shownAt: number;
   /** the level each stretch was drawn at, from when (ms) */
@@ -342,7 +344,7 @@ interface Played { end: QualityLevel; saved: QualityLevel; steps: string[] }
  * sampled, a loading one held (as main held them, a warm-up's alone, when `asMain`), the GPU's time noted at the level
  * Auto is at (scaled from the level the frame was drawn at), the frame as long as its GPU's time at least.
  */
-function playTrace(trace: TraceFrames, asMain: boolean): Played {
+function playTrace(trace: TraceFrames, asMain: boolean, hall = false): Played {
   const steps: string[] = [];
   let ms = 0;
   for (let i = 0; i < trace.interval.length; i++) {
@@ -352,14 +354,14 @@ function playTrace(trace: TraceFrames, asMain: boolean): Played {
     const compiled = i > 0 && trace.programs[i] > trace.programs[i - 1];
     const warming = Boolean(state & STATE.warming);
     const readying = Boolean(state & STATE.readying);
-    const loading = asMain ? warming : loadingFrame({ warming, readying, hall: false, compiled });
+    const loading = asMain ? warming : loadingFrame({ warming, readying, compiled });
     if (loading) {
       holdQuality();
       continue;
     }
     const gpu = trace.gpu[i] > 0 ? gpuAt(trace.gpu[i], drawnAt(trace, ms), qualityLevel()) : 0;
     if (gpu > 0) noteGpuFrame(gpu);
-    const said = sampleQuality(Math.max(trace.interval[i], gpu) / 1000);
+    const said = (hall ? sampleHallQuality : sampleQuality)(Math.max(trace.interval[i], gpu) / 1000);
     if (said) steps.push(`${(ms / 1000).toFixed(1)} s: ${said}`);
   }
   return { end: qualityLevel(), saved: autoSettled(), steps };
@@ -386,7 +388,23 @@ const playedLine = (label: string, p: Played): string => `  ${label}: at ${p.end
 /** The kept traces of strong GPUs played from their settled level and a first visit's, each as main judged too. */
 function tracesPlayed(options: AutoOptions, problems: string[]): string[] {
   const lines = ["A strong GPU's real boot and lobby walk played through Auto (its frames, its GPU's times):"];
+  // The first visit can stay in the hall for the whole trace (69QT-7K9N).
+  // Exercise the same device there, including any warm-ups, separately from play.
   for (const trace of options.traces) {
+    if (trace.hallOnly) {
+      withPace({}, () => {
+        setQuality('auto');
+        const detail = heroDetail();
+        try {
+          const preview = playTrace(trace, false, true);
+          lines.push(playedLine(trace.code + ' in hero selection', preview));
+          if (preview.end !== 'high' || preview.saved !== 'low' || heroDetail() !== detail)
+            problems.push(trace.code + ': expected High in the hall with the Low spare and saved level intact');
+        } finally { endHallQuality(); }
+        if (qualityLevel() !== 'low' || autoSettled() !== 'low') problems.push('hall preview leaked into the village');
+      });
+      continue;
+    }
     const settled = trace.levels[0][1];
     const starts: [string, QualityLevel | null][] = [[`settled on ${settled}`, settled], ['a first visit', null]];
     lines.push(`  ${trace.code} (${trace.gpuName}), ${trace.interval.length} frames:`);
@@ -506,6 +524,26 @@ function stepsAndTrials(options: AutoOptions): Report {
   lines.push(...boots(options.canary, problems));
   lines.push(...gpuCases(options.canary, problems));
   lines.push(...tracesPlayed(options, problems));
+  withPace({}, () => {
+    setQuality('auto');
+    const detail = heroDetail();
+    try {
+      for (let i = 0; i < 720; i++) { noteGpuFrame(1); sampleHallQuality(1 / 144); }
+      if (qualityLevel() !== 'high' || autoSettled() !== 'low' || heroDetail() !== detail)
+        problems.push('fast hall failed to raise rendering independently of gameplay and the ready spare');
+    } finally { endHallQuality(); }
+    if (qualityLevel() !== 'low') problems.push('hall preview leaked into the village');
+    for (const test of ['no timer', 'busy GPU', 'manual'] as const) {
+      setQuality(test === 'manual' ? 'low' : 'auto');
+      try {
+        for (let i = 0; i < 480; i++) {
+          if (test !== 'no timer') noteGpuFrame(test === 'manual' ? 1 : 15);
+          sampleHallQuality(1 / 60);
+          if (qualityLevel() !== 'low') { problems.push('hall changed quality with ' + test); break; }
+        }
+      } finally { endHallQuality(); }
+    }
+  });
   if (!options.canary) return { text: lines.join('\n'), problems };
   const old = walkAt(OLD_PACE);
   lines.push(...walkLines('canary, the old pace', old));
