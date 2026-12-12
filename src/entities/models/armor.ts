@@ -498,7 +498,7 @@ export class Skirt {
    *  it's draped instead of put there (0 to 1: sat, `satBy`); `tuck`, how far its back swings in under him (rad: sat on
    *  the floor, he sits on it). The optional trail angles lift the back of a long coat over each heel. */
   update(fL: number, fR: number, move: number, t: number, dt: number, legs?: SkirtBody[], hands?: SkirtBody[], settle = 0,
-    tuck = 0, trailL = 0, trailR = 0): void {
+    tuck = 0, trailL = 0, trailR = 0, leadL = 0, leadR = 0): void {
     const o = this.o, depth = o.depth ?? 0.85, push = o.push ?? 0.8, flare = o.flare ?? 1;
     const p = this.geo.attributes.position as Attribute, R = this.rest;
     if (this.rests(fL, fR, move, dt, legs, hands)) {
@@ -538,8 +538,11 @@ export class Skirt {
       } else this.theta[i] = target;
       // A lifted heel can overtake the swing of a long coat. Carry a broad
       // fold up the back before contact so the shin never starts outside it.
-      const trail = cz < 0 && (trailL || trailR) ? smoothstep(0.35, 0.94, -cz)
-        * Math.max(trailL * smoothstep(-0.8, 0.08, sx), trailR * smoothstep(-0.8, 0.08, -sx)) : 0;
+      // The forward knee can overtake the front just as the heel can
+      // overtake the back. Start the contact solve on the outside of both.
+      const left = cz < 0 ? trailL : leadL, right = cz < 0 ? trailR : leadR;
+      const trail = left || right ? smoothstep(0.35, 0.94, Math.abs(cz))
+        * Math.max(left * smoothstep(-0.8, 0.08, sx), right * smoothstep(-0.8, 0.08, -sx)) : 0;
       const th = trail > 0 ? Math.max(this.theta[i], trail) : this.theta[i], c = Math.cos(th), s = Math.sin(th);
       for (let j = i; j < R.length / 3; j += this.cols) {
         const y = R[j * 3 + 1], r0 = o.r0, dr = this.flareAt[j];
@@ -557,13 +560,21 @@ export class Skirt {
         const edge = belt.bottom(this.ang[i]);
         for (let j = i + this.cols; j < p.count; j += this.cols) {
           const y = p.getY(j);
-          if (y < edge - 0.12) break;
+          // Measure down the fabric. A row over a lifted knee can rise
+          // level with the buckle while still far below it along the fold.
+          const restY = R[j * 3 + 1];
+          if (restY < edge - 0.078 && y < edge - 0.078) break;
+          const below = edge - Math.min(y, restY);
           const x = p.getX(j), z = p.getZ(j);
           const r2 = (x / belt.x) ** 2 + (z / belt.z) ** 2;
           if (r2 <= 1) continue;
-          const free = smoothstep(0.025, 0.12, edge - y);
+          const free = smoothstep(0.012, 0.078, below);
           const k = 1 - (1 - 1 / Math.sqrt(r2)) * (1 - free) * (1 - settle);
-          p.setXYZ(j, x * k, y, z * k);
+          // Pin the fold below the strap before it opens over the thigh.
+          // Radial clamping alone squeezed the coat back through the leg.
+          const lip = Math.max(restY, edge - 0.022);
+          const lift = Math.max(0, y - lip) * (1 - settle);
+          p.setXYZ(j, x * k, y - lift, z * k);
         }
       }
     }

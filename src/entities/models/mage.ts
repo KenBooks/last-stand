@@ -33,6 +33,7 @@ import { HoodCloth, evenly, spaced } from './hood';
 import { braid, clasp, faceCape, faceSkirt, lozenge, mantle } from './mageRegalia';
 import { Dye } from './dye';
 import { ItemGlows } from './itemGlow';
+import { wardrobe } from './mageWardrobe';
 import { mageHeadwear } from './mageHeadwear';
 import { crystalCut } from './mageCrystal';
 import { SCHOOLS } from '../../data/schools';
@@ -371,7 +372,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   yield;
   // what comes off (setGear): the chest item's (the longcoat with its collar, shoulders, harness and skirts) and the
   // waistcoat shown without it, the hands item's (bracers over the forearms' runes)
-  const A = new Sculpt(), T = new Sculpt(), H = new Sculpt();
+  const A = new Sculpt(), T = new Sculpt(), H = new Sculpt(), cuffs = new Sculpt();
   const bareSkin = handSkin(kit, look.who);
   // The wrist uses the same clear patch of skin as the heel of the hand.
   const armBare = armSkin(bareSkin, 2 * Math.PI * 0.042, 0.27);
@@ -583,8 +584,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // top under the bracer's end: the bracer is rigid on the forearm, and with the wrist bent (the village's map in his
     // hands) the inked skin between it and the glove showed through his eyes as a torn strip (from play: "mage hands are
     // the worst")
-    const cuff = wristBent(ovalTube([[-0.3, 0.039, 0.021], [-0.288, 0.042, 0.026], [-0.274, 0.041, 0.028], [-0.258, 0.039, 0.029], [-0.24, 0.037, 0.029]], 18), j.P.foreL);
-    H.skinChain(cuff, gloveLeather, el, wrist.chain);
+    const cuff = wristBent(ovalTube([[-0.304, 0.044, 0.03], [-0.288, 0.045, 0.033], [-0.274, 0.043, 0.034], [-0.258, 0.039, 0.032], [-0.24, 0.037, 0.029]], 18), j.P.foreL);
+    cuffs.skinChain(cuff, gloveLeather, el, wrist.chain);
     yield;
   }
   const handL = buildHand(j.handL, 1, gloveLeather, bareSkin, 1, bareSkin, undefined, mageHand);
@@ -612,7 +613,11 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   yield;
   // --- legs: charcoal trousers into tall boots of worn brown leather (models/boot.ts, the ranger's last and sole)
   for (const [th, kn, an] of [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]] as const) {
-    S.add(scaleUV(limb(0.46, 0.09, 0.07, 0.1, 0.3, 12), 2, 1.5), trousers, th);
+    // The slung belt holds the long coat in against the rising thigh. Only
+    // draw the trousers from the top of its slit down under that coat.
+    T.add(scaleUV(limb(0.46, 0.09, 0.07, 0.1, 0.3, 12), 2, 1.5), trousers, th);
+    A.add(scaleUV(lathe([[0, -0.516], [0.05, -0.5], [0.07, -0.46], [0.07, -0.38],
+      [0.057, -0.334], [0.03, -0.296], [0, -0.282]], 12), 2, 1), trousers, th);
     S.add(scaleUV(limb(0.12, 0.068, 0.064, 0.04, 0.35, 12), 2, 1.5), trousers, kn);
     buildBoot(S, { leather: boot, sole, strap: bootStrap, metal: brass }, kn, an, th === j.thighL ? 1 : -1);
     yield;
@@ -658,6 +663,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   S.add(buckle(0.06, 0.062, 0.009), brass, sling, slung(-0.35, 0.008).toArray(), [0, -0.35, -0.24]);
   const book = new Node();
   sling.add(book);
+  const volume = joint(book);
   /** the book's top, where it hangs from (the sling's space), and its turn round the belt and place there (`setGear`) */
   const bookTop = new Vec3(), bookBase = new Vec3();
   let bookTurn = 0;
@@ -677,7 +683,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (its foot on the floor there, the haft's half thickness over it)
     const foot = root.localToWorld(_layP.set(out, 0, ahead));
     foot.y = groundHeight(foot.x, foot.z) + STAFF_LAY.over * k;
-    const at = foot.addScaledVector(along, -STAFF_FOOT * k);
+    const at = foot.addScaledVector(along, -staffFoot * k);
     j.handR.updateWorldMatrix(true, false);
     _layM.compose(at, _layQ, _layS.setScalar(k)).premultiply(_layH.copy(j.handR.matrixWorld).invert());
     _layM.decompose(_layP, _layQ, _layS);
@@ -710,14 +716,14 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     bookTop.set(seat.x, seat.y - 0.014, seat.z);
     const place = (x: number, y: number, z: number): [number, number, number] =>
       [at[0] + Math.sin(ry) * z + Math.cos(ry) * x, at[1] + y, at[2] + Math.cos(ry) * z - Math.sin(ry) * x];
-    S.add(shapes.box(W - 0.006, Hh - 0.008, D - 0.012), paper, book, at, [0, ry, 0]);
-    for (const z of [D / 2 - 0.004, -D / 2 + 0.004]) S.add(shapes.box(W, Hh, 0.008), tome, book, place(0, 0, z), [0, ry, 0]);
-    S.add(shapes.box(0.01, Hh, D), tome, book, place(-W / 2, 0, 0), [0, ry, 0]);
-    for (const cx of [1, -1]) for (const cy of [1, -1]) S.add(shapes.box(0.022, 0.022, 0.01), brass, book, place(cx * (W / 2 - 0.009), cy * (Hh / 2 - 0.009), D / 2), [0, ry, 0]);
-    S.add(disc(0.026, 0.006), goldE, book, place(0, 0, D / 2 + 0.003), [0, ry, 0]);
-    S.add(gemGeo(0.012), stone, book, place(0, 0, D / 2 + 0.008), [0, ry, 0]);
-    S.add(shapes.octahedron(0.016, 0), brass, book, place(W / 2 - 0.02, -Hh / 2 - 0.04, D / 2), [0, ry, 0], [0.7, 1.6, 0.7]);
-    S.add(shapes.cylinder(0.0015, 0.0015, 0.03, 4), brass, book, place(W / 2 - 0.02, -Hh / 2 - 0.012, D / 2), [0, ry, 0]);
+    S.add(shapes.box(W - 0.006, Hh - 0.008, D - 0.012), paper, volume, at, [0, ry, 0]);
+    for (const z of [D / 2 - 0.004, -D / 2 + 0.004]) S.add(shapes.box(W, Hh, 0.008), tome, volume, place(0, 0, z), [0, ry, 0]);
+    S.add(shapes.box(0.01, Hh, D), tome, volume, place(-W / 2, 0, 0), [0, ry, 0]);
+    for (const cx of [1, -1]) for (const cy of [1, -1]) S.add(shapes.box(0.022, 0.022, 0.01), brass, volume, place(cx * (W / 2 - 0.009), cy * (Hh / 2 - 0.009), D / 2), [0, ry, 0]);
+    S.add(disc(0.026, 0.006), goldE, volume, place(0, 0, D / 2 + 0.003), [0, ry, 0]);
+    S.add(gemGeo(0.012), stone, volume, place(0, 0, D / 2 + 0.008), [0, ry, 0]);
+    S.add(shapes.octahedron(0.016, 0), brass, volume, place(W / 2 - 0.02, -Hh / 2 - 0.04, D / 2), [0, ry, 0], [0.7, 1.6, 0.7]);
+    S.add(shapes.cylinder(0.0015, 0.0015, 0.03, 4), brass, volume, place(W / 2 - 0.02, -Hh / 2 - 0.012, D / 2), [0, ry, 0]);
     // the chain: a few links turned alternately, from the slung belt just above down to the book's top corner
     const a1 = V(...place(-W / 2 + 0.012, Hh / 2, D / 2));
     const a0 = slung(Math.atan2(a1.x / 0.205, a1.z / 0.19), 0.008);
@@ -726,7 +732,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       const t = k / n, p = a0.clone().lerp(a1, t);
       p.y -= 0.006 * Math.sin(t * Math.PI);
       const link = shapes.torus(0.009, 0.0024, 5, 10).scale(1, 1.5, 1);
-      S.add(link, brass, book, p.toArray(), [0, k % 2 ? Math.PI / 2 : 0, 0.3]);
+      S.add(link, brass, volume, p.toArray(), [0, k % 2 ? Math.PI / 2 : 0, 0.3]);
     }
   }
 
@@ -794,7 +800,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // The lifted boot trails the thigh by most of the shin's length. Start
   // the fold on the tangent from the back of the belt to the heel.
   const trail = (foot: Vec3) => clamp(Math.atan2(-foot.z / 0.84 - 0.065, Math.max(0.25, -foot.y - 0.082)), 0, 1.24);
-  let trailL = 0, trailR = 0;
+  const lead = (knee: Vec3) => clamp(Math.atan2(knee.z / 0.84 - 0.062, Math.max(0.2, -knee.y - 0.04)), 0, 1.12);
+  let trailL = 0, trailR = 0, leadL = 0, leadR = 0;
   // (each hand as capsules from its own joints, with a little over for the cloth's flat triangles between its points)
   const segsL = handCapsules(handL), HAND_GAP = 0.012;
   for (const [a, b, r] of [...segsL, ...handCapsules(handR)]) handBodies.add(a, b, r + HAND_GAP);
@@ -1100,7 +1107,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   staff.rotation.x = STAFF_PITCH;
   const GRIP = 0.44;
   /** the staff's foot along it from the fist (its ferrule's tip) */
-  const STAFF_FOOT = -0.52 - GRIP - 0.13;
+  const fullStaff = joint(staff), fullFoot = -0.52 - GRIP - 0.13;
+  let staffFoot = fullFoot;
   {
     const w = new Sculpt(), pts: Vec3[] = [];
     // (the haft wandering a little and knotted along its length, its grain twisted round it)
@@ -1113,17 +1121,17 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       hq.setXYZ(i, x * k, y, z * k);
     }
     haft.computeVertexNormals();
-    w.add(scaleUV(haft, 2, 8), wood, staff);
+    w.add(scaleUV(haft, 2, 8), wood, fullStaff);
     // engraved gold bands, a pair at the hand and singles along it, a gold ferrule at the foot
     for (const y of [-0.47, 0.02, 0.1, 0.62, 0.96, 1.02]) {
       const ring = lathe([[0.036, -0.022], [0.04, -0.016], [0.04, 0.016], [0.036, 0.022]], lod(16, 10));
       projectUV(ring, steelRegion('chest'), (x, y, z) => [Math.atan2(x, z) / TAU + 0.5, 0.4 + (y + 0.022) / 0.044 * 0.2]);
-      w.add(ring, goldE, staff, [0, y - GRIP, 0]);
+      w.add(ring, goldE, fullStaff, [0, y - GRIP, 0]);
     }
-    w.add(lathe([[0.004, -0.13], [0.026, -0.1], [0.035, -0.03], [0.036, 0]], 12), gold, staff, [0, -0.52 - GRIP, 0]);
+    w.add(lathe([[0.004, -0.13], [0.026, -0.1], [0.035, -0.03], [0.036, 0]], 12), gold, fullStaff, [0, -0.52 - GRIP, 0]);
     // the head: a gold collar, then two prongs rising out of it, bowed out round the crystal and in again over it, the
     // one's tip curling past the other's (the sheet's; three thin curls read as wire)
-    w.add(lathe([[0.034, 0], [0.046, 0.02], [0.042, 0.05], [0.03, 0.07]], 16), gold, staff, [0, 1.06 - GRIP, 0]);
+    w.add(lathe([[0.034, 0], [0.046, 0.02], [0.042, 0.05], [0.03, 0.07]], 16), gold, fullStaff, [0, 1.06 - GRIP, 0]);
     // The smallest opening across the orbit (±83 mm from the tip joint)
     // clears both splinter flights, even where the prongs start to close.
     for (const p of [1, -1]) {
@@ -1132,7 +1140,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
         const t = q / 14, out = Math.sin(t * Math.PI) ** 0.66 * 0.15 + 0.018 * (1 - t) ** 2;
         prong.push(V(p * out, 1.11 - GRIP + t * 0.46, 0.012 * Math.sin(t * Math.PI) * p));
       }
-      w.add(taperTube(prong, (t) => 0.028 * (1 - t * 0.8), lod(20, 14), 8), gold, staff);
+      w.add(taperTube(prong, (t) => 0.028 * (1 - t * 0.8), lod(20, 14), 8), gold, fullStaff);
     }
     w.build();
   }
@@ -1156,7 +1164,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // offhand focus point (left palm)
   const palm = joint(j.handL, 0, -0.08, 0.03);
   S.build();
-  const robeParts = A.build(), tunic = T.build(), bracers = H.build();
+  const robeParts = A.build(), tunic = T.build(), bracers = H.build(), wristParts = cuffs.build();
   yield;
   // (robed until setGear says otherwise)
   let robed = true, gloved = true;
@@ -1169,12 +1177,16 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // the hood, the longcoat, the bracers and gloves (the hands' own copies kept)
   const silver = kit.std({ color: 0x475471, metalness: 0.8, roughness: 0.46, roughnessMap: brass.roughnessMap });
   const headwear = mageHeadwear(head, piping, brass, silver, coatD, bezel, stone);
+  const items = yield* wardrobe(j, handL, book, bookTop, BOOK_AT, staff,
+    { gold: piping, brass, silver, stone, bezel, paper, leather, coat: coatD, wood });
   const glows = new ItemGlows(kit.mats)
     .add('weapon', [staff])
     .add('offhand', [book])
     .add('head', [hat, wrap, ...headwear])
-    .add('chest', [...robeParts, ...skirts, ...flaps.map((f) => f.g)])
-    .add('hands', bracers)
+    .add('amulet', items.parts('amulet'))
+    .add('ring', items.parts('ring'))
+    .add('chest', [...items.parts('chest'), ...robeParts, ...skirts, ...flaps.map((f) => f.g)])
+    .add('hands', [...bracers, ...wristParts, ...items.parts('hands')])
     .add('hands', [handL.glove, handR.glove], { inPlace: true });
 
   /** set once a channel's opening completes, for the thrust into the portal */
@@ -1533,7 +1545,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
               // (the staff's arm drawn back with it; with none, the other arm left to hang)
               if (armed) {
                 j.shoulderR.rotation.x += lerp(-0.5, 0.35, b); j.elbowR.rotation.x += lerp(-0.2, -0.95, b);
-                staffSlideWant = LANCE_SLIDE * b;
+                staffSlideWant = Math.min(LANCE_SLIDE, -staffFoot - 0.1) * b;
               }
             } else {
               j.hips.rotation.y += -0.06 * b; j.spine.rotation.x += 0.06 * b;
@@ -1712,7 +1724,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
     // (the haft seated in the fist as the hand holds it, diagonal across the palm by the slant the arm took)
     if (armed) seat(handR, staff, STAFF_R, slant);
-    if (armed && st.sit) footOutOfFloor(staff, STAFF_FOOT);
+    if (armed && st.sit) footOutOfFloor(staff, staffFoot);
     if (armed && staffDown > 0) layStaff(ramp(staffDown, STAFF_DOWN[0], STAFF_DOWN[1]));
     sets.bend();
     placeBodies();
@@ -1722,9 +1734,11 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       const drop = dt > 0 && !st.sit ? Math.exp(-dt * 16) : 0;
       trailL = Math.max(trailL * drop, move * trail(legBodies.list[1].b));
       trailR = Math.max(trailR * drop, move * trail(legBodies.list[3].b));
+      leadL = Math.max(leadL * drop, move * lead(legBodies.list[0].b));
+      leadR = Math.max(leadR * drop, move * lead(legBodies.list[2].b));
       over.update(fL, fR, move, t + 0.4, dt, legBodies.list, handBodies.list, satBy(st.sit),
         st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0,
-        trailL, trailR);
+        trailL, trailR, leadL, leadR);
       // (sat low, the robe's hem lies on the floor)
       if (st.sit) over.keepAbove(floorUnder(skirts[0]));
     }
@@ -1783,7 +1797,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     dye: new Dye('red').cloth(coat, coatD, shirt, lining, hoodLining, hoodWool, skirt),
     setHair: head.setHair,
     setGear: (gear: Gear) => {
-      const worn = gear.helm ? headwear.find(node => node.name === gear.headBase) : undefined;
+      const worn = gear.helm ? headwear.find(node => node.name === gear.bases?.head) : undefined;
       for (const node of headwear) node.visible = node === worn;
       const raised = gear.helm && !worn;
       if (raised && !hat.visible) hood.reset();
@@ -1794,9 +1808,10 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       head.shade(raised ? HOOD_SHADE : 0);
       for (const m of [...head.hair, ...(head.crop ? [head.crop] : [])]) m.visible = !raised;
       // the robe or the tunic: the bell sleeves (cloth, put back on the arms when the robe is), the skirts
-      if (gear.chest !== robed) {
-        robed = gear.chest;
-        trailL = trailR = 0;
+      const longCoat = gear.chest && gear.bases?.chest !== 'Garb';
+      if (longCoat !== robed) {
+        robed = longCoat;
+        trailL = trailR = leadL = leadR = 0;
         if (robed) for (const c of cloths) c.reset();
       }
       for (const o of [...robeParts, ...skirts, ...flaps.map((f) => f.g), ...cloths.flatMap((c) => c.meshes)]) o.visible = robed;
@@ -1806,9 +1821,17 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       bookTurn = robed ? 0 : BOOK_AT_BARE - BOOK_AT;
       bookBase.set(robed ? 0 : -BOOK_IN * Math.sin(BOOK_AT_BARE), 0, robed ? 0 : -BOOK_IN * Math.cos(BOOK_AT_BARE));
       layBook(0);
-      gloved = gear.hands;
-      for (const o of bracers) o.visible = gear.hands;
-      bare(handL, !gear.hands); bare(handR, !gear.hands);
+      book.visible = !gear.bases || !!gear.bases.offhand;
+      volume.visible = !gear.bases || gear.bases.offhand === 'Tome';
+      gloved = gear.hands && gear.bases?.hands !== 'Wraps';
+      for (const o of bracers) o.visible = gear.hands && (!gear.bases?.hands || gear.bases.hands === 'Gloves');
+      for (const o of wristParts) o.visible = gloved;
+      bare(handL, !gloved); bare(handR, !gloved);
+      const cut = items.set(gear, gloved);
+      fullStaff.visible = !cut;
+      staffFoot = cut?.foot ?? fullFoot;
+      tip.position.y = cut ? cut.top + 0.24 * cut.scale : 1.36 - GRIP;
+      tip.scale.setScalar(cut?.scale ?? 1);
       glows.set(gear);
       // the staff: none without a weapon, its crystal and splinters in its school's colour (the materials they draw, the
       // item glow's copies; a colour is a value, so it compiles nothing)
@@ -1828,7 +1851,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     },
     reset: () => {
       aim = aimV = aimOffset = charged = 0; aimedAt = -9;
-      legs.reset(); trailL = trailR = 0; wheel = 0; facing = j.root.rotation.y; legs.tempo = 1;
+      legs.reset(); trailL = trailR = leadL = leadR = 0; wheel = 0; facing = j.root.rotation.y; legs.tempo = 1;
       drape(0, 0, 0); fade.reset(); for (const c of cloths) c.reset(); hood.reset();
     },
     firstPerson: (on) => { fp = on; },

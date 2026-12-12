@@ -60,7 +60,7 @@ export class ItemGlows {
     const copies = new Map<Material, Material>();
     const auras = this.auras.get(slot) ?? [];
     this.auras.set(slot, auras);
-    const glowing: Material[] = [];
+    const glowing = this.glowing.get(slot) ?? [];
     this.glowing.set(slot, glowing);
     for (const part of parts) {
       part.traverse((o) => {
