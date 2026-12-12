@@ -186,12 +186,16 @@ export class MusicJudge {
     if (!musicStreamed()) this.judgeLoop(track.id, start);
   }
 
-  /** A chunk started as the one before it plays: half a crossfade before its span, which must start where the one
-   *  before it ends, or past the loop's end at the loop's start. */
+  /** A chunk started as the one before it plays: half a crossfade before its span (or at it, after a stall), which
+   *  must start where the one before it ends, or past the loop's end at the loop's start. */
   private judgeFollowing(id: TrackId, piece: Piece, at: number): void {
     const previous = this.lastPiece.get(id);
     this.lastPiece.set(id, piece);
-    if (Math.abs(at - (piece.from - CROSSFADE_LEAD)) > FOLLOWS) {
+    // (half a crossfade before its span as it follows one playing, or at its span's start where the track stalled,
+    // the page held past all it had scheduled: started again from silence there, as the lab's stepped frames hold it)
+    const crossfaded = Math.abs(at - (piece.from - CROSSFADE_LEAD)) <= FOLLOWS;
+    const afterStall = Math.abs(at - piece.from) <= FOLLOWS;
+    if (!crossfaded && !afterStall) {
       this.problem(`${id}'s chunk at ${piece.from.toFixed(3)} s started at ${at.toFixed(3)} s, not half a ` +
         'crossfade before its span');
     }

@@ -13,7 +13,7 @@ npm run music -- loops piece.wav                                  # where it can
 npm run music -- loops piece.wav --lag 67.88                      # how alike it sounds 67.88 s on, along the piece
 npm run music -- map piece.wav                                    # its self-similarity: tools/music/out/
 npm run music -- make piece.wav src/audio/music/x.mp3 --from 9.46 --to 77.34   # the track, its seam checked
-npm run music -- seam src/audio/music/x.mp3 --start 11.9592 --end 79.8399 --canary
+npm run music -- seam src/audio/music/x.mp3 --start 11.959229 --end 79.839864 --canary
 npm run music -- joins src/audio/music/x.mp3 --canary                 # its chunks' joins, the seam among them
 npm run music -- levels src/audio/music/*.mp3                     # how loud each is
 ```
@@ -57,10 +57,10 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 
 | Track | Piece | Plays | Made with | Loop in the track (s) |
 | --- | --- | --- | --- | --- |
-| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.3156 to 73.318 |
-| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.3119 to 75.5877 |
-| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
-| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
+| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.315601 to 73.317959 |
+| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.311882 to 75.58771 |
+| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.959229 to 79.839864 |
+| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.711882 to 106.693741 |
 
 - **Quiet Beginnings:** its harmony repeats every 70.000 s. The track is one period, from the first beat, and the
   original's other 36 s played it again.

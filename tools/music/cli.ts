@@ -95,7 +95,7 @@ function make(path: string, out: string, start: number, end: number, fade: numbe
   encodeMp3(track.audio, out, QUALITY, RATE);
   const size = statSync(out).size / 1024;
   console.log(`  ${out}: ${track.audio.seconds.toFixed(3)} s, ${size.toFixed(0)} KB; loop it from ` +
-    `${track.loopStart.toFixed(4)} s to ${track.loopEnd.toFixed(4)} s`);
+    `${track.loopStart.toFixed(6)} s to ${track.loopEnd.toFixed(6)} s`);
   const level = fadeLevel(decode(out, RATE), loop.end, fade);
   console.log(`  the crossfade: ${level.quietest.toFixed(1)} to ${level.loudest.toFixed(1)} dB a quarter second, ` +
     `the music round it ${level.aroundQuietest.toFixed(1)} to ${level.aroundLoudest.toFixed(1)}: ` +
@@ -106,8 +106,8 @@ function make(path: string, out: string, start: number, end: number, fade: numbe
   const dir = chunksDir(out);
   const bytes = writeChunks(own, dir, basename(dir), manifest);
   const kbps = (bytes * 8) / own.seconds / 1000;
-  const size = `${(bytes / 1024).toFixed(0)} KB (${kbps.toFixed(1)} kbps)`;
-  console.log(`  ${dir}: ${manifest.chunks.length} chunks, ${size}; ` +
+  const chunkSize = `${(bytes / 1024).toFixed(0)} KB (${kbps.toFixed(1)} kbps)`;
+  console.log(`  ${dir}: ${manifest.chunks.length} chunks, ${chunkSize}; ` +
     `the loop ${manifest.loop[0]} to ${manifest.loop[1]} at ${CHUNK_RATE} Hz`);
   if (!showJoins(own, manifest, dir)) process.exitCode = 1;
 }

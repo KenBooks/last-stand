@@ -52,6 +52,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `nagaCheck.mjs`: `naga`'s checker (`tools/lab/naga`, Rust) is built by cargo as the command runs, into
   `out/naga/target`: 36 s the first time, a cargo check of a few hundred ms after. A PC with no cargo is told so, never
   passed.
+- `opusRefused.mjs`: a page booted `--no-opus` (a boot kind, as `--hdr` is: `bootOf`, `sameBoot` in `side.mjs`)
+  runs it before the game's own scripts, so the music meets a decoder that refuses Opus as it boots, as on Safari
+  before 17.4 (the lobby's track is first asked for during the boot, so a refusal set later would find its first
+  chunks decoded already). A WebM is told by its first four bytes (EBML's), refused as the browser refuses it (an
+  `EncodingError`), and each refusal counted (`__labOpusRefused`, which `lab music` reads to know the boot).
 - `pictures.mjs`: each picture an A/B finds different is written as a pair too (`<name>.pair.png`: the other
   side left, this tree right, each named over it, `pairOf`), the side-by-side view the owner reads a look by;
   the sides are named by `compareSides` in `session.mjs`.

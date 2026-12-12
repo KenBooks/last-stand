@@ -172,6 +172,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `musicstream`'s visit counts the bytes of the chunks' own addresses fetched (made whole: the bundle's are
   relative), and its hold busy-waits the page past all a track had scheduled, checked by the audio's clock having
   run past it (`MOST_SCHEDULED_S`). Its MP3 canary passes over the budgets (the whole track fetched and decoded).
+  A chunk started at its span's own start is a stalled track started again (the lab's stepped frames hold the page
+  as a long task does): allowed where it's the chunk that follows. `music`'s fetches over its round are logged
+  from its start (`fetchLog.ts`): the page's resource timings lose the boot's past their 250 entries.
 - `navField.ts`: `lab navfield` makes the foes' flow fields through `flowFieldForWasm`, the one way in both sides of
   an A/B export, the player stood at each place and the game's time moved on 0.25 s a field (past a field's refresh,
   so each is made again in the buffers it has, as in play); the time and where he stood are put back and the fields

@@ -27,5 +27,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   and band edges (`dsp/resample.ts`), so the top 5% under 11 kHz isn't the same; nothing found reads it.
 - The beat tracker's tempo estimate (8 s autocorrelations at every one of the onsets' frames, hop 64) is most of a
   command's time: about 12 s a piece. `make` and `loops` run it once.
-- The loops `make` prints, as `TRACKS` keeps them, are rounded to 0.1 ms, up to 2 samples off the track's own: `seam`
-  given them reads a join some 10 dB louder than `make`'s own check (sunlit-battle: -22 dB against -33), still clean.
+- **The loops `make` prints are to the microsecond** (a twentieth of a sample), and `TRACKS` keeps them so: rounded
+  to 0.1 ms they were up to 2 samples off the track's own, and `seam` given them heard Quiet Beginnings' and Crypt
+  Motif's joins (-16 dB under the music, where `make`'s own check read -30 to -34); at the microsecond every track's
+  seam reads as `make`'s.
+- **A chunk is the same bytes each time it's made** (`-fflags +bitexact` in `encodeOpus`): ffmpeg's WebM muxer wrote
+  a random id of 8 bytes twice in each file, so every `make` changed all of a track's chunks in git, the music the
+  same.

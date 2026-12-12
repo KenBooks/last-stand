@@ -12,6 +12,7 @@ import { StreamedTrack, chunksOf, type Chunks } from '../../../src/core/musicStr
 import { WholeTrack, type Track } from '../../../src/core/musicTrack';
 import { checkJoins, cleanJoin, type Lateness, type Samples } from '../../music/joins';
 import { Ears } from './musicTap';
+import { FetchLog, hrefOf } from './fetchLog';
 import quietBeginnings from '../../../src/audio/music/quiet-beginnings.mp3?url';
 import shadowedDusk from '../../../src/audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../../../src/audio/music/sunlit-battle.mp3?url';
@@ -76,35 +77,6 @@ async function joinsLine(id: TrackId, chunks: Chunks, late: Lateness): Promise<{
   const where = failed.map((joined) => `${joined.at.toFixed(3)} s (lag ${joined.lag})`).join(', ');
   const verdict = failed.length ? `${failed.length} heard, at ${where}` : 'clean';
   return { line: `${words}: ${verdict}`, clean: !failed.length };
-}
-
-/** `url` as a whole address (the bundle's are relative to the page). */
-function hrefOf(url: string): string {
-  return new URL(url, location.href).href;
-}
-
-/** The bytes of each address fetched while it's on, by address. */
-class FetchLog {
-  readonly bytes = new Map<string, number>();
-  private readonly original = window.fetch;
-
-  constructor(private readonly wanted: (url: string) => boolean) {
-    const log = this;
-    window.fetch = async function fetchLogged(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-      const response = await log.original.call(window, input, init);
-      const url = hrefOf(input instanceof Request ? input.url : String(input));
-      if (log.wanted(url)) log.bytes.set(url, (await response.clone().arrayBuffer()).byteLength);
-      return response;
-    };
-  }
-
-  total(): number {
-    return [...this.bytes.values()].reduce((sum, bytes) => sum + bytes, 0);
-  }
-
-  remove(): void {
-    window.fetch = this.original;
-  }
 }
 
 /** What a visit to a track fetched and held. */

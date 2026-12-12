@@ -131,12 +131,15 @@ export function encodeMp3(audio: Audio, path: string, quality: number, rate: num
   runFfmpeg(command, interleaved(audio));
 }
 
-/** `audio` as Opus in WebM at a target of `kbps` (its VBR), at Opus's own 48 kHz, with no metadata. */
+/** `audio` as Opus in WebM at a target of `kbps` (its VBR), at Opus's own 48 kHz, with no metadata: the same bytes
+ *  each time it's made (`bitexact`: the muxer wrote a random id of 8 bytes twice in each file, and every make
+ *  changed every chunk). */
 export function encodeOpus(audio: Audio, path: string, kbps: number): void {
   const count = audio.channels.length;
   const command = [
     '-v', 'error', '-y', '-f', 'f32le', '-ar', String(audio.rate), '-ac', String(count), '-i', '-',
-    '-map_metadata', '-1', '-c:a', 'libopus', '-application', 'lowdelay', '-b:a', `${kbps}k`, '-ar', '48000', path,
+    '-map_metadata', '-1', '-fflags', '+bitexact',
+    '-c:a', 'libopus', '-application', 'lowdelay', '-b:a', `${kbps}k`, '-ar', '48000', path,
   ];
   runFfmpeg(command, interleaved(audio));
 }

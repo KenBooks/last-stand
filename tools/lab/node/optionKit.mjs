@@ -101,6 +101,11 @@ export const COMMON_OPTIONS = {
     help: 'the page booted on a display played in HDR mode (`?hdr=1`, the S25 Edge\'s): the engine\'s canvas made '
       + 'able to show HDR, in extended range only while a level shows it (docs/agents/tiled-gpu.md)',
   },
+  'no-opus': {
+    kind: 'switch',
+    help: 'the page booted on a browser whose decoder refuses Opus, as Safari\'s before 17.4 does: the music falls '
+      + 'back to its whole MP3s (music --no-opus: played through on them)',
+  },
   screen: {
     kind: 'screen',
     usage: 'WxH[@ratio]',
