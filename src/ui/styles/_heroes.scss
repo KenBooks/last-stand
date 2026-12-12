@@ -115,7 +115,7 @@ body.touch .hs-back-key { display: none; }
 .hl-preset:hover { border-color: rgba($frame, .8); }
 .hl-preset.on { border-color: var(--cc); box-shadow: inset 0 0 0 1px var(--cc), 0 0 ui(8px) color-mix(in srgb, var(--cc) 35%, transparent); }
 .hl-preset.on b { color: var(--cc); }
-.hl-preset.busy span { color: var(--cc); font-style: normal; }
+.hl-preset.busy span { color: var(--cc); }
 .hl-hairs { display: flex; flex-wrap: wrap; gap: ui(8px); }
 .hl-swatch { width: ui(32px); height: ui(32px); padding: 0; border-radius: 50%; cursor: $cursor-hand; background: var(--swatch);
   border: 2px solid rgba($frame, .5); box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); }

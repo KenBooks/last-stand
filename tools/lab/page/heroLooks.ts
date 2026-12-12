@@ -7,7 +7,7 @@
 // picked must be kept in the profile and come back as the slot's look. `--canary` plants a hair colour that leaves the
 // face's paint alone, the cards' colour unchanged and a look not kept: each must be caught.
 import { Box3, LitMaterial, Material, Mesh, Node, PerspectiveCamera, Vec3, World } from './sceneApi.ts';
-import type { Lab, Pictured, Report, Tile } from './lab';
+import { boxOf, type Lab, type Pictured, type Report, type Tile } from './lab';
 import { G } from '../../../src/state';
 import { CLASSES, CLASS_IDS } from '../../../src/data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook, type HeroLookDef } from '../../../src/data/heroLooks';
@@ -327,16 +327,33 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
       while (clock.realNow() - opened < 1000) { await clock.realFrame(); await lab.step(1); }
       for (const round of ['first', 'repeat']) for (const preset of [...choices, original]) {
         const before = hero.player, start = clock.realNow();
-        document.querySelector<HTMLElement>(`#heroes .hl-preset[data-look="${preset}"]`)!.click();
+        const controls = [...document.querySelectorAll<HTMLElement>('#heroes .hl-preset, #heroes .hl-swatch')];
+        const boxes = controls.map(boxOf);
+        const button = controls.find((control) => control.dataset.look === preset)!;
+        if (!boxes.length || boxes.some((box) => !box.width || !box.height)) throw new Error('Look controls missing');
+        let shift = 0;
+        const check = (): void => {
+          for (const [i, control] of controls.entries()) {
+            if (!control.isConnected) { shift = Infinity; return; }
+            const box = boxOf(control);
+            for (const key of ['top', 'left', 'width', 'height'] as const)
+              shift = Math.max(shift, Math.abs(box[key] - boxes[i][key]));
+          }
+        };
+        button.click();
+        check();
         let frames = 0;
         while (hallHeroRestyling(id) && clock.realNow() - start < 12000) {
           await clock.realFrame();
           await lab.step(1);
+          check();
           frames++;
         }
+        check();
+        if (shift > 0.5) problems.push(`${id} ${preset}: Look controls moved ${shift} px or were replaced`);
         if (hero.player === before || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
           problems.push(`${id}: failed to show ${preset}`);
-        lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames`);
+        lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames, ${shift.toFixed(2)} px shift`);
       }
     } finally { closeHeroSelect(); }
   }

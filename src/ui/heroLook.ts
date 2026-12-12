@@ -1,7 +1,7 @@
 // The hero selection screen's Look page (`.hs-look`, ui/heroSelect.ts): the hero in focus's looks (data/heroLooks.ts),
 // a button each with what sets him apart, and the hair colours, a swatch each and his look's own first. A pick is kept
 // in his profile in the save slot in play (`pickLook`, game/looks.ts) and shown on him at once: a hair colour by a
-// uniform, another look built again behind its button's "Readying" while the old one stands (`restyleHallHero`). The
+// uniform, another look built again while its button shows a busy indicator and the old one stands (`restyleHallHero`). The
 // lobby's own hero takes it as the screen closes (main.ts `restyleHero`). Buttons alone, so a tap is a click on touch.
 import { CLASSES } from '../data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook } from '../data/heroLooks';
@@ -25,21 +25,37 @@ export function renderHeroLook(): void {
   const { id, profile } = hero, model = CLASSES[id].model, look = profileLook(profile);
   const own = LOOKS[headOfPreset(model, look.preset)!.who].hair;
   const busy = hallHeroRestyling(id);
-  const presets = looksOf(model).map((def) => {
-    const on = def.id === look.preset;
-    return `<button type="button" class="hl-preset${on ? ' on' : ''}${on && busy ? ' busy' : ''}" role="radio" aria-checked="${on}" data-look="${def.id}">`
-      + `<b>${def.name}</b><span>${on && busy ? 'Readying…' : def.blurb}</span></button>`;
-  }).join('');
-  const swatch = (hair: string | null, name: string, rgb: readonly number[]) =>
-    `<button type="button" class="hl-swatch${hair ? '' : ' hl-own'}" role="radio" aria-checked="${look.hair === hair}" data-hair="${hair ?? ''}"`
-    + ` title="${name}" aria-label="${name}" style="--swatch:${swatchOf(rgb)}"></button>`;
-  root.innerHTML = '<div class="hs-label">Look</div>'
-    + `<div class="hl-presets" role="radiogroup" aria-label="Look">${presets}</div>`
-    + '<div class="hs-label">Hair colour</div>'
-    + `<div class="hl-hairs" role="radiogroup" aria-label="Hair colour">${swatch(null, 'His own', own)}${HAIR_COLOURS.map((c) => swatch(c.id, c.name, c.rgb)).join('')}</div>`
-    + `<p class="hl-note">${hairName(look)} hair, brows and beard</p>`;
-  for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-preset')) b.onclick = () => pick({ ...look, preset: b.dataset.look! });
-  for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-swatch')) b.onclick = () => pick({ ...look, hair: b.dataset.hair || null });
+  // Only a new class needs new controls. Preserve the focused button and the scroll
+  // position through both the pick and the worker's reply, even on rapid switches.
+  if (root.dataset.hero !== id) {
+    const presets = looksOf(model).map((def) =>
+      `<button type="button" class="hl-preset" role="radio" data-look="${def.id}">`
+      + `<b>${def.name}</b><span>${def.blurb}</span></button>`).join('');
+    const swatch = (hair: string, name: string, rgb: readonly number[]) =>
+      `<button type="button" class="hl-swatch${hair ? '' : ' hl-own'}" role="radio" data-hair="${hair}"`
+      + ` title="${name}" aria-label="${name}" style="--swatch:${swatchOf(rgb)}"></button>`;
+    root.innerHTML = '<div class="hs-label">Look</div>'
+      + `<div class="hl-presets" role="radiogroup" aria-label="Look">${presets}</div>`
+      + '<div class="hs-label">Hair colour</div>'
+      + `<div class="hl-hairs" role="radiogroup" aria-label="Hair colour">${swatch('', 'His own', own)}`
+      + HAIR_COLOURS.map((c) => swatch(c.id, c.name, c.rgb)).join('') + '</div><p class="hl-note"></p>';
+    root.dataset.hero = id;
+  }
+  for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-preset')) {
+    const on = b.dataset.look === look.preset;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+    b.setAttribute('aria-busy', String(on && busy));
+    if (!on || !busy) b.classList.remove('busy');
+    b.onclick = () => pick({ ...look, preset: b.dataset.look! });
+  }
+  for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-swatch')) {
+    const hair = b.dataset.hair || null;
+    if (!hair) b.style.setProperty('--swatch', swatchOf(own));
+    b.setAttribute('aria-checked', String(look.hair === hair));
+    b.onclick = () => pick({ ...look, hair });
+  }
+  root.querySelector('.hl-note')!.textContent = `${hairName(look)} hair, brows and beard`;
 }
 
 /** What the hair colour picked is called. */
@@ -55,5 +71,14 @@ function pick(look: HeroLook): void {
   pickLook(hero.profile, look);
   const done = restyleHallHero(hero.id);
   renderHeroLook();
-  void done.then(() => { if (hallHeroes()[hallFocus()]?.id === hero.id) renderHeroLook(); });
+  // A cached swap can finish in one frame. Only tint a description for a real wait.
+  const indicator = window.setTimeout(() => {
+    if (hallHeroes()[hallFocus()] === hero && profileLook(hero.profile).preset === look.preset) {
+      page().querySelector('.hl-preset[aria-busy="true"]')?.classList.add('busy');
+    }
+  }, 200);
+  void done.then(() => {
+    clearTimeout(indicator);
+    if (hallHeroes()[hallFocus()] === hero) renderHeroLook();
+  });
 }
