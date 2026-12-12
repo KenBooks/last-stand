@@ -976,19 +976,30 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   }
   // (and the seat between the thighs' tops: the mail hangs clear of it behind)
   legBodies.add([j.hips, new Vec3(0.06, -0.06, -0.03)], [j.hips, new Vec3(-0.06, -0.06, -0.03)], 0.108 + GAP);
-  const capsL = handCapsules(handL);
-  for (const [a, b, r] of [...capsL, ...handCapsules(handR)]) handBodies.add(a, b, r + HAND_GAP);
+  const capsL = handCapsules(handL), capsR = handCapsules(handR);
+  for (const [a, b, r] of [...capsL, ...capsR]) handBodies.add(a, b, r + HAND_GAP);
   const cuffR = () => (gloved ? [0.075, 0.055] : [0.058, 0.053]);
   const fores = ([[j.elbowL, j.handL], [j.elbowR, j.handR]] as const).map(([el, hd]) => handBodies.add([el, new Vec3(0, -0.5 * j.P.foreL, 0)], [hd, O()], 0));
   yield;
-  // (a left hand with no weapon in it, empty or on the shield's grip, swung out just enough to rest on the mail rather than in it:
-  // armOffThigh)
-  const freePts = [...capsL.flatMap(([a, b, r]) => [[a, r], [b, r]] as [JointPoint, number][]), [[j.elbowL, new Vec3(0, -0.5 * j.P.foreL, 0)], 0], [[j.handL, O()], 0]] as [JointPoint, number][];
-  const placeBodies = (free: number) => {
+  // When a hand hangs free, move the whole arm only as far as the mail over its own thigh requires.
+  const freeArm = (caps: typeof capsL, shoulder: Node, elbow: Node, hand: Node, side: number, thigh: number) => {
+    const pts = caps.flatMap(([a, b, r]) => [[a, r], [b, r]] as [JointPoint, number][]);
+    const fore: [JointPoint, number] = [[elbow, new Vec3(0, -0.5 * j.P.foreL, 0)], 0];
+    const wrist: [JointPoint, number] = [[hand, O()], 0];
+    pts.push(fore, wrist);
+    return (ra: number, rb: number, weight: number) => {
+      fore[1] = ra; wrist[1] = rb;
+      armOffThigh(skirtMesh, shoulder, side, legBodies.list[thigh], HAND_GAP, pts, weight);
+    };
+  };
+  const clearLeft = freeArm(capsL, j.shoulderL, j.elbowL, j.handL, 1, 0);
+  const clearRight = freeArm(capsR, j.shoulderR, j.elbowR, j.handR, -1, 2);
+  const placeBodies = (left: number, right: number) => {
     const [ra, rb] = cuffR();
     for (const f of fores) { f.ra = ra + HAND_GAP; f.rb = rb + HAND_GAP; }
     legBodies.place(skirtMesh);
-    if (free) { freePts[freePts.length - 2][1] = ra; freePts[freePts.length - 1][1] = rb; armOffThigh(skirtMesh, j.shoulderL, 1, legBodies.list[0], HAND_GAP, freePts, free); }
+    if (left) clearLeft(ra, rb, left);
+    if (right) clearRight(ra, rb, right);
     handBodies.place(skirtMesh);
   };
   const tassets: { g: Node; s: number }[] = [];
@@ -4279,7 +4290,8 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     sets.bend();
     root.updateMatrixWorld(true);
     // (sat, the free hand rests on the thigh)
-    placeBodies(!fp && st.dead < 0 && !(offHeld && !sheathed) && !twoHeld ? 1 - satBy(st.sit) : 0);
+    const standing = !fp && st.dead < 0 ? 1 - satBy(st.sit) : 0;
+    placeBodies(!(offHeld && !sheathed) && !twoHeld ? standing : 0, freeR && !a ? standing * (1 - fistsUp) : 0);
     // (through the eyes the body isn't drawn, nor its shadow: the mail swings undraped)
     skirt.update(fL, fR, move, t, dt, fp ? undefined : legBodies.list, fp ? undefined : handBodies.list, satBy(st.sit));
 
