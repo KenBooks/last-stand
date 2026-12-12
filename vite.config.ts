@@ -4,6 +4,24 @@ import { fileURLToPath } from 'node:url';
 import { readdirSync, readFileSync } from 'node:fs';
 import { pwa } from './scripts/pwa.ts';
 
+// Give only Bulwark's WebGL2 module a suspension point at linkProgram. Both loaders build their
+// imports here. Fail the build if a new wasm-bindgen stops using that entry point.
+function webglLinks(): Plugin {
+  return {
+    name: 'bulwark-webgl-links',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/pkg-webgl/bulwark-webgl.js')) return;
+      const hook = 'const imports = __wbg_get_imports();';
+      if (!code.includes(hook) || !code.includes('__wbg_linkProgram_')) {
+        this.error('Check WebGL2 link imports against the new Bulwark glue');
+      }
+      return "import { linkImports } from '../webglLinks';\n"
+        + code.replaceAll(hook, 'const imports = linkImports(__wbg_get_imports());');
+    },
+  };
+}
+
 // Inline the tiny gesture handler so loading-screen clicks need no network-loaded module to be ready.
 const bootFullScreen = () => ({
   name: 'boot-full-screen',
@@ -123,7 +141,7 @@ const WEBGPU_BUILD = /node_modules[\\/]three[\\/]build[\\/]three\.(webgpu|tsl)\.
 
 export default defineConfig({
   base: './',              // relative asset paths so dist/ works on any static host (e.g. GitHub Pages)
-  plugins: [htmlParts(), screenStyles(), bootFullScreen(), ezTreeTextures(), buildVersion(), pwa()],
+  plugins: [webglLinks(), htmlParts(), screenStyles(), bootFullScreen(), ezTreeTextures(), buildVersion(), pwa()],
   resolve: { alias: { 'ez-tree': EZ_TREE + 'index.js' } },
   // (a screen's styles, in its own folder, take the theme and the mixins by name as every other stylesheet does)
   css: { preprocessorOptions: { scss: { loadPaths: [fileURLToPath(new URL('./src/ui/styles/', import.meta.url))] } } },

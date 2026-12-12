@@ -4,6 +4,7 @@
 import type { InstancedGeometry, Material, Mesh, Node, SkinnedMesh, World } from './api/index.ts';
 import { perfClock } from '../core/perfClock';
 import type { SeeThrough } from '../core/seeThrough';
+import type { BootRequest } from './webglLinks';
 import type { Core } from './core';
 import { lookOf } from './custom';
 import { isEffect } from './quarter';
@@ -117,15 +118,20 @@ export class Ahead {
    *  synchronously: under the loading screen yield a macrotask every 50 ms so the loading bar keeps painting; once the
    *  lobby is live (`!Number.isFinite(PIPELINES.waitLeft)`), keep slices to 2 ms and yield to the next animation frame
    *  so background warm-ups never hold 144 Hz frames late after load. */
-  async handOver(objects: readonly Node[]): Promise<void> {
+  async handOver(objects: readonly Node[], boot?: BootRequest): Promise<void> {
     const meshes: Mesh[] = [];
     for (const object of objects) {
       object.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
     }
     const webgl = this.core.engine.backend() === 'webgl2';
     let lastYield = perfClock.now();
+    const queue: Parameters<BootRequest>[] = [];
     for (const mesh of meshes) {
-      this.prepareMesh(mesh);
+      if (boot) {
+        this.prepareMesh(mesh, queue);
+        for (const args of queue) await boot(...args);
+        queue.length = 0;
+      } else this.prepareMesh(mesh);
       if (webgl) {
         // (under the boot loading screen or a biome/room readying bar, use fast macrotask slices; only pace to 1 ms
         // per rAF when handing meshes over behind a live playable frame)
@@ -187,19 +193,19 @@ export class Ahead {
 
   /** A mesh's geometry, materials and pipelines made ready, as `addMesh` would meet them; in a dev build, the
    *  pipelines it asks for name it (`ASKING`). */
-  private prepareMesh(mesh: Mesh): void {
+  private prepareMesh(mesh: Mesh, queue?: Parameters<BootRequest>[]): void {
     if (mesh.userData.particles || mesh.name === 'dazed stars') return;
     if (!import.meta.env.DEV) {
-      this.prepareMeshNow(mesh);
+      this.prepareMeshNow(mesh, queue);
       return;
     }
     ASKING.mesh = meshPath(mesh);
-    this.prepareMeshNow(mesh);
+    this.prepareMeshNow(mesh, queue);
     ASKING.mesh = '';
   }
 
   /** `prepareMesh`'s work. */
-  private prepareMeshNow(mesh: Mesh): void {
+  private prepareMeshNow(mesh: Mesh, queue?: Parameters<BootRequest>[]): void {
     const geometry = mesh.geometry;
     const single = Array.isArray(mesh.material) ? undefined : mesh.material;
     const look = single ? lookOf(single) : undefined;
@@ -212,9 +218,12 @@ export class Ahead {
       if (!material) continue;
       const id = this.materials.materialId(material as AnyMaterial);
       if (!id) continue;
-      this.core.engine.ready_material(id, skinned, counted);
-      // (what bears lettering: its pipeline at the screen's pixels with it, or its first draw there is left out)
-      if (isLettered(material) && !counted) this.core.engine.ready_material_sharp(id, skinned);
+      const sharp = isLettered(material) && !counted;
+      if (!queue) {
+        this.core.engine.ready_material(id, skinned, counted);
+        // (what bears lettering: its pipeline at the screen's pixels with it, or its first draw there is left out)
+        if (sharp) this.core.engine.ready_material_sharp(id, skinned);
+      }
       if (isEffect(material)) this.quarterOf(id, skinned, counted);
       // (its look's own pipelines, asked with the quarters; never a layer's, whose layers' pipelines are other)
       if (!this.quartersAsked && !mayLayer(material) && !standsUnder(material)) {
@@ -230,6 +239,10 @@ export class Ahead {
       // 3.1 s freeze right after load while the player tried to move, HE03-43NP; compile them under loading instead)
       const webgl = this.core.engine.backend() === 'webgl2';
       const apart = this.late || webgl;
+      if (queue) {
+        queue.push([id, skinned, !!counted, mayLayer(material) ? apart : standsUnder(material) ? false : undefined, sharp]);
+        continue;
+      }
       // (the rooms' asked once the lobby shows are asked behind it, ahead of their need, as a warm-up's are:
       // counted as compiled in play, they failed the tutorial's walk into the hall, 6 pipelines)
       const wasBehind = PIPELINES.behind;

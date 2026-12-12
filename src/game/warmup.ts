@@ -141,7 +141,7 @@ export async function compileTheBiome(villageFirst = true): Promise<void> {
   G.scene.add(staff, hand);
   // (nothing of the scene is three's to compile ahead; the page let go)
   await nextTask();
-  await handSceneOver();
+  await handSceneOver(AHEAD.boot);
 }
 
 /** Whether the boot hands what the scene gains after its village over as it's built (`sceneAhead`): not a first
@@ -172,7 +172,7 @@ export async function sceneAhead(): Promise<void> {
 }
 
 /** All the scene shows handed to the engine now, whatever boot this is (`sceneAhead`). */
-async function handSceneOver(): Promise<void> {
+async function handSceneOver(boot: typeof AHEAD.boot = null): Promise<void> {
   if (!AHEAD.prepare) return;
   const handed = handedAhead;
   const stack: Node[] = [G.scene];
@@ -184,7 +184,8 @@ async function handSceneOver(): Promise<void> {
     if (!(object as Mesh).isMesh) stack.push(...object.children);
     else if (!handed.has(object)) {
       handed.add(object);
-      AHEAD.prepare([object]);
+      if (boot) await boot([object]);
+      else AHEAD.prepare([object]);
       await handOverPaced();
     }
     if (performance.now() - from < AHEAD_SLICE_MS) continue;
@@ -246,12 +247,23 @@ export async function compileTheLobby(): Promise<void> {
   compileOutline([]);
   // (the hero, the effects and the samples handed to the engine now, none waited for: the lobby's warm-up, after
   // the page is laid out and the dummies stand, finds most of their pipelines made)
-  if (sceneAheadOn) await AHEAD.handOver?.(extra);
-  await sceneAhead();
+  // A suspended WebGL2 link borrows the engine. Finish these before starting any concurrent
+  // work (fightAhead and warmLobby), including the effects a first visit needs in the hall.
+  if (AHEAD.boot) {
+    await AHEAD.boot(extra);
+    if (sceneAheadOn) await handSceneOver(AHEAD.boot);
+    await otherHeroesSkillsAhead();
+  } else {
+    if (sceneAheadOn) await AHEAD.handOver?.(extra);
+    await sceneAhead();
+  }
   // (and the fight's begun, a return's: `fightAhead`)
   // (the other heroes' skills and the foes' shots first: quick to make, and most of the fight's pipelines)
   const shotsFirst = (): Part[] => [...theFight()].sort((a, b) => Number(b.name === 'shots') - Number(a.name === 'shots'));
-  if (sceneAheadOn) fightAhead = otherHeroesSkillsAhead().then(() => buildAhead(shotsFirst(), true));
+  if (sceneAheadOn) {
+    fightAhead = otherHeroesSkillsAhead().then(() => buildAhead(shotsFirst(), true));
+    if (AHEAD.boot) await fightAhead;
+  }
 }
 
 /**
@@ -288,7 +300,10 @@ export async function warmLobby(hall = false, step: WarmStep = async () => undef
   // (the dummies' crowd, shown from the first frame: hidden till then, its programs were made at the lobby's draws)
   for (const dummy of G.enemies) for (const slot of crowdSlots(dummy.model)) slot.visible = true;
   // (the hero, the dummies and what else the scene has gained since the village was handed over)
-  await sceneAhead();
+  if (AHEAD.boot) {
+    await AHEAD.boot([hero.root]);
+    if (sceneAheadOn) await handSceneOver(AHEAD.boot);
+  } else await sceneAhead();
   const warming = warmUp(G.renderer, G.scene, G.camera, sceneTarget(), {
     // (the hero's masks too: the hero selection screen outlines the hero under the mouse)
     objects: extra, leaveOut, before: mapsArrived, also: () => compileOutline([...outlined(), hero.root]),
@@ -473,7 +488,7 @@ async function buildAhead(parts: Part[], handOver = false): Promise<void> {
     if (!handOver) continue;
     // (handed to the engine in a task of its own, as its warm-up would hand it: `warmUp` in core/shaders.ts)
     await nextTask();
-    await AHEAD.handOver?.([...built.drawn, ...built.objects, ...(built.swap ? [built.swap.show] : [])]);
+    await (AHEAD.boot ?? AHEAD.handOver)?.([...built.drawn, ...built.objects, ...(built.swap ? [built.swap.show] : [])]);
   }
 }
 
@@ -585,7 +600,8 @@ export async function otherHeroesSkillsAhead(): Promise<void> {
   skillsAhead = true;
   for (const model of otherHeroModels()) {
     await painted();
-    AHEAD.prepare(skillSamples(model));
+    if (AHEAD.boot) await AHEAD.boot(skillSamples(model));
+    else AHEAD.prepare(skillSamples(model));
   }
 }
 

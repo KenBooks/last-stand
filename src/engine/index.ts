@@ -14,6 +14,7 @@ import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
 import { readWebglRenderer, withAdapterFallback } from './adapterProbe';
 import { hasWebGpu, keptRendererChoice } from '../core/rendererChoice';
 import { deviceSaid, fault, keepWhatsSaid, noteDevice, watchFrame } from './said';
+import { bootRequest, resizeAfterLink } from './webglLinks';
 import { uiDidRender } from './ui';
 
 /** the frames drawn since the loading screen left */
@@ -232,13 +233,18 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
     if (liteWanted !== null) bridge.levels.plainAhead(liteWanted.lite, liteWanted.bare);
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
+    if (RUST.backend === 'webgl2') {
+      const request = bootRequest(engine, wasm, made);
+      if (request) AHEAD.boot = (objects) => bridge.ahead.handOver(objects, request);
+    }
     farHandOver.prepare = AHEAD.prepare;
     AHEAD.handOver = (objects) => bridge.ahead.handOver(objects);
     AHEAD.readyQuarters = () => bridge.ahead.readyQuarters();
     AHEAD.useApart = () => bridge.ahead.useApart();
     AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
     AHEAD.baking = () => engine.baking();
-    resizeBoth = (screen, scene) => engine.resize_both(screen.width, screen.height, scene.width, scene.height);
+    resizeBoth = (screen, scene) => resizeAfterLink(() =>
+      engine.resize_both(screen.width, screen.height, scene.width, scene.height));
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;
     return { canvas: made, hdr: engine.hdr() };
