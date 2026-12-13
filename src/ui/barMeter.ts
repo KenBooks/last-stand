@@ -143,6 +143,9 @@ export function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolea
     const ring = new Panel(whole, { ...absolute, inset: [0, life ? 0 : FAN_OUT, 0, life ? FAN_OUT : 0] });
     const ball = ORB_SPHERE * 2;
     const sphere = () => new Panel(ring, { ...absolute, inset: ORB_FOOT, width: ball, height: ball });
+    // The shadow covers the entire disc. Keep it behind the opaque well so
+    // low health illuminates only the outside rim, never the missing health.
+    const glow = sphere().look({ radius: ball / 2, shadow: { blur: 12, color: '#ff2919' }, opacity: 0 });
     const glass = sphere();
     art.show(glass, `empty${side}`, false);
     const cut = () => new Panel(ring, {
@@ -161,7 +164,6 @@ export function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolea
     art.show(surface, `waves${side}`, false);
     const crown = sphere();
     art.show(crown, `crown${side}`, false);
-    const glow = sphere().look({ radius: ball / 2, border: '#ff5145', shadow: { blur: 10, color: '#ff2919' }, opacity: 0 });
     art.show(sphere(), `shine${side}`, false);
     const metal = new Panel(whole, { ...absolute, inset: [0, life ? 'auto' : 0, 'auto', life ? 0 : 'auto'] });
     art.show(metal, `neck${side}`);
