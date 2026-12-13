@@ -13,6 +13,8 @@
 // distances, the Crypt's and the Thornwood's soft edges) that every vertex of the relief reads.
 import { CatmullRom3, floats, Geometry, LitMaterial, type Material, Mesh, type Node, Vec2, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
+import { rustLook } from '../engine/custom';
+import { warTableSea } from '../engine/looks/warTableSea';
 import { valueNoise3 } from '../core/patterns';
 import { mulberry } from '../util';
 import type { Mats } from './rooms';
@@ -301,20 +303,20 @@ function reliefGeometry(F: MapField, P: Placing): Geometry {
   return g;
 }
 
-/** The sea over the whole field: a sheet at the water's height rippled a hair, shading from the pale shallows by the
- *  coasts (a line of foam on them) to the deep. */
+/** The first UV carries signed distance to shore for the moving breakers and swell. */
 function seaGeometry(F: MapField, P: Placing): Geometry {
   const nx = 220, nz = 118, positions: number[] = [], colours: number[] = [], index: number[] = [], R = rasterOf();
+  const uv: number[] = [];
+  const [roseX, roseZ] = P.at(COMPASS);
   const [mx, my] = CHART.middle, SHALLOW = [0.12, 0.72, 0.83], DEEP = [0.016, 0.14, 0.31], FOAM = [0.8, 0.97, 1];
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = (i / nx - 0.5) * (F.half * 2 - 0.004), z = F.z + (j / nz - 0.5) * (F.deep * 2 - 0.004);
       const cx = mx + (z - F.z) / P.k, cy = my - x / (P.k * STRETCH), off = -sample(R.coast, cx, cy);
-      positions.push(x, WATER + 0.0004 * Math.sin(x * 140 + z * 60) * Math.sin(z * 170 - x * 40), z);
+      positions.push(x, WATER, z);
+      // Keep the swell below the brass compass and its points.
+      uv.push(off, smooth(0.064, 0.11, Math.hypot(x - roseX, z - roseZ)));
       let c = mix3(SHALLOW, DEEP, smooth(0, 54, off) * (0.87 + 0.13 * valueNoise3(cx / 30, cy / 30, 4, 31)));
-      // Engraved soundings follow the coast, fading into deeper blue.
-      const line = Math.pow(0.5 + 0.5 * Math.cos(off * 0.34), 12);
-      c = mix3(c, SHALLOW, 0.36 * line * (1 - smooth(32, 90, off)));
       c = mix3(c, FOAM, (1 - smooth(0, 3, Math.abs(off - 1))) * 0.7);
       colours.push(...c);
       if (i < nx && j < nz) {
@@ -326,7 +328,7 @@ function seaGeometry(F: MapField, P: Placing): Geometry {
   const g = new Geometry();
   g.setAttribute('position', floats(positions, 3));
   g.setAttribute('color', floats(colours, 3));
-  g.setAttribute('uv', floats(new Array((positions.length / 3) * 2).fill(0), 2));
+  g.setAttribute('uv', floats(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -360,7 +362,7 @@ interface MapMats { relief: Material; sea: Material; river: Material }
 let mapMats: MapMats | undefined;
 const mapMatsOf = (): MapMats => (mapMats ??= {
   relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92 }),
-  sea: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }),
+  sea: rustLook(new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }), warTableSea),
   river: new LitMaterial({ color: 0x3e7896, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.4 }),
 });
 

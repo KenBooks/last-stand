@@ -5,6 +5,7 @@
 // all times", "but no dots on high"; thinned as the village's props are, `prop`, they stood in dots, and a wall nearer
 // than him thinned whole with no one behind it, "why is it thinning, there is no player there").
 import { BackSide, Material, Mesh, Node, Vec4 } from '../engine/api/index.ts';
+import { lookOf, rustLook } from '../engine/custom';
 import { holeNow, seeThrough, seeValue, type SeeThrough } from '../core/seeThrough';
 
 /** how much of a wall a ghost of it drops, eased in as the camera passes it (a share: the rest of it stays, blended) */
@@ -74,6 +75,9 @@ export class RoomGhost {
         // (marked blended by the kind it's made as, then given this one's numbers: one object a kind, as the engine
         // counts them, `SeeKinds.kindOf`)
         made = seeThrough(m.clone(), 'built');
+        // The engine stores looks outside the material. Without this the table's sea freezes in the room.
+        const look = lookOf(m);
+        if (look) rustLook(made, look);
         COPIED.set(made, m);
         Object.defineProperty(made, 'seeThrough', { value: this.kind, configurable: true });
         this.own.set(m, made);

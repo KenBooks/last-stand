@@ -51,7 +51,11 @@ const STATE: Steps = {
         await lab.mouseTo(centre(panel));
         // Catch the scenery at both extremes of its 5.6 s pan, where a seam would show.
         const panorama = panel === '#war-feature';
-        await lab.step(panorama ? 84 : 20);
+        if (panorama) {
+          await lab.step(28);
+          pictures.push(await lab.screenNow('warTable-seal-shine', [], panel));
+        }
+        await lab.step(panorama ? 56 : 20);
         pictures.push(await lab.screenNow(`warTable-hover-${art.slice(4)}`, [], panel));
         if (panorama) {
           await lab.step(168);

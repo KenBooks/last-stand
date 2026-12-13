@@ -38,20 +38,20 @@ export function animateEmblem(panel: HTMLElement, icon: HTMLElement, motion: 'sp
   return () => start(true);
 }
 
-function phase(art: Element, period: number): number {
+function phase(art: Element, period: number): { t: number; strength: number } | null {
   const turn = turns.get(art.parentElement!);
-  if (!turn || reducedMotion()) return 0;
+  if (!turn || reducedMotion()) return null;
   const time = now();
-  if (time >= turn.until) return 0;
+  if (time >= turn.until) return null;
   runsOnTheClock();
   // Limit picture uploads independently of the game's refresh rate.
   const elapsed = Math.floor((time - turn.start) * 60) / 60;
   const t = (elapsed % period) / period;
-  if (period === SPIN) return t;
+  if (period === SPIN) return { t, strength: 1 };
   // Ease the pan in and out, keeping the foreground in motion at the centre crossing.
   const at = turn.start + elapsed;
   const fade = Math.max(0, Math.min(1, (at - turn.opened) / RETURN, (turn.until - at) / RETURN));
-  return Math.sin(t * Math.PI * 2) * fade * fade * (3 - 2 * fade);
+  return { t, strength: fade * fade * (3 - 2 * fade) };
 }
 
 /** The edge of a solid gold disc between the projected front and back faces. */
@@ -60,7 +60,7 @@ export function paintPendant(art: Element, w: number, h: number): Painted | null
   const disc = svgArt(art.children[1] as SVGSVGElement);
   const mount = chain.image, face = disc.image;
   if (!mount || !face) return null;
-  const t = phase(art, SPIN);
+  const t = phase(art, SPIN)?.t ?? 0;
   return { key: `pendant ${disc.key} ${t}`, paint: (c) => {
     c.drawImage(mount, 0, 0, w, h);
     const angle = t * 2 * Math.PI - 0.55 * Math.sin(t * 2 * Math.PI);
@@ -87,12 +87,46 @@ export function paintPendant(art: Element, w: number, h: number): Painted | null
   } };
 }
 
+/** A diagonal reflection on the enamel, with sharper highlights on the raised brass rings. */
+function polish(c: CanvasRenderingContext2D, w: number, h: number, t: number, strength: number): void {
+  // One pass on entry, then another as the scenery swings back.
+  const pass = (t * PAN) % (PAN / 2);
+  if (pass > 0.96) return;
+  const x = 126 * (pass / 0.96 - 0.5);
+  c.save();
+  c.scale(w / 440, h / 106);
+  c.translate(220, 53);
+  c.rotate(0.47);
+  const shine = c.createLinearGradient(x - 23, 0, x + 23, 0);
+  shine.addColorStop(0, 'rgba(255,218,148,0)');
+  shine.addColorStop(0.26, 'rgba(255,239,192,0.32)');
+  shine.addColorStop(0.36, 'rgba(255,223,157,0.06)');
+  shine.addColorStop(0.55, '#fff6cc');
+  shine.addColorStop(1, 'rgba(255,227,168,0)');
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = 0.32 * strength;
+  c.fillStyle = shine;
+  c.beginPath();
+  c.arc(0, 0, 39, 0, Math.PI * 2);
+  c.fill();
+  c.globalAlpha = strength;
+  c.strokeStyle = shine;
+  for (const r of [39, 36, 26]) {
+    c.lineWidth = r === 39 ? 2.5 : 1.4;
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.stroke();
+  }
+  c.restore();
+}
+
 /** The moon barely moves. The hills pass behind the nearer towers and pines. */
 export function paintCrest(art: Element, w: number, h: number): Painted | null {
   const [sky, hills, foreground, seal] = Array.from(art.children, (el) => svgArt(el as SVGSVGElement).image);
   if (!sky || !hills || !foreground || !seal) return null;
-  const pan = phase(art, PAN);
-  return { key: `crest ${art.parentElement!.dataset.mark} ${pan}`, paint: (c) => {
+  const motion = phase(art, PAN);
+  const pan = motion ? Math.sin(motion.t * Math.PI * 2) * motion.strength : 0;
+  return { key: `crest ${art.parentElement!.dataset.mark} ${pan} ${motion?.t ?? 0}`, paint: (c) => {
     c.save();
     c.scale(w / 440, h / 106);
     c.beginPath();
@@ -103,5 +137,6 @@ export function paintCrest(art: Element, w: number, h: number): Painted | null {
     c.drawImage(foreground, 40 + pan * 34, 0, 360, 106);
     c.restore();
     c.drawImage(seal, 0, 0, w, h);
+    if (motion) polish(c, w, h, motion.t, motion.strength);
   } };
 }
