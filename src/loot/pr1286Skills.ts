@@ -2,13 +2,14 @@
 // skill, lets keep it on trials PR. Seed test data with skills unlocked."): on that PR's preview every hero has his
 // class's Trial skill (data/trialRewards.ts: Hollow Star, Moonleap, Colossus Form) already earned, once, so each
 // can be tried at once without winning the Trial first; everywhere else they stay locked till it's won
-// (loot/earnedSkills.ts). The earning stays testable: `?skills=locked` forgets it on every load that asks (the
+// (loot/earnedSkills.ts). `?skills=all` restores all three even after a lock test, before the Waking Stone reads
+// the other heroes' profiles. The earning stays testable: `?skills=locked` forgets it on every load that asks (the
 // skill out of his book and off his keys again), and `?go=win` (game/pr1286Go.ts) forgets it and wins the Trial.
 // Only on that PR's host, or in a dev build with `?pr1286Skills`. Bound by the lines marked "PR 1286's test skills"
 // in `profile.ts`: to remove it, unbind those, as with PR 423's (`pr423Gear.ts`).
 import { TRIAL_REWARDS } from '../data/trialRewards';
 import { earnedSkills } from './earnedSkills';
-import { saveKey } from './saveSlots';
+import { saveKey, saveSlot } from './saveSlots';
 import type { Profile } from '../types';
 
 /** the Trials' part 2 preview */
@@ -25,6 +26,14 @@ function onPr1286(): boolean {
   if (!options) return false;
   if (location.hostname === HOST) return true;
   return import.meta.env.DEV && options.has('pr1286Skills');
+}
+
+/** Only the save open when the link is followed. A class switch must not replay the seed. */
+let rosterSlot: number | undefined;
+export function takePr1286Roster(): string[] {
+  if (rosterSlot !== undefined || !onPr1286() || asked()?.get('skills') !== 'all') return [];
+  rosterSlot = saveSlot();
+  return Object.keys(TRIAL_REWARDS);
 }
 
 /** Where it's noted that this class's hero in this save slot was given his skill, so it is given once. */
@@ -59,7 +68,7 @@ export function seedPr1286Skills(p: Profile, isNew: boolean): boolean {
     earned.splice(earned.indexOf(impl), 1);
     return true;
   }
-  if (!isNew && wasGiven(p.classId)) return false;
+  if (!isNew && rosterSlot !== saveSlot() && wasGiven(p.classId)) return false;
   noteGiven(p.classId);
   if (earned.includes(impl)) return false;
   earned.push(impl);

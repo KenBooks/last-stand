@@ -15,9 +15,11 @@ import { G } from '../../../src/state';
 import { TRIAL_REWARDS } from '../../../src/data/trialRewards';
 import { CLASSES } from '../../../src/data/classes/index';
 import { earnedSkills } from '../../../src/loot/earnedSkills';
-import { loadProfile } from '../../../src/loot/profile';
+import { loadProfile, peekProfile, saveProfile } from '../../../src/loot/profile';
+import { saveSlot } from '../../../src/loot/saveSlots';
+import { discover, discovered } from '../../../src/game/discovered';
 import { loadLoadout } from '../../../src/loot/loadout';
-import { wonTrial } from '../../../src/game/trialsQuest';
+import { trialsAvailable, trialsOf, wonTrial } from '../../../src/game/trialsQuest';
 import { REWARD_HOLD, type Earned } from '../../../src/game/trialReward';
 import { on } from '../../../src/events';
 import { nextSkillEarned, skillEarnedStep } from '../../../src/ui/screens/skillEarned/skillEarned';
@@ -38,6 +40,48 @@ function wiring(problems: string[]): string[] {
     if (!def) problems.push(`${id}'s Trial skill ${impl} is not among its skills`);
     return `${id}: ${impl} ${def ? `wired (${def.name}, key ${def.key})` : 'missing (not among its skills in this tree)'}`;
   });
+}
+
+/** A previously visited preview with a completed Trial and a locked reward, plus the
+ * other heroes, whose records must show up before playing them. */
+function checkPreview(lines: string[], problems: string[]): void {
+  const url = location.href, original = G.profile, id = original.classId;
+  const scenes = ['key', 'ruins', 'chamber'] as const;
+  try {
+    history.replaceState(null, '', '?pr1286Skills&skills=locked');
+    const prior = loadProfile(id);
+    if (earnedSkills(prior).includes(TRIAL_REWARDS[id])) problems.push('preview lock did not remove the reward');
+    Object.assign(prior, {
+      questTrials: { started: true, key: true, open: true, found: true, woke: true, touched: true, done: true },
+      questHollis: { started: true, collected: [], done: true },
+      talk: { scholar: { visits: 3, heard: ['trials'] } },
+    });
+    saveProfile(prior);
+    for (const scene of scenes) discover(scene);
+    history.replaceState(null, '', '?pr1286Skills&pr1130Trials&skills=all&quest=reset');
+    G.profile = loadProfile(id);
+    const quest = trialsOf();
+    if (!trialsAvailable() || quest.started || quest.done || quest.key || quest.open || quest.woke
+      || 'questHollis' in G.profile || G.profile.talk?.scholar || scenes.some(discovered))
+      problems.push('preview reset left progress behind or Hollis unavailable');
+    for (const [hero, skill] of Object.entries(TRIAL_REWARDS)) {
+      const saved = peekProfile(hero, saveSlot());
+      if (!saved || !earnedSkills(saved).includes(skill)) problems.push(`preview did not give ${skill} to ${hero}`);
+    }
+    openTrials(id);
+    const skills = document.querySelectorAll('#trials .tr-skill.won').length;
+    const wins = document.querySelectorAll('#trials .tr-result.won').length;
+    lines.push(`preview reset: ${skills} skills earned, ${wins} trials complete`);
+    if (skills !== Object.keys(TRIAL_REWARDS).length || wins) problems.push('preview roster did not reset');
+    quest.started = true;
+    saveProfile(G.profile);
+    G.profile = loadProfile(id);
+    if (!trialsOf().started) problems.push('preview reset progress twice on one page');
+  } finally {
+    closeTrials();
+    G.profile = original;
+    history.replaceState(null, '', url);
+  }
 }
 
 /** The Trial's reward earned once, held on the hero in play. */
@@ -124,6 +168,7 @@ export async function trialReward(lab: Lab, options: TrialRewardOptions): Promis
     await lab.step(2);
     lines.push(`won again: ${heard.length - 1} earned`);
     if (heard.length !== 1) problems.push(`a second win earned it again (${heard.length} earnings)`);
+    if (!options.canary) checkPreview(lines, problems);
   } finally {
     off();
     REWARD_HOLD.forget = false;

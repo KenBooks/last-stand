@@ -16,7 +16,7 @@ import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to rem
 import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insights: to remove, unbind these lines only
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
 import { seedPr1130Trials } from './pr1130Trials'; // PR 1130's test progress: to remove, unbind these lines only
-import { seedPr1286Skills } from './pr1286Skills'; // PR 1286's test skills: to remove, unbind these lines only
+import { seedPr1286Skills, takePr1286Roster } from './pr1286Skills'; // PR 1286's test skills
 import { resetPr1286Quest } from './pr1286Reset'; // PR 1286's reset: to remove, unbind these lines only
 import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
@@ -145,6 +145,18 @@ function read(key: string, classId: string, repair?: { needed: boolean }): Profi
 }
 
 export function loadProfile(classId: string): Profile {
+  // PR 1286's test skills. Persist first-time heroes as well, so the roster can read
+  // their rewards before the first class switch. Ordinary loads never create other heroes.
+  const roster = takePr1286Roster();
+  const current = loadOne(classId);
+  for (const id of roster) {
+    const hero = id === classId ? current : loadOne(id);
+    if (!hero.saved) saveProfile(hero);
+  }
+  return current;
+}
+
+function loadOne(classId: string): Profile {
   try {
     const repair = { needed: false };
     const p = read(KEY(classId), classId, repair);
@@ -172,6 +184,9 @@ export function loadProfile(classId: string): Profile {
       const old = read(LEGACY, classId);
       if (old) {
         old.classId = classId;
+        seedPr1130Trials(old, false);
+        seedPr1286Skills(old, false);
+        resetPr1286Quest(old);
         saveProfile(old);
         localStorage.removeItem(LEGACY);
         return old;
