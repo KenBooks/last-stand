@@ -4,7 +4,7 @@ import { HIGHLIGHT, INK } from '../../kit/theme';
 import type { Sheet } from '../../kit/sheet';
 import { bevel, warmEdge } from '../../pauseArt';
 import { PARTY_FRAME, place } from '../../coopArt';
-import { hearth } from '../../coopScenes';
+import { hearth, sceneLight } from '../../coopScenes';
 
 const LOW = mediaQuery('(max-height: 360px)');
 
@@ -12,7 +12,8 @@ export const HOME_SHEET: Sheet = [
   ...PARTY_FRAME,
   { at: '#homestead .home-box', box: () => ({ width: Math.min(590, windowShare(.94).w),
     gap: SHORT() ? 4 : 10, padding: SHORT() ? [9, 18] : [18, 24, 20, 24] }) },
-  { at: '.home-scene', paint: hearth, box: () => {
+  sceneLight,
+  { at: '.home-scene', flex: true, paint: hearth, box: () => {
     const width = Math.min(SHORT() ? 288 : 540, windowShare(.94).w - 54);
     return { width, height: width * 104 / 560, alignSelf: 'center', display: LOW() ? 'none' : 'flex' };
   } },

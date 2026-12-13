@@ -484,7 +484,7 @@ function renderBody(body: HTMLElement): void {
           <ul class="coop-list">${players.map(partyCardHtml).join('')}</ul>
           <p class="coop-intro">${s === 'hosting' ? 'You pick the battleground and start the run; your friends come along.' : 'The host picks the battleground and starts the run.'}
             After each wave everyone decides: bank and leave, or continue together.</p>
-          <div class="coop-camp" aria-hidden="true"></div>
+          <div class="coop-camp" aria-hidden="true"><span class="scene-light"></span></div>
         </section>
         <aside class="coop-pane coop-hero">${colourPickerHtml(true)}${portraitPickerHtml()}${roomFriendsHtml()}</aside>
       </div>
@@ -630,7 +630,7 @@ function createHtml(open: boolean, tag: string): string {
       <span class="coop-server-why${form.server ? '' : ' off'}">Its fights run on our server, so one slow game slows no one
       else; if it's busy, your game runs them.</span></p>
     <button class="btn primary${pressed === 'host' ? ' pressed' : ''}" id="btn-coop-host"${open ? '' : ' disabled'}>${pressed === 'host' ? 'Opening a room…' : 'Open the room'}</button>
-    <div class="coop-camp" aria-hidden="true"></div>`;
+    <div class="coop-camp" aria-hidden="true"><span class="scene-light"></span></div>`;
 }
 
 /** The dialog's status line over its pages: the server's state, the press waiting, or what went wrong (a password
