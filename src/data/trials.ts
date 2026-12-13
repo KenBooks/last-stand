@@ -42,7 +42,7 @@ export const TRIALS: Record<TrialId, TrialDef> = {
     how: [
       'Fight waves 1–10, including bosses.',
       'The clock pauses between waves.',
-      'Clear wave 10 to set a time. If all fall, the run ends.',
+      'Clear wave 10 to set a time. A wipe ends the run.',
     ],
     begin: 'Begin the Gauntlet',
   },

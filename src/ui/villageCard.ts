@@ -57,6 +57,9 @@ export function showVillageCard(o: VillageObject | null): void {
   // (the starting wave, which a timed mode of the war table's hides: shown again for any card, the table's sets its own)
   card.querySelectorAll<HTMLElement>('.vc-wave').forEach((row) => row.classList.remove('hidden'));
   card.dataset.war = o.use === 'warTable' ? 'on' : 'off';
+  const close = $('.vc-close', card);
+  close.textContent = o.use === 'warTable' ? '×' : 'Leave';
+  close.setAttribute('aria-label', o.use === 'warTable' ? 'Close War Table' : 'Leave');
   if (o.use !== 'warTable') delete card.dataset.mode;
   card.dataset.page = page;
   card.querySelectorAll<HTMLElement>('.vc-page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== page));

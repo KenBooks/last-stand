@@ -1,6 +1,7 @@
 // War Table. Tabs and actions stay outside the scrolling field. Every challenge uses the same
 // space for its illustration and rule, so a different selection never moves the list under the pointer.
 import { accent } from './diagFrame';
+import { easeOut } from './kit/motion';
 import type { Sheet } from './kit/sheet';
 import { SHORT, SHORT_OR_UPRIGHT, TOUCH } from './controlsSheet';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, alpha } from './kit/theme';
@@ -8,24 +9,28 @@ import { uiScales } from './scale';
 
 const CREAM = '#f6e8cb';
 const NOTE = '#d8b87f';
-const MUTED = '#aba9a1';
+const MUTED = '#bdbab0';
 const LINE = '#373834';
 const CLEARED = '#8fceb3';
 const FINGER = 40;
 
 // Space in reference pixels, including a fixed footer and the village card's lower margin.
 const tall = (): number => innerHeight / uiScales.ui;
-const room = (): number => Math.max(112, tall() - (SHORT() ? 214 : 300));
+const room = (): number => Math.max(112, tall() - (SHORT() ? 204 : 300));
+// Leave enough width for a completed challenge to show its hint and time on separate lines.
+const large = (): boolean => !SHORT() && innerWidth / uiScales.ui >= 1360;
 
 export const WAR_TABLE_SHEET: Sheet = [
   { at: '.vc-body, .vc-field, .vc-actions', flex: true, box: { direction: 'column', gap: 12 } },
   { at: '#vcard[data-war="on"]', box: { width: 930, padding: [22, 28, 24, 28], gap: 18 },
+    enters: { time: 0.18, opacity: 0, shift: [0, 7], curve: easeOut },
     look: { fill: ['#171b20', '#0b0e12'], border: '#664e30' } },
   { at: '#vcard[data-war="on"][data-mode="challenge"]', box: { width: 1160 } },
   { at: '#vcard[data-war="on"] .vc-title', text: { size: 28, spacing: 3, color: CREAM } },
   { at: '#vcard[data-war="on"] .vc-close',
-    box: { position: 'absolute', inset: [16, 20, 'auto', 'auto'], padding: [9, 14] },
-    text: { size: 15, underline: false, color: INK } },
+    box: { position: 'absolute', inset: [16, 20, 'auto', 'auto'], width: 44, height: 44, justify: 'center', alignItems: 'center' },
+    text: { size: 32, line: 1, underline: false, color: CREAM },
+    hover: { look: { fill: '#372e22' }, text: { color: HIGHLIGHT } } },
   { at: '#vcard[data-war="on"] .vc-sub', box: { display: 'none' } },
   { at: '#vcard[data-war="on"] .vc-page', box: { gap: 20 } },
   { at: '#vcard[data-war="on"] .vc-body', scrolls: true,
@@ -40,7 +45,8 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '#war-modes', flex: true, box: { direction: 'row' }, look: { fill: '#101318' } },
   { at: '.war-mode', flex: true, box: { direction: 'row', justify: 'center', alignItems: 'center', gap: 10,
     basis: 0, grow: 1, minWidth: 0, padding: [13, 6], border: [0, 0, 2, 0] }, look: { border: LINE } },
-  { at: '.war-mode.on', look: { fill: ['#1a1919', '#3d3021'], border: '#edc27a' } },
+  { at: '.war-mode.on', look: { fill: ['#1a1919', '#3d3021'], border: '#edc27a' },
+    enters: { time: 0.16, opacity: 0.6, curve: easeOut } },
   { at: '.war-mode:not(:disabled):not(.on)', hover: { look: { fill: '#23282b', border: NOTE } } },
   { at: '.war-mode:disabled:not(.on)', look: { opacity: 0.55 } },
   { at: '.wm-icon', flex: true, box: { width: 22, height: 22, shrink: 0 } },
@@ -56,13 +62,16 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-list-title', flex: true, box: { direction: 'row', alignItems: 'center', justify: 'between' } },
   { at: '#war-progress', text: { face: 'body', size: 14, weight: 600, color: CREAM } },
   { at: '#war-chals', flex: true, box: { direction: 'row', wrap: true, gap: [10, 4] } },
-  { at: '.war-chal', flex: true, box: { direction: 'row', alignItems: 'center', gap: 10, basis: '46%', grow: 1,
+  { at: '.war-chal', flex: true, box: { direction: 'row', alignItems: 'center', basis: '46%', grow: 1,
     minWidth: 0, height: 72, padding: [5, 7], border: [0, 0, 1, 3] },
     look: { border: '#292f33', fill: '#15191e' }, text: { align: 'start' } },
-  { at: '.war-chal.on', look: { fill: ['#42331f', '#2c241c'], border: '#d7ad6b' } },
+  { at: '.war-chal.on', look: { fill: ['#42331f', '#2c241c'], border: '#d7ad6b' },
+    enters: { time: 0.16, opacity: 0.55, curve: easeOut } },
   { at: '.war-chal:not(:disabled):not(.on)', hover: { look: { fill: '#242a2e', border: '#686254' } } },
-  { at: '.wc-icon', flex: true, box: { width: 25, height: 25, shrink: 0 } },
-  { at: '.wc-icon svg', picture: [25, 25] },
+  { at: '.wc-heading', flex: true, box: { direction: 'row', alignItems: 'center', gap: 9 } },
+  { at: '.wc-icon', flex: true, box: { width: 24, height: 24, shrink: 0 } },
+  { at: '.wc-icon svg', picture: [24, 24] },
+  { at: '.wc-line, .wc-best', box: { margin: [0, 0, 0, 33] } },
   { at: '.wc-text', flex: true, box: { direction: 'column', alignItems: 'start', gap: 3, grow: 1, minWidth: 0 } },
   { at: '.wc-name', text: { size: 16, weight: 600, color: INK } },
   { at: '.war-chal.on .wc-name', text: { color: '#ffdb97' } },
@@ -75,8 +84,8 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-feature', flex: true, box: { direction: 'column', gap: 6, padding: [4, 12, 8, 12], border: 1 },
     look: { fill: '#0e1319', border: '#3d403f' } },
   { at: '.wf-top, .wf-text', flex: true, box: { direction: 'column', alignItems: 'center', gap: 5 } },
-  { at: '.wf-icon', flex: true, box: { alignItems: 'center', justify: 'center', height: 106 } },
-  { at: '.wf-icon svg', picture: [280, 106] },
+  { at: '.wf-icon', flex: true, box: { alignItems: 'center', justify: 'center', height: 76 } },
+  { at: '.wf-icon svg', picture: [256, 62], enters: { time: 0.22, opacity: 0.15, shift: [0, 5], curve: easeOut } },
   { at: '.wf-name', text: { face: 'display', size: 23, line: 1.2, color: CREAM } },
   { at: '.wf-line', text: { size: 14, color: MUTED } },
   { at: '.wf-stats', flex: true, box: { direction: 'row', gap: 6, padding: [8, 0] } },
@@ -86,26 +95,30 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '#vcard[data-mode="challenge"] :is(.wf-stats, .wf-line)', box: { display: 'none' } },
   { at: '#wf-rule', box: { height: 64, justify: 'center', padding: [0, 6] },
     text: { size: 14, line: 1.35, color: '#d1d5d4', align: 'center' } },
-  { at: '.war-how, #war-lines', flex: true, box: { direction: 'column', gap: 8 } },
-  { at: '.wh-line', text: { size: 13, line: 1.24, color: '#c8c7c0', align: 'start' },
+  { at: '.war-how, #war-lines', flex: true, box: { direction: 'column', gap: 14 } },
+  { at: '.wh-line', text: { size: 15, line: 1.35, color: '#d7d6d1', align: 'start' },
     before: { says: '◆   ', text: { size: 9, color: NOTE } } },
 
   // Completed attempts alone get rows. Keep a long co-op roster inside the records area.
   { at: '#war-board', flex: true, box: { direction: 'column', gap: 12 } },
   { at: '#war-rows', flex: true, scrolls: true, box: { direction: 'column', height: 204, overflow: 'scroll' } },
   { at: '#war-rows.empty', box: { justify: 'center', alignItems: 'center', gap: 9, padding: [0, 12] } },
+  { at: '.wb-row, .wb-wreath', enters: { time: 0.18, opacity: 0.3, shift: [0, 3], curve: easeOut } },
   { at: '.wb-wreath', flex: true, box: { width: 62, height: 56 } },
   { at: '.wb-wreath svg', picture: [62, 56] },
   { at: '.wb-empty', text: { face: 'display', size: 18, color: '#d3c8b3' } },
   { at: '.wb-hint', text: { size: 14, color: MUTED } },
-  { at: '.wb-row', flex: true, box: { direction: 'row', alignItems: 'center', gap: 10, padding: [6, 4],
+  { at: '.wb-row', flex: true, box: { direction: 'row', alignItems: 'center', gap: 10, padding: [3, 4],
     shrink: 0, border: [0, 0, 1, 0] }, look: { border: LINE } },
   { at: '.wb-rank', box: { width: 22 }, text: { face: 'display', size: 16, color: INK_DIM } },
-  { at: '.wb-row.first .wb-rank, .wb-row.first .wb-time', text: { color: NOTE } },
   { at: '.wb-entry', flex: true, box: { direction: 'column', grow: 1, minWidth: 0 } },
   { at: '.wb-who', text: { size: 14, color: INK, align: 'start' } },
   { at: '.wb-when', text: { size: 11, color: MUTED, align: 'start' } },
   { at: '.wb-time', box: { shrink: 0 }, text: { size: 17, weight: 600, color: CREAM } },
+  { at: '.wb-row.first', look: { fill: ['#2a261e', '#1d1d1b'], border: '#615034' } },
+  { at: '.wb-row.first .wb-rank, .wb-row.first .wb-time', text: { color: '#ffda94' } },
+  { at: '.wb-row.r2 .wb-rank', text: { color: '#cad4dc' } },
+  { at: '.wb-row.r3 .wb-rank', text: { color: '#da9e72' } },
   // the foes' and their might's steppers, as the starting wave's
   { at: '.war-step button', box: { padding: [5, 10] }, text: { size: 18, line: 1 } },
   { at: '.war-step button:disabled', look: { opacity: 0.35 }, hover: { text: { color: INK_DIM } } },
@@ -147,19 +160,50 @@ export const WAR_TABLE_SHEET: Sheet = [
     text: { size: 18, spacing: 1, color: '#fff0ca' } },
   { at: '.war-kind, .war-chal, .war-step button, #war-champions button, #war-boss button, .war-mode',
     when: TOUCH, box: () => ({ minHeight: FINGER / uiScales.ui }) },
+  { at: '#vcard[data-mode="challenge"]', when: large, box: { width: 1320 } },
+  { at: '#vcard[data-mode="challenge"] .vc-body', when: large, box: () => ({ height: Math.min(476, room()) }) },
+  { at: '.wm-name', when: large, text: { size: 20 } },
+  { at: '.war-head, #war-progress', when: large, text: { size: 17 } },
+  { at: '.war-pick', when: large, box: { basis: 450 } },
+  { at: '.war-chal', when: large, box: { height: 82 } },
+  { at: '.wc-name', when: large, text: { size: 20 } },
+  { at: '.wc-line, .wf-line, .wb-hint, #war-sum', when: large, text: { size: 16 } },
+  { at: '.war-chal.done .wc-best, #vcard[data-mode="challenge"] .br-label', when: large, text: { size: 14 } },
+  { at: '#vcard[data-mode="challenge"] #opt-biome button', when: large, text: { size: 17 } },
+  { at: '.wf-name', when: large, text: { size: 26 } },
+  { at: '.wf-icon svg', when: large, picture: [316, 76] },
+  { at: '#wf-rule', when: large, box: { height: 69 }, text: { size: 18, line: 1.24 } },
+  { at: '#war-lines', when: large, box: { gap: 17 } },
+  { at: '.wh-line', when: large, text: { size: 18 } },
+  { at: '#war-rows', when: large, box: { height: 232 } },
+  { at: '.wb-empty', when: large, text: { size: 21 } },
+  { at: '.wb-who', when: large, text: { size: 17 } },
+  { at: '.wb-when', when: large, text: { size: 14 } },
+  { at: '.wb-time', when: large, text: { size: 19 } },
+  { at: '#vcard[data-war="on"] #btn-start', when: large, text: { size: 21 } },
   { at: '#vcard[data-war="on"]', when: SHORT_OR_UPRIGHT, box: { padding: [12, 16], gap: 9 } },
   { at: '#vcard[data-war="on"] .vc-title', when: SHORT, text: { size: 22 } },
   { at: '#vcard[data-war="on"] .vc-close', when: SHORT, box: { inset: [4, 10, 'auto', 'auto'] } },
-  { at: '#vcard[data-war="on"] .vc-page', when: SHORT, box: { gap: 12 } },
+  { at: '#vcard[data-war="on"] .vc-page', when: SHORT, box: { gap: 8 } },
   { at: '.war-mode', when: SHORT, box: { padding: [8, 4] } },
   { at: '#vcard[data-war="on"] .vc-body', when: SHORT, box: { gap: [12, 18] } },
   { at: '#vcard[data-war="on"] :is(.vc-field, .war-host, .war-board)', when: SHORT, box: { gap: 8 } },
-  { at: '.war-chal', when: SHORT, box: { height: 50 } },
-  { at: '.wc-line', when: SHORT, box: { display: 'none' } },
-  { at: '#war-rows', when: SHORT, box: { height: 118 } },
-  { at: '.wf-icon', when: SHORT, box: { height: 57 } },
-  { at: '.wf-icon svg', when: SHORT, picture: [150, 57] },
-  { at: '.war-how, #war-lines', when: SHORT, box: { gap: 5 } },
+  { at: '.war-chal', when: SHORT, box: { height: 53, padding: [2, 6] } },
+  { at: '.wc-icon', when: SHORT, box: { width: 20, height: 20 } },
+  { at: '.wc-icon svg', when: SHORT, picture: [20, 20] },
+  { at: '.wc-line, .wc-best', when: SHORT, box: { margin: [0, 0, 0, 29] } },
+  { at: '.wc-text', when: SHORT, box: { gap: 1 } },
+  { at: '.wc-name', when: SHORT, text: { size: 17, line: 1.05 } },
+  { at: '.wc-line', when: SHORT, text: { size: 13.5, line: 1.05 } },
+  { at: '.war-chal.done .wc-best', when: SHORT, text: { size: 12, line: 1 } },
+  { at: '#wf-rule', when: SHORT, text: { size: 15, line: 1.25 } },
+  { at: '.wh-line', when: SHORT, text: { size: 14 } },
+  { at: '#war-rows', when: SHORT, box: { height: 134 } },
+  { at: '.wb-row', when: SHORT, box: { padding: [1.5, 4] } },
+  { at: '.wb-when', when: SHORT, box: { display: 'none' } },
+  { at: '.wf-icon', when: SHORT, box: { height: 44 } },
+  { at: '.wf-icon svg', when: SHORT, picture: [183, 44] },
+  { at: '.war-how, #war-lines', when: SHORT, box: { gap: 8 } },
   { at: '#vcard[data-war="on"] .vc-actions', when: SHORT, box: { padding: [9, 0, 0, 0] } },
   { at: '#vcard[data-war="on"] #btn-start', when: SHORT_OR_UPRIGHT, box: { padding: [10, 14] }, text: { size: 16 } },
 ];

@@ -19,12 +19,13 @@ export function fieldCrest(icon: string, biome: BiomeId): string {
   const forest = biome === 'forest';
   const sky = forest ? '#216261' : '#354d72';
   const haze = forest ? '#bec889' : '#a3bbc9';
-  return `<svg viewBox="0 0 280 106" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="-80 0 440 106" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#10151c"/><stop offset=".48" stop-color="${sky}"/><stop offset="1" stop-color="${haze}"/></linearGradient>
       <radialGradient id="enamel"><stop stop-color="${sky}"/><stop offset="1" stop-color="#0c151d"/></radialGradient>
       <radialGradient id="shade"><stop offset=".45" stop-color="#0e1319" stop-opacity="0"/><stop offset="1" stop-color="#0e1319"/></radialGradient>
     </defs>
+    <svg width="280" height="106" viewBox="0 0 280 106">
     <rect width="280" height="106" fill="url(#dusk)"/>
     <circle cx="205" cy="34" r="14" fill="#fff4cf" opacity=".83"/>
     <path fill="${haze}" opacity=".63" d="M0 63 42 33 75 50 99 27 143 63 165 52 183 37 222 48 253 23 280 51V106H0Z"/>
@@ -32,8 +33,10 @@ export function fieldCrest(icon: string, biome: BiomeId): string {
     <path fill="none" stroke="${haze}" opacity=".48" d="M0 54l120 9M54 74l58-6M144 61l136-12M193 69l87-5"/>
     <g fill="#0a161b">${forest ? pines : crypt}</g>
     <rect width="280" height="106" fill="url(#shade)"/>
+    </svg>
     <g transform="translate(140 53)" stroke="${gold}" stroke-width=".85" fill="none">
-      <path d="M-114 0H114M-90 4h180" opacity=".5"/>
+      <path d="M-212 0H212M-90 4h180" opacity=".45"/>
+      <path d="M-165 0l7-4 7 4-7 4Z M165 0l-7-4-7 4 7 4Z" fill="${gold}" opacity=".8"/>
       <path d="M0-49 49 0 0 49-49 0Z" fill="#101821"/>
       <circle r="39" stroke-width="2" stroke="#866b3f" fill="url(#enamel)"/>
       <circle r="36"/><circle r="26" opacity=".42"/>${ticks}

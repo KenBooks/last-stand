@@ -62,17 +62,17 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   },
   giants: {
     name: 'Giant Foes', line: 'Bigger, twice the Health',
-    how: ['Every foe is half again as big, with twice its Health.'],
+    how: ['Foes are 50% larger and have twice their usual Health.'],
     rules: { size: 1.5, life: 2 },
   },
   swift: {
-    name: 'Fast Foes', line: 'Foes move much faster',
-    how: ['Every foe moves half again as fast.'],
+    name: 'Fast Foes', line: '50% faster movement',
+    how: ['All foes move 50% faster.'],
     rules: { speed: 1.5 },
   },
   basic: {
     name: 'No Abilities', line: 'Basic attacks only',
-    how: ['Only your basic attack (left click) works. Your other skills are locked.'],
+    how: ['Use your basic attack. All other skills are locked.'],
     rules: { basicOnly: true },
   },
   timed: {
@@ -83,7 +83,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   // (in Darkness's place: from play, "Limited vision is the one, darkness useless though, replace with something else")
   glass: {
     name: 'Glass Cannon', line: 'Double damage, both ways',
-    how: ['Your blows deal double damage, and every blow that lands on you deals double too.'],
+    how: ['You deal and take twice the usual damage.'],
     rules: { taken: 2, hurt: 2 },
   },
   unseen: {
@@ -97,7 +97,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
     rules: { armour: ARMOUR },
   },
   sight: {
-    name: 'Limited Vision', line: 'See only a few metres',
+    name: 'Limited Vision', line: `Fog beyond ~${SIGHT} m`,
     how: [`Fog hides foes beyond about ${SIGHT} m. Shooters appear as they aim and for 1 second after firing.`],
     rules: { sight: SIGHT },
   },

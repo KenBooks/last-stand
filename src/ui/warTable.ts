@@ -200,9 +200,11 @@ function wireChallenges(): void {
     const part = (cls: string, words: string): HTMLSpanElement => Object.assign(document.createElement('span'), { className: cls, textContent: words });
     const icon = part('wc-icon', '');
     icon.innerHTML = CHALLENGE_ICONS[id];
+    const heading = part('wc-heading', '');
+    heading.append(icon, part('wc-name', CHALLENGES[id].name));
     const text = part('wc-text', '');
-    text.append(part('wc-name', CHALLENGES[id].name), part('wc-line', CHALLENGES[id].line), part('wc-best', ''));
-    chip.append(icon, text);
+    text.append(heading, part('wc-line', CHALLENGES[id].line), part('wc-best', ''));
+    chip.append(text);
     chip.onclick = () => {
       if (isGuest() || id === warChallenge()) return;
       sfx.click();
@@ -310,7 +312,7 @@ function drawFeature(mode: Exclude<WarMode, 'custom'>, held: ChallengeId, biome:
 function partyLine(): string {
   if (isGuest()) return 'The host picks the mode and begins it. Your time is kept too.';
   const partners = G.players.filter((p) => !p.local).map((p) => p.tag || 'a partner');
-  if (!partners.length) return 'Solo run  ·  Invite friends in Co-op to play together.';
+  if (!partners.length) return 'Solo run  ·  Invite friends through Co-op.';
   return `Party of ${partners.length + 1}  ·  Everyone shares the same time.`;
 }
 

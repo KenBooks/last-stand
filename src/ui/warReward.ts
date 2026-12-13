@@ -1,5 +1,5 @@
 // The medallion below the Challenges board. Each distinct clear lights one pip and one stone.
-// The first leads to Hollis. After collection show the current bonus and how many challenges remain.
+// The first leads to Hollis. After collection show the current bonus and the charge limit.
 import { CHALLENGE_REWARD } from '../data/quests/challenges';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../game/challengeReward';
 import { CHALLENGE_IDS } from '../data/challenges';
@@ -7,7 +7,14 @@ import { medallionSvg } from './medallionArt';
 import { onLobbyRender } from './menus';
 
 /** the picture's own drawing's middle: the disc, its bale and its drop (its viewBox's x, y, width and height) */
-const ICON_VIEW = '56 10 88 106';
+const ICON_VIEW = '48 0 104 120';
+
+// A continuous row of stones matches the count lit on the medallion, in any order of completion.
+function stone(lit: boolean): string {
+  return `<svg viewBox="0 0 18 18"><path d="M9 1 17 9 9 17 1 9Z" fill="#0a1017" stroke="${lit ? '#edca85' : '#78694e'}"/>
+    ${lit ? '<path d="M9 3 15 9 9 15 3 9Z" fill="#36c8eb"/><path d="M3 9 9 3 15 9 9 7 9 15Z" fill="#d8ffff"/>'
+      : '<path d="M9 6 12 9 9 12 6 9Z" fill="#49443b"/>'}</svg>`;
+}
 
 /** the words written last, so the page is only touched as they change */
 let said = '';
@@ -21,35 +28,28 @@ function say(el: Element | null, words: string): void {
 function renderWarReward(): void {
   const card = document.getElementById('war-reward');
   if (!card) return;
-  // (its picture and its pips made once)
   const icon = card.querySelector('.wr-icon');
   const pips = card.querySelector('.wr-pips');
-  if (pips && pips.children.length !== CHALLENGE_IDS.length) {
-    pips.replaceChildren(...CHALLENGE_IDS.map((id) => {
-      const pip = document.createElement('span');
-      pip.className = 'wr-pip';
-      pip.dataset.challenge = id;
-      return pip;
-    }));
-  }
   const cleared = challengesCleared(), need = challengesNeed(), done = challengeRewardDone(), ready = challengeRewardReady();
   const key = `${cleared.join()}|${done}|${ready}`;
   if (key === said) return;
   said = key;
-  if (icon) icon.innerHTML = medallionSvg('wr-med', 'wr-art', cleared.length, false)
-    .replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`);
+  if (icon) icon.innerHTML = medallionSvg('wr-med', 'wr-art', cleared.length)
+    .replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`)
+    .replace('rx="90" ry="56"', 'rx="51" ry="51"');
   card.classList.toggle('done', done);
   card.classList.toggle('ready', ready);
-  pips?.querySelectorAll<HTMLElement>('.wr-pip').forEach((pip) => {
-    pip.classList.toggle('on', cleared.includes(pip.dataset.challenge as (typeof CHALLENGE_IDS)[number]));
-  });
+  if (pips) pips.innerHTML = CHALLENGE_IDS.map((_, i) => stone(i < cleared.length)).join('');
+  const per = CHALLENGE_REWARD.energyPerClear;
+  const bonus = cleared.length * per;
+  const next = !cleared.length ? 'Clear any challenge to unlock'
+    : ready ? 'Collect from Hollis in the library'
+    : cleared.length === need ? 'Fully charged'
+    : `+${per}% per new clear, up to +${need * per}%`;
   say(card.querySelector('.wr-name'), CHALLENGE_REWARD.rewardItem);
-  say(card.querySelector('.wr-line'), CHALLENGE_REWARD.rewardShort);
-  const left = need - cleared.length;
-  const charge = `+${cleared.length * CHALLENGE_REWARD.energyPerClear}% energy`;
-  const next = done ? `${charge} · ${left ? `${left} left` : 'Fully charged'}`
-    : ready ? 'See Hollis in the library' : 'Clear one to unlock';
-  say(card.querySelector('.wr-count'), `${cleared.length} / ${need} · ${next}`);
+  say(card.querySelector('.wr-line'), done ? `+${bonus}% max energy for all heroes` : `+${per}% max energy per new clear`);
+  say(card.querySelector('.wr-count'), `${cleared.length} / ${need}`);
+  say(card.querySelector('.wr-next'), next);
 }
 
 onLobbyRender(renderWarReward);

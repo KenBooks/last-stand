@@ -17,6 +17,7 @@ import { ORDER, type Label } from './overlay/layer';
 import { ALLY_NAME } from './overlay/bars';
 import { nameOf } from './coop';
 import { showWhoIsInside } from './villageMap';
+import { villageCardOf } from './villageCard';
 
 /** how high over the door's foot the marker stands (m): over the sign on its head */
 const MARK_HIGH = 4.5;
@@ -57,7 +58,7 @@ let handInSaid = '';
 
 /** Where the hand-in marker stands: over the library's door, or nowhere (null hides it). */
 function handInAt(): { x: number; y: number; z: number } | null {
-  if (!hollisHasGift() || !outside()) return null;
+  if (!hollisHasGift() || !outside() || villageCardOf()?.use === 'warTable') return null;
   const door = houseDoor('library');
   return { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * COTTAGES[HOUSES.library.cottage].size, z: door.z };
 }
