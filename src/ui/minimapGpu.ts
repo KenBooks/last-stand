@@ -26,7 +26,7 @@ import { hollisHasGift } from '../game/challengeReward';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 import { seenWithin } from '../core/sight';
-import { mistEdge, mistTurn } from '../core/mist';
+import { mistCentre, mistEdge, mistTurn } from '../core/mist';
 
 /** Camera yaw quantization steps per radian for static background caching (~0.11 deg). */
 const YAW_QUANT = 500;
@@ -302,16 +302,16 @@ export class MinimapGpu {
     this.placeBlind(inRun, S, toPanel, half, cos, sin);
   }
 
-  /** The mist outside his sight radius, centred on the hero. */
+  /** Follow the same clearing as the sight rays, including its short wake. */
   private placeBlind(inRun: boolean, S: number, toPanel: number, half: number, cos: number, sin: number): void {
     const within = inRun ? seenWithin() : null;
-    const hero = G.player?.pos;
-    if (within === null || !hero) {
+    if (within === null || !G.player) {
       this.blind.show(false);
       return;
     }
-    const mx = (hero.x - this.middleX) * S;
-    const mz = (hero.z - this.middleZ) * S;
+    const centre = mistCentre();
+    const mx = (centre.x - this.middleX) * S;
+    const mz = (centre.z - this.middleZ) * S;
     const px = half + (mx * cos - mz * sin) * toPanel;
     const py = half + (mx * sin + mz * cos) * toPanel;
     const r = within * S * toPanel, side = half * 2;

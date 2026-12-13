@@ -2,7 +2,7 @@
 // Decision-making lives in enemyAI; visuals come from models/.
 import { Frustum, Mat4, Material, Mesh, Node, SkinnedMesh, Sphere, UnlitMaterial, Vec3 } from '../engine/api/index.ts';
 import { challengeRules, customTerms } from '../game/warTable';
-import { mistReach } from '../core/mist';
+import { mistCentre, mistReach } from '../core/mist';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
@@ -209,7 +209,8 @@ export class Enemy {
   private readonly sight: number | undefined;
   get inMist(): boolean {
     if (this.sight === undefined) return false;
-    const dx = this.pos.x - G.player.pos.x, dz = this.pos.z - G.player.pos.z;
+    const centre = mistCentre();
+    const dx = this.pos.x - centre.x, dz = this.pos.z - centre.z;
     return Math.hypot(dx, dz) > mistReach(this.sight, dx, dz);
   }
   private aiming = false;

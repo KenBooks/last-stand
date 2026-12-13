@@ -6,7 +6,8 @@ import { readTrainingOpts } from '../../../src/types';
 import { CHALLENGE_IDS, type ChallengeId } from '../../../src/data/challenges';
 import { TRIAL } from '../../../src/data/trials';
 import { faceCamera } from '../../../src/core/renderer';
-import { mistReach } from '../../../src/core/mist';
+import { mistCentre, mistReach, mistWisps } from '../../../src/core/mist';
+import { SIGHT } from '../../../src/core/sight';
 import { abandonRun, restartTrial, startRun, updateRun } from '../../../src/game/run';
 import { recordTrial } from '../../../src/game/trials';
 import { challengeEnergyBonus, challengeRewardReady, claimChallengeReward } from '../../../src/game/challengeReward';
@@ -85,6 +86,19 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
     check(visible() && far.concealed, `${id} hid the shooter too soon`);
     await lab.until(() => G.time - shot >= 1.05, 20, 'shot clock stopped');
     check(hidden(), `${id} kept the shooter beyond one second`);
+    if (id === 'sight') {
+      const x = lab.player.pos.x;
+      lab.player.place(new Vec3(x + 1, 0, 0), Math.PI);
+      await lab.step(4);
+      const centre = mistCentre().x;
+      check(centre > x && centre < x + 0.8 && mistWisps().x < centre, 'mist jumped or failed to disperse in layers');
+      check(Math.abs(centre - SIGHT.uSightFrom.value.x) < 0.01, 'fog and sight rays parted');
+      await lab.step(12);
+      check(mistCentre().x > centre && mistCentre().x < x + 1, 'mist stopped following the hero');
+      await lab.step(48);
+      check(Math.abs(mistCentre().x - lab.player.pos.x) < 0.02 && Math.abs(mistWisps().x - lab.player.pos.x) < 0.06,
+        'mist failed to settle after the hero stopped');
+    }
   }
 
   const timed = begin('timed');

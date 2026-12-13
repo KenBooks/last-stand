@@ -10,7 +10,7 @@ import {
   RedFormat, RepeatWrapping, RGBAFormat, Texture, toHalfFloat, UnsignedByteType, Vec2, Vec4,
 } from '../engine/api/index.ts';
 import { onWholeView, wholeView } from './wholeView';
-import { mistEdge, mistReach, mistTurn } from './mist';
+import { mistCentre, mistEdge, mistReach, mistTurn } from './mist';
 
 /** A wall as a line on the floor, from (x0, z0) to (x1, z1). */
 export interface SightWall { x0: number; z0: number; x1: number; z1: number }
@@ -479,6 +479,7 @@ function seeThroughDoor(x: number, z: number, rate: number, moved: boolean): voi
 
 /** The hero at (x, z), the fog `wanted` or not: eased in and out over the frames, `rate` a share a frame, `dt` long. */
 export function seeFrom(x: number, z: number, wanted: boolean, rate: number, dt: number): void {
+  if (within !== null) ({ x, z } = mistCentre());
   const target = (wanted || within !== null) && !heldOff ? 1 : 0;
   fogAsked += Math.max(-rate, Math.min(rate, target - fogAsked));
   // (none of it drawn in a whole view, the game's own eased on underneath: `core/wholeView.ts`)

@@ -4,9 +4,12 @@ import { challengeRules } from '../game/warTable';
 import { seeWithin } from '../core/sight';
 import { driftMist } from '../core/mist';
 
+let fogRun: typeof G.run = null;
+
 /** The frame's veil as the run's challenge has it: called each frame. */
 export function updateChallengeVeil(): void {
   const rules = G.mode === 'run' ? challengeRules() : null;
-  if (rules?.sight) driftMist(G.time);
+  if (rules?.sight) driftMist(G.time, G.player.pos.x, G.player.pos.z, fogRun !== G.run);
+  fogRun = rules?.sight ? G.run : null;
   seeWithin(rules?.sight ?? null);
 }

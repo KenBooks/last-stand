@@ -7,7 +7,7 @@ import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { viewMode } from '../core/renderer';
 import { onWholeView, wholeView } from '../core/wholeView';
 import { seenWithin } from '../core/sight';
-import { mistEdge, mistTurn } from '../core/mist';
+import { mistCentre, mistEdge, mistTurn, mistWisps } from '../core/mist';
 import { G } from '../state';
 import { outlineShooters } from './overlay/outline';
 
@@ -86,14 +86,23 @@ export function placeMist(): void {
   }
   const { root, low, high } = mist ??= build();
   root.visible = !wholeView();
-  root.position.set(G.player.pos.x, 0, G.player.pos.z);
+  const centre = mistCentre(), wisps = mistWisps();
+  root.position.set(centre.x, 0, centre.z);
   root.scale.set(radius, 1, radius);
   root.rotation.y = mistTurn();
   high.visible = viewMode() === 'top';
   low.visible = !high.visible;
   const layers = (high.visible ? high : low).children;
-  // Keep the densest bank on the visibility boundary. Wisps drift across it independently.
-  for (let i = 1; i < layers.length; i++) layers[i].rotation.y = 0.16 * Math.sin(0.4 * G.time + i * 3);
+  // The opaque bank stays on the visibility boundary. Offset the translucent layers in
+  // the rotating bank's local space so each passes a patch of ground at a different time.
+  const dx = (wisps.x - centre.x) / radius, dz = (wisps.z - centre.z) / radius;
+  const c = Math.cos(mistTurn()), s = Math.sin(mistTurn());
+  for (let i = 1; i < layers.length; i++) {
+    const share = i === 1 ? 0.55 : i === 2 ? 1 : 0.35;
+    layers[i].position.x = (dx * c - dz * s) * share;
+    layers[i].position.z = (dx * s + dz * c) * share;
+    layers[i].rotation.y = 0.16 * Math.sin(0.4 * G.time + i * 3);
+  }
   shooters.length = 0;
   for (const foe of G.enemies) {
     if (foe.ally || !foe.hasRig) continue;
