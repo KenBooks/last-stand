@@ -107,6 +107,7 @@ function joinRooms(inner: Room, front: Room): Room {
     },
     ghostNow: () => [...inner.ghostNow(), ...front.ghostNow().map((side) => `${front.id} ${side}`)],
     camera: inner.camera ?? front.camera,
+    flight: inner.flight ?? front.flight,
     cutNow: () => [...inner.cutNow(), ...front.cutNow().map((side) => `${front.id} ${side}`)],
     showAll() {
       inner.showAll();

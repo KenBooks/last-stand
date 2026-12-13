@@ -59,6 +59,47 @@ export function loftSolids(): LoftSolid[] {
   return solids;
 }
 
+/** how far past a railing's line its keep-off for a staged flight reaches either side (m): the near plane's 0.3 and a
+ *  little, so the camera passes it clear */
+const FLIGHT_OFF = 0.35;
+/** how far over a railing's top its keep-off reaches (m): the camera passing over it looks ahead, not down at it */
+const FLIGHT_UP = 0.15;
+
+/** What a staged camera's flight keeps off besides the room's walls (`Room.flight`, a wall drawn nowhere, in the room's
+ *  frame as `b.g` places it): the loft's railing along its west edge (not its front's, over which the loft's spots'
+ *  shots stand looking back in), the posts under its front beam and
+ *  the stair's cheeks and rails (`loftSolids`, its east ones), each a box. Met by nothing else: the boom passes the railings and a
+ *  body is kept off them as a line. The flight from the reading shelf up to the loft's chest rose over the deck's west
+ *  corner and through its railing (`lab decor --ease`). */
+function flightWall(b: Build): Wall {
+  const hz = HOUSES.home.half[1], { top, front, rail } = LOFT, { x0 } = LOFT.stair;
+  const high = rail + 0.06;
+  const solids: LoftSolid[] = [
+    { name: 'west railing', x0: x0 + 0.04 - FLIGHT_OFF, x1: x0 + 0.04 + FLIGHT_OFF, z0: -hz, z1: front + FLIGHT_OFF,
+      y0: top - FLIGHT_OFF, y1: top + high + FLIGHT_UP },
+    // (the stair's west cheek and rail too, which `loftSolids` leaves out: the step from the ledger stack up to the
+    // trophies' bookcase went through it)
+    { name: 'stair west cheek', x0, x1: x0 + 0.1, z0: front, z1: LOFT.stair.foot, y0: 0, y1: top + 0.08 },
+    { name: 'stair west rail', x0: x0 + 0.025 - 0.05, x1: x0 + 0.025 + 0.05, z0: front, z1: LOFT.stair.foot, y0: 0.85,
+      y1: top + 0.9 },
+    ...loftSolids(),
+  ];
+  const holder = new Node();
+  holder.position.copy(b.g.position);
+  holder.rotation.copy(b.g.rotation);
+  holder.scale.copy(b.g.scale);
+  for (const solid of solids) {
+    const mesh = new Mesh(shapes.box(solid.x1 - solid.x0, solid.y1 - solid.y0, solid.z1 - solid.z0), b.M.panel);
+    mesh.name = solid.name;
+    mesh.position.set((solid.x0 + solid.x1) / 2, (solid.y0 + solid.y1) / 2, (solid.z0 + solid.z1) / 2);
+    holder.add(mesh);
+  }
+  const wall = new Wall('village');
+  wall.add(holder, false);
+  wall.seal();
+  return wall;
+}
+
 /** the railings: a post's side and how far apart they stand at most, the rails' and the balusters' sides (m) */
 const RAIL = { post: 0.08, apart: 1.25, rail: [0.07, 0.06], baluster: 0.032, gap: 0.13 };
 /** how high a keep-off stands (m): from the floor past the railing (a body's circle is kept off its outline at a knee,
@@ -632,7 +673,7 @@ function thinnedForHim(loft: Node, b: Build): void {
 /** The loft built into the room (its group `b.g`, `high` its ceiling's height): what it's made of, its keep-offs and
  *  footprints in the room's wall, the bedroom up there, the nook under it, the walls' framing over it. Returns the
  *  room's floors as relief, and the ceiling the camera stays under (`cameraCeiling`). */
-export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wall } {
+export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wall; flight: Wall } {
   const { g, M } = b, [hx, hz] = HOUSES.home.half, { top, front } = LOFT, { x0, x1, foot } = LOFT.stair;
   // (what's cut away from above as he goes under it: its floor and all that's on it)
   const loft = new Node();
@@ -743,5 +784,5 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
   thinnedForHim(loft, b);
   // (the floor he stands on, as his feet are: on the loft's at the stair's middle or over)
   b.updaters.push(() => { if (G.player) standAt(G.player.obj.position.y); });
-  return { relief: loftRelief(), camera };
+  return { relief: loftRelief(), camera, flight: flightWall(b) };
 }

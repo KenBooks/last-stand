@@ -91,6 +91,9 @@ export interface Room {
   /** the camera's own wall, where it has one: none in a room, which the camera passes, but for the ceilings it
    *  stays under (the Homestead's loft, world/homeLoft.ts) */
   camera?: Wall;
+  /** what a staged camera's flight keeps off besides the room's walls, where it has any: what the camera's boom passes
+   *  and a body is kept off as a line alone (the Homestead's loft's railings, posts and stair, world/homeLoft.ts) */
+  flight?: Wall;
   /** every part shown, the cut away walls and the trophies not yet won among them (a warm-up's draw: a hidden mesh
    *  compiles nothing) */
   showAll(): void;

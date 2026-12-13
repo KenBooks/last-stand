@@ -510,15 +510,15 @@ export class Wall {
 
   /** The first surface of the wall or beyond it the step from `a` to `b` meets, into `hit`; false if none. `foliage`:
    *  the thicket's leaves too (the camera keeps off them; an arrow flies through). A part is passed while its own
-   *  `passes` says so. */
-  cast(a: Vec3, b: Vec3, hit: WallHit, foliage = false): boolean {
+   *  `passes` says so, but in a cast `whole` (a staged camera's flight, which the deck it would pass hides). */
+  cast(a: Vec3, b: Vec3, hit: WallHit, foliage = false, whole = false): boolean {
     if (Math.max(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z)) < this.inner) return false;
     const length = _d.subVectors(b, a).length();
     if (length < 1e-6) return false;
     ray.set(a, _d.divideScalar(length));
     ray.near = 0;
     ray.far = length;
-    const meets = (part: Part): boolean => part.use !== 'keep' && (foliage || part.use !== 'foliage') && !part.passes?.();
+    const meets = (part: Part): boolean => part.use !== 'keep' && (foliage || part.use !== 'foliage') && (whole || !part.passes?.());
     if (!this.nearest(this.partsAlong(a, b), meets)) return false;
     hit.point.copy(met.point);
     hit.t = met.distance / length;

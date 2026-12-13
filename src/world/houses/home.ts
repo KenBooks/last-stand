@@ -157,8 +157,8 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(g, west, M, obstacles, rng);
   // (the loft, its stair and the nook under it; the room's floor its relief)
-  const { relief, camera } = buildLoft(b, high);
-  const room = finish(id, b, { relief, camera });
+  const { relief, camera, flight } = buildLoft(b, high);
+  const room = finish(id, b, { relief, camera, flight });
   yield;
   yield bust;
   yield* dressHomeDecor(room, M);

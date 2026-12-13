@@ -47,7 +47,8 @@ import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
 import { picture, pictureOf } from '../../curioPicture';
 import { showHomeDecor } from '../../../world/homeDecor';
-import { stageCamera } from '../../../core/renderer';
+import { stageCamera, type Shot } from '../../../core/renderer';
+import { Vec3 } from '../../../engine/api/index.ts';
 import { spotShot, type Covered } from './spotShot';
 import { markSpots, pickSpots } from './spotMarks';
 import { turnSpots, updateSpotTurn, type Turnable } from './spotTurn';
@@ -108,10 +109,37 @@ function covered(): Covered {
     : { side: Math.min(0.8, (innerWidth - box.left) / innerWidth), foot: 0 };
 }
 
-/** The camera on the spot shown, `id` standing on it (`cut`: at once). */
+/** How long the camera flies to `shot` from where it is (s: `SPOT_EASE.flight`): by its way, and by how far it turns. */
+function flightTime(shot: Shot): number {
+  const time = SPOT_EASE.flight;
+  const camera = G.camera;
+  const byWay = Math.min(time.most, time.least + time.perMetre * camera.position.distanceTo(shot.pos));
+  const turn = camera.getWorldDirection(new Vec3()).angleTo(shot.look.clone().sub(shot.pos).normalize());
+  return Math.max(byWay, Math.min(time.turnMost, (turn * 180) / Math.PI / time.turnPerSecond));
+}
+
+/** The camera on the spot shown, `id` standing on it (`cut`: at once): flown there by its way, bowed back into the
+ *  room, and glided back to the hero by a crane's move as the card closes. */
 function frame(id: DecorId | null, cut = false): void {
   if (!spot) return;
-  stageCamera({ ...spotShot(spot, id, G.camera.aspect, covered()), ease: SPOT_EASE.flight }, cut || snapped());
+  const shot = spotShot(spot, id, G.camera.aspect, covered());
+  const straight = !!framed && sameRow(framed, spot);
+  const flown = SPOT_EASE.plain
+    ? { ease: 0.5, leave: 0.55 }
+    : { ease: flightTime(shot), arc: SPOT_EASE.arc, leave: SPOT_EASE.leave, straight };
+  stageCamera({ ...shot, ...flown }, cut || snapped());
+  framed = spot;
+}
+/** the spot the camera was last framed on while the card shows (none as it opens) */
+let framed: SpotId | null = null;
+
+/** Whether spots `a` and `b` stand in one row of one piece of furniture (their ids' piece, `mantel-`, `shelf-`..., and
+ *  facing one way): the camera steps between them straight, as a dolly along it, its swing out into the room and in
+ *  again kept for a step to another piece (from the owner: "when moving between slots in a line, dont need to go back
+ *  and forth with camera", "only move back and forth when moving between locations"). */
+function sameRow(a: SpotId, b: SpotId): boolean {
+  const piece = (id: SpotId): string => id.replace(/-\d+$/, '');
+  return piece(a) === piece(b) && DISPLAY_SPOTS[a].turn === DISPLAY_SPOTS[b].turn;
 }
 
 /** Whether the dialog is up. */
@@ -335,6 +363,7 @@ function showSpot(at: SpotId | null, o: VillageObject | null = null): void {
     markSpots(null);
     // (back to the hero's view, the room as kept, the hero shown and let walk as he was)
     stageCamera(null, snapped());
+    framed = null;
     showHomeDecor(arrangementOf(G.profile), true, turnsOf(G.profile));
     // (shown as he is, where he stood, as the camera glides back to him: brought in by his dissolve, as a blink brings
     // him, he read as teleported back in; from Victor's review of #1321, "Lets not teleport them. Just show them
