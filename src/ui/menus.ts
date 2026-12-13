@@ -786,7 +786,8 @@ function renderStart(): void {
   if (start.disabled !== disabled) start.disabled = disabled;
   const host = guest && session.biome ? ` (the host chose ${BIOMES[session.biome].title})` : '';
   setText(start, guest ? (partnerInRun() ? 'The host is in a run' : `The host starts the run${host}`)
-    : busy ? 'Your partner is still in a run' : grounds && warTableChosen() ? (warMode() === 'custom' ? 'Begin the Battle' : warMode() === 'challenge' ? 'Begin the Challenge'
+    : busy ? 'Your partner is still in a run' : pending ? 'Select a challenge'
+    : grounds && warTableChosen() ? (warMode() === 'custom' ? 'Begin the Battle' : warMode() === 'challenge' ? 'Begin the Challenge'
       : TRIALS[warMode() as keyof typeof TRIALS].begin)
       : grounds ? 'Enter the Training Grounds' : `Enter ${BIOMES[G.arena.biome].title}`);
   const title = pending ? 'Choose a challenge first.' : !grounds ? '' : warTableChosen() && warMode() !== 'custom' ? 'On the clock, your time kept. No loot or score.'

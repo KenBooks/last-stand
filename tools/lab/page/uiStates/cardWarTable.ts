@@ -111,7 +111,8 @@ const STATE: Steps = {
     const found = await cardChecked(lab, 'warTable', canary);
     if (canary) return found;
     const begin = document.querySelector<HTMLButtonElement>('#btn-start')!;
-    const empty = () => !warChallenge() && begin.disabled && !document.querySelector('.war-chal.on')
+    const empty = () => !warChallenge() && begin.disabled && begin.textContent === 'Select a challenge'
+      && document.querySelector('#war-feature.needs-choice') && !document.querySelector('.war-chal.on')
       && !boxOf(document.querySelector('#war-board')!).width && !boxOf(document.querySelector('#war-chals')!).width;
     if (!empty()) found.problems.push('Expected a closed, unselected Challenges badge and disabled Begin');
     // Only the rules below the board should travel. Check every frame through

@@ -147,7 +147,8 @@ export function standard(el: Element): Painted {
 export function badgeTrim(el: Element): Painted {
   const open = el.getAttribute('aria-expanded') === 'true';
   const fixed = el.id === 'war-feature' && el.closest('#vcard')?.getAttribute('data-mode') !== 'challenge';
-  return { key: `war badge ${open} ${fixed}`, size: [310, 88], shared: true, paint(c) {
+  const hint = !open && el.classList.contains('needs-choice');
+  return { key: `war badge ${open} ${fixed} ${hint}`, size: [310, 88], shared: true, paint(c) {
     const g = c.createLinearGradient(0, 0, 0, 88);
     for (const [t, a] of [[0, 0], [0.17, 0.85], [0.52, 0.96], [0.86, 0.88], [1, 0]]) {
       g.addColorStop(t, `rgba(14,9,5,${a})`);
@@ -160,6 +161,13 @@ export function badgeTrim(el: Element): Painted {
     c.fillStyle = fade;
     c.fillRect(0, 0, 310, 88);
     c.globalCompositeOperation = 'source-over';
+    if (hint) {
+      const glow = c.createRadialGradient(281, 44, 5, 281, 44, 29);
+      glow.addColorStop(0, 'rgba(255,178,49,.65)');
+      glow.addColorStop(1, 'rgba(255,154,28,0)');
+      c.fillStyle = glow;
+      c.fillRect(252, 15, 58, 58);
+    }
     engraving(c, 310, 8, false);
     engraving(c, 310, 80);
     if (fixed) return;
@@ -167,7 +175,12 @@ export function badgeTrim(el: Element): Painted {
     c.translate(281, 44);
     if (open) c.scale(1, -1);
     c.fillStyle = '#120c06';
-    c.strokeStyle = '#a66f31';
+    c.strokeStyle = hint ? '#ffdc84' : '#a66f31';
+    if (hint) {
+      c.shadowColor = '#ffad35';
+      c.shadowBlur = 7;
+      c.lineWidth = 1.6;
+    }
     const well = new Path2D('M-6 -12H6L12 -6V6L6 12H-6L-12 6V-6Z');
     c.fill(well);
     c.stroke(well);
