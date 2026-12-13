@@ -167,7 +167,8 @@ function bezelGeometry(): Geometry {
   // (oval as the stone is)
   const collar = shapes.cylinder(BEZEL.r, BEZEL.r * 1.08, BEZEL.deep, 20, 1, true).rotateX(Math.PI / 2);
   parts.push(collar.translate(0, 0, BEZEL.deep / 2).scale(1, STONE.tall, 1));
-  parts.push(shapes.circle(BEZEL.r * 1.08, 20).scale(1, STONE.tall, 1));
+  // Seat the backing inside the collar, clear of the chased band underneath.
+  parts.push(shapes.circle(BEZEL.r * 1.05, 20).scale(1, STONE.tall, 1).translate(0, 0, BEZEL.deep / 3));
   for (let i = 0; i < BEZEL.prongs; i++) {
     const a = (i / BEZEL.prongs) * Math.PI * 2 + Math.PI / BEZEL.prongs;
     // (out along +z from the band, leaning in over the stone: toward the bezel's middle once turned to its place)

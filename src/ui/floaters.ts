@@ -13,7 +13,7 @@ type WorldPos = { x: number; y: number; z: number };
 export type FloatKind = 'dmg' | 'crit' | 'head' | 'heal' | 'player' | 'info';
 
 interface Floater { label: Label; x: number; y: number; z: number; t: number; life: number; vx: number; active: boolean; text: string }
-interface Anchored { label: Label; at: () => WorldPos | null; clamp: boolean; hides: boolean; underHeroes: boolean }
+interface Anchored { label: Label; at: () => WorldPos | null; clamp: boolean; fade: boolean; hides: boolean; underHeroes: boolean }
 
 const floats: Floater[] = [];
 /** Circular write cursor into `floats` once at `MAX_FLOATS` (O(1) slot reuse, zero `shift()`/`splice()`/`Label` churn). */
@@ -227,14 +227,15 @@ function clampedX(label: Label, x: number, u: number, winW: number): number {
   return Math.min(right, Math.max(left, x));
 }
 
-/** A label over a point of the world (`at` gives it each frame; null hides it): `clamp` keeps it on screen, above the
+/** A label over a point of the world (`at` gives it each frame; null hides it). At the edge, 'fade' fades the whole
+ *  label out before any part clips, true keeps it on screen, above the
  *  hotbar and below the top (a tall prop seen from close by reaches past the frame); `hides` hides it behind a prop
  *  (`behindProp`: a foe's bar, a dummy's name; a partner's tag shows through, to find them by); `underHeroes` hides
  *  it where a hero nearer the camera covers it on the screen (`behindHero`: a dummy's meter; not a foe's bar, which a
  *  foe ahead of him would lose over his head in a fight). */
-export function anchorLabel(order: number, at: () => WorldPos | null, clamp = false, hides = false, underHeroes = false): Label {
+export function anchorLabel(order: number, at: () => WorldPos | null, edge: boolean | 'fade' = false, hides = false, underHeroes = false): Label {
   const label = new Label(order);
-  anchored.set(label, { label, at, clamp, hides, underHeroes });
+  anchored.set(label, { label, at, clamp: edge === true, fade: edge === 'fade', hides, underHeroes });
   return label;
 }
 
@@ -372,6 +373,12 @@ export function updateFloaters(dt: number): void {
     if (!a.label.shown) continue;
     a.label.x = a.clamp ? clampedX(a.label, _proj.x, u, winW) : _proj.x;
     a.label.y = a.clamp ? Math.min(winH - CLAMP.bottom * u, Math.max(CLAMP.top * u, _proj.y)) : _proj.y;
+    if (a.fade) {
+      const box = labelBox(a.label, a.label.x, a.label.y);
+      const gap = Math.min(box.left, box.top, winW - box.right, winH - box.bottom);
+      a.label.alpha = Math.min(1, Math.max(0, gap / (18 * u)));
+      a.label.shown = gap > 0;
+    }
     if (a.underHeroes && behindHero(a.label, w, a.label.x, a.label.y)) a.label.shown = false;
   }
   layoutHooks.forEach((hook) => hook());

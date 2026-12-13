@@ -49,7 +49,8 @@ function discGeometry(): Geometry {
   const { r, thick } = DISC;
   return turned([
     [0, 0], [r - 0.0012, 0], [r, 0.0012], [r, thick * 0.62], [r - 0.0016, thick * 0.92], [r - 0.0034, thick],
-    [DISC.field + 0.0008, thick], [DISC.field, DISC.fieldZ], [0, DISC.fieldZ],
+    // The engraved insert supplies the face. A second gold face beneath it flickered through.
+    [DISC.field + 0.0008, thick], [DISC.field, DISC.fieldZ],
   ], 72).rotateX(Math.PI / 2);
 }
 
@@ -205,7 +206,7 @@ function kit(): Kit {
   const { blade, hilt } = swordGeometry();
   made = {
     disc: discGeometry(),
-    field: shapes.circle(DISC.field, 72).translate(0, 0, DISC.fieldZ + 0.00005),
+    field: shapes.circle(DISC.field, 72).translate(0, 0, DISC.fieldZ),
     bead: shapes.sphere(DISC.beadR, 8, 6),
     rope: shapes.torus(DISC.field + 0.0004, 0.00062, 5, 120),
     star: starGeometry(),
@@ -268,10 +269,12 @@ function medallionParts(): { mat: Material; geo: Geometry }[] {
   P.put(k.gold, k.disc, 0, 0, 0);
   P.put(k.gold, k.rope, 0, 0, DISC.fieldZ + 0.0003);
   const lights: Geometry[] = [];
+  const socket = fineMats().iron, socketScale = 2.35;
+  const pitch = 2 * Math.PI / CHALLENGE_IDS.length;
   for (let i = 0; i < CHALLENGE_IDS.length; i++) {
-    const a = Math.PI / 2 - (i + 0.5) * Math.PI * 2 / CHALLENGE_IDS.length;
+    const a = Math.PI / 2 - (i + 0.5) * pitch;
     const x = DISC.beadAt * Math.cos(a), y = DISC.beadAt * Math.sin(a);
-    P.put(k.steel, k.bead, x, y, DISC.thick + 0.0006, 0, 2.35);
+    P.put(socket, k.bead, x, y, DISC.thick + 0.0006, 0, socketScale);
     lights.push(k.sapphire.clone().scale(0.78, 0.78, 0.78).translate(x, y, DISC.thick + 0.0025));
   }
   stones = joined(lights);
@@ -279,6 +282,9 @@ function medallionParts(): { mat: Material; geo: Geometry }[] {
   // (the beaded wire along the rim's crest)
   for (let i = 0; i < DISC.beads; i++) {
     const a = (i / DISC.beads) * Math.PI * 2;
+    // Each charging socket replaces the small beads along its section of wire.
+    const slot = (Math.PI / 2 - a) / pitch - 0.5;
+    if (Math.abs(slot - Math.round(slot)) * pitch * DISC.beadAt < (1 + socketScale) * DISC.beadR) continue;
     P.put(k.gold, k.bead, Math.cos(a) * DISC.beadAt, Math.sin(a) * DISC.beadAt, DISC.thick + 0.0001);
   }
   // (the laurel: a stem round each side from the ribbon at the foot to near the top, its leaves along it in pairs,
@@ -337,6 +343,8 @@ function medallionParts(): { mat: Material; geo: Geometry }[] {
   // (and the engraved field, its picture's own uvs kept: alone)
   merged.push({ mat: k.engraved, geo: k.field });
   merged.push({ mat: stone(0x49e8ff, 3.2), geo: stones });
+  // The curio preview can close while Hollis and the cabinet still use these meshes.
+  for (const { geo } of merged) geo.userData.shared = true;
   return merged;
 }
 
@@ -421,6 +429,7 @@ export function buildDisplay(): Node {
   const ringY = EASEL.hang + RING_AT, face = bt / 2 + 0.004, hookAt = new Vec3(0, EASEL.hook + 0.0015, bt / 2 + 0.009);
   easelChain ??= chainGeometry([-1, 1].map((s) => [new Vec3(0, ringY + 0.002, face),
     new Vec3(s * 0.0085, ringY + 0.012, face + 0.001), new Vec3(s * 0.0072, EASEL.hook - 0.012, face + 0.003), hookAt]));
+  easelChain.userData.shared = true;
   const links = new Mesh(easelChain, k.gold);
   links.castShadow = true;
   board.add(links);

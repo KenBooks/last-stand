@@ -71,9 +71,8 @@ export function challengeEnergyBonus(): number {
 /** Hollis has something to hand over: the parchments' circlet or the challenges' medallion (the markers that lead to
  *  him, ui/houseMarks.ts and ui/minimapGpu.ts). */
 export const hollisHasGift = (): boolean => questFound() || challengeRewardReady();
-/** The marker over Hollis himself in the library: the hunt's hand-in first, while it waits too. */
-export const hollisTalkMark = (): string =>
-  (questFound() ? 'Talk to Hollis · hand in the quest ▼' : 'Talk to Hollis · collect your reward ▼');
+/** The parchment hunt takes priority if both gifts are ready. */
+export const hollisGiftAction = (): string => questFound() ? 'Return pages' : 'Claim medallion';
 
 /** The medallion taken from Hollis's hand (his hand-over, ui/screens/artifact/handOver.ts): every hero of the slot
  *  marked done, the hero's stats recomputed with its energy. True when it counted (ready, not taken before). */

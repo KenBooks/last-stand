@@ -7,13 +7,13 @@ import { G } from '../state';
 import { HOUSES, ROOM_IDS, houseDoor, type RoomId } from '../data/houses';
 import { COTTAGES } from '../data/village';
 import { Vec3 } from '../engine/api/index.ts';
-import { hollisHasGift, hollisTalkMark } from '../game/challengeReward';
-import { OUTLINE } from './overlay/paint';
+import { hollisGiftAction, hollisHasGift } from '../game/challengeReward';
+import { drawText, measure, vertical, type TextStyle } from './overlay/paint';
 import { partnersInHouses } from '../net/session';
 import { isCoop } from '../net/role';
 import { groundHeight } from '../world/ground';
-import { anchorLabel, textArt } from './floaters';
-import { ORDER, type Label } from './overlay/layer';
+import { anchorLabel, project, textArt } from './floaters';
+import { ORDER, type Label, type LabelArt } from './overlay/layer';
 import { ALLY_NAME } from './overlay/bars';
 import { nameOf } from './coop';
 import { showWhoIsInside } from './villageMap';
@@ -48,19 +48,54 @@ function markOf(id: RoomId): { label: Label; says: string } {
   return m;
 }
 
-/** The hand-in marker over the library's door while the hunt waits on Hollis (issue #1186), or the war table's
- *  challenges' reward does (game/challengeReward.ts): a big gold "Hollis · Collect reward ▼" in the tutorial marker's
- *  look (`game/tutorial.ts`), stood over the door as high as a partner's tag and shown only with a gift waiting and
- *  the hero outside in the village. Its art is painted once;
- *  the anchor hides it everywhere else. */
+/** A small enamel sign with a gilt rim and a stone pointing to the door or the scholar. */
+function giftSign(action: string): LabelArt {
+  const title: TextStyle = { face: 'display', size: 17, weight: 700, spacing: 1.5, color: '#ffe0a0', upper: true };
+  const body: TextStyle = { face: 'body', size: 17, weight: 500, color: '#fff3dc' };
+  const name = measure('Hollis', title), text = measure(action, body);
+  const w = Math.ceil(Math.max(text.w + 40, name.w + 72)), mid = w / 2;
+  const foot = 15 + name.h + text.h, line = 10 + name.h / 2;
+  return { w, h: foot + 15, paint(c, scale) {
+    c.save();
+    c.beginPath();
+    c.moveTo(13, 6); c.lineTo(w - 13, 6); c.lineTo(w - 6, 13);
+    c.lineTo(w - 6, foot - 7); c.lineTo(w - 13, foot);
+    c.lineTo(mid + 11, foot); c.lineTo(mid, foot + 11); c.lineTo(mid - 11, foot);
+    c.lineTo(13, foot); c.lineTo(6, foot - 7); c.lineTo(6, 13); c.closePath();
+    c.shadowColor = '#000b'; c.shadowBlur = 5 * scale; c.shadowOffsetY = 2 * scale;
+    c.fillStyle = vertical(c, 6, foot, ['#263647', '#101923', '#101319']);
+    c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = vertical(c, 6, foot, ['#f5d18a', '#966835', '#e6bb70']);
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillStyle = '#c99d59';
+    const run = mid - name.w / 2 - 22;
+    c.fillRect(15, line, run, 1); c.fillRect(w - 15 - run, line, run, 1);
+    drawText(c, name, mid - name.w / 2, 10, title, scale);
+    drawText(c, text, mid - text.w / 2, 9 + name.h, body, scale);
+    c.translate(mid, foot + 1); c.rotate(Math.PI / 4);
+    c.fillStyle = '#93e7ef'; c.fillRect(-3.5, -3.5, 7, 7);
+    c.strokeStyle = '#eabd6c'; c.strokeRect(-4, -4, 8, 8);
+    c.restore();
+  } };
+}
+
+/** Keep the target itself in view too. The minimap handles directions off screen. */
+function visibleSign(x: number, floor: number, z: number, height: number) {
+  const target = project(x, floor + 1.2, z);
+  if (target.behind || target.x < 0 || target.x > innerWidth || target.y < 0 || target.y > innerHeight) return null;
+  return { x, y: floor + height, z };
+}
+
 let handIn: Label | null = null;
 let handInSaid = '';
 
 /** Where the hand-in marker stands: over the library's door, or nowhere (null hides it). */
 function handInAt(): { x: number; y: number; z: number } | null {
-  if (!hollisHasGift() || !outside() || villageCardOf()?.use === 'warTable') return null;
+  if (!handIn || !hollisHasGift() || !outside() || villageCardOf()?.use === 'warTable') return null;
   const door = houseDoor('library');
-  return { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * COTTAGES[HOUSES.library.cottage].size, z: door.z };
+  return visibleSign(door.x, groundHeight(door.x, door.z), door.z, 3.05 * COTTAGES[HOUSES.library.cottage].size);
 }
 
 /** The hand-in marker as drawn, and what it says (`lab quest` holds it shown with all ten found). */
@@ -70,20 +105,17 @@ export const hollisHandInMark = (): { label: Label; says: string } | undefined =
 /** How far over Hollis's seat the indoor marker stands (m): over his head as he sits at his table. */
 const TALK_HIGH = 2.0;
 
-/** The smaller hand-in marker above Hollis himself while the hero is in the library with a gift waiting on him
- *  (the door's marker is out of sight indoors): a small gold "Talk to Hollis · hand in the quest ▼", or "· collect
- *  your reward ▼" for the challenges' medallion. */
 let talk: Label | null = null;
 let talkSaid = '';
 const _talkAt = new Vec3();
 
 /** Where the indoor marker stands: over Hollis's head, or nowhere (null hides it). */
 function talkAt(): { x: number; y: number; z: number } | null {
-  if (!hollisHasGift() || G.arena.room !== 'library') return null;
+  if (!talk || !hollisHasGift() || G.arena.room !== 'library') return null;
   const root = G.arena.rooms?.library?.folk?.()?.root ?? null;
   if (!root) return null;
   root.getWorldPosition(_talkAt);
-  return { x: _talkAt.x, y: _talkAt.y + TALK_HIGH, z: _talkAt.z };
+  return visibleSign(_talkAt.x, _talkAt.y, _talkAt.z, TALK_HIGH);
 }
 
 /** The indoor marker as drawn, and what it says (`lab quest` holds it shown at his table with all ten found). */
@@ -107,16 +139,18 @@ export function updateHouseMarks(): void {
     m.says = says;
     if (says) m.label.show(textArt(says, { ...ALLY_NAME, size: 14, weight: 700 }));
   }
-  handIn ??= anchorLabel(ORDER.marker, handInAt, true);
-  const found = hollisHasGift() && outside() ? 'Hollis · Collect reward ▼' : '';
+  handIn ??= anchorLabel(ORDER.marker, handInAt, 'fade');
+  talk ??= anchorLabel(ORDER.marker, talkAt, 'fade');
+  const action = hollisHasGift() ? hollisGiftAction() : '';
+  const found = action && outside() ? 'Hollis · ' + action : '';
   if (found !== handInSaid) {
     handInSaid = found;
-    if (found) handIn.show(textArt(found, { face: 'display', size: 22, weight: 700, spacing: 0.5, color: '#ffc85a', shadows: OUTLINE }));
+    if (found) handIn.show(giftSign(action));
   }
-  talk ??= anchorLabel(ORDER.marker, talkAt, true);
-  const talked = hollisHasGift() && G.arena.room === 'library' ? hollisTalkMark() : '';
+  const talked = action && G.arena.room === 'library' ? 'Hollis · ' + action : '';
   if (talked !== talkSaid) {
     talkSaid = talked;
-    if (talked) talk.show(textArt(talked, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffc85a', shadows: OUTLINE }));
+    talk.scale = 0.9;
+    if (talked) talk.show(giftSign(action));
   }
 }

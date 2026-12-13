@@ -229,6 +229,14 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
   buildLedges(t, M, O);
   buildPlate(t, M);
   const { half, deep, top } = WAR_TABLE;
-  for (const dx of [-0.75, -0.25, 0.25, 0.75]) obstacles.push({ x: x + dx * half, z, r: deep + 0.08, h: top });
+  // Keep the circles inside the rim. The old centre row extended 0.55 m beyond
+  // both ends, stopping a hero outside the table's interaction radius.
+  const r = deep / 2;
+  for (const side of [-1, 1]) obstacles.push({ x: x + side * (half - r), z, r, h: top });
+  for (const dz of [-r, r]) {
+    for (const dx of [-1, -1 / 3, 1 / 3, 1]) {
+      obstacles.push({ x: x + dx * (half - r), z: z + dz, r, h: top });
+    }
+  }
   return t;
 }

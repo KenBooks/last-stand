@@ -20,6 +20,7 @@ export default {
   help: 'Custom Battle: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
+    table: { kind: 'switch', help: 'walk up to both ends of the War Table and check the reward signs at the library' },
     preview: { kind: 'switch', help: 'reload the PR preview at the table and check the Homestead spawn in all three views' },
     coop: { kind: 'switch', help: 'two real peers: host unlocks, immunity, rewards, repeat and leave' },
     canary: { kind: 'switch', help: 'plant ordinary damage in training and verify it is detected' },
@@ -27,6 +28,7 @@ export default {
   },
   async each(side, options) {
     if (options.coop) return runTrainingCoop(side, options);
+    if (options.table) return side.command('training', { table: true, canary: Boolean(options.canary) });
     if (options.preview) {
       await side.page.evaluate(() => history.replaceState(null, '', '?pr1377&at=table'));
       await asReturn(side);
