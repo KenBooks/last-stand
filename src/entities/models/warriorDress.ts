@@ -6,7 +6,8 @@ import type { Gear, MaterialKit, Slot } from '../../types';
 import { lerp, mulberry, TAU } from '../../util';
 import { disc, lod, plate, stud, type SurfaceFn } from './armor';
 import type { Hand } from './hands';
-import { hairCard, strandMap } from './head';
+import { EYE } from './face';
+import { hairCard, strandMap, toGroup } from './head';
 import { rings, necklaces } from './mageJewelry';
 import { joint, type Joints } from './rig';
 import { Sculpt } from './shapes';
@@ -104,23 +105,63 @@ export function* fittings(j: Joints, kit: MaterialKit, left: Hand, helm: Node, s
   yield;
   necklaces(s, j.chest, (base, parent) => mount('amulet', base, parent), metals);
   yield;
-  // A closed, fluted face with a recessed eye slit below the open helm's brow.
+  // A real opening in the visor. The two edges are offsets from the
+  // face's eye plane, in the very same space as the dome and the eyes.
   const great = mount('head', 'Greathelm', helm);
-  const mask: SurfaceFn = (u, v, p) => {
-    const a = (u - 0.5) * 2.94;
-    return p.set(Math.sin(a) * (0.093 + 0.004 * v), v * 0.158 - 0.004 + 0.034 * a * a * (1 - v),
-      Math.cos(a) * (0.129 - 0.008 * v + 0.007 * Math.cos(a * 6)));
+  const eye = toGroup(0, EYE.y, 0).y;
+  const rim = (a: number, upper: boolean) => {
+    const x = Math.abs(a);
+    const rise = 0.002 * Math.sin(3 * x);
+    return eye + rise + (upper ? 0.011 : -0.0115);
   };
-  s.add(plate(mask, 24, 5, 0.004), m.steel, great);
-  for (const [y, width, material] of [[0.77, 0.105, m.dark], [0.951, 0.052, m.brass], [0.06, 0.033, m.brass]] as const) {
-    const band: SurfaceFn = (u, v, p) => mask(u, y + (v - 0.5) * width, p).multiplyScalar(1.014);
-    s.add(plate(band, 24, 1, 0), material, great);
+  const shell = (a: number, y: number, p: Vec3, lift = 0) => {
+    const h = y / 0.17;
+    const keel = 0.009 * Math.exp(-((a / 0.21) ** 2));
+    const flute = 0.002 * Math.cos(8 * a) * (1 - h);
+    // Clear the open helmet's rolled brow at the temples. Keep the return
+    // shallow along the jaw where the underlying cheek guards meet it.
+    const roll = Math.max(0, Math.min(1, (y - eye) / 0.032));
+    const flare = roll * 0.01 * Math.sin(2 * a) ** 2;
+    return p.set(Math.sin(a) * (0.098 + 0.005 * h + flare + lift), y,
+      Math.cos(a) * (0.125 - 0.005 * h + keel + flute + flare + lift));
+  };
+  const angle = (u: number) => (u - 0.5) * 2.88;
+  const bottom = (a: number) => -0.009 + 0.036 * a * a;
+  const brow = (a: number) => 0.177 - 0.014 * a * a;
+  for (const upper of [false, true]) {
+    const panel: SurfaceFn = (u, v, p) => {
+      const a = angle(u), edge = rim(a, upper);
+      return shell(a, upper ? lerp(edge, brow(a), v) : lerp(bottom(a), edge, v), p);
+    };
+    s.add(plate(panel, 32, upper ? 2 : 4, 0.004), m.steel, great);
+    for (const outer of [false, true]) {
+      const piping: SurfaceFn = (u, v, p) => {
+        const a = angle(u), edge = outer ? (upper ? brow(a) : bottom(a)) : rim(a, upper);
+        return shell(a, edge + (upper !== outer ? 1 : -1) * v * (outer ? 0.007 : 0.004), p, 0.0035);
+      };
+      s.add(plate(piping, 32, 1, 0), outer ? m.brass : m.dark, great);
+    }
   }
-  s.add(shapes.box(0.013, 0.15, 0.01), m.brass, great, [0, 0.081, 0.134], [-0.05, 0, 0]);
-  for (const side of [-1, 1]) for (let k = 1; k <= 4; k++) {
-    const p = mask(0.5 + side * (0.053 + k * 0.042), 0.32, new Vec3()).multiplyScalar(1.014);
-    s.add(shapes.box(0.005, 0.038 - k * 0.004, 0.004), m.dark, great, p.toArray(), [0, side * 0.17 * k, 0]);
+  for (const side of [-1, 1]) {
+    const hinge: SurfaceFn = (u, v, p) => {
+      const a = side * lerp(0.87 - 0.08 * (2 * v - 1) ** 2, 1.44, u);
+      return shell(a, lerp(rim(a, false) - 0.005, rim(a, true) + 0.005, v), p, 0.003);
+    };
+    s.add(plate(hinge, 6, 3, 0.004), m.steel, great);
+    const bolt = shell(1.09 * side, eye, new Vec3(), 0.004);
+    s.add(shapes.sphere(0.007, 8, 5), m.brass, great, bolt.toArray());
+    for (let k = 1; k <= 4; k++) {
+      const a = side * (0.18 + k * 0.116);
+      const vent: SurfaceFn = (u, v, p) => shell(a + 0.052 * (u - 0.5), 0.03 + 0.011 * a * a + v * (0.04 - k * 0.004), p, 0.0025);
+      s.add(plate(vent, 1, 1, 0), m.dark, great);
+    }
   }
+  const bridge: SurfaceFn = (u, v, p) => {
+    const y = lerp(bottom(0), brow(0), v);
+    const half = 0.054 + 0.044 * (2 * v - 1) ** 4;
+    return shell((2 * u - 1) * half, y, p, 0.005 + 0.004 * (1 - Math.abs(2 * u - 1)));
+  };
+  s.add(plate(bridge, 2, 8, 0.004), m.brass, great);
   yield;
   for (const [side, elbow] of [[1, j.elbowL], [-1, j.elbowR]] as const) {
     for (const base of ['Gauntlets', 'Handguards', 'Grips']) {
