@@ -35,13 +35,15 @@ The glass tracks the current value. No live surface or spring survives the switc
 the warrior's Power Strike or the mage's channel. The orbs show current values
 at the same size. Keep the touch meters independent.
 
-`slotSculpt.ts` sculpts the iron seat, mitred gold ridge, clasp and folded
-leaves. Draw the metal after the socket floor and before the cast light.
-The floor's shadow used to cover the diagonal corners. The light and vine
-are children of the frame. Grow the pair from its shared root by opening
-a clip around the fixed picture, hold it through the cast, then fade both.
-A skill with no casting state gets its opening from `skillUsed`.
-Reduced motion goes straight to full growth and skips the fade.
+`slotSculpt.ts` sculpts the iron seat, mitred gold ridge and both fittings.
+Draw the metal after the socket floor and before the cast light. The floor's
+shadow used to cover the diagonal corners. Both joins between 4 and Q use
+one continuous fluted surface. Separate lines over a flat iron plate looked
+like wires at gameplay scale. Check the crests and recesses at 1.28× with
+`npm run bar-art -- pieces=clasp,stud ratio=1.28`.
+Keep the binding clear during a cast. The edge light stays on through the cast
+and fades for 320 ms after release. Instant skills use `skillUsed`.
+Reduced motion skips the fade. The fern leaves belong only on the orbs.
 Busy and out-of-energy icons keep a colour picture underneath the grey one.
 Ease its opacity and the reflected light for 250 ms from the last shown mix,
 so a short cast reverses smoothly without repainting the picture every frame.

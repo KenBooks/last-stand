@@ -35,7 +35,6 @@ function wantAll(ratio: number): void {
   }
   for (const count of USUAL_SLOTS) want(slotsName([count]), ratio);
   want('stud', ratio);
-  want('laurel', ratio);
   want('clasp', ratio);
 }
 

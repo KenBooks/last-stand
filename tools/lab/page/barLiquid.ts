@@ -100,13 +100,13 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
           for (let i = 0; i < count; i++) {
             await lab.step(1, input);
             if (frame++ % 2 === 0) {
-              moments.push(await lab.screenNow('vine' + String((frame - 1) / 2).padStart(3, '0'), [], clip));
+              moments.push(await lab.screenNow('cast' + String((frame - 1) / 2).padStart(3, '0'), [], clip));
             }
           }
         };
         await advance(12);
         await advance(6, true);
-        moments.push(await lab.screenNow('strikeGrowing', [], clip));
+        moments.push(await lab.screenNow('strikeStart', [], clip));
         await advance(16);
         if (hero.casting?.skill.def.impl !== 'powerStrike' || !document.querySelector('#hotbar .slot.active')) {
           problems.push('no active Power Strike');

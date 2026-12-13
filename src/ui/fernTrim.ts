@@ -185,7 +185,7 @@ export function skillTrim(hue: string, active: boolean, empty: boolean) {
   };
 }
 
-/** Reflected light over the edge, fading with the laurel. */
+/** Reflected light over the edge, fading after release. */
 export function castLight(hue: string) {
   return (c: Context): void => {
     c.save();

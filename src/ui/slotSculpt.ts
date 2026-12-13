@@ -1,11 +1,9 @@
 // A single gold outer frame per group with fine partitions, the draught linked by a fluted stud.
-import { dome, leaf, METAL } from './barSculpt.ts';
+import { METAL } from './barSculpt.ts';
 import { plate, relief, round, stamp, type Relief } from './sculpt/relief.ts';
 import { Trace, sweep } from './sculpt/sweep.ts';
 
 const NEAR = 4;
-const WIRE = { material: METAL.gold, half: 1.5, base: 0.6, thick: 1.4, profile: round };
-
 /** How the slots' frame is laid (px of the art): from one slot's start to the next's, the gap between two groups'
  *  frames, the frame's height. */
 export interface StripPlan { pitch: number; gap: number; tall: number }
@@ -73,69 +71,71 @@ export function sculptStud(w: number, h: number, k: number): Relief {
   return into;
 }
 
-/** Flared shoulders carry the rails into the raised catch. Cut a concave
- *  waist in the seat and run a pair of burnished folds along each return. */
+/** The web is a casting with a curved cross section. The thin outer roll,
+ *  broad sweep and inner fold share a surface, including in the shadows.
+ *  Both ends flare out into the rails. The short version folds into a boss. */
+function casting(into: Relief, from: number, to: number, cy: number, narrow: boolean): void {
+  const mid = (from + to) / 2;
+  const span = to - mid;
+  const height = narrow ? 15 : 26;
+  const box = { x0: from, y0: cy - height, x1: to, y1: cy + height };
+  stamp(into, box, METAL.gold, (x, y, hit) => {
+    const along = Math.abs(x - mid) / span;
+    const t = narrow ? along : Math.max(0, (along - 0.34) / 0.66);
+    const flare = narrow ? t ** 3 : t ** 6;
+    const edge = narrow ? 9 + 5.6 * flare : 14 + 9.5 * flare;
+    const d = Math.abs(y - cy);
+    hit.d = d - edge;
+    const valley = narrow ? 4.6 + t * t : 6 + 7.5 * (1 - t) ** 2;
+    // Narrowing the channel at the frame turns the highlight up the side.
+    const shoulder = (d - valley) / (edge - valley);
+    const roll = Math.max(0, 1 - ((shoulder - 0.83) / 0.19) ** 2);
+    const flute = Math.max(0, 1 - ((shoulder - 0.36) / 0.45) ** 2);
+    const fold = Math.max(0, 1 - ((d - valley * 0.7) / (valley * 0.42)) ** 2);
+    const hollow = 0.4 + 1.05 * (1 - t) + 0.34 * Math.cos(d * 0.4 + 2.7 * t);
+    hit.z = hollow + 1.65 * roll + 1.9 * flute + (2.1 - t) * fold;
+  });
+}
+
+/** A tall cut bezel steps down into a hollow, darkened face. */
 export function sculptClasp(w: number, h: number, k: number): Relief {
   const into = relief(w, h, k);
   const cx = w / 2, cy = h / 2;
-  stamp(into, { x0: 0, y0: 0, x1: w, y1: h }, METAL.iron, (x, y, hit) => {
-    const u = (Math.abs(x - cx) - 16) / 12;
-    const reach = 12 + 10 * Math.max(-0.6, u) ** 2;
-    hit.d = Math.abs(y - cy) - reach;
-    hit.z = 0.3 + Math.min(1, -hit.d / 3) + 0.35 * Math.cos((y - cy) * 0.39);
-  });
-  for (const side of [-1, 1]) for (const sign of [-1, 1]) {
-    const x = (d: number) => cx + side * d, y = (d: number) => cy + sign * d;
-    for (const [reach, rise, tip, base] of [[22, 7, 14, 1.4], [13, 4, 13, 1.7]]) {
-      const path = new Trace().to(x(cx), y(reach)).bend(x(21), y(rise), x(10), y(tip));
-      sweep(into, path.done(), {
-        ...WIRE, base, half: t => 0.54 + 0.86 * Math.sin(t * Math.PI),
-      });
-    }
-    leaf(into, METAL.gold, x(27), y(6), x(12), y(11), -0.17 * side * sign, 0, 3.5, 1.65, 0.15);
-  }
-  plate(into, METAL.iron, [cx - 16, cy - 10, cx - 10, cy - 16, cx + 10, cy - 16, cx + 16, cy - 10,
-    cx + 16, cy + 10, cx + 10, cy + 16, cx - 10, cy + 16, cx - 16, cy + 10], 5, 1.8, 0.28);
-  rim(into, cx - 15, cy - 16, cx + 15, cy + 16, 6);
-  return into;
-}
-
-/** One pair, lit together. The active slot reveals it from its centre. */
-export function sculptLaurel(w: number, h: number, k: number): Relief {
-  const into = relief(w, h, k);
-  const cx = w / 2, root = h - 5.25;
-  for (const side of [-1, 1]) {
-    const x = (d: number) => cx + side * d;
-    const spine = new Trace().to(cx, root).bend(x(26), root - 1, x(29), root - 18);
-    sweep(into, spine.done(), { ...WIRE, half: 0.79 });
-    for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
-      const t = 0.27 + i * 0.106 + 0.017 * s;
-      const base = x(52 * t - 23 * t * t), y = root - 2 * t - 16 * t * t;
-      const dir = Math.atan2(-2 - 32 * t, 52 - 46 * t) + 0.72 * s;
-      const len = 7.6 - 1.85 * t;
-      leaf(into, METAL.gold, base, y, base + side * len * Math.cos(dir), y + len * Math.sin(dir),
-        -side * s * 0.13, 0, 3.25 - 0.8 * t, 1.2, side * s * 0.2);
-    }
-  }
-  return into;
-}
-
-/** In combat the narrow join has the same flared returns, with a small
- *  rivet in place of the inventory button. */
-function stud(into: Relief, from: number, to: number, middle: number): void {
-  const mid = (from + to) / 2;
-  const box = { x0: from, y0: middle - 15, x1: to, y1: middle + 15 };
+  casting(into, 0, w, cy, false);
+  const box = { x0: cx - 18, y0: cy - 18, x1: cx + 18, y1: cy + 18 };
+  // Parallel octagons keep a consistent bevel across the mitres.
+  const radius = (x: number, y: number) => Math.max(x, y, (x + y) * Math.SQRT1_2);
   stamp(into, box, METAL.iron, (x, y, hit) => {
-    const t = (x - mid) / (mid - from);
-    hit.d = Math.abs(y - middle) - 6 - 7 * t * t;
-    hit.z = 0.4 + Math.min(0.85, -hit.d / 3);
+    const r = radius(Math.abs(x - cx), Math.abs(y - cy));
+    hit.d = r - 17.2;
+    hit.z = 4.3 + 1.1 * (r / 15) ** 3;
   });
-  for (const s of [-1, 1]) {
-    const edge = middle + s * 13;
-    const path = new Trace().to(from, edge).bend(mid, middle - s, to, edge);
-    sweep(into, path.done(), { ...WIRE, half: 1, base: 1.2 });
-  }
-  dome(into, METAL.gold, mid, middle, 4.2, 1.6, 4.6);
+  stamp(into, box, METAL.gold, (x, y, hit) => {
+    const r = radius(Math.abs(x - cx), Math.abs(y - cy));
+    const v = (r - 15.05) / 2.05;
+    hit.d = Math.abs(v) * 2.05 - 2.05;
+    const ridge = Math.max(0, 1 - Math.abs(v + 0.72) * 4.5);
+    hit.z = 5.7 + 2.15 * (1 - Math.abs(v) ** 1.4) + 0.3 * v + 0.65 * ridge;
+  });
+  return into;
+}
+
+/** The two flutes wrap round a diamond with four angled faces in combat. */
+function stud(into: Relief, from: number, to: number, middle: number): void {
+  casting(into, from, to, middle, true);
+  const cx = (from + to) / 2;
+  const box = { x0: from, y0: middle - 9, x1: to, y1: middle + 9 };
+  const radius = (x: number, y: number) => Math.abs(x - cx) / 5.7 + Math.abs(y - middle) / 6.8;
+  stamp(into, box, METAL.iron, (x, y, hit) => {
+    hit.d = (radius(x, y) - 1.25) * 4;
+    hit.z = 3.65;
+  });
+  stamp(into, box, METAL.jewel, (x, y, hit) => {
+    const r = radius(x, y);
+    hit.d = (r - 1) * 4;
+    // Keep even the low tip of the tilted cut above the iron seat.
+    hit.z = 4.8 + 3.15 * Math.max(0, 1 - r) - 0.16 * (x - cx);
+  });
 }
 
 /** The frame of `groups` of slots in a row as a relief `wide` by `plan.tall` px of the art (`stripWide`, or a

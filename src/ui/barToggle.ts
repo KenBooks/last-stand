@@ -11,33 +11,38 @@ import { TOGGLE } from './barMeter';
 /** The chevron drawn: its panel, its beckoning glow, its arrow, and its room in the row after the keys. */
 export interface Toggle { panel: Panel; glow: Panel; arrow: Panel; room: Panel }
 
-const CHEVRON = { w: 20, h: 12, line: 3.4 };
+const CHEVRON = { w: 26, h: 24 };
 const TOP = (ORB - BAR_TALL) / 2 + 6;
 const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
 
-/** The chevron's arrow (`M3 9.5l7-6.5 7 6.5` in a box 20 by 12), up, or down with the book open, in `color`. */
+/** A raised arrow with two bevels, casting a short shadow into the socket.
+ *  The light stays above when the arrow turns down. */
 function paintChevron(color: string, down: boolean) {
-  return (c: CanvasRenderingContext2D, _scale: number): void => {
+  return (c: CanvasRenderingContext2D, scale: number): void => {
     c.save();
-    if (down) {
-      c.translate(CHEVRON.w, CHEVRON.h);
-      c.rotate(Math.PI);
-    }
-    c.scale(CHEVRON.w / 20, CHEVRON.h / 12);
-    if (down) { c.shadowBlur = 5 * _scale; c.shadowColor = '#ff9500'; }
-    const edge = c.createLinearGradient(0, 0, 0, 12);
-    edge.addColorStop(0, '#fff');
-    edge.addColorStop(0.48, color);
-    edge.addColorStop(1, '#bf782b');
-    c.strokeStyle = edge;
-    c.lineWidth = CHEVRON.line;
-    c.lineCap = 'square';
-    c.lineJoin = 'miter';
-    c.beginPath();
-    c.moveTo(3, 9.5);
-    c.lineTo(10, 3);
-    c.lineTo(17, 9.5);
-    c.stroke();
+    c.translate(CHEVRON.w / 2, CHEVRON.h / 2);
+    const halo = c.createRadialGradient(0, 0, 1, 0, 0, 12);
+    halo.addColorStop(0, '#ffad3066');
+    halo.addColorStop(1, '#ffa62900');
+    c.fillStyle = halo;
+    c.fillRect(-12, -12, 24, 24);
+    c.scale(1, down ? -1 : 1);
+    const arrow = new Path2D('M-10 5L0 -6L10 5H5L0 0L-5 5Z');
+    const edge = c.createLinearGradient(0, down ? 5 : -6, 0, down ? -6 : 5);
+    edge.addColorStop(0, '#fffef2');
+    edge.addColorStop(0.55, color);
+    edge.addColorStop(1, '#dda04d');
+    c.shadowBlur = 2.5 * scale;
+    c.shadowOffsetY = 2 * scale;
+    c.shadowColor = '#090300';
+    c.fillStyle = edge;
+    c.fill(arrow);
+    c.shadowColor = 'transparent';
+    c.fillStyle = down ? '#fff6c5' : '#bc691c';
+    c.fill(new Path2D('M-10 5L0 -2L10 5H5L0 0L-5 5Z'));
+    c.strokeStyle = '#fff7db';
+    c.lineWidth = 0.9;
+    c.stroke(new Path2D('M-9 4.5L0 -5.5L9 4.5'));
     c.restore();
   };
 }

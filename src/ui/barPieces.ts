@@ -11,7 +11,7 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptClasp, sculptLaurel, sculptSlotStrip, sculptStud, type StripPlan } from './slotSculpt.ts';
+import { sculptClasp, sculptSlotStrip, sculptStud, type StripPlan } from './slotSculpt.ts';
 
 /** Room for the exposed glass, its cradle and the small tip below it. */
 export const ORB = 120;
@@ -69,7 +69,7 @@ export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surfa
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
 export type SlotsName = `slots${string}`;
 /** A piece's name: a sided one's kind and side, or the slots' frame. */
-const FITTINGS = { stud: { w: 18, h: 32 }, clasp: { w: 56, h: 52 }, laurel: { w: 68, h: 28 } };
+const FITTINGS = { stud: { w: 18, h: 32 }, clasp: { w: 56, h: 52 } };
 export type PieceName = keyof typeof FITTINGS | `${SidedKind}${Side}` | SlotsName;
 
 /** The name of the frame of `groups` of slots. */
@@ -107,6 +107,14 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
     ...GOLD, key: 1.58, bounce: 0.39, room: 0.14, gloss: 1.35,
     ramp: [[0, 9, 3, 1], [0.32, 63, 27, 5], [0.54, 170, 86, 19], [0.74, 250, 176, 60], [1, 255, 241, 191]],
   }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
+};
+
+// Broader, less intense glints on the returns keep the ridges separate
+// once they are downsampled into the few pixels either side of the catch.
+const FITTING_LOOKS = {
+  ...METAL_LOOKS,
+  [METAL.jewel]: { ...GOLD, key: 1.45, room: 0.2, bounce: 0.8, gloss: 1.45 },
+  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.17, room: 0.08, bounce: 0.36, gloss: 0.78, shine: 30 },
 };
 
 const STRIP_LOOKS = {
@@ -205,7 +213,7 @@ function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
-  if (name === 'stud' || name === 'clasp' || name === 'laurel') return FITTINGS[name];
+  if (name === 'stud' || name === 'clasp') return FITTINGS[name];
   const part = sided(name);
   if (!part) return slotsBox(slotsOf(name) ?? [1]);
   if (part.kind === 'metal') return ORB_PIECE;
@@ -216,9 +224,8 @@ export function pieceSize(name: PieceName): Size {
 
 /** The piece `name` made at `ratio` pixels a px of the HUD. */
 export function sculptPiece(name: PieceName, ratio: number): Piece {
-  if (name === 'stud') return metal(FITTINGS.stud, ratio, 'L', sculptStud, 1);
-  if (name === 'clasp' || name === 'laurel') {
-    return metal(FITTINGS[name], ratio, 'L', name === 'clasp' ? sculptClasp : sculptLaurel, 1);
+  if (name === 'stud' || name === 'clasp') {
+    return metal(FITTINGS[name], ratio, 'L', name === 'clasp' ? sculptClasp : sculptStud, 1, FITTING_LOOKS);
   }
   const part = sided(name);
   if (!part) {

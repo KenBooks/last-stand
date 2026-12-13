@@ -63,12 +63,9 @@ interface DrawnSlot {
   seconds: Panel;
   cast: Panel;
   flare: Panel;
-  vine: Panel;
-  branches: Panel;
   started: number;
   released: number;
   skill?: string;
-  open: boolean;
   key: Panel;
   cdEl: HTMLElement | null;
   cdtEl: HTMLElement | null;
@@ -175,7 +172,7 @@ export function slotsOnGround(bar: Hotbar): { slots: number; bare: number } {
   return { slots: bar.slots.length, bare };
 }
 
-/** The frame of `groups` of slots made in `tray`, over the faces and under the vines: one picture, as large as its pixels. */
+/** The frame of `groups` of slots made in `tray`, over the faces and under the cast light: one picture, as large as its pixels. */
 function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures): Panel {
   const frame = new Panel(tray, { position: 'absolute', inset: [HANG, 'auto', 'auto', 0] });
   art.show(frame, slotsName(groups));
@@ -205,7 +202,7 @@ function makeSlot(tray: Panel, page: HTMLElement) {
   return {
     page, cell, root, face, grey, cooldown, seconds, key, cast,
     fade: { from: 0, to: 0, value: 0, at: -Infinity },
-    started: -Infinity, released: -Infinity, open: false,
+    started: -Infinity, released: -Infinity,
     cdEl: page.querySelector<HTMLElement>('.cd'),
     cdtEl: page.querySelector<HTMLElement>('.cdt'),
     keyEl: page.querySelector<HTMLElement>('.key'),
@@ -222,18 +219,12 @@ function makeSlot(tray: Panel, page: HTMLElement) {
   };
 }
 
-/** The metal occludes the corners of the shelf. Only the cast's light and
- *  the folded leaves come forward over its edge. */
-function withVine(frame: Panel, slot: ReturnType<typeof makeSlot>, center: number, art: SculptedPictures): DrawnSlot {
+/** Only the light from the cast comes forward over the edge. */
+function withLight(frame: Panel, slot: ReturnType<typeof makeSlot>, center: number): DrawnSlot {
   const flare = new Panel(frame, {
     position: 'absolute', inset: [0, 'auto', 'auto', center - 34], width: 68, height: BEVEL,
   }, { opacity: 0 });
-  const vine = new Panel(flare, {
-    position: 'absolute', inset: ['auto', 0, 0, 0], height: 28, overflow: 'hidden',
-  });
-  const branches = new Panel(vine, { position: 'absolute', inset: [0, 'auto', 'auto', 0], width: 68, height: 28 });
-  art.show(branches, 'laurel', false);
-  return { ...slot, vine, branches, flare };
+  return { ...slot, flare };
 }
 
 /** A slot taken away with its page slot. */
@@ -320,12 +311,11 @@ function warmOneSkillFace(): void {
 const usedAt = new Map<string, number>();
 on('skillUsed', impl => usedAt.set(impl, G.time));
 
-/** The stem runs out first, then the leaves climb. Move the clipping
- *  window round the fixed relief so no pixels are repainted or stretched. */
-function growVine(slot: DrawnSlot, casting: boolean): void {
+/** Hold the edge light through the cast, then let it decay. */
+function followCast(slot: DrawnSlot, casting: boolean): void {
   const time = G.time;
   if (casting && slot.released !== Infinity) {
-    slot.open = false;
+    slot.flare.look({ opacity: 1 });
     slot.started = time;
     slot.released = Infinity;
   } else if (!casting && slot.released === Infinity) {
@@ -339,14 +329,7 @@ function growVine(slot: DrawnSlot, casting: boolean): void {
     slot.flare.look({ opacity: 0 });
     return;
   }
-  // Once open, a sustained channel needs no layout writes.
-  if (slot.open && casting) return;
-  const t = still ? 1 : Math.min(1, (time - slot.started) / 0.24);
-  slot.open = t === 1 && casting;
-  const cut = 33 * (1 - t) ** 2;
-  const top = 21 * (1 - t * t);
-  slot.vine.style({ inset: ['auto', cut, 0, cut], height: 28 - top });
-  slot.branches.style({ inset: [-top, 'auto', 'auto', -cut] });
+  if (casting) return;
   slot.flare.look({ opacity: 1 - fade * fade * (3 - 2 * fade) });
 }
 
@@ -414,7 +397,7 @@ function followSlot(slot: DrawnSlot): void {
     slot.flare.look({ opacity: 0 });
   }
   const elapsed = G.time - (skill ? usedAt.get(skill) ?? -Infinity : -Infinity);
-  growVine(slot, slot.page.classList.contains('active') || (elapsed >= 0 && elapsed < 0.32));
+  followCast(slot, slot.page.classList.contains('active') || (elapsed >= 0 && elapsed < 0.32));
   if (cdP !== slot.lastCdP) {
     slot.lastCdP = cdP;
     const share = parseFloat(cdP) || 0;
@@ -469,7 +452,7 @@ export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean, e
       bar.grounds.push(makeGround(group, n));
       const cells = pages.slice(start, start + n).map(page => makeSlot(group, page));
       const frame = makeFrame(group, [n], bar.slotArt);
-      cells.forEach((cell, i) => bar.slots.push(withVine(frame, cell, BEVEL / 2 + i * SLOT_PITCH, bar.slotArt)));
+      cells.forEach((cell, i) => bar.slots.push(withLight(frame, cell, BEVEL / 2 + i * SLOT_PITCH)));
       start += n;
     }
   }

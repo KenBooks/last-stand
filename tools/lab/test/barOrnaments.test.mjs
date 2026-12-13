@@ -10,7 +10,7 @@ import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { fernFrame } from '../../../src/ui/fernFrame.ts';
 import { NECK_PIECE, sculptPiece } from '../../../src/ui/barPieces.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
-import { sculptClasp, sculptLaurel, sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
+import { sculptClasp, sculptStud, sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
 /** samples a px of the art, and how far off its middle a form may measure (px of the art) */
 const FINE = 4;
@@ -141,14 +141,24 @@ test('the clasp is centred with a solid waist that flares into both frames', () 
   for (let x = 0; x < art.w; x++) assert.equal(art.cover[26 * FINE * art.w + x], 1);
 });
 
-test('the two branches share a root and leave the key legible', () => {
-  const vine = sculptLaurel(68, 28, FINE);
-  centred(across(vine, METAL.gold), 34, 'laurel');
-  const stem = down(vine, METAL.gold, 33, 35);
-  assert.ok(stem.top > 20);
-  for (const from of [0, 51]) {
-    const tip = down(vine, METAL.gold, from, from + 17);
-    assert.ok(tip.top > 0 && tip.top < 8);
+test('the combat fitting has fluted sides and a raised central diamond', () => {
+  const art = sculptStud(18, 32, FINE);
+  centred(across(art, METAL.gold), 9, 'combat fitting');
+  const z = (x, y) => art.height[y * FINE * art.w + x * FINE] / FINE;
+  assert.ok(z(9, 16) > z(6, 16) + 1);
+  centred(across(art, METAL.jewel), 9, 'diamond');
+  // Sample outside the dark bezel. Look for two crests separated by a
+  // channel on each side, independent of the exact curve of the flutes.
+  for (const x of [1, 16.75]) {
+    const side = down(art, METAL.gold, x, x + 0.25);
+    centred(side, 16, 'combat shoulder');
+    assert.ok(side.foot - side.top > 19);
+    for (const sign of [-1, 1]) {
+      const profile = Array.from({ length: 10 * FINE }, (_, i) => z(x, 16 + sign * (2 + i / FINE)));
+      const peaks = profile.filter((v, i) => v > profile[i - 1] && v >= profile[i + 1]);
+      assert.ok(peaks.length >= 2, 'two ridges on the shoulder');
+      assert.ok(Math.max(...profile) - Math.min(...profile) > 1.2, 'recessed channel');
+    }
   }
 });
 
