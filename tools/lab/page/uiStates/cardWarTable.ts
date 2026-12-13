@@ -49,8 +49,14 @@ const STATE: Steps = {
       for (const [panel, art] of emblems) {
         if (!inView(panel)) continue;
         await lab.mouseTo(centre(panel));
-        await lab.step(20);
+        // Catch the scenery at both extremes of its 5.6 s pan, where a seam would show.
+        const panorama = panel === '#war-feature';
+        await lab.step(panorama ? 84 : 20);
         pictures.push(await lab.screenNow(`warTable-hover-${art.slice(4)}`, [], panel));
+        if (panorama) {
+          await lab.step(168);
+          pictures.push(await lab.screenNow('warTable-crest-left', [], panel));
+        }
         await lab.mouseTo(centre('#war-modes'));
       }
     } finally {
@@ -118,7 +124,7 @@ const STATE: Steps = {
         const moving = picture(art);
         await lab.mouseTo(centre('#war-modes'));
         await lab.step(3);
-        if (!moving || moving === rest || moving === picture(art)) found.problems.push(`War Table ${art} never turned`);
+        if (!moving || moving === rest || moving === picture(art)) found.problems.push(`War Table ${art} never moved`);
         finishMotion();
         await lab.step(2);
         if (picture(art) !== rest) found.problems.push(`War Table ${art} never settled`);

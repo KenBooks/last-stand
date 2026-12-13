@@ -1,22 +1,27 @@
 // The two illustrations respond anywhere inside their panel. A tap plays one cycle,
-// and leaving with the mouse finishes the current turn.
+// leaving the panel finishes the spin or eases the scenery back to centre.
 import { now, reducedMotion } from './kit/motion';
 import { runsOnTheClock } from './kit/sheetDirty';
 import { svgArt } from './kit/svgArt';
 import type { Painted } from './kit/sheet';
 
-const PERIOD = 1.65;
-const turns = new WeakMap<Element, { start: number; until: number }>();
+const SPIN = 1.65;
+const PAN = 5.6;
+const RETURN = 0.4;
+const turns = new WeakMap<Element, { start: number; opened: number; until: number }>();
 
-export function animateEmblem(panel: HTMLElement, icon: HTMLElement): () => void {
+export function animateEmblem(panel: HTMLElement, icon: HTMLElement, motion: 'spin' | 'pan'): () => void {
   function start(tap: boolean): void {
     if (reducedMotion()) return;
     const time = now(), old = turns.get(icon);
-    if (!tap && old && time < old.until) {
-      old.until = Infinity;
+    const until = tap ? time + (motion === 'spin' ? SPIN : PAN) : Infinity;
+    if (old && time < old.until && (!tap || motion === 'pan')) {
+      // Reverse a partial fade if the pointer comes straight back.
+      if (motion === 'pan') old.opened = time - Math.min(time - old.opened, old.until - time, RETURN);
+      old.until = until;
       return;
     }
-    turns.set(icon, { start: time, until: tap ? time + PERIOD : Infinity });
+    turns.set(icon, { start: time, opened: time, until });
     // Wake this branch once per start, even if a finger lifts before the next frame.
     icon.classList.toggle('turn-tick');
   }
@@ -25,19 +30,28 @@ export function animateEmblem(panel: HTMLElement, icon: HTMLElement): () => void
   });
   panel.addEventListener('pointerleave', () => {
     const turn = turns.get(icon);
-    if (turn?.until === Infinity) turn.until = turn.start + Math.max(1, Math.ceil((now() - turn.start) / PERIOD)) * PERIOD;
+    if (turn?.until !== Infinity) return;
+    const time = now();
+    turn.until = motion === 'pan' ? time + Math.min(RETURN, time - turn.opened)
+      : turn.start + Math.max(1, Math.ceil((time - turn.start) / SPIN)) * SPIN;
   });
   return () => start(true);
 }
 
-function phase(art: Element): number {
+function phase(art: Element, period: number): number {
   const turn = turns.get(art.parentElement!);
   if (!turn || reducedMotion()) return 0;
   const time = now();
   if (time >= turn.until) return 0;
   runsOnTheClock();
   // Limit picture uploads independently of the game's refresh rate.
-  return Math.floor(((time - turn.start) % PERIOD) * 60) / (PERIOD * 60);
+  const elapsed = Math.floor((time - turn.start) * 60) / 60;
+  const t = (elapsed % period) / period;
+  if (period === SPIN) return t;
+  // Ease the pan in and out, keeping the foreground in motion at the centre crossing.
+  const at = turn.start + elapsed;
+  const fade = Math.max(0, Math.min(1, (at - turn.opened) / RETURN, (turn.until - at) / RETURN));
+  return Math.sin(t * Math.PI * 2) * fade * fade * (3 - 2 * fade);
 }
 
 /** The edge of a solid gold disc between the projected front and back faces. */
@@ -46,7 +60,7 @@ export function paintPendant(art: Element, w: number, h: number): Painted | null
   const disc = svgArt(art.children[1] as SVGSVGElement);
   const mount = chain.image, face = disc.image;
   if (!mount || !face) return null;
-  const t = phase(art);
+  const t = phase(art, SPIN);
   return { key: `pendant ${disc.key} ${t}`, paint: (c) => {
     c.drawImage(mount, 0, 0, w, h);
     const angle = t * 2 * Math.PI - 0.55 * Math.sin(t * 2 * Math.PI);
@@ -73,30 +87,21 @@ export function paintPendant(art: Element, w: number, h: number): Painted | null
   } };
 }
 
-/** A light catches the seal and travels along the engraved line as the crest lifts. */
+/** The moon barely moves. The hills pass behind the nearer towers and pines. */
 export function paintCrest(art: Element, w: number, h: number): Painted | null {
-  const { image, key } = svgArt(art.firstElementChild as SVGSVGElement);
-  if (!image) return null;
-  const t = phase(art);
-  return { key: `crest ${key} ${t}`, paint: (c) => {
-    const rise = Math.sin(t * Math.PI) ** 2;
+  const [sky, hills, foreground, seal] = Array.from(art.children, (el) => svgArt(el as SVGSVGElement).image);
+  if (!sky || !hills || !foreground || !seal) return null;
+  const pan = phase(art, PAN);
+  return { key: `crest ${art.parentElement!.dataset.mark} ${pan}`, paint: (c) => {
     c.save();
-    c.translate(w / 2, h / 2 - rise * h * 0.026);
-    c.scale(1 + 0.025 * rise, 1 + 0.015 * rise);
-    c.drawImage(image, -w / 2, -h / 2, w, h);
-    if (t) {
-      const x = w * (t - 0.5), r = h * 0.31;
-      const glint = c.createRadialGradient(x, 0, 0, x, 0, r);
-      glint.addColorStop(0, '#fff8d8');
-      glint.addColorStop(0.2, 'rgba(255,219,146,.52)');
-      glint.addColorStop(1, 'rgba(255,196,80,0)');
-      c.fillStyle = glint;
-      // Dim the reflection over the central glyph so its silhouette stays legible.
-      c.globalAlpha = Math.min(1, rise * 4) * (0.2 + 0.8 * Math.min(1, Math.abs(x) / (h * 0.34)));
-      c.fillRect(x - r, -r, 2 * r, 2 * r);
-      c.scale(1, 0.08);
-      c.fillRect(x - r, -r, 2 * r, 2 * r);
-    }
+    c.scale(w / 440, h / 106);
+    c.beginPath();
+    c.rect(80, 0, 280, 106);
+    c.clip();
+    c.drawImage(sky, 40 + pan * 3, 0, 360, 106);
+    c.drawImage(hills, 40 + pan * 13, 0, 360, 106);
+    c.drawImage(foreground, 40 + pan * 34, 0, 360, 106);
     c.restore();
+    c.drawImage(seal, 0, 0, w, h);
   } };
 }

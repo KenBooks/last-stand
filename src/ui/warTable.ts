@@ -93,15 +93,15 @@ const boardShown = (mode: Exclude<WarMode, 'custom'>, c: ChallengeId): BoardId =
 
 /** Every control of the card wired once: the modes, the steppers, the champions' and the boss's rows. */
 function wire(): void {
-  const spin = animateEmblem($('#war-reward'), $('.wr-icon'));
-  const shine = animateEmblem($('#war-feature'), $('#wf-icon'));
+  const spin = animateEmblem($('#war-reward'), $('.wr-icon'), 'spin');
+  const pan = animateEmblem($('#war-feature'), $('#wf-icon'), 'pan');
   // A touch press can be consumed before it reaches the panel. Use the completed tap
   // on the canvas, ignoring a drag to scroll the rules.
   window.addEventListener('click', (e) => {
     if (!e.isTrusted || e.pointerType !== 'touch' || !shown() || pressDragged()) return;
     const target = elementAt(e.clientX, e.clientY);
     if (target?.closest('#war-reward')) spin();
-    if (target?.closest('#war-feature')) shine();
+    if (target?.closest('#war-feature')) pan();
   }, true);
   $('#war-modes').querySelectorAll<HTMLButtonElement>('.war-mode').forEach((b) => {
     $('.wm-icon', b).innerHTML = MODE_ICONS[b.dataset.m as WarMode];
