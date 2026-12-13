@@ -5,7 +5,10 @@ import { trialKey, type TrialRecords } from '../../../../src/data/trials';
 import { G } from '../../../../src/state';
 import { seedTableRecords } from '../../../../src/dev/pr1377';
 import { drawnFor } from '../../../../src/ui/kit/press';
-import { boxOf, scrollMoreOf } from '../lab';
+import { elementAt } from '../../../../src/ui/kit/forward';
+import { finishMotion } from '../../../../src/ui/kit/motion';
+import { boxOf, middleOf, scrollMoreOf } from '../lab';
+import { mouseBack } from '../uiTouch';
 import { renderLobbyOptions, selectTraining } from '../../../../src/ui/menus';
 import { cardCanary, cardChecked, closeCard, openCard } from '../uiVillageCard';
 import { asked, type Steps } from '../uiKit';
@@ -13,6 +16,12 @@ import { asked, type Steps } from '../uiKit';
 let previous: ReturnType<typeof warChallenge>;
 let records: TrialRecords | undefined;
 let before: ReturnType<typeof warMode>;
+
+const emblems = [['#war-reward', '.wr-pendant'], ['#war-feature', '.wf-crest']] as const;
+const picture = (selector: string) => drawnFor(document.querySelector(selector)!)?.inside[0]?.said;
+const centre = (selector: string) => middleOf(document.querySelector(selector)!);
+const inView = (selector: string) => boxOf(document.querySelector(selector)!).bottom <= boxOf(document.querySelector('.vc-window')!).bottom + 1;
+
 const STATE: Steps = {
   order: 249,
   async open(lab) {
@@ -34,6 +43,19 @@ const STATE: Steps = {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
       await lab.step(5);
       if (mode !== 'challenge') pictures.push(await lab.screen(`warTable-${mode}`));
+    }
+    await lab.reduceMotion(false);
+    try {
+      for (const [panel, art] of emblems) {
+        if (!inView(panel)) continue;
+        await lab.mouseTo(centre(panel));
+        await lab.step(20);
+        pictures.push(await lab.screenNow(`warTable-hover-${art.slice(4)}`, [], panel));
+        await lab.mouseTo(centre('#war-modes'));
+      }
+    } finally {
+      await lab.reduceMotion(true);
+      await lab.step(2);
     }
     return pictures;
   },
@@ -77,9 +99,30 @@ const STATE: Steps = {
     // The lab normally requests reduced motion. Verify both the moving selection and its still version.
     const activeOpacity = () => drawnFor(document.querySelector<HTMLElement>('.war-chal.on')!)?.opacity;
     if (activeOpacity() !== 1) found.problems.push('War Table animated with reduced motion');
+    for (const [panel, art] of emblems) {
+      const initialPicture = picture(art);
+      if (!inView(panel)) continue;
+      await lab.mouseTo(centre(panel));
+      await lab.step(2);
+      if (!initialPicture || initialPicture !== picture(art)) found.problems.push(`War Table ${art} not still with reduced motion`);
+      await lab.mouseTo(centre('#war-modes'));
+    }
     await lab.reduceMotion(false);
     try {
       await lab.step(2);
+      for (const [panel, art] of emblems) {
+        if (!inView(panel)) continue;
+        const rest = picture(art);
+        await lab.mouseTo(centre(panel));
+        await lab.step(4);
+        const moving = picture(art);
+        await lab.mouseTo(centre('#war-modes'));
+        await lab.step(3);
+        if (!moving || moving === rest || moving === picture(art)) found.problems.push(`War Table ${art} never turned`);
+        finishMotion();
+        await lab.step(2);
+        if (picture(art) !== rest) found.problems.push(`War Table ${art} never settled`);
+      }
       document.querySelector<HTMLButtonElement>('.war-chal[data-c="weak"]')!.click();
       await lab.step(2);
       const during = activeOpacity();
@@ -204,6 +247,27 @@ const STATE: Steps = {
       G.profile.questChallenges = quest;
       renderLobbyOptions();
       await lab.step(4);
+    }
+    // Tap the text, away from the artwork. A finger leaves before the first frame is drawn.
+    await lab.reduceMotion(false);
+    try {
+      await lab.step(2);
+      for (const [panel, art] of emblems) {
+        if (!inView(panel)) continue;
+        const at = centre(panel === '#war-feature' ? '.wf-name' : '.wr-name');
+        const target = elementAt(at.x, at.y);
+        if (!target?.closest(panel)) found.problems.push(`War Table ${panel} at ${at.x},${at.y} hit ${target?.id}.${target?.className}`);
+        await lab.tap(at);
+        await lab.step(4);
+        const tapped = picture(art);
+        await lab.step(3);
+        if (!tapped || tapped === picture(art)) found.problems.push(`War Table ${art} ignored a tap at ${at.x},${at.y}`);
+        finishMotion();
+        await lab.step(2);
+      }
+    } finally {
+      await lab.reduceMotion(true);
+      await mouseBack(lab);
     }
     return found;
   },

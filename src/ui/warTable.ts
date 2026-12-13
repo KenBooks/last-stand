@@ -29,6 +29,9 @@ import type { WaveKnobs } from '../types';
 import { CHALLENGE_ICONS, MODE_ICONS } from './warTableIcons';
 import { fieldCrest, LAURELS } from './warTableArt';
 import { switchWarTab } from './warTableMotion';
+import { animateEmblem } from './warTableEmblems';
+import { elementAt } from './kit/forward';
+import { pressDragged } from './kit/scroll';
 // (the challenges' reward from Hollis, under the board: ui/warReward.ts writes it as the lobby renders)
 import './warReward';
 
@@ -90,6 +93,16 @@ const boardShown = (mode: Exclude<WarMode, 'custom'>, c: ChallengeId): BoardId =
 
 /** Every control of the card wired once: the modes, the steppers, the champions' and the boss's rows. */
 function wire(): void {
+  const spin = animateEmblem($('#war-reward'), $('.wr-icon'));
+  const shine = animateEmblem($('#war-feature'), $('#wf-icon'));
+  // A touch press can be consumed before it reaches the panel. Use the completed tap
+  // on the canvas, ignoring a drag to scroll the rules.
+  window.addEventListener('click', (e) => {
+    if (!e.isTrusted || e.pointerType !== 'touch' || !shown() || pressDragged()) return;
+    const target = elementAt(e.clientX, e.clientY);
+    if (target?.closest('#war-reward')) spin();
+    if (target?.closest('#war-feature')) shine();
+  }, true);
   $('#war-modes').querySelectorAll<HTMLButtonElement>('.war-mode').forEach((b) => {
     $('.wm-icon', b).innerHTML = MODE_ICONS[b.dataset.m as WarMode];
     b.onclick = () => {
@@ -299,7 +312,7 @@ function drawFeature(mode: WarMode, held: ChallengeId, biome: BiomeId): void {
   const key = `${biome}-${chal ? held : mode}`;
   if (icon.dataset.mark !== key) {
     icon.dataset.mark = key;
-    icon.innerHTML = fieldCrest(mark, biome);
+    icon.innerHTML = `<span class="wf-crest">${fieldCrest(mark, biome)}</span>`;
   }
   if (mode === 'challenge') {
     say($('#wf-name'), CHALLENGES[held].name);

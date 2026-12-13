@@ -1,18 +1,20 @@
 // War Table. Tabs and actions stay outside the scrolling field. Every challenge uses the same
 // space for its illustration and rule, so a different selection never moves the list under the pointer.
-import { accent } from './diagFrame';
 import { easeOut } from './kit/motion';
 import type { Sheet } from './kit/sheet';
 import { SHORT, SHORT_OR_UPRIGHT, TOUCH } from './controlsSheet';
-import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, alpha } from './kit/theme';
+import { HIGHLIGHT, INK, INK_DIM } from './kit/theme';
 import { uiScales } from './scale';
 import { bodyWidth, frameWidth, large, tabOpacity, windowHeight } from './warTableMotion';
+import { paintCrest } from './warTableEmblems';
 
 const CREAM = '#f6e8cb';
 const NOTE = '#d8b87f';
 const MUTED = '#bdbab0';
 const LINE = '#373834';
 const CLEARED = '#8fceb3';
+const SLATE = '#1b2530';
+const DIVIDER = '#405163';
 const FINGER = 40;
 
 // Space in reference pixels, including a fixed footer and the village card's lower margin.
@@ -93,7 +95,9 @@ export const WAR_TABLE_SHEET: Sheet = [
     look: { fill: '#0e1319', border: '#3d403f' } },
   { at: '.wf-top, .wf-text', flex: true, box: { direction: 'column', alignItems: 'center', gap: 5 } },
   { at: '.wf-icon', flex: true, box: { alignItems: 'center', justify: 'center', height: 76 } },
-  { at: '.wf-icon svg', picture: [256, 62], enters: { time: 0.22, opacity: 0.15, shift: [0, 5], curve: easeOut } },
+  { at: '.wf-crest', flex: true, box: { width: 256, height: 62, shrink: 0 }, paint: paintCrest,
+    enters: { time: 0.22, opacity: 0.15, shift: [0, 5], curve: easeOut } },
+  { at: '.wf-crest svg', apart: true },
   { at: '.wf-name', text: { face: 'display', size: 23, line: 1.2, color: CREAM } },
   { at: '.wf-line', text: { size: 14, color: MUTED } },
   { at: '.wf-stats', flex: true, box: { direction: 'row', padding: [17, 0], border: [1, 0, 0, 0] },
@@ -129,16 +133,25 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.wb-row.first .wb-rank, .wb-row.first .wb-time', text: { color: '#ffda94' } },
   { at: '.wb-row.r2 .wb-rank', text: { color: '#cad4dc' } },
   { at: '.wb-row.r3 .wb-rank', text: { color: '#da9e72' } },
-  // the foes' and their might's steppers, as the starting wave's
+  // The village card also serves the portals and training grounds. Keep the slate controls on the table.
+  { at: '#vcard[data-war="on"] .seg', look: { fill: SLATE, border: DIVIDER, radius: 2 } },
+  { at: '#vcard[data-war="on"] .seg button',
+    look: { fill: SLATE, border: DIVIDER }, text: { color: '#bdcbd9' } },
+  { at: '#vcard[data-war="on"] .seg button:not(.active):not(:disabled)',
+    hover: { look: { fill: '#304257' }, text: { color: '#eff6ff' } } },
+  { at: '#vcard[data-war="on"] .seg button.active',
+    look: { fill: ['#374d63', '#26374a'] }, ring: '#dab779',
+    text: { color: '#ffe2a9' }, hover: { text: { color: '#fff0cf' } } },
+  { at: '#vcard[data-war="on"] .wv-val', look: { fill: '#141e29', border: DIVIDER }, text: { color: CREAM } },
+  { at: '#vcard[data-war="on"] .wv-val small', text: { color: NOTE } },
   { at: '.war-step button', box: { padding: [5, 10] }, text: { size: 18, line: 1 } },
-  { at: '.war-step button:disabled', look: { opacity: 0.35 }, hover: { text: { color: INK_DIM } } },
+  { at: '#vcard[data-war="on"] :is(.war-step, #opt-wave) button:disabled',
+    look: { opacity: 0.5 }, hover: { text: { color: '#bdcbd9' } } },
   {
     at: '#war-foes .wv-val, #war-might .wv-val',
     box: { minWidth: 124, padding: [6, 8], border: [0, 0, 0, 1], justify: 'center', alignItems: 'center' },
-    look: { fill: WELL, border: alpha(FRAME, 0.35) },
-    text: { size: 15, color: CREAM, align: 'center' },
+    text: { size: 15, align: 'center' },
   },
-  { at: '.war-step .wv-val small', text: () => ({ color: accent() }) },
   { at: '#war-boss button', box: { maxWidth: 150, overflow: 'hidden' }, text: { whole: true } },
   { at: '.war-noboss', text: { size: 14, italic: true, color: INK_DIM } },
   // the battleground's foes: a chip each, two to a row, its name over its part in a wave; lit while it comes
@@ -148,12 +161,12 @@ export const WAR_TABLE_SHEET: Sheet = [
     flex: true,
     box: { direction: 'column', alignItems: 'start', gap: 2, basis: '46%', grow: 1, minWidth: 0, padding: [6, 10],
       border: [0, 0, 1, 3] },
-    look: { fill: '#15191e', border: LINE, opacity: 0.65 },
+    look: { fill: '#161e27', border: DIVIDER, opacity: 0.65 },
     text: { align: 'start' },
   },
   {
     at: '.war-kind.on',
-    look: { fill: ['#322b20', '#221f1b'], border: '#c59b60', opacity: 1 },
+    look: { fill: ['#263646', '#1c2835'], border: '#c59b60', opacity: 1 },
     enters: { time: 0.14, opacity: 0.55, curve: easeOut },
   },
   { at: '.war-kind:not(:disabled)', hover: { look: { border: HIGHLIGHT, opacity: 1 }, text: { color: CREAM } } },
@@ -161,7 +174,7 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-kind.on .wk-name', text: { color: CREAM }, after: { says: '  ✓', text: { color: CLEARED } } },
   { at: '.wk-role', text: { size: 13, color: MUTED } },
   { at: '#vcard[data-mode="custom"] .tg-cell', box: { alignItems: 'center', gap: 6, padding: [8, 12] },
-    look: { fill: '#15191e' } },
+    look: { fill: '#161e27' } },
   { at: '#vcard[data-mode="custom"] .tg-cell button', box: { minWidth: 62 } },
   { at: '#vcard[data-war="on"] .br-label', text: { color: MUTED } },
   // Keep the party status and action visible even when the middle scrolls.
@@ -191,7 +204,7 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-host .biome-row', when: large, box: { minHeight: 39 } },
   { at: '.war-kind', when: large, box: { padding: [12, 14] } },
   { at: '.wf-name', when: large, text: { size: 26 } },
-  { at: '.wf-icon svg', when: large, picture: [316, 76] },
+  { at: '.wf-crest', when: large, box: { width: 316, height: 76 } },
   { at: '#wf-rule', when: large, box: { height: 69 }, text: { size: 18, line: 1.24 } },
   { at: '#war-lines', when: large, box: { gap: 17 } },
   { at: '.wh-line', when: large, text: { size: 18 } },
@@ -228,7 +241,7 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.wb-row', when: SHORT, box: { padding: [1.5, 4] } },
   { at: '.wb-when', when: SHORT, box: { display: 'none' } },
   { at: '.wf-icon', when: SHORT, box: { height: 44 } },
-  { at: '.wf-icon svg', when: SHORT, picture: [183, 44] },
+  { at: '.wf-crest', when: SHORT, box: { width: 183, height: 44 } },
   { at: '.war-how, #war-lines', when: SHORT, box: { gap: 8 } },
   { at: '#vcard[data-war="on"] .vc-actions', when: SHORT, box: { padding: [9, 0, 0, 0] } },
   { at: '#vcard[data-war="on"] #btn-start', when: SHORT_OR_UPRIGHT, box: { padding: [10, 14] }, text: { size: 16 } },

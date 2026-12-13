@@ -15,12 +15,13 @@ const at = (cx: number, cy: number, r: number, a: number): [number, number] => [
 
 /** The medallion's picture: an `<svg>` of class `cls` (viewBox 200 by 120: the medallion upright in its middle, its
  *  chain up to the top), its gradients named `${prefix}-…`. `halo`: a warm glow behind it (the artifact's card). */
-export function medallionSvg(prefix: string, cls: string, charge: number, halo = true): string {
+export function medallionSvg(prefix: string, cls: string, charge: number, halo = true, layer: 'all' | 'chain' | 'disc' = 'all'): string {
   const power = charge / CHALLENGE_IDS.length;
   const id = (name: string): string => `${prefix}-${name}`;
   const url = (name: string): string => `url(#${id(name)})`;
   const cx = 100, cy = 64, R = 40;
   const parts: string[] = [];
+  const svg = () => `<svg class="${cls}" viewBox="0 0 200 120" aria-hidden="true"><defs>${defs.join('')}</defs>${parts.join('')}</svg>`;
   const defs = [
     `<radialGradient id="${id('ice')}"><stop stop-color="#fff"/><stop offset=".32" stop-color="#55faff"/>`
       + '<stop offset="1" stop-color="#00cdff" stop-opacity="0"/></radialGradient>',
@@ -59,6 +60,9 @@ export function medallionSvg(prefix: string, cls: string, charge: number, halo =
   // (its pearl drop under it)
   parts.push(`<circle cx="${cx}" cy="${cy + R + 2}" r="1.8" fill="none" stroke="#c99a48" stroke-width="1"/>`,
     `<ellipse cx="${cx}" cy="${cy + R + 7.5}" rx="3.6" ry="4.4" fill="${url('pearl')}" stroke="#9a8a70" stroke-width=".5"/>`);
+  // The table turns the disc on its chain. The artifact card uses the complete picture.
+  if (layer === 'chain') return svg();
+  if (layer === 'disc') parts.length = 0;
   // (the disc: its rim's shadow, the rim, the field and its rope)
   parts.push(`<circle cx="${cx + 1}" cy="${cy + 1.6}" r="${R}" fill="#4a2e0c" opacity=".55"/>`,
     `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${url('rim')}" stroke="#6b4512" stroke-width=".8"/>`,
@@ -156,5 +160,5 @@ export function medallionSvg(prefix: string, cls: string, charge: number, halo =
     parts.push(`<circle cx="${cx}" cy="${cy}" r="${n(6 + power * 17)}" opacity="${n(0.3 + power * 0.7)}" fill="${url('fire')}"/>`);
     if (power === 1) parts.push(`<path d="M100 43l2 19 16 2-16 2-2 19-2-19-16-2 16-2Z" fill="#fffde1"/>`);
   }
-  return `<svg class="${cls}" viewBox="0 0 200 120" aria-hidden="true"><defs>${defs.join('')}</defs>${parts.join('')}</svg>`;
+  return svg();
 }

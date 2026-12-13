@@ -34,9 +34,12 @@ function renderWarReward(): void {
   const key = `${cleared.join()}|${done}|${ready}`;
   if (key === said) return;
   said = key;
-  if (icon) icon.innerHTML = medallionSvg('wr-med', 'wr-art', cleared.length)
-    .replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`)
-    .replace('rx="90" ry="56"', 'rx="51" ry="51"');
+  if (icon) {
+    const art = (layer: 'chain' | 'disc') => medallionSvg(`wr-${layer}`, 'wr-art', cleared.length, true, layer)
+      .replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`)
+      .replace('rx="90" ry="56"', 'rx="51" ry="51"');
+    icon.innerHTML = `<span class="wr-pendant">${art('chain')}${art('disc')}</span>`;
+  }
   card.classList.toggle('done', done);
   card.classList.toggle('ready', ready);
   if (pips) pips.innerHTML = CHALLENGE_IDS.map((_, i) => stone(i < cleared.length)).join('');
