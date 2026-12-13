@@ -18,6 +18,7 @@ import { TABS } from './lobbySheet';
 import { accent } from './diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
 import { now } from './kit/motion';
+import { measure } from './overlay/paint';
 import { SCROLL_BAR_LOOK } from './kit/scrollBar';
 import { drawnAt } from './kit/press';
 import { runsOnTheClock } from './kit/sheetDirty';
@@ -36,6 +37,18 @@ const ALLY_TEXT = '#9ccfff';
 const BUILD = '#7d7466';
 // Keep the text on the two sides of each setting optically identical.
 const settingText = () => ({ size: roomy() ? 15 : 13, weight: 600 });
+
+// Keep the Auto label anchored even when the reading vanishes. Measure
+// both type sizes with the kit's fonts, before any preference is changed.
+const readingText = { size: 12, weight: 400 };
+function autoBox(button: Element) {
+  const longest = button.hasAttribute('data-hdr') ? ' (not in this browser)'
+    : button.hasAttribute('data-q') ? ' (Very low)' : ' (100%)';
+  const label = measure('Auto', { face: 'body', color: INK, ...settingText() }).w;
+  const reading = measure(longest, { face: 'body', color: INK, ...readingText }).w;
+  return { width: Math.ceil(label + reading) + (roomy() ? 24 : 18) + 4,
+    gap: 3, justify: 'start' as const, shrink: 0 };
+}
 
 /** The title's width (`min(300px, 34vw / var(--ui))`, 200 on a short screen) and its height (600 by 120). */
 function titleWidth(): number {
@@ -306,7 +319,10 @@ const SHEET: Sheet = [
   { at: 'div.pb-heading', when: SHORT, box: { display: 'none' } },
   { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : roomy() ? 16 : 12 }) },
   { at: '.pb-opts .seg button', when: roomy, box: { padding: [6, 12] } },
-  { at: '.pb-opts .seg button small:not(:empty)', text: { size: 12, weight: 400 } },
+  // Separate the label and the reading so the latter never wraps against
+  // the previous value's text width, even for a single frame.
+  { at: '.pb-opts .seg button:has(small)', flex: true, box: autoBox, text: { align: 'start' } },
+  { at: '.pb-opts .seg button small', box: { grow: 1, basis: 0 }, text: { ...readingText, whole: true } },
   { at: '.pb-opts .opt-row', when: roomy, box: { margin: [10, 0, 17, 0] } },
   { at: '.pb-opts #hero-colour-settings', when: roomy, box: { margin: [6, 0, 23, 0] } },
   { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
@@ -334,9 +350,9 @@ const SHEET: Sheet = [
   { at: '.opt-level > span', box: { width: 76, shrink: 0 } },
   { at: '.opt-row .opt-level input', box: () => ({ grow: 1, width: 'auto', minWidth: 0,
     height: TOUCH() ? finger(28) : 20, margin: 2 }) },
-  { at: '.opt-level output', box: { width: 40, shrink: 0 }, text: { color: INK, align: 'end' } },
+  { at: '.opt-level output', box: { width: 40, shrink: 0 }, text: { color: INK, align: 'end', whole: true } },
   { at: '.hour-row .opt-level', box: { width: '100%' } },
-  { at: '.hour-row .opt-level output', box: { width: 72 } },
+  { at: '.hour-row .opt-level output', box: { width: 82 } },
   // the profiler and the recording
   { at: ':is(.profile-note, .recording-note)', text: { size: 12, color: INK_DIM } },
   { at: '.recording-controls', flex: true, box: { direction: 'row', wrap: true, gap: 6 } },

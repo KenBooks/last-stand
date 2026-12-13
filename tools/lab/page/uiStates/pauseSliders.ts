@@ -20,6 +20,7 @@ const STATE: Steps = {
       const from = buttons.find(b => b.classList.contains('active'))!;
       const to = from === buttons[0] ? buttons[buttons.length - 1] : buttons[0];
       const a = middleOf(from), b = middleOf(to);
+      const before = buttons.map(boxOf);
       try {
         await lab.mouseDown(a);
         await lab.mouseTo({ x: (a.x + b.x) / 2, y: a.y });
@@ -29,7 +30,16 @@ const STATE: Steps = {
         if (!mark || mark.said.includes('track-null')) problems.push(id + ' brass face missing during drag');
         await lab.mouseTo(canary ? a : b);
         await lab.mouseUp(canary ? a : b);
-        await lab.step(5);
+        for (let frame = 0; frame < 5; frame++) {
+          await lab.step(1);
+          if (buttons.some((button, i) => {
+            const after = boxOf(button);
+            return (['x', 'y', 'width', 'height'] as const).some(k => Math.abs(after[k] - before[i][k]) > .1);
+          })) {
+            problems.push(id + ' moved on release');
+            break;
+          }
+        }
         if (track.hasAttribute('data-slide') || !to.classList.contains('active')) problems.push(id + ' ' + missed.name);
       } finally {
         if (!from.classList.contains('active')) from.click();
