@@ -5,7 +5,7 @@
 // sheen (motion alone), an item's glow beyond its border, and a picture's filters (an item's hover brightness, the
 // filter's grey): its fill and border are lit in their place.
 import { CELL_GAP, columns, storeCell } from './storeZoom';
-import { brassButton, slotTrim, storeTitle } from './gearTrim';
+import { brassButton, slotTrim, storeTitle, upgradeMark } from './gearTrim';
 import { SHORT_OR_UPRIGHT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { SIDEWAYS, sidewaysRoom } from './lobbySheet';
@@ -197,7 +197,7 @@ export const STASH: Sheet = [
   } },
   { at: '#menu .store .sitem .item-icon', box: { position: 'absolute', inset: '8%' }, picture: [64, 64, 'stretch'] },
   { at: '.sitem.new:not(.lifted)', marks: [{ inset: [3, 3, 'auto', 'auto'], dot: { side: 6, fill: HIGHLIGHT } }] },
-  { at: '.sitem.up:not(.lifted)', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
+  { at: '.sitem.up:not(.lifted)', marks: [upgradeMark] },
   // (picked by the touch sheet's Exchange, till an item of the other store is tapped: menus.ts `exchanging`)
   { at: '.sitem.exchanging', outline: { color: HIGHLIGHT, width: 2, offset: -2, dash: 6 } },
   // (an item a drag swaps with, where only some of a full grid's do: worn gear over the items that fit its slot;

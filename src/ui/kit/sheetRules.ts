@@ -26,10 +26,11 @@ export interface Painted {
   size?: [number, number];
 }
 
-/** A mark over a corner of a box: where it stands (its inset, px), and a dot (its side and fill) or a glyph. */
+/** A mark drawn above the contents of a box. Percentage insets track the box as it resizes. */
 export interface Mark {
   inset: PanelStyle['inset'];
   dot?: { side: number; fill: string };
+  picture?: Painted & { size: [number, number] };
   /** a bar down the box, this wide, in its element's colour (a side's border of another colour: `border-left: 3px
    *  solid var(--cc)`, a save's hero in his class's accent) */
   bar?: { width?: Length; height?: number; fill: string | ((element: Element) => string) };

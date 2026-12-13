@@ -114,7 +114,10 @@ export function markNode(node: Node, marks: Gathered['marks']): void {
     panel.style({ inset: mark.inset, width: side ?? bar?.width, height: side ?? bar?.height });
     const barFill = typeof bar?.fill === 'function' ? bar.fill(node.element) : bar?.fill;
     panel.look({ fill: mark.dot?.fill ?? barFill, radius: side ? side / 2 : undefined, opacity: 1, keepsTexts: true });
-    panel.say(mark.says ?? '', { ...BODY, ...mark.text });
+    if (mark.picture) {
+      const { key, size: [w, h], paint, shared } = mark.picture;
+      panel.picture(`mark ${key} ${w}x${h}`, w, h, paint, shared);
+    } else panel.say(mark.says ?? '', { ...BODY, ...mark.text });
   }
 }
 

@@ -1,8 +1,8 @@
 // Painted at the UI scale. Reflections stay in the well so an item's own
-// transparent silhouette, pickup mark and upgrade triangle stay legible.
+// transparent silhouette, pickup mark and upgrade chevron stay legible.
 import { cut, fern, metal } from './bookArt';
 import { alpha, mix } from './kit/theme';
-import type { Painted } from './kit/sheetRules';
+import type { Mark, Painted } from './kit/sheetRules';
 
 type Context = CanvasRenderingContext2D;
 
@@ -37,6 +37,36 @@ export function engraving(c: Context, w: number, y: number, gem = true) {
   c.fill(new Path2D('M-5 0L0 -4V0L3 0L0 2Z'));
   c.restore();
 }
+
+// Keep the point clear of the cut corner even during grid reflow. A single
+// atlas tile sits above every upgrade, including items with wide silhouettes.
+export const upgradeMark: Mark = {
+  inset: ['72%', '72%', '7%', '7%'],
+  picture: {
+    key: 'gear-upgrade', size: [14, 14], shared: true,
+    paint(c) {
+      c.save();
+      c.scale(14 / 32, 14 / 32);
+      const edge = new Path2D('M16 3L30 24L29 27L16 22L3 27L2 24Z');
+      c.lineJoin = 'round';
+      c.strokeStyle = '#070905';
+      c.lineWidth = 4;
+      c.stroke(edge);
+      c.fillStyle = '#063821';
+      c.fill(edge);
+      c.strokeStyle = '#e6b466';
+      c.lineWidth = 1.6;
+      c.stroke(edge);
+      c.fillStyle = '#0fb958';
+      c.fill(new Path2D('M16 5L28 24L16 20L4 24Z'));
+      c.fillStyle = '#70ff91';
+      c.fill(new Path2D('M16 5V20L4 24Z'));
+      c.fillStyle = '#e4ffcb';
+      c.fill(new Path2D('M16 5L4 24L16 10L24 17Z'));
+      c.restore();
+    },
+  },
+};
 
 export function slotTrim(element: Element): Painted {
   const worn = element.classList.contains('eslot');
