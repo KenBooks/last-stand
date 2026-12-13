@@ -13,6 +13,12 @@ const lines = (d: string, more = ''): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="${GOLD}" stroke-width="${WIDTH}" `
   + `stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${more}</g></svg>`;
 
+/** Match the skull and leaf on the miniature banners. */
+export const BANNER_ICONS = {
+  crypt: lines('M8 16Q3 15 3 10a9 8 0 0 1 18 0q0 5-5 6v4H8zM11 18v2m2-2v2M8 10h1m6 0h1m-4 3v1'),
+  forest: lines('M4 21 16 9M6 18C0 6 14 6 20 3c0 10-2 19-14 15Zm5-5V9m0 4h5'),
+};
+
 /** a heart's outline, the healing ones' */
 const HEART = 'M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.7a4.1 4.1 0 0 1 7.5 2.2c0 5.2-7.5 9.6-7.5 9.6Z';
 /** an eye's outline and its pupil */
@@ -46,6 +52,13 @@ export const MODE_ICONS: Record<WarMode, string> = {
   challenge: lines('M12 3l7 2.8v5.4c0 4.7-3 7.8-7 9.8-4-2-7-5.1-7-9.8V5.8Z'
     + 'M12 8.2l1.2 2.5 2.7.3-2 1.9.6 2.7L12 14.2l-2.5 1.4.6-2.7-2-1.9 2.7-.3Z'),
   custom: lines('M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5ZM9 4v13.5M15 6.5V20'),
+};
+
+export const RULE_ICONS = {
+  'opt-harm': SWORDS,
+  'opt-nocd': lines('M5 8a8 8 0 1 1 0 8M5 3v5h5M12 7v5l3 2'),
+  'opt-inf': lines('M12 12C3-2-2 26 12 12S26 26 12 12Z'),
+  'opt-ghost': lines('M5 20V10a7 7 0 1 1 14 0v10l-4-3-3 3-3-3ZM9 10v2m6-2v2'),
 };
 
 /** Each challenge's mark, what its rule takes or gives at a glance. */

@@ -24,6 +24,13 @@ export async function runTrainingCoop(side, options) {
     await callPage(guest, 'coopOpen', { role: 'guest', code, ...link });
     await pair.until((host, other) => host.partners === 1 && other.status === 'joined', 600, 'training room');
     await pair.run(30);
+    if (options.map) {
+      for (const phase of ['home', 'host-plan', 'guest-plan', 'host-close', 'guest-close', 'restored']) {
+        await checkPages(phase);
+        await pair.run(phase.endsWith('-close') ? 165 : 30);
+      }
+      return { text: 'War Table: host alone, both, guest alone, neither. Independent hands and private homes.', problems };
+    }
     await checkPages('lobby');
     await callPage(side.page, 'coopStart');
     await pair.until((host, other) => host.mode === 'run' && other.mode === 'run', 600, 'training starts');

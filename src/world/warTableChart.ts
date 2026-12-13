@@ -103,25 +103,24 @@ export const COASTS: readonly (readonly number[])[] = [
     606, 702, 612, 703, 615, 706, 613, 710, 608, 713, 602, 714, 598, 710, 599, 706
   ],];
 
-/** The river from its spring in the north to its mouth in the south bay, along its middle (x, y, x, y, ...); about
- *  eight px wide. The chart's Wardenhollow banner and its bridge hide two stretches, here joined. */
+/** The river from its spring to the south bay. Between the Thornwood and the bay it skirts the
+ *  eastern fields, keeping Wardenhollow and its well on dry land. */
 export const RIVER: readonly number[] = [
   432, 214, 419, 220, 408, 225, 403, 232, 406, 238, 415, 242, 424, 246, 430, 255, 428, 265, 422, 270, 412, 277, 400,
   282, 387, 286, 373, 290, 361, 295, 352, 301, 345, 307, 340, 313, 335, 322, 332, 332, 332, 340, 335, 345, 338, 350,
-  344, 355, 355, 360, 366, 365, 376, 370, 384, 377, 389, 385, 390, 393, 388, 402, 383, 408, 376, 414, 363, 420, 354,
-  426, 348, 432, 344, 438, 342, 446, 344, 452, 348, 458, 358, 468, 370, 480, 380, 490, 386, 498, 394, 505, 397, 512,
-  395, 520, 391, 528, 391, 535, 394, 540, 401, 545, 405, 550, 406, 555, 403, 560, 397, 566, 386, 572, 370, 577, 355,
-  581, 344, 586, 338, 592, 334, 600, 336, 606, 341, 612, 347, 616, 357, 620, 366, 625, 372, 630, 375, 637, 374, 644,
-  370, 650, 362, 656, 350, 661, 339, 666, 330, 670, 325, 675, 323, 682, 324, 690, 332, 695, 342, 700, 352, 705, 364,
+  344, 355, 355, 360, 366, 365, 376, 370, 384, 377, 389, 385, 390, 393, 388, 402, 383, 408, 379, 417,
+  382, 427, 393, 435, 407, 437, 421, 434, 432, 436, 442, 444, 453, 449, 464, 450, 476, 450, 489, 447,
+  501, 450, 509, 461, 511, 475, 505, 490, 499, 502, 500, 517, 510, 531, 516, 547, 513, 562, 504, 578,
+  489, 588, 470, 591, 456, 598, 451, 610, 453, 628, 448, 647, 436, 657, 418, 660, 402, 668, 389, 675,
+  374, 676, 362, 671, 350, 665, 339, 666, 330, 670, 325, 675, 323, 682, 324, 690, 332, 695, 342, 700, 352, 705, 364,
   710, 370, 715, 374, 720, 376, 728, 375, 738, 372, 745, 368, 752, 362, 758, 356, 765, 350, 770, 346, 780, 347, 790,
   352, 798, 361, 805, 370, 810, 378, 815, 382, 822, 384, 832, 385, 846,
 ];
 
-/** The roads, the chart's dashed tracks: from the Thornwood's north down through it to the river by Wardenhollow;
- *  from the west hills by it south to the Crypt's gate; and the village's lane over its bridge. */
+/** The Thornwood road across the stone bridge to the village, the west road to the Crypt and the village lane. */
 export const ROADS: readonly (readonly number[])[] = [
-  [687, 157, 660, 172, 636, 190, 626, 218, 631, 248, 620, 280, 578, 304, 528, 326, 492, 354, 455, 372, 417, 400,
-    397, 417, 373, 433, 356, 450],
+  [687, 157, 660, 172, 636, 190, 626, 218, 631, 248, 620, 280, 578, 304, 528, 326, 492, 354, 455, 372, 450, 400,
+    464, 425, 464, 450, 464, 472, 461, 496, 459, 516, 470, 546],
   [155, 412, 182, 425, 214, 440, 245, 465, 272, 490, 283, 512, 272, 538, 262, 566, 250, 598, 243, 630, 250, 650,
     278, 664, 284, 694],
   [290, 556, 320, 548, 350, 545, 372, 560, 382, 572, 400, 560, 430, 552, 470, 546],
@@ -164,14 +163,14 @@ export const COTTAGES: readonly (readonly [number, number, number, number])[] = 
   [344, 527, 0, 1.1], [371, 533, 0.1, 1], [312, 540, -0.15, 0.85], [296, 550, 0.2, 0.8], [329, 557, -0.05, 1.15],
   [418, 527, 0.05, 1.05], [446, 518, -0.1, 0.9], [456, 545, 0.15, 1], [480, 538, -0.2, 0.9], [435, 563, 0, 1.1],
 ];
-/** the village's well on its green, and its bridge over the river */
+/** The village well and the bridge on the road to the Thornwood. */
 export const WELL: ChartAt = [400, 548];
-export const BRIDGE = { at: [382, 572] as ChartAt, turn: -1.25 };
+export const BRIDGE = { at: [464, 450] as ChartAt, turn: 0 };
 
 /** the groves of pines outside the Thornwood: where, how many */
 export const GROVES: readonly (readonly [number, number, number])[] = [
   [192, 278, 4], [392, 334, 2], [120, 407, 1], [305, 414, 3], [545, 488, 2], [585, 496, 1], [507, 588, 3],
-  [652, 566, 2], [420, 646, 3], [455, 770, 4], [480, 450, 2],
+  [652, 566, 2], [420, 646, 3], [455, 770, 4], [480, 426, 2],
 ];
 
 /** the Crypt's dead trees, and its graves (a cross, or a headstone) */
@@ -185,7 +184,7 @@ export const GRAVES: readonly (readonly [number, number, boolean])[] = [
 export const BANNERS: readonly { name: string; at: ChartAt; device: 'leaf' | 'skull' | null }[] = [
   { name: 'CRYPT', at: [210, 742], device: 'skull' },
   { name: 'THORNWOOD', at: [600, 232], device: 'leaf' },
-  { name: 'WARDENHOLLOW', at: [392, 482], device: null },
+  { name: 'WARDENHOLLOW', at: [331, 468], device: null },
 ];
 
 /** the compass rose in the south-east sea, where the chart has it */

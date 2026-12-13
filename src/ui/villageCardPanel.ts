@@ -10,6 +10,8 @@ import { accent } from './diagFrame';
 import { FRAME, FRAME_DARK, HIGHLIGHT, INK, INK_DIM, WELL, alpha } from './kit/theme';
 import { uiScales } from './scale';
 import { WAR_TABLE_SHEET } from './warTableSheet';
+import { fitTable } from './warTableMotion';
+import { bindTableZoom } from './warTableZoom';
 import { WAR_REWARD_SHEET } from './warRewardSheet';
 
 /** the card's foot over the screen's (px), and a short screen's */
@@ -48,9 +50,8 @@ const CARD: Sheet = [
     look: { fill: ['rgba(8,7,9,.94)', 'rgba(8,7,9,.86)'], border: FRAME_DARK,
       shadow: { blur: 40, y: 10, color: 'rgba(0,0,0,.8)' } },
     text: { align: 'center' },
-    ring: FRAME,
-    brackets: true,
   },
+  { at: '#vcard:not([data-war="on"])', ring: FRAME, brackets: true },
   { at: '#vcard', when: SHORT_OR_UPRIGHT, box: { padding: [12, 18, 10, 18], gap: 8 } },
   { at: '.vc-title', text: { face: 'display', size: 24, color: CREAM,
     shadows: [{ x: 0, y: 0, blur: 10, color: alpha('#e2c07e', 0.3) }] } },
@@ -181,8 +182,9 @@ let card: SheetTree | null = null;
 let room: Panel | null = null;
 
 /** The card's room: the screen, the card stood at its foot's middle. */
-function placeRoom(): void {
-  room!.style({ padding: [0, SIDES, SHORT_OR_UPRIGHT() ? FOOT_SHORT : FOOT, SIDES] });
+function placeRoom(table: boolean): void {
+  room!.style({ padding: table ? 0 : [0, SIDES, SHORT_OR_UPRIGHT() ? FOOT_SHORT : FOOT, SIDES] });
+  if (table) fitTable();
 }
 
 /** The village's card drawn by the engine from now on, its page element out of sight. */
@@ -194,11 +196,12 @@ export function drawVillageCard(): void {
     alignItems: 'center' },
     {}, 'ui');
   card = new SheetTree(page, CARD, 'ui', room);
+  bindTableZoom(() => card?.refresh());
   onFrame(() => {
     // (the room shows only with the lobby's menu and the card: it's inside `#menu`, hidden in a run)
     const menu = document.getElementById('menu');
     room!.show(!!menu && !menu.classList.contains('hidden') && !page.classList.contains('hidden'));
-    placeRoom();
+    placeRoom(page.dataset.war === 'on');
   });
 }
 

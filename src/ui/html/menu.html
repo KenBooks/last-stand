@@ -199,17 +199,13 @@
         </div>
         <div class="vc-window">
         <div class="vc-body">
-        <div class="war-pick vc-war war-challenge hidden">
-          <div class="war-head war-list-title"><span>Choose a challenge</span><span id="war-progress"></span></div>
-          <div class="war-chals" id="war-chals" role="radiogroup" aria-label="Which challenge"></div>
-        </div>
         <div class="vc-field">
-        <div class="war-feature vc-war hidden" id="war-feature">
-          <div class="wf-top"><span class="wf-icon" id="wf-icon"></span><div class="wf-text"><span class="wf-name" id="wf-name"></span><span class="wf-line" id="wf-line"></span></div></div>
-          <div class="war-challenge hidden" id="wf-rule"></div>
-        </div>
-        <div class="biome-row vc-grounds hidden"><span class="br-label">Battleground</span>
-          <div class="seg" id="opt-biome"></div>
+        <button class="war-feature vc-war hidden" id="war-feature" aria-expanded="false">
+          <span class="wf-top"><span class="wf-icon" id="wf-icon"></span><span class="wf-text"><span class="wf-name" id="wf-name"></span><span class="wf-line" id="wf-line"></span></span></span>
+        </button>
+        <div class="war-pick vc-war war-challenge hidden">
+          <div class="war-head war-list-title"><span>Challenges</span><span id="war-progress"></span></div>
+          <div class="war-chals" id="war-chals" role="radiogroup" aria-label="Which challenge"></div>
         </div>
         <div class="biome-row vc-wave"><span class="br-label">Starting wave</span>
           <div class="seg" id="opt-wave">
@@ -237,25 +233,20 @@
         </div>
         </div>
         <div class="war-board vc-war war-trial hidden" id="war-board">
-          <div class="war-head" id="war-board-head">Best times</div>
-          <div class="war-rows" id="war-rows"></div>
-          <div class="wf-stats">
-            <div class="wf-stat"><span class="ws-val" id="ws-best"></span><span class="ws-label">Best time</span></div>
-            <div class="wf-stat"><span class="ws-val" id="ws-goal"></span><span class="ws-label" id="ws-goal-label"></span></div>
-            <div class="wf-stat"><span class="ws-val" id="ws-third"></span><span class="ws-label" id="ws-third-label"></span></div>
-          </div>
-          <!-- the challenges' reward from Hollis: unlocked by the first clear (ui/warReward.ts writes it) -->
-          <div class="war-reward war-challenge hidden" id="war-reward">
-            <div class="wr-top">
-              <div class="wr-icon"></div>
-              <div class="wr-text">
-                <div class="wr-kicker">Hollis’s reward</div>
-                <div class="wr-name"></div>
-                <div class="wr-line"></div>
+          <button id="war-record" aria-expanded="false" aria-controls="war-results">
+            <span id="war-laurels"></span>
+            <span id="war-best"></span>
+          </button>
+          <div id="war-results">
+            <div id="war-times">
+              <div class="war-head" id="war-board-head">Best times</div>
+              <div class="war-rows" id="war-rows"></div>
+              <div class="wf-stats">
+                <div class="wf-stat"><span class="ws-val" id="ws-best"></span><span class="ws-label">Best time</span></div>
+                <div class="wf-stat"><span class="ws-val" id="ws-goal"></span><span class="ws-label" id="ws-goal-label"></span></div>
+                <div class="wf-stat"><span class="ws-val" id="ws-third"></span><span class="ws-label" id="ws-third-label"></span></div>
               </div>
             </div>
-            <div class="wr-charge"><div class="wr-pips" aria-hidden="true"></div><div class="wr-count"></div></div>
-            <div class="wr-next"></div>
           </div>
         </div>
         <div class="war-host vc-war war-custom hidden">
@@ -280,8 +271,20 @@
         </div>
         <div class="vc-actions">
           <p class="vc-war hidden" id="war-sum" role="status"></p>
+          <div class="vc-war war-challenge hidden" id="wf-rule"></div>
           <button class="btn primary big" id="btn-start">Enter</button>
         </div>
+        <div class="vc-grounds hidden" id="opt-biome" role="group" aria-label="Choose a battleground on the map"></div>
+        <button class="vc-war war-challenge hidden" id="war-reward" aria-label="Hollis’s reward" aria-expanded="false">
+          <span class="wr-details">
+            <span class="wr-kicker">Hollis’s reward</span>
+            <span class="wr-name"></span>
+            <span class="wr-line"></span>
+            <span class="wr-charge"><span class="wr-pips" aria-hidden="true"></span><span class="wr-count"></span></span>
+            <span class="wr-next"></span>
+          </span>
+          <span class="wr-icon"></span>
+        </button>
         <div class="vc-training hidden">
           <p>Your training isn't finished. Walk the village first: its tracker says what's left.</p>
           <button class="btn vc-skip">Skip training</button>
@@ -315,6 +318,7 @@
       <div class="vc-page" data-page="records">
         <div class="rec-book"></div>
       </div>
+      <button id="war-inspect" class="vc-war hidden" aria-pressed="false">View map</button>
       <button class="link vc-close">Leave</button>
     </div>
   </div>

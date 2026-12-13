@@ -11,15 +11,22 @@ import { chooseWarTable, setWarChallenge, setWarMode } from '../../../src/game/w
 import { challengeRewardReady } from '../../../src/game/challengeReward';
 import { TRIAL } from '../../../src/data/trials';
 import { boardOf } from '../../../src/game/trials';
+import { HOUSE_OBJECTS } from '../../../src/data/houses';
+import { backToWarTable } from '../../../src/game/rooms';
+import { useOf } from '../../../src/game/villageUses';
+import { showVillageCard, villageCardOf } from '../../../src/ui/villageCard';
+import { carriedParts } from './tableFlight';
 
 /** Steps driven together by the lab's existing co-op link. */
 export interface TrainingStep {
   step: 'prepare' | 'lobby' | 'fight' | 'spawn' | 'repeat' | 'leave' | 'finished' | 'canary'
-    | 'choose' | 'finish' | 'result' | 'retry' | 'again';
+    | 'choose' | 'finish' | 'result' | 'retry' | 'again'
+    | 'home' | 'host-plan' | 'guest-plan' | 'host-close' | 'guest-close' | 'restored';
   host?: boolean;
 }
 
 let saved = '';
+let equipped = 0;
 const element = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
 
 /** Inspect real lobby controls and each peer's damage/reward path, without replacing the transport. */
@@ -28,7 +35,22 @@ export async function trainingCoop(lab: Lab, command: TrainingStep): Promise<Rep
   const check = (condition: boolean, message: string): void => {
     if (!condition) problems.push(message);
   };
-  if (command.step === 'choose') {
+  if (command.step === 'home') {
+    backToWarTable(G.player.slot);
+  } else if (command.step === 'host-plan') {
+    equipped = carriedParts(G.player);
+    check(G.arena.room === 'records' && equipped > 0, 'expected a hero carrying gear beside the table');
+    if (command.host) useOf('warTable').use(HOUSE_OBJECTS.find(o => o.id === 'warTable')!);
+  } else if (command.step === 'guest-plan' || command.step === 'host-close' || command.step === 'guest-close' || command.step === 'restored') {
+    const using = command.step === 'host-close' || (command.host ? command.step === 'guest-plan' : command.step === 'guest-close');
+    check((villageCardOf()?.use === 'warTable') === using, 'a partner changed our table');
+    check(G.player.obj.visible && carriedParts(G.player) === (using ? 0 : equipped), 'wrong hero put gear away or kept it away');
+    const partner = G.players.find(p => !p.local);
+    check(!!partner && !partner.obj.visible && partner.away, 'private Homesteads became shared');
+    check(!!partner && carriedParts(partner) > 0, 'table changed the partner model');
+    if (command.step === 'guest-plan' && !command.host) useOf('warTable').use(HOUSE_OBJECTS.find(o => o.id === 'warTable')!);
+    if ((command.step === 'host-close' && command.host) || (command.step === 'guest-close' && !command.host)) showVillageCard(null);
+  } else if (command.step === 'choose') {
     if (command.host) {
       chooseWarTable(true);
       setWarMode('challenge');
