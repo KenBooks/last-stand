@@ -266,6 +266,13 @@ const STATE: Steps = {
     // The lab normally requests reduced motion. Verify both the moving selection and its still version.
     const activeOpacity = () => drawnFor(document.querySelector<HTMLElement>('.war-chal.on')!)?.opacity;
     if (activeOpacity() !== 1) found.problems.push('War Table animated with reduced motion');
+    const controls = () => drawnFor(document.querySelector('#war-modes')!)?.opacity ?? 0;
+    pin('war-inspect');
+    await lab.step(2);
+    if (controls()) found.problems.push('View map animated with reduced motion');
+    pin('war-inspect');
+    await lab.step(2);
+    if (controls() !== 1) found.problems.push('Show controls missed with reduced motion');
     for (const [panel, art] of emblems) {
       const initialPicture = picture(art);
       if (!inView(panel)) continue;
@@ -277,6 +284,16 @@ const STATE: Steps = {
     await lab.reduceMotion(false);
     try {
       await lab.step(2);
+      const badge = centre('#war-feature');
+      for (const target of [0, 1]) {
+        pin('war-inspect');
+        await lab.step(8);
+        const mid = controls();
+        await lab.step(14);
+        if (mid <= 0 || mid >= 1 || controls() !== target) found.problems.push('Map controls did not fade to ' + target);
+        const hit = elementAt(badge.x, badge.y);
+        if (!target && hit?.closest('#war-feature')) found.problems.push('A faded badge caught the pointer');
+      }
       for (const [panel, art] of emblems) {
         if (!inView(panel)) continue;
         const rest = picture(art);

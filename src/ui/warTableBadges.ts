@@ -70,7 +70,7 @@ export function bindBadges(): void {
     const enabled = () => card().dataset.mode !== 'custom'
       && (badge.open !== 'war-west' || card().dataset.mode === 'challenge');
     button.onpointerenter = (e) => {
-      if (e.pointerType === 'mouse' && !pinned() && enabled()) expand(badge, true);
+      if (e.pointerType === 'mouse' && !e.buttons && !pinned() && enabled()) expand(badge, true);
     };
     side.onpointerleave = (e) => {
       if (e.pointerType === 'mouse' && !pinned()) expand(badge, false);

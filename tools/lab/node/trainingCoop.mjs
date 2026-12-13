@@ -27,7 +27,7 @@ export async function runTrainingCoop(side, options) {
     if (options.map) {
       for (const phase of ['home', 'host-plan', 'guest-plan', 'host-close', 'guest-close', 'restored']) {
         await checkPages(phase);
-        await pair.run(30);
+        await pair.run(phase.endsWith('-close') ? 165 : 30);
       }
       return { text: 'War Table: host alone, both, guest alone, neither. Independent hands and private homes.', problems };
     }

@@ -23,10 +23,11 @@ const reveal = (t: number) => easeOut(Math.max(0, (t - 0.52) / 0.48));
 
 export const WAR_TABLE_SHEET: Sheet = [
   { at: '.vc-window, .vc-body, .vc-field, .vc-actions', flex: true, box: { direction: 'column', gap: 12 } },
-  { at: '#vcard[data-war="on"]', ring: () => '', paint: tableShade,
+  { at: '#vcard[data-war="on"]', ring: () => '',
     box: () => ({ width: wide(), height: tall(), padding: 0, border: 0, gap: 0 }),
     look: { fill: 'rgba(0,0,0,0)', border: 'rgba(0,0,0,0)', shadow: undefined } },
-  { at: '#vcard[data-war="on"] .vc-page', box: { width: '100%', height: '100%', gap: 0 } },
+  { at: '#vcard[data-war="on"] .vc-page', paint: tableShade, box: { width: '100%', height: '100%', gap: 0 } },
+  { at: '#vcard[data-war="on"] :is(.vc-page, .vc-title)', ease: 0.26 },
   { at: '#vcard[data-war="on"] .vc-title', lift: true,
     box: () => ({ position: 'absolute', inset: [0, 'auto', 'auto', 22], height: header(), justify: 'center' }),
     text: { size: 24, spacing: 2, color: CREAM } },
@@ -278,6 +279,6 @@ export const WAR_TABLE_SHEET: Sheet = [
       height: header(), width: 128, justify: 'center', alignItems: 'center' }),
     text: { size: 15, face: 'display', color: NOTE }, hover: { text: { color: HIGHLIGHT } } },
   { at: '#war-inspect', when: stacked, box: () => ({ inset: [header() + 4, 6, 'auto', 'auto'], height: 42 }), paint: inkWash },
-  { at: '#vcard.war-inspecting :is(.vc-page, .vc-title)', box: { display: 'none' } },
-  { at: '#vcard.war-inspecting #war-inspect', box: { inset: [12, 90, 'auto', 'auto'], height: 48, width: 166 }, paint: inkWash },
+  { at: '#vcard.war-inspecting :is(.vc-page, .vc-title)', look: { opacity: 0 } },
+  { at: '#vcard.war-inspecting #war-inspect', paint: inkWash },
 ];

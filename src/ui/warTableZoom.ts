@@ -7,7 +7,7 @@ import { now } from './kit/motion';
 import { onFrame } from './kit/panel';
 import { wantCursor } from './kit/press';
 import { hideTooltip, moveTooltip, showTooltipAt } from './tooltip';
-import { canPanTable, header, mapHeight, orbitTable, panTable, stacked, zoomTable } from './warTableMotion';
+import { canPanTable, header, mapHeight, orbitTable, panTable, stacked, steerTable, zoomTable } from './warTableMotion';
 import { uiScales } from './scale';
 
 const lens = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'
@@ -52,14 +52,14 @@ export function bindTableZoom(refresh: () => void): void {
     refresh();
   }
   window.addEventListener('wheel', e => {
-    if (!open() || !e.deltaY || !onMap(e)) return;
+    if (!open() || !e.deltaY || (!dragging && !onMap(e))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
     zoom(Math.exp(-Math.max(-240, Math.min(240, pixels)) / 620), e);
   }, { capture: true, passive: false });
   window.addEventListener('contextmenu', e => {
-    if (open() && card.contains(elementAt(e.clientX, e.clientY))) e.preventDefault();
+    if (open() && (dragging || card.contains(elementAt(e.clientX, e.clientY)))) e.preventDefault();
   }, true);
   window.addEventListener('pointerdown', e => {
     if (!e.isTrusted || !open()) return;
@@ -69,6 +69,8 @@ export function bindTableZoom(refresh: () => void): void {
     else if (e.button === 2 || (e.button === 0 && canPanTable())) {
       rotating = e.button === 2;
       dragging = e;
+      // A gesture belongs to the map until release, including over the HUD.
+      if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
       wantCursor('grabbing');
     }
   }, true);
@@ -101,7 +103,7 @@ export function bindTableZoom(refresh: () => void): void {
       leave();
     }
   }, true);
-  for (const type of ['pointercancel', 'pointerup'] as const) {
+  for (const type of ['pointercancel', 'pointerup', 'lostpointercapture'] as const) {
     window.addEventListener(type, e => {
       if (!e.isTrusted) return;
       fingers.delete(e.pointerId);
@@ -111,13 +113,17 @@ export function bindTableZoom(refresh: () => void): void {
     }, true);
   }
   const clear = () => {
-    if (dragging) wantCursor('');
+    if (dragging) {
+      const { target, pointerId } = dragging;
+      if (target instanceof Element && target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+      wantCursor('');
+    }
     dragging = null;
     leave();
     fingers.clear();
   };
   window.addEventListener('blur', clear);
-  document.documentElement.addEventListener('pointerleave', clear);
+  document.documentElement.addEventListener('pointerleave', () => { if (!dragging) clear(); });
   let lastFrame = 0;
   onFrame(() => {
     if (!open()) {
@@ -136,6 +142,7 @@ export function bindTableZoom(refresh: () => void): void {
         refresh();
       }
     }
+    steerTable(dt);
     if (over && !used && !showing && time - since >= 2) {
       if (!onMap(over)) { leave(); return; }
       showing = true;

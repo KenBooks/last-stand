@@ -7,8 +7,7 @@ import { header, tall } from './warTableMotion';
 import { now, reducedMotion } from './kit/motion';
 import { runsOnTheClock } from './kit/sheetDirty';
 
-export function tableShade(card: Element): Painted | null {
-  if (card.classList.contains('war-inspecting')) return null;
+export function tableShade(): Painted {
   const top = Math.round(header() / tall() * 192);
   return { key: 'war shade ' + top, size: [32, 192], paint(c) {
     const g = c.createLinearGradient(0, 0, 0, top * 1.48);

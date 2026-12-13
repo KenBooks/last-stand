@@ -1,6 +1,6 @@
 // One shot of the actual relief, shared by all four modes. Distances in metres,
 // layout in the kit's reference pixels. Fit the island between the two rails.
-import { stageCamera } from '../core/renderer';
+import { cameraStaged, stageCamera, viewSettled } from '../core/renderer';
 import type { BiomeId } from '../data/biomes';
 import type { VillageObject } from '../data/village';
 import { Maths, Vec3 } from '../engine/api/index.ts';
@@ -9,6 +9,7 @@ import { G } from '../state';
 import { tablePins } from '../world/warTablePins';
 import { SHORT } from './controlsSheet';
 import { reducedMotion } from './kit/motion';
+import { onFrame } from './kit/panel';
 import { runsOnTheClock } from './kit/sheetDirty';
 import { uiScales } from './scale';
 
@@ -60,37 +61,48 @@ function moveFocus(across: number, down: number): void {
 export function orbitTable(dx: number, dy: number): void {
   if (!framed) return;
   const { basePitch, minPitch, maxPitch } = lens(zoom);
-  yaw = Maths.clamp(yaw - Maths.degToRad(dx * 150 / innerWidth), -Math.PI / 3, Math.PI / 3);
+  yaw = Maths.clamp(yaw - Maths.degToRad(dx * 120 / innerWidth), -Math.PI / 3, Math.PI / 3);
   elevation = Maths.clamp(elevation - dy * 100 / innerHeight, minPitch - basePitch, maxPitch - basePitch);
   fitTable('drag');
 }
 
-// Along the bearing from the target to the eye, keep the lens on the table
-// side of the hero's shoulders or above the head. Ease off as we orbit past.
-function clearHero(distance: number): number {
-  const x = G.player.pos.x - centre.x - focusX, z = G.player.pos.z - centre.z - 0.04 - focusZ;
-  const s = Math.sin(yaw), c = Math.cos(yaw);
+// Shorten the arm on the near edge instead of tilting the map as we pan.
+// The lens still covers the same span. Let it pass over the head or beside
+// the shoulders when the line of sight clears the hero.
+function clearHero(distance: number, pitch: number, atX: number, atZ: number, bearing: number): number {
+  const x = G.player.pos.x - centre.x - atX, z = G.player.pos.z - centre.z - 0.04 - atZ;
+  const s = Math.sin(bearing), c = Math.cos(bearing);
   const along = x * s + z * c, side = Math.abs(x * c - z * s);
-  if (along <= 0 || along >= distance + 0.34 || side >= 0.55) return 0;
-  const inside = Math.acos(Math.max(0, along - 0.34) / distance);
-  const above = Math.atan2(1.6, along - 0.2);
-  return Maths.radToDeg(Math.min(inside, above)) * (1 - Maths.smoothstep(side, 0.2, 0.55));
+  if (along <= 0 || side >= 0.6) return distance;
+  const inside = Math.max(0.46, (along - 0.38) / Math.cos(pitch));
+  const above = Maths.smoothstep((along - 0.2) * Math.tan(pitch), 1.45, 1.8);
+  // Round the join over 10 cm so skimming a shoulder has no hard stop.
+  const join = Math.max(0, 0.1 - Math.abs(inside - distance));
+  const safe = Math.min(inside, distance) - join * join / 0.4;
+  const beside = Maths.smoothstep(side, 0.25, 0.6);
+  return Maths.lerp(distance, safe, (1 - above) * (1 - beside));
+}
+
+function centreShift(span: number, distance: number): number {
+  const field = stacked() ? mapHeight() : tall() - header() - footer();
+  return Math.atan((0.5 - (header() + field / 2) / tall()) * span / distance);
 }
 
 // Lower the eye past the overview so the player sees the fronts of the cottages.
 // In portrait the lens looks below the island to place it above the two lists.
-function lens(magnification: number) {
-  const h = tall(), portrait = stacked();
-  const field = portrait ? mapHeight() : h - header() - footer();
+function lens(magnification: number, x = focusX, z = focusZ, bearing = yaw, lift = elevation) {
   const span = overviewSpan / magnification;
-  const close = Maths.smoothstep(magnification, 2.5, 8);
-  const distance = Maths.lerp(overviewDistance(), 0.84, close);
-  const shift = Math.atan((0.5 - (header() + field / 2) / h) * span / distance);
+  // Wheel steps are multiplicative. Spread the tilt across the same steps,
+  // including the approach and the last few metres of the pullback.
+  const close = Maths.smoothstep(Math.log10(magnification), 0, 1);
+  const arm = Maths.lerp(overviewDistance(), 0.84, close + 0.65 * close * (1 - close));
   const basePitch = Maths.lerp(63, 33, close);
   const minPitch = Maths.lerp(45, 26, Maths.smoothstep(magnification, 1, 4));
-  const maxPitch = Math.min(76, 87 - Maths.radToDeg(shift));
-  const pitch = Maths.degToRad(Math.min(maxPitch, Math.max(basePitch + elevation, minPitch, clearHero(distance))));
-  return { span, distance, pitch, tilt: pitch + shift, basePitch, minPitch, maxPitch };
+  const maxPitch = Math.min(76, 87 - Maths.radToDeg(centreShift(span, arm)));
+  const pitch = Maths.degToRad(Maths.clamp(basePitch + lift, minPitch, maxPitch));
+  const distance = clearHero(arm, pitch, x, z, bearing);
+  const tilt = Math.min(Maths.degToRad(87), pitch + centreShift(span, distance));
+  return { span, distance, pitch, tilt, basePitch, minPitch, maxPitch };
 }
 
 // Intersect the pointer ray with the surface at each end of a zoom step.
@@ -123,16 +135,32 @@ export function zoomTable(factor: number, x: number, y: number): void {
   fitTable('zoom');
 }
 
+let stopReturn: (() => void) | undefined;
+
 export function frameTable(table: VillageObject | null): void {
   if (!table) {
     if (!framed) return;
-    stageCamera(null, reducedMotion());
-    framed.hero.idle = framed.idle;
-    if (framed.hero === G.player) framed.hero.model.setGear?.(framed.hero.gear);
+    const { hero, idle } = framed;
+    const cut = reducedMotion();
+    stageCamera(null, cut);
+    steering = arriving = false;
+    hero.idle = idle;
     framed = null;
+    // The return changes length with the angle. Wait for the actual last
+    // frame, unless another shot takes over or the player skips the flight.
+    const restore = () => {
+      if (!cut && hero === G.player && !viewSettled() && !cameraStaged()) return;
+      stopReturn?.();
+      stopReturn = undefined;
+      if (hero === G.player) hero.model.setGear?.(hero.gear);
+    };
+    if (cut || viewSettled()) restore();
+    else stopReturn = onFrame(restore);
     return;
   }
   if (framed) return;
+  stopReturn?.();
+  stopReturn = undefined;
   zoom = 1;
   focusX = focusZ = yaw = elevation = 0;
   const hero = G.player;
@@ -147,6 +175,46 @@ export function frameTable(table: VillageObject | null): void {
   fitTable();
 }
 
+// Follow a moving target without restarting a cinematic flight on each
+// pointer sample. Each axis carries its velocity across input events.
+class Axis {
+  value = 0;
+  goal = 0;
+  private velocity = 0;
+
+  step(dt: number, rate: number): boolean {
+    const offset = this.value - this.goal;
+    const travel = (this.velocity + rate * offset) * dt;
+    const decay = Math.exp(-rate * dt);
+    this.value = this.goal + (offset + travel) * decay;
+    this.velocity = (this.velocity - rate * travel) * decay;
+    if (Math.abs(this.value - this.goal) > 1e-6 || Math.abs(this.velocity) > 1e-5) return true;
+    this.value = this.goal;
+    this.velocity = 0;
+    return false;
+  }
+}
+
+const across = new Axis(), down = new Axis(), turn = new Axis();
+const logZoom = new Axis(), manualTilt = new Axis(), wheelX = new Axis(), wheelZ = new Axis();
+let steering = false, arriving = false;
+
+export function steerTable(dt: number): void {
+  if (!framed || !steering) return;
+  // Wheel input during the opening crane is queued, never a cut to the map.
+  if (arriving && !reducedMotion() && movingToEye()) return;
+  arriving = false;
+  stepLens(reducedMotion() ? 1 : dt);
+  putCamera(true);
+}
+
+function stepLens(dt: number): void {
+  const x = across.step(dt, 40), z = down.step(dt, 40);
+  const bearing = turn.step(dt, 40), tilt = manualTilt.step(dt, 40);
+  const scale = logZoom.step(dt, 22), dx = wheelX.step(dt, 22), dz = wheelZ.step(dt, 22);
+  steering = x || z || bearing || tilt || scale || dx || dz;
+}
+
 export function fitTable(action?: 'drag' | 'zoom'): void {
   if (!framed || (!action && framed.w === innerWidth && framed.h === innerHeight)) return;
   framed.w = innerWidth;
@@ -154,22 +222,51 @@ export function fitTable(action?: 'drag' | 'zoom'): void {
   const aperture = stacked() ? wide() : wide() - 2 * rail();
   const field = stacked() ? mapHeight() : tall() - header() - footer();
   overviewSpan = Math.max((stacked() ? 1.68 : 1.36) * tall() / aperture, 1.02 * tall() / field);
-  const { span, distance, pitch, tilt } = lens(zoom);
+  const { span, pitch, tilt } = lens(zoom);
   metresAcross = span * Math.cos(tilt - pitch) / innerHeight;
   metresDown = metresAcross * Math.cos(tilt - pitch) / Math.sin(pitch);
-  const s = Math.sin(yaw), c = Math.cos(yaw), reach = distance * Math.cos(pitch);
-  eye.set(centre.x + focusX + s * reach, 0.846 + distance * Math.sin(pitch), centre.z + 0.04 + focusZ + c * reach);
+  if (action === 'zoom') {
+    // Carry the wheel's change of focus on its own clock. The two offsets
+    // cancel now, then the slower one decays at the same rate as logZoom.
+    const dx = focusX - across.goal, dz = focusZ - down.goal;
+    across.value += dx;
+    down.value += dz;
+    wheelX.value -= dx;
+    wheelZ.value -= dz;
+  }
+  across.goal = focusX;
+  down.goal = focusZ;
+  turn.goal = yaw;
+  manualTilt.goal = elevation;
+  logZoom.goal = Math.log(zoom);
+  if (action && !reducedMotion()) {
+    steering = true;
+    return;
+  }
+  stepLens(1);
+  arriving = !reducedMotion();
+  putCamera(!arriving);
+}
+
+const movingToEye = () => G.camera.position.distanceToSquared(eye) > 1e-10 || Math.abs(G.camera.fov - targetFov) > 0.001;
+
+function putCamera(direct: boolean): void {
+  // Derive the entire shot from this frame's zoom, including the hero's
+  // clearance on the way around, even if a single drag crosses the hero.
+  const x = across.value + wheelX.value, z = down.value + wheelZ.value;
+  const { span, distance, pitch, tilt } = lens(Math.exp(logZoom.value), x, z, turn.value, manualTilt.value);
+  const s = Math.sin(turn.value), c = Math.cos(turn.value), reach = distance * Math.cos(pitch);
+  eye.set(centre.x + x + s * reach, 0.846 + distance * Math.sin(pitch), centre.z + 0.04 + z + c * reach);
   const look = new Vec3(-s * Math.cos(tilt), -Math.sin(tilt), -c * Math.cos(tilt)).multiplyScalar(distance).add(eye);
   targetFov = 360 / Math.PI * Math.atan(span / (2 * distance));
-  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: action === 'drag' ? 0.085 : action === 'zoom' ? 0.32 : 1.15,
-    straight: !!action, leave: 0.95,
-    arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
+  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: 1.15, leave: 0.95,
+    arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, direct);
 }
 
 /** Follow the paper banners, easing the plaques inward as their flags go offscreen. */
 export function bannerPosition(el: Element) {
   const id = el.getAttribute('data-b') as BiomeId;
-  if (framed && (G.camera.position.distanceToSquared(eye) > 1e-10 || Math.abs(G.camera.fov - targetFov) > 0.001)) runsOnTheClock();
+  if (framed && (steering || movingToEye())) runsOnTheClock();
   const margin = stacked() ? 0 : rail() + 12;
   const field = stacked() ? mapHeight() : tall() - header() - footer();
   const span = 2 * overviewDistance() * Math.tan(Maths.degToRad(G.camera.fov / 2));
