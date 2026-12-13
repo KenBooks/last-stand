@@ -382,9 +382,13 @@ async function wheelPicked(lab: Lab, picker: HTMLElement, found: PauseFound): Pr
   const open = picker.querySelector<HTMLButtonElement>('.cc-wheel-open');
   if (!open) return;
   const touch = document.body.classList.contains('touch');
+  const row = document.getElementById('opt-gear-glow')!;
+  const before = boxOf(row);
   if (touch) await lab.tap(middleOf(open));
   else await lab.clickOn(open);
   await lab.step(KIT_FRAMES);
+  const after = boxOf(row);
+  if (Math.abs(before.y - after.y) > 1 || Math.abs(before.x - after.x) > 1) found.problems.push('colour picker moved the rows');
   const disc = picker.querySelector<HTMLCanvasElement>('.cc-wheel canvas');
   if (!disc || !seenOf(disc)) {
     found.problems.push('settings: the colour wheel did not open');

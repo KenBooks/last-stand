@@ -51,7 +51,7 @@ function shownBox(root: Node): Box3 {
 
 /** The model at rest, a moment into its idle, in a scene of its own, and a camera framing it head to feet from a
  *  little round its front. */
-export function staged(model: Pick<Model, 'root' | 'animate'>): { scene: World; camera: PerspectiveCamera } {
+export function staged(model: Pick<Model, 'root' | 'animate'>, round = VIEW.round): { scene: World; camera: PerspectiveCamera } {
   for (let i = 0; i < 3; i++) model.animate({ t: 0.4 + i * 0.1, dt: 0.1, phase: 0, move: 0, action: null, hit: 0, dead: -1 });
   const scene = new World();
   lights(scene);
@@ -64,9 +64,9 @@ export function staged(model: Pick<Model, 'root' | 'animate'>): { scene: World; 
   const fit = Math.max(size.y, Math.hypot(size.x, size.z) * 0.85) * 0.56;
   const dist = fit / Math.tan(Maths.degToRad(VIEW.fov / 2));
   camera.position.set(
-    mid.x + Math.sin(VIEW.round) * Math.cos(VIEW.down) * dist,
+    mid.x + Math.sin(round) * Math.cos(VIEW.down) * dist,
     mid.y + Math.sin(VIEW.down) * dist,
-    mid.z + Math.cos(VIEW.round) * Math.cos(VIEW.down) * dist,
+    mid.z + Math.cos(round) * Math.cos(VIEW.down) * dist,
   );
   camera.lookAt(mid);
   return { scene, camera };

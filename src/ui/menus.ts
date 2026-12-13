@@ -48,7 +48,7 @@ import {
   advancedSetting, qualitySetting, qualityLevel, resolutionSetting, sceneShareNow, setAdvanced, setQuality,
   setResolution,
 } from '../core/quality';
-import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colourPicker';
+import { colourPickerHtml, bindColourPicker, closeColourWheel, refreshColourPickers } from './colourPicker';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
@@ -1970,6 +1970,7 @@ function choosePauseTab(tab: PauseTab): void {
 
 /** The pause menu's page `tab` shown, the other hidden in the same cell (the box keeps its size). */
 export function pauseTab(tab: PauseTab): void {
+  if (tab !== 'settings') closeColourWheel();
   document.querySelectorAll<HTMLElement>('[data-pause-tab]').forEach((b) => {
     const on = b.dataset.pauseTab === tab;
     b.classList.toggle('active', on);
@@ -1996,6 +1997,7 @@ function renderHourOption(): void {
 }
 
 export function showPause(v: boolean): void {
+  if (!v) closeColourWheel();
   resetHold($('#btn-abandon'));
   if (v) {
     // (photo mode is the village's and the time between waves': its button says so during a fight)

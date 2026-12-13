@@ -10,7 +10,9 @@ import { CONTROLS_HELP } from './controlsHelpSheet';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { WHATS_NEW_SHEET } from './whatsNewSheet';
 import { bevel, bindingMarks, boundTabs, cabochon, costMeter, diagramRule, guideDoor, guideSeal,
-  mouseInlay, ruleLine, spine, sprigs, switchKey, switchTrack } from './pauseArt';
+  mouseInlay, ruleLine, spine, sprigs, switchKey, switchTrack, warmEdge } from './pauseArt';
+import { colourPreview } from './pausePortrait';
+import { bindSwitches } from './pauseSwitch';
 import { engraving, statHeading } from './gearTrim';
 import { TABS } from './lobbySheet';
 import { accent } from './diagFrame';
@@ -32,6 +34,8 @@ const roomy = () => !stacked() && !SHORT() && windowShare(.94).h > 710;
 const ALLY_TEXT = '#9ccfff';
 /** the build's quiet lines */
 const BUILD = '#7d7466';
+// Keep the text on the two sides of each setting optically identical.
+const settingText = () => ({ size: roomy() ? 15 : 13, weight: 600 });
 
 /** The title's width (`min(300px, 34vw / var(--ui))`, 200 on a short screen) and its height (600 by 120). */
 function titleWidth(): number {
@@ -182,10 +186,11 @@ const SHEET: Sheet = [
     at: '.pause-box',
     box: () => ({ position: 'relative', width: 910, padding: SHORT() ? [6, 18] : [16, 25],
       gap: SHORT() ? 2 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
-    look: { fill: ['#1d1109', '#0a0705'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 9 },
+    look: { fill: ['#1d1109', '#0a0705'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 16 },
     ring: () => '', marks: bindingMarks,
   },
   // the title between the buttons, the title over them where it's narrow
+  { at: '#pause :is(button, .link, summary, label, .cc-disc):not(.pbg-door)', marks: warmEdge },
   { at: '.pause-box .btn', ring: () => '', paint: bevel, look: { radius: 6 } },
   { at: '.pause-box .btn:not(.primary, .danger)', look: { fill: ['#241b10', '#0c0906'] } },
   { at: '.pb-top .primary', look: { fill: ['#78450a', '#210f02'] } },
@@ -271,12 +276,24 @@ const SHEET: Sheet = [
     text: { size: 13, color: INK } },
   { at: '.pb-opts .seg-row', box: { direction: 'row', alignItems: 'center', gap: 10 } },
   { at: '.pb-opts .seg-row .btn', box: { padding: [3, 10] }, text: { size: 13 } },
+  // The picker is lifted above both columns. The palette and the rows
+  // below it keep the same positions even as the wheel opens.
+  { at: '#hero-colour-settings .cc-wheel', lift: true, hits: true, box: (el) => {
+    const row = drawnAt(el.parentElement!);
+    const menu = drawnAt(el.closest('.pause-box')!);
+    const k = uiScales.ui;
+    const top = row && menu ? Math.min(row.h / k + 6, (menu.y + menu.h - row.y) / k - 180) : 40;
+    return { position: 'absolute', inset: [top, 'auto', 'auto', 0], width: 358, maxWidth: '100%',
+      padding: 10, gap: 9, border: 1, justify: 'center' };
+  }, look: { fill: ['#291b11', '#100b08'], border: '#cc9850', radius: 8,
+    shadow: { blur: 18, y: 6, color: '#000b' } } },
+  { at: '#hero-colour-settings .cc-light', box: { minWidth: 74, grow: 1 } },
   { at: '.cc-swatch:not(.cc-any, .cc-wheel-open)', paint: cabochon },
   { at: '.pb-opts .seg', box: { border: 0, padding: 2 }, paint: switchTrack },
   { at: '.pb-opts .seg button', box: { border: 0, padding: [4, 9] }, look: { fill: 'transparent' },
     text: { color: '#c6b59b', weight: 600 }, hover: { text: { color: '#fff4d7' } }, ring: () => '', paint: switchKey },
   { at: '.pb-opts .seg button.active', text: { color: '#ffefc2' } },
-  { at: '.pb-opts .seg button[data-g]', box: () => ({ minWidth: SHORT() ? 42 : 57 }) },
+  { at: '.pb-opts .seg button[data-g]', box: () => ({ width: SHORT() ? 42 : 57, shrink: 0 }) },
   { at: '.pb-opts .pb-heading', paint: statHeading, box: { padding: [5, 8, 5, 31], alignSelf: 'stretch' },
     text: { face: 'display', size: 16, weight: 700, spacing: .5, color: '#ffde9c' } },
   { at: '.pb-opts .pb-heading', when: roomy,
@@ -285,7 +302,7 @@ const SHEET: Sheet = [
     text: { size: 13, spacing: 0 } },
   { at: 'div.pb-heading', when: SHORT, box: { display: 'none' } },
   { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : roomy() ? 16 : 12 }) },
-  { at: '.pb-opts .seg button', when: roomy, box: { padding: [6, 12] }, text: { size: 15 } },
+  { at: '.pb-opts .seg button', when: roomy, box: { padding: [6, 12] } },
   { at: '.pb-opts .seg button small:not(:empty)', text: { size: 12, weight: 400 } },
   { at: '.pb-opts .opt-row', when: roomy, box: { margin: [10, 0, 17, 0] } },
   { at: '.pb-opts .seg-row .seg button', box: { padding: [2, 10] } },
@@ -293,22 +310,25 @@ const SHEET: Sheet = [
   { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
   { at: '.pb-opts .opt-advanced summary', when: roomy, box: { padding: [6, 9] }, look: { fill: ['#342614', '#181009'] } },
   { at: '.pb-opts .opt-buttons', when: roomy, box: { margin: [13, 0, 0, 0] } },
-  { at: '.pb-opts .opt-inline', when: roomy, text: { size: 15 } },
+  { at: '.pb-opts :is(.seg button, .opt-inline, label.opt-row, .seg-row .btn)', text: settingText },
+  { at: '.pb-opts .quality-row > span:not(.pb-heading)', text: settingText },
   { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row)',
     box: () => ({ direction: 'row', alignItems: 'center', justify: 'between', wrap: true,
       margin: SHORT() ? [0, 0, 4, 0] : roomy() ? [6, 0] : [3, 0], padding: SHORT() ? 0 : [2, 8] }) },
   { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row) > span',
-    text: { size: 15, color: INK } },
+    text: { color: INK } },
   { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:nth-child(even)', look: { fill: '#17100a' } },
   { at: '.pb-opts .opt-advanced summary', text: { face: 'display', weight: 700, color: '#ffda93' } },
   { at: '.pb-opts .opt-buttons', box: { wrap: true } },
-  { at: '.opt-buttons .btn', box: { grow: 1, padding: [10, 9] } },
-  { at: '.opt-buttons .btn', when: roomy, box: { padding: [12, 8, 12, 30] } },
+  // Reserve the icon column and the longer Exit label in both modes.
+  { at: '.opt-buttons .btn', box: () => ({ grow: 1, basis: 0, minWidth: 176,
+    padding: [roomy() ? 12 : 10, 5, roomy() ? 12 : 10, 40], justify: 'start' }),
+    text: () => ({ size: roomy() ? 14 : 13, spacing: .35, align: 'start' }) },
   { at: '.pb-opts .volume-row', box: () => ({ gap: SHORT() ? 4 : 12, margin: SHORT() ? [0, 0, 4, 0] : [0, 0, 22, 0] }) },
   // the levels: a slider each, its name before it and its value after
   { at: '.opt-levels', flex: true, box: { direction: 'column', gap: 4, width: '100%' } },
   { at: '.opt-level', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', gap: 8 },
-    text: () => ({ size: roomy() ? 16 : 14, color: INK }) },
+    text: () => ({ ...settingText(), color: INK }) },
   { at: '.opt-level > span', box: { width: 76, shrink: 0 } },
   { at: '.opt-row .opt-level input', box: () => ({ grow: 1, width: 'auto', minWidth: 0,
     height: TOUCH() ? finger(28) : 20, margin: 2 }) },
@@ -407,4 +427,9 @@ export const plantInPause = (rules: Sheet): (() => void) | null => tree?.plant(r
 /** The pause menu drawn by the engine from now on. */
 export function drawPause(): void {
   tree = drawModal('pause', SHEET);
+  const menu = document.getElementById('pause');
+  if (menu && tree) {
+    bindSwitches(menu);
+    colourPreview(menu, tree.panel.parent!);
+  }
 }

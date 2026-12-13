@@ -1,4 +1,5 @@
 // Pause and the field guide share the same gilt binding.
+import { switchPosition } from './pauseSwitch';
 import { pointerOn } from './kit/forward';
 import { easeOut, now, reducedMotion } from './kit/motion';
 import { drawnAt } from './kit/press';
@@ -29,7 +30,9 @@ function gleam(c: Brush, x: number, y: number, radius: number) {
 // each mitre on the binding even on very wide landscape phones.
 function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
   const vertical = edge === 'left' || edge === 'right';
-  const length = 640, depth = 14;
+  // Atlas shelves are at most 1024 physical pixels tall. An upright
+  // tablet could never paint a 640-unit side, holding every tab 8 frames.
+  const length = vertical ? 112 : 640, depth = 14;
   return {
     inset: edge === 'top' ? [0, 13, 'auto', 13] : edge === 'bottom' ? ['auto', 13, 0, 13]
       : edge === 'left' ? [13, 'auto', 13, 0] : [13, 0, 13, 'auto'],
@@ -39,7 +42,7 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
         c.save();
         if (vertical) c.transform(0, 1, edge === 'right' ? -1 : 1, 0, edge === 'right' ? depth : 0, 0);
         else if (edge === 'bottom') c.transform(1, 0, 0, -1, 0, depth);
-        const path = new Path2D('M0 2H640');
+        const path = new Path2D('M0 2H' + length);
         c.lineWidth = 3;
         c.strokeStyle = '#482611';
         c.stroke(path);
@@ -48,7 +51,7 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
         c.stroke(path);
         c.strokeStyle = '#9e6a3666';
         c.lineWidth = .7;
-        c.stroke(new Path2D('M0 5H640'));
+        c.stroke(new Path2D('M0 5H' + length));
         if (!vertical) {
           gleam(c, 145, 1, 60);
           gleam(c, 510, 1, 38);
@@ -66,17 +69,22 @@ function mitre(right: boolean, bottom: boolean): Mark {
     picture: { key: 'mitre-' + right + bottom, shared: true, size: [15, 15], paint(c) {
       c.save();
       c.transform(right ? -1 : 1, 0, 0, bottom ? -1 : 1, right ? 15 : 0, bottom ? 15 : 0);
-      c.strokeStyle = '#492512';
-      c.lineWidth = 4;
-      c.stroke(new Path2D('M2 15V13L13 2H15'));
-      c.strokeStyle = metal(c, 15, 0);
-      c.lineWidth = 2.5;
-      c.stroke(new Path2D('M2 15V13L13 2H15'));
-      c.strokeStyle = '#ffe396';
-      c.lineWidth = .8;
-      c.stroke(new Path2D('M1 14V12L12 1H14'));
-      c.strokeStyle = '#875325';
-      c.stroke(new Path2D('M5 15V13L13 5H15'));
+      // Continue the two rails at their own widths, with one light on
+      // the corner instead of a second bevel crossing both ends.
+      const arc = new Path2D('M2 15A13 13 0 0 1 15 2');
+      c.strokeStyle = '#482611';
+      c.lineWidth = 3;
+      c.stroke(arc);
+      c.lineWidth = 1.2;
+      const curve = c.createLinearGradient(2, 14, 14, 2);
+      curve.addColorStop(0, bottom ? '#ffe7ab' : '#70401e');
+      curve.addColorStop(.5, '#f2be72');
+      curve.addColorStop(1, right ? '#ffe7ab' : '#70401e');
+      c.strokeStyle = curve;
+      c.stroke(arc);
+      c.lineWidth = .7;
+      c.strokeStyle = '#9e6a3666';
+      c.stroke(new Path2D('M5 15A10 10 0 0 1 15 5'));
       c.restore();
     } },
   };
@@ -109,18 +117,20 @@ function rail(element: Element, w: number, h: number): Painted {
     c.globalAlpha = .76;
     c.stroke(frame);
     c.globalAlpha = 1;
+    // A join belongs to the rail alone, including beside the selected tab.
     const seam = c.createLinearGradient(0, 1, 0, h - 1);
-    seam.addColorStop(0, '#492a12');
-    seam.addColorStop(.5, '#bb8746');
-    seam.addColorStop(1, '#492a12');
+    seam.addColorStop(0, '#aa7837');
+    seam.addColorStop(.5, '#825529');
+    seam.addColorStop(1, '#a97332');
+    c.strokeStyle = seam;
+    c.lineWidth = 1;
+    c.beginPath();
     for (let i = 1; i < count; i++) {
-      const x = Math.round(i * w / count);
-      c.fillStyle = '#050301';
-      c.fillRect(x - 1, 2, 2, h - 4);
-      c.fillStyle = seam;
-      c.fillRect(x, 2, 1, h - 4);
-      c.fill(new Path2D(`M${x - 4} 2h8l-4 5ZM${x - 4} ${h - 2}h8l-4 -5Z`));
+      const x = i * w / count;
+      c.moveTo(x, 1.5);
+      c.lineTo(x, h - 1.5);
     }
+    c.stroke();
     c.restore();
   } };
 }
@@ -137,25 +147,23 @@ function tabLight(element: Element, w: number, h: number): Painted | null {
     glass.addColorStop(.13, '#58300c');
     glass.addColorStop(.58, hot ? '#512907' : '#341904');
     glass.addColorStop(1, '#683c0b');
-    // Turn in at the ends of the rail and out at interior seams.
-    const rim = new Path2D();
-    rim.moveTo(first ? 7 : 0, h - 1);
-    rim.lineTo(1.5, h - (first ? 7 : 4));
-    rim.lineTo(1.5, 7);
-    rim.lineTo(7, 1);
-    rim.lineTo(w - 7, 1);
-    rim.lineTo(w - 1.5, 7);
-    rim.lineTo(w - 1.5, h - (last ? 7 : 4));
-    rim.lineTo(last ? w - 7 : w, h - 1);
+    // Light the well inside the lip. Only the outside ends of the row
+    // are mitred. A highlight never strokes a second edge over a join.
+    const left = first ? 2 : .5, right = w - (last ? 2 : .5);
+    const a = first ? 5 : 0, b = last ? 5 : 0;
     c.globalAlpha = active ? 1 : .55;
     c.fillStyle = glass;
-    c.fill(rim);
-    c.lineWidth = 1.6;
-    c.strokeStyle = metal(c, w, h);
-    c.shadowColor = '#ff8c00';
-    c.shadowBlur = 6;
-    c.stroke(rim);
-    c.shadowBlur = 0;
+    c.beginPath();
+    c.moveTo(left + a, 1.5);
+    c.lineTo(right - b, 1.5);
+    c.lineTo(right, 1.5 + b);
+    c.lineTo(right, h - 1.5 - b);
+    c.lineTo(right - b, h - 1.5);
+    c.lineTo(left + a, h - 1.5);
+    c.lineTo(left, h - 1.5 - a);
+    c.lineTo(left, 1.5 + a);
+    c.closePath();
+    c.fill();
     gleam(c, w / 2, 1.5, w * .5);
     if (active) {
       gleam(c, w / 2, h - 2, w * .4);
@@ -176,8 +184,9 @@ export const boundTabs: Sheet = [
 
 // A recessed channel with a continuous rim behind the choices. Leave a
 // dark reveal around the selected brass key, including at either end.
-export function switchTrack(_: Element, w: number, h: number): Painted {
-  return { key: 'switch-track', shared: true, paint(c) {
+export function switchTrack(element: Element, w: number, h: number): Painted {
+  const position = switchPosition(element);
+  return { key: 'switch-track-' + position, shared: position === null, paint(c) {
     c.save();
     const shell = cut(w, h, 1, 4);
     const shade = c.createLinearGradient(0, 0, 0, h);
@@ -193,13 +202,45 @@ export function switchTrack(_: Element, w: number, h: number): Painted {
     c.globalAlpha = .64;
     c.strokeStyle = metal(c, w, h);
     c.stroke(shell);
+    if (position !== null) {
+      const width = (w - 4) / 2;
+      c.translate(2 + width * position, 2);
+      brassKey(c, width, h - 4, true, false);
+    }
     c.restore();
   } };
+}
+
+function brassKey(c: Brush, w: number, h: number, active: boolean, hot: boolean): void {
+  const rim = cut(w, h, 1.25, 3);
+  const key = c.createLinearGradient(0, 1, 0, h - 1);
+  key.addColorStop(0, '#ffa528');
+  key.addColorStop(.12, '#855019');
+  key.addColorStop(.5, hot ? '#713707' : '#492406');
+  key.addColorStop(.86, '#2d1303');
+  key.addColorStop(1, '#9a530b');
+  c.globalAlpha = active ? 1 : .45;
+  c.fillStyle = key;
+  c.fill(rim);
+  c.lineWidth = 1.35;
+  c.strokeStyle = metal(c, w, h);
+  c.stroke(rim);
+  gleam(c, w * .45, 1.5, w * .46);
+  if (active) {
+    c.lineWidth = .8;
+    c.strokeStyle = '#ffdc8642';
+    c.stroke(cut(w, h, 3, 2));
+    gleam(c, w / 2, h - 1.5, w * .32);
+    c.translate(w / 2, h - 3);
+    c.fillStyle = '#fff3ac';
+    c.fill(new Path2D('M-3 0L0 -2L3 0L0 2Z'));
+  }
 }
 
 export function switchKey(element: Element, w: number, h: number): Painted | null {
   const active = element.classList.contains('active');
   const hot = pointerOn(element);
+  if (element.hasAttribute('data-g')) return null;
   const divided = !active && !!element.previousElementSibling;
   if (!active && !hot && !divided) return null;
   return { key: 'switch-key-' + active + hot + divided, shared: true, paint(c) {
@@ -208,39 +249,66 @@ export function switchKey(element: Element, w: number, h: number): Painted | nul
       c.fillStyle = '#73503099';
       c.fillRect(0, 6, 1, h - 12);
     }
-    if (active || hot) {
-      const rim = cut(w, h, 1.25, 3);
-      const key = c.createLinearGradient(0, 1, 0, h - 1);
-      key.addColorStop(0, '#ffa528');
-      key.addColorStop(.12, '#855019');
-      key.addColorStop(.5, hot ? '#713707' : '#492406');
-      key.addColorStop(.86, '#2d1303');
-      key.addColorStop(1, '#9a530b');
-      c.globalAlpha = active ? 1 : .45;
-      c.fillStyle = key;
-      c.fill(rim);
-      c.lineWidth = 1.35;
-      c.strokeStyle = metal(c, w, h);
-      c.stroke(rim);
-      gleam(c, w * .45, 1.5, w * .46);
-      if (active) {
-        c.lineWidth = .8;
-        c.strokeStyle = '#ffdc8642';
-        c.stroke(cut(w, h, 3, 2));
-        gleam(c, w / 2, h - 1.5, w * .32);
-        c.translate(w / 2, h - 3);
-        c.fillStyle = '#fff3ac';
-        c.fill(new Path2D('M-3 0L0 -2L3 0L0 2Z'));
-      }
-    }
+    if (active || hot) brassKey(c, w, h, active, hot);
     c.restore();
   } };
+}
+
+// A glint travels across the existing surface. Neither the hit box nor
+// its contents move. Reversing a hover starts at the current intensity.
+const hovering = new WeakMap<Element, { at: number; from: number; to: number }>();
+function highlight(element: Element): number {
+  const to = pointerOn(element) && !element.matches(':disabled') ? 1 : 0;
+  const slide = hovering.get(element);
+  if (!slide && !to) return 0;
+  if (reducedMotion()) {
+    hovering.delete(element);
+    return to;
+  }
+  const t = now();
+  const u = slide ? Math.min(1, (t - slide.at) / (slide.to ? .18 : .14)) : 0;
+  const level = !slide ? 0 : u === 1 ? slide.to : slide.from + (slide.to - slide.from) * easeOut(u);
+  if (slide?.to !== to) hovering.set(element, { at: t, from: level, to });
+  if (level !== to) runsOnTheClock();
+  else if (!to) hovering.delete(element);
+  return level;
+}
+
+export function warmEdge(element: Element): Mark[] {
+  const amount = highlight(element);
+  if (!amount) return [];
+  const round = element.matches('.cc-swatch, .cc-wheel-open');
+  return [{ inset: round ? 1 : [1, 3], picture: {
+    key: 'warm-' + round + '-' + amount, size: round ? [36, 36] : [120, 36],
+    paint(c) {
+      c.save();
+      c.globalAlpha = amount;
+      if (round) {
+        c.beginPath();
+        c.arc(18, 18, 17, 0, Math.PI * 2);
+        c.strokeStyle = '#ffe49a';
+        c.lineWidth = 2;
+        c.stroke();
+        c.clip();
+        gleam(c, 8 + amount * 12, 4, 14);
+      } else {
+        const glow = c.createLinearGradient(0, 0, 0, 36);
+        glow.addColorStop(0, '#ffd27530');
+        glow.addColorStop(.6, '#ffeaa50b');
+        glow.addColorStop(1, '#ffa73340');
+        c.fillStyle = glow;
+        c.fill(cut(120, 36, 0, 3));
+        gleam(c, 16 + 54 * amount, 34, 43);
+      }
+      c.restore();
+    },
+  } }];
 }
 
 export function bevel(element: Element, w: number, h: number): Painted {
   const lit = element.matches('.primary, .active, .kb-key.on');
   const dark = element.classList.contains('danger');
-  const icon = w >= 174 && h >= 40 && element.closest('.opt-buttons') ? element.id : '';
+  const icon = element.closest('.opt-buttons') ? element.id : '';
   return {
     key: 'bevel-' + lit + dark + element.classList.contains('kb-key') + icon, shared: true,
     paint(c) {
@@ -261,7 +329,7 @@ export function bevel(element: Element, w: number, h: number): Painted {
       c.fillRect(0, 0, w, h);
       if (icon) {
         c.save();
-        c.translate(w / 2 - 67, h / 2);
+        c.translate(21, h / 2);
         c.strokeStyle = '#ffce78';
         c.lineWidth = 1.7;
         c.globalAlpha = 1;
@@ -419,15 +487,15 @@ export function sprigs(_: Element, w: number, h: number): Painted | null {
 
 export const spine: Mark = {
   inset: [4, 'auto', 4, '50%'],
-  picture: { key: 'pause-spine', size: [8, 320], shared: true, paint(c) {
-    const line = c.createLinearGradient(0, 0, 0, 320);
+  picture: { key: 'pause-spine', size: [8, 128], shared: true, paint(c) {
+    const line = c.createLinearGradient(0, 0, 0, 128);
     line.addColorStop(0, 'transparent');
     line.addColorStop(.5, '#986234');
     line.addColorStop(1, 'transparent');
     c.fillStyle = line;
-    c.fillRect(3, 0, 1, 320);
+    c.fillRect(3, 0, 1, 128);
     c.fillStyle = '#ffce73';
-    c.fill(new Path2D('M0 160L4 156L8 160L4 164Z'));
+    c.fill(new Path2D('M0 64L4 62.4L8 64L4 65.6Z'));
   } },
 };
 

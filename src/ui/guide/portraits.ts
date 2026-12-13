@@ -405,7 +405,7 @@ function* stagedSteps(next: Who): Generator<void, Making, undefined> {
 
 /** `root`'s meshes handed to the engine ahead of the picture's draw (their geometry, materials and pipelines), a
  *  few a frame. */
-function* handedOver(id: Who, root: Node): Generator<void, void, undefined> {
+export function* handedOver(id: Who, root: Node): Generator<void, void, undefined> {
   const meshes: Mesh[] = [];
   root.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
   for (let at = 0; at < meshes.length; at += HANDED_A_FRAME) {
