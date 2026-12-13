@@ -468,7 +468,8 @@ export function build(group: Node): Room {
   rug(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, 3.2, 2.2, ['#5a1a16', '#c09a50', '#1e2a40'], 31);
   // (the war table on it, half in each room: where the trials are begun and battles set up, #995; from Kenneth's
   // review, "place war table at house -- Homestead, in middle somwhere")
-  buildWarTable(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles);
+  const glass = buildWarTable(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles);
+  b.updaters.push(glass.advance);
   // (its reader at +x, facing the wall: on the rug in the middle it stood in the way, from Kenneth's review of the one
   // room, "this should be stowed to the side, does not make sense to have in the middle")
   const lectern = new Node();
@@ -602,6 +603,7 @@ export function build(group: Node): Room {
     trophy: p.trophy, plate: p.plate, label: p.plate.visible ? p.label : undefined,
   }));
   const room = finish(id, b, { showRecords: shown, trophyPlaces: trophyPlacesShown });
+  room.hourglass = glass;
   const showAll = room.showAll;
   room.showAll = () => {
     showAll();

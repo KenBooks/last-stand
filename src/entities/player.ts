@@ -11,6 +11,7 @@ import { Material, Maths, Node, PointLight, SkinnedMesh, Vec3 } from '../engine/
 import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
+import { flippingGlass, glassPose } from '../game/hourglass';
 import { heroReading } from './heroReading';
 import { handsEmptied, mapPoseOf } from './heldMap';
 import { watchBody } from './models/anatomy';
@@ -823,7 +824,7 @@ export class Player {
     const peace = G.mode !== 'run' || G.run?.phase !== 'fighting';
     const pointing = !(this.idle || this.out);
     if (this.local) this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
-    if (this.idle || this.out || this.held || this.seized || heroReading.holds(this)) {
+    if (this.idle || this.out || this.held || this.seized || (this.local && flippingGlass()) || heroReading.holds(this)) {
       // the co-op pause menu, out of the run (banked, he's still standing, unseen), or held by a rival's skill in a
       // duel: stand still and let go of any channel
       this.goal.set(0, 0, 0);
@@ -1583,7 +1584,7 @@ export class Player {
     if (this.sitting.placed) this.aimHold = 0;
     // (reading, the reading's pose faces him: turned by the view, he was turned by the mouse a frame at a time and his
     // legs stepped under the pose, #964)
-    else if (look !== null && !d) { if (!heroReading.keepsFacing(this)) this.facing = look; }
+    else if (look !== null && !d) { if (!heroReading.keepsFacing(this) && !(this.local && flippingGlass())) this.facing = look; }
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
     // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
     // 36 degrees out past its range, Kenneth's round 6)
@@ -1851,7 +1852,7 @@ export class Player {
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
-        over: this.local && this.eyes ? mapPoseOf(this.model) : undefined,
+        over: this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined,
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
@@ -1885,7 +1886,7 @@ export class Player {
       this.auraLit = this.cls.aura.drawn ? damp(this.auraLit, full ? 1 : 0, full ? AURA_EASE.in : AURA_EASE.out, dt) : 1;
       // (hidden, as the hero selection screen hides him: it lights nothing)
       // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
-      const shown = this.obj.visible && !(this.local && handsEmptied()) ? 1 : 0;
+      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? 1 : 0;
       this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the

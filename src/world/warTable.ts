@@ -4,7 +4,7 @@
 // its corners; its top a sand table framed in a raised rim, wide ledges along its long sides. On the sand, the Known
 // Lands in relief (world/warTableMap.ts), as the chart in the library has them: their coasts and isles in the sea, the
 // ranges, the river, the Thornwood, Wardenhollow and the Crypt's castle, and the war planned on them. On the ledges: a
-// brass hourglass for the clock the trials run on, a spyglass, a candle, an inkwell set, a rolled map and the order of
+// working brass hourglass, a spyglass, a candle, an inkwell set, a rolled map and the order of
 // battle under a dagger. From Kenneth's review of the village's trestle table, "we need a better model, and place war
 // table at house -- Homestead, in middle somwhere", and of the first one built, "the table should have an actual map
 // of the scene that the game is based in ... in 3d on the table".
@@ -12,7 +12,8 @@ import { LitMaterial, type Geometry, type Material, Mesh, Node } from '../engine
 import * as shapes from '../engine/api/shapes/index.ts';
 import type { Obstacle } from '../types';
 import { turned } from './decorKit';
-import { model as hourglass } from './decor/hourglass';
+import { HOURGLASS } from '../data/houses/records';
+import { runningGlass } from './decor/hourglass';
 import { model as inkwellSet } from './decor/inkwellSet';
 import { model as spyglass } from './decor/spyglass';
 import { box, candle, DISPLAY, drum, type Mats, writing } from './rooms';
@@ -141,9 +142,9 @@ function buildFrame(t: Node, M: Mats): void {
   for (const sx of [-1, 1]) box(t, 0.012, 0.004, FIELD.deep * 2, sx * FIELD.half, top, FIELD.z, M.brass, false).castShadow = false;
 }
 
-/** What lies on the ledges: on the far one the hourglass the trials are timed by, a spyglass and a candle in a brass
+/** What lies on the ledges: on the far one the reversible hourglass, a spyglass and a candle in a brass
  *  stick; on the near one an inkwell set, a rolled map tied with a cord, and the order of battle under a dagger. */
-function buildLedges(t: Node, M: Mats, O: Own): void {
+function buildLedges(t: Node, M: Mats, O: Own) {
   const { half, deep, top } = WAR_TABLE;
   const farZ = -deep + LEDGE.far / 2, nearZ = deep - LEDGE.near / 2;
   const at = (x: number, z: number, turn: number, scale = 1): Node => {
@@ -154,7 +155,7 @@ function buildLedges(t: Node, M: Mats, O: Own): void {
     t.add(n);
     return n;
   };
-  hourglass(at(-half + 0.34, farZ, 0.4, 1.1), M);
+  const glass = runningGlass(at(HOURGLASS.x, HOURGLASS.z, 0, 1.1));
   spyglass(at(0.18, farZ + 0.01, 0.15), M);
   // (a brass stick with its candle, lit, no light of its own: the room's chandeliers light the table)
   const cx = half - 0.3, cz = farZ;
@@ -195,6 +196,7 @@ function buildLedges(t: Node, M: Mats, O: Own): void {
   put(dagger, shapes.box(0.008, 0.006, 0.06), M.brass, 0, 0, 0);
   put(dagger, shapes.cylinder(0.007, 0.008, 0.07, 8).rotateZ(Math.PI / 2), M.leather, -0.04, 0, 0);
   put(dagger, shapes.sphere(0.01, 8, 6), M.brass, -0.078, 0, 0);
+  return glass;
 }
 
 /** A brass plate on the near rim's face, under the player's hands, naming the map: "THE KNOWN LANDS". */
@@ -218,7 +220,7 @@ function buildPlate(t: Node, M: Mats): void {
 
 /** The war table built into `g` at (x, z), its long sides along x, its near side +z; what keeps bodies off it into
  *  `obstacles`. */
-export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles: Obstacle[]): Node {
+export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles: Obstacle[]) {
   const O = ownMats(), t = new Node();
   t.name = 'war table';
   t.position.set(x, 0, z);
@@ -226,7 +228,7 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
   buildFrame(t, M);
   dressFrame(t, M, O);
   buildKnownLands(t, M, { ...FIELD, sand: WAR_TABLE.sand });
-  buildLedges(t, M, O);
+  const glass = buildLedges(t, M, O);
   buildPlate(t, M);
   const { half, deep, top } = WAR_TABLE;
   // Keep the circles inside the rim. The old centre row extended 0.55 m beyond
@@ -238,5 +240,5 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
       obstacles.push({ x: x + dx * (half - r), z: z + dz, r, h: top });
     }
   }
-  return t;
+  return glass;
 }
