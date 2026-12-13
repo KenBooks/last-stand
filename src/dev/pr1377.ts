@@ -13,6 +13,10 @@ import { groundHeight } from '../world/ground';
 import { backToWarTable, roomHere } from '../game/rooms';
 import { goUse } from '../game/village';
 import { HOUSE_OBJECTS } from '../data/houses';
+import { trialKey, TRIAL } from '../data/trials';
+import { boardOf } from '../game/trials';
+import { setWarChallenge, setWarMode } from '../game/warTable';
+import { saveProfile } from '../loot/profile';
 import { placeFreeCam, setFreeCam } from './freeCam';
 import { time } from './index';
 
@@ -25,9 +29,33 @@ function onPr1377(): boolean {
   return import.meta.env.DEV && new URLSearchParams(location.search).has('pr1377');
 }
 
+/** Give the preview three distinct clears. A board is shared across heroes, so only fill empty ones.
+ *  Leave Hollis's handover alone and keep any times the player has set. */
+export function seedTableRecords(): boolean {
+  const trials = { ...G.profile.records.trials };
+  let changed = false;
+  for (const biome of ['crypt', 'forest'] as const) {
+    for (const [id, times] of [
+      ['glass', [267.5]], ['unseen', [381.3]], ['armoured', [214.7, 227.8, 239.2, 258.1, 284.3]],
+    ] as const) {
+      if (boardOf(id, biome).length) continue;
+      trials[trialKey(id, biome)] = times.map((t, i) => ({
+        t: t + (biome === 'forest' ? 24 : 0), reached: TRIAL.gauntlet.waves,
+        kills: 120 + i, with: [], at: Date.UTC(2026, 10, 23 - i),
+      }));
+      changed = true;
+    }
+  }
+  if (changed) G.profile.records.trials = trials;
+  return changed;
+}
+
 /** Stand the hero at the war table once the lobby is open, when the link asks (`?at=table`); and offer `stand`. */
 export function startPr1377(): void {
   if (!onPr1377()) return;
+  if (seedTableRecords()) saveProfile(G.profile);
+  setWarMode('challenge');
+  setWarChallenge('armoured');
   Object.assign(window, {
     __pr1377: {
       stand(x: number, z: number, facing: number): void {

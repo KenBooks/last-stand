@@ -61,12 +61,12 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
     rules: { noHeal: true },
   },
   giants: {
-    name: 'Giant Foes', line: 'Bigger, twice the Health',
+    name: 'Giant Foes', line: 'Twice the Health',
     how: ['Foes are 50% larger and have twice their usual Health.'],
     rules: { size: 1.5, life: 2 },
   },
   swift: {
-    name: 'Fast Foes', line: '50% faster movement',
+    name: 'Fast Foes', line: 'Foes move 50% faster',
     how: ['All foes move 50% faster.'],
     rules: { speed: 1.5 },
   },
@@ -76,13 +76,13 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
     rules: { basicOnly: true },
   },
   timed: {
-    name: 'Time Limit', line: 'Beat each wave\'s clock',
+    name: 'Time Limit', line: 'Race the clock',
     how: ['Each wave has its own time limit, shown over the field. Run out and the challenge ends.'],
     rules: { waveLimit: { base: 50, per: 10, boss: 60 } },
   },
   // (in Darkness's place: from play, "Limited vision is the one, darkness useless though, replace with something else")
   glass: {
-    name: 'Glass Cannon', line: 'Double damage, both ways',
+    name: 'Glass Cannon', line: '2× damage both ways',
     how: ['You deal and take twice the usual damage.'],
     rules: { taken: 2, hurt: 2 },
   },
@@ -92,8 +92,8 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
     rules: { unseen: true },
   },
   armoured: {
-    name: 'Armoured Foes', line: 'Heavy blows work best',
-    how: [`Armour blocks up to ${ARMOUR.block} damage per hit, capped at ${ARMOUR.cap * 100}%. Favour heavy strikes over flurries.`],
+    name: 'Armoured Foes', line: 'Favour heavy hits',
+    how: [`Armour absorbs ${ARMOUR.cap * 100}% of each hit, up to ${ARMOUR.block} damage. Heavy hits break through.`],
     rules: { armour: ARMOUR },
   },
   sight: {

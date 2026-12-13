@@ -48,7 +48,7 @@ export function showVillageCard(o: VillageObject | null): void {
   const card = $('#vcard');
   card.classList.toggle('hidden', !o);
   // (closed, the duel's menu gives back an ask's prompt it held to the screen's top)
-  if (!o) { card.dataset.war = 'off'; renderPvp(); return; }
+  if (!o) { card.dataset.war = 'off'; delete card.dataset.mode; renderPvp(); return; }
   const page = o.use === 'portal' || o.use === 'training' || o.use === 'warTable' ? 'portal' : o.use === 'pvp' ? 'pvp' : o.use === 'records' ? 'records' : 'chronicle';
   const grounds = o.use === 'training' || o.use === 'warTable';
   card.querySelectorAll<HTMLElement>('.vc-grounds').forEach((row) => row.classList.toggle('hidden', !grounds));

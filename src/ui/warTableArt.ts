@@ -32,7 +32,7 @@ export function fieldCrest(icon: string, biome: BiomeId): string {
     <path fill="${sky}" d="M0 48 36 58 102 41 155 64 192 49 217 58 249 36 280 48V106H0Z"/>
     <path fill="none" stroke="${haze}" opacity=".48" d="M0 54l120 9M54 74l58-6M144 61l136-12M193 69l87-5"/>
     <g fill="#0a161b">${forest ? pines : crypt}</g>
-    <rect width="280" height="106" fill="url(#shade)"/>
+    <rect width="280" height="106" fill="url(#shade)" stroke="#0e1319" stroke-width="4"/>
     </svg>
     <g transform="translate(140 53)" stroke="${gold}" stroke-width=".85" fill="none">
       <path d="M-212 0H212M-90 4h180" opacity=".45"/>

@@ -3,6 +3,7 @@ import { chooseWarTable, setWarChallenge, setWarMode, warChallenge, warMode } fr
 import { CHALLENGES, CHALLENGE_IDS } from '../../../../src/data/challenges';
 import { trialKey, type TrialRecords } from '../../../../src/data/trials';
 import { G } from '../../../../src/state';
+import { seedTableRecords } from '../../../../src/dev/pr1377';
 import { drawnFor } from '../../../../src/ui/kit/press';
 import { boxOf, scrollMoreOf } from '../lab';
 import { renderLobbyOptions, selectTraining } from '../../../../src/ui/menus';
@@ -19,17 +20,22 @@ const STATE: Steps = {
     previous = warChallenge();
     records = G.profile.records.trials;
     // Include the longest hints with a best time, and exercise both full and empty boards.
-    const trials = G.profile.records.trials = { ...records };
-    for (const id of ['glass', 'unseen', 'armoured'] as const) {
-      trials[trialKey(id, G.arena.biome)] = Array.from({ length: id === 'armoured' ? 5 : 1 }, (_, i) =>
-        ({ t: (id === 'unseen' ? 3714.7 : id === 'glass' ? 674.5 : 214.7) + i * 9.6,
-          reached: 10, kills: 100, with: [], at: Date.UTC(2026, 10, 23 - i) }));
-    }
+    G.profile.records.trials = { ...records };
+    seedTableRecords();
     setWarChallenge('armoured');
     chooseWarTable(true);
     setWarMode('challenge');
     selectTraining(true);
     await openCard(lab, 'warTable');
+  },
+  async pictures(lab) {
+    const pictures = [];
+    for (const mode of ['survival', 'gauntlet', 'custom', 'challenge']) {
+      document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
+      await lab.step(5);
+      if (mode !== 'challenge') pictures.push(await lab.screen(`warTable-${mode}`));
+    }
+    return pictures;
   },
   close() {
     G.profile.records.trials = records;
@@ -41,10 +47,25 @@ const STATE: Steps = {
   async check(canary, lab) {
     const found = await cardChecked(lab, 'warTable', canary);
     if (canary) return found;
+    // Stress the longest name with an hour-long record after taking the preview picture.
+    const key = trialKey('unseen', G.arena.biome);
+    const trialsBefore = G.profile.records.trials!;
+    G.profile.records.trials = { ...trialsBefore, [key]: [{ ...trialsBefore[key][0], t: 3714.7 }] };
+    if (seedTableRecords() || G.profile.records.trials[key][0].t !== 3714.7) found.problems.push('War Table seed replaced a time');
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge'] as const) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
       await lab.step(4);
       if (warMode() !== mode) found.problems.push(`War Table never switched to ${mode}`);
+      if (mode === 'custom') {
+        const body = boxOf(document.querySelector('.vc-window')!);
+        const rule = boxOf(document.querySelector('#opt-ghost')!);
+        const count = document.querySelector('#war-roster-count')!.textContent;
+        const total = document.querySelectorAll('.war-kind').length;
+        if (!total || count !== `${total} / ${total}`) found.problems.push('War Table roster count is wrong');
+        if (innerWidth / innerHeight >= 2 && rule.bottom > body.bottom + 0.5) {
+          found.problems.push('War Table practice controls are below the fold');
+        }
+      }
       for (const issue of (await cardChecked(lab, 'warTable', false)).problems) found.problems.push(`${mode} ${issue}`);
     }
     // A longer rule used to push the entire bottom-anchored card up under the pointer.
@@ -64,8 +85,25 @@ const STATE: Steps = {
       const during = activeOpacity();
       await lab.step(14);
       if (!during || during >= 1 || activeOpacity() !== 1) found.problems.push('War Table selection did not fade in and settle');
+      const frame = () => boxOf(document.querySelector('#vcard')!);
+      const sizes = [frame()];
+      document.querySelector<HTMLButtonElement>('.war-mode[data-m="survival"]')!.click();
+      for (let i = 0; i < 20; i++) {
+        await lab.step(1);
+        sizes.push(frame());
+      }
+      for (const axis of ['width', 'height'] as const) {
+        const start = sizes[0][axis], end = sizes[sizes.length - 1][axis];
+        const lo = Math.min(start, end), hi = Math.max(start, end);
+        const middle = sizes.filter((s) => s[axis] > lo + 1 && s[axis] < hi - 1);
+        found.lines.push(`War Table ${axis} ${start.toFixed(1)} to ${end.toFixed(1)} via ${middle.length} frames`);
+        if (hi - lo > 6 && (middle.length < 2 || sizes.some((s) => s[axis] < lo - 1 || s[axis] > hi + 1))) {
+          found.problems.push(`War Table ${axis} jumped: ${sizes.map((s) => Math.round(s[axis])).join(' ')}`);
+        }
+      }
     } finally {
       await lab.reduceMotion(true);
+      document.querySelector<HTMLButtonElement>('.war-mode[data-m="challenge"]')!.click();
       document.querySelector<HTMLButtonElement>(`.war-chal[data-c="${first}"]`)!.click();
       await lab.step(4);
     }
@@ -79,8 +117,10 @@ const STATE: Steps = {
       const hint = boxOf(chip.querySelector('.wc-line')!);
       const time = boxOf(chip.querySelector('.wc-best')!);
       if (chip.classList.contains('done')) {
-        if (!time.width || title.height > icon.height * 1.5 || time.left < title.right || Math.abs(time.right - words.right) > 1
-          || Math.abs(time.top + time.height / 2 - title.top - title.height / 2) > 1 || time.bottom > hint.top + 1) {
+        const clock = boxOf(chip.querySelector('.wc-clock')!);
+        if (!time.width || title.height > icon.height * 1.5 || hint.height > icon.height || time.left <= Math.max(title.right, hint.right)
+          || time.right > outer.right || clock.width < 1 || clock.left <= time.left || clock.right > time.right + 0.5
+          || Math.abs(time.top + time.height / 2 - words.top - words.height / 2) > 1) {
           found.problems.push(`War Table best time misplaced for ${chip.getAttribute('data-c')}`);
         }
       } else if (time.width) found.problems.push('War Table showed a time for an uncleared challenge');
@@ -108,7 +148,7 @@ const STATE: Steps = {
       if (shifts[i] > 0.5) found.problems.push(line);
     });
     // Change only the lab hero's in-memory boards, then return to the unclaimed three-stone view.
-    const trials = G.profile.records.trials!, quest = G.profile.questChallenges;
+    const trials = trialsBefore, quest = G.profile.questChallenges;
     const sample = trials[trialKey('armoured', G.arena.biome)];
     try {
       for (const n of [0, 1, 5, CHALLENGE_IDS.length]) {
