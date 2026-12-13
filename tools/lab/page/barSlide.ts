@@ -2,6 +2,7 @@
 import { openPanels } from '../../../src/ui/menus';
 import { boxOf, type Lab, type Pictured, type Report } from './lab';
 import { closeVillageHud, openVillageHud } from './uiVillageHud';
+import { readOpaque } from './pixels';
 import { barWorkIn } from './barWork';
 
 function read() {
@@ -10,6 +11,35 @@ function read() {
   const row = boxOf(document.getElementById('bottombar')!);
   if (!a.width || !b.width || !row.width) throw new Error('No visible desktop skill bar in the yard');
   return { center: row.x + row.width / 2, gap: (b.left - a.right) / a.width };
+}
+
+// Include the bevel around Q. Take two samples straddling 350 ms by a thousandth of a
+// millisecond, so any remaining travel is well below one physical pixel.
+function potion() {
+  const q = boxOf(document.querySelector('#hotbar .slot:last-child')!);
+  const pad = q.width * 7 / 62;
+  return readOpaque({ left: q.left - pad, top: q.top - pad, width: q.width + 2 * pad, height: q.height + 2 * pad });
+}
+
+function changedPixels(a: ImageData, b: ImageData) {
+  if (a.width !== b.width || a.height !== b.height) return Infinity;
+  // Inset to the crest of the gold bevel. Outside its mitres and through its
+  // translucent shadow the grass behind the HUD moves as the camera turns.
+  let count = 0;
+  for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
+    const dx = (Math.min(x, a.width - 1 - x) + 0.5) * 76 / a.width;
+    const dy = (Math.min(y, a.height - 1 - y) + 0.5) * 76 / a.height;
+    if (Math.min(dx, dy) < 3.6 || dx + dy < 16) continue;
+    const i = 4 * (y * a.width + x);
+    if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) count++;
+  }
+  return count;
+}
+
+function tracker() {
+  const steps = boxOf(document.getElementById('training')!);
+  const map = boxOf(document.getElementById('minimap')!);
+  return { offset: steps.right - map.right, shown: steps.height > 0 && map.height > 0 && steps.top >= map.bottom };
 }
 
 export async function measureSlide(lab: Lab, canary: boolean): Promise<Report> {
@@ -23,6 +53,8 @@ export async function measureSlide(lab: Lab, canary: boolean): Promise<Report> {
     await lab.madeWhole();
     await lab.reduceMotion(canary);
     const start = read();
+    const home = tracker();
+    if (!home.shown) problems.push('Expected training steps under the minimap');
     const box = boxOf(document.getElementById('bottombar')!);
     const height = Math.min(innerHeight, Math.ceil(innerHeight - box.top) + 16);
     const clip = { x: 0, y: innerHeight - height, width: innerWidth, height };
@@ -30,12 +62,40 @@ export async function measureSlide(lab: Lab, canary: boolean): Promise<Report> {
     for (const open of [true, false]) {
       const samples = [read()];
       const paints = new Set<string>();
+      let before: ImageData | undefined;
+      let lostSteps = 0;
       openPanels(open ? 'inventory' : null);
       for (let i = 0; i < 32; i++) {
+        window.__labClock.frame = i === 21 ? 1000 / 60 - 0.001 : i === 22 ? 0.002 : 1000 / 60;
         const work = await barWorkIn(async () => { await lab.step(1); });
         for (const key of work.painted) if (key.startsWith('sculpt-')) paints.add(key);
         samples.push(read());
+        const step = tracker();
+        if (!step.shown || Math.abs(step.offset - home.offset) > 1) {
+          if (!lostSteps) lines.push('First missing tracker frame ' + i);
+          lostSteps++;
+        }
+        if (i === 21) before = potion();
+        if (i === 22 && before) {
+          const changed = changedPixels(before, potion());
+          lines.push((open ? 'Open' : 'Close') + ' Q pixels changed at rest: ' + changed);
+          if (changed) problems.push('Q changed at the end of the slide');
+        }
         moments.push(await lab.screenNow('slide' + String(index++).padStart(3, '0'), [], clip));
+      }
+      if (lostSteps) problems.push('Training steps lost the minimap for ' + lostSteps + ' frames');
+      if (open && !canary) {
+        moments.push(await lab.screenNow('trainingBesideBag'));
+        const button = document.getElementById('bb-toggle')!;
+        button.click();
+        await lab.step(20);
+        await lab.madeWhole();
+        const book = boxOf(document.getElementById('lo-book')!);
+        const steps = boxOf(document.getElementById('training')!);
+        if (!book.width || steps.bottom > book.top && steps.left < book.right) problems.push('Check book and training clearance');
+        moments.push(await lab.screenNow('bookBesideBag'));
+        button.click();
+        await lab.step(15);
       }
       const first = samples[0], last = samples[samples.length - 1];
       const direction = open ? 1 : -1;

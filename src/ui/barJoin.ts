@@ -1,5 +1,6 @@
-// The complete rails stay in the atlas. During the glide use two windows on the same
-// combat frame, with only the small section between their upright rims changing shape.
+// Keep both ends of the rail in the same atlas coordinates for the entire slide,
+// including rest. Swapping the cropped Q for another frame on the last tick
+// changed its bevel's lighting and subpixel alignment.
 import { Panel } from './kit/panel';
 import { BOOK_EXTRA, SLOT_FRAME, SLOT_GAP, slotsName, slotsWide } from './barPieces.ts';
 import type { SculptedPictures } from './barSculptArt';
@@ -10,21 +11,20 @@ export function makeJoin(layer: Panel, groups: number[], art: SculptedPictures) 
     art.show(panel, slotsName(groups, book));
     return panel.paintedUnshown(true);
   };
-  const combat = frame(layer, false);
-  const book = frame(layer, true);
   if (groups.length !== 2) {
+    const combat = frame(layer, false);
+    const book = frame(layer, true);
     return (clasp: number) => {
       combat.show(clasp < 0.5);
       book.show(clasp >= 0.5);
     };
   }
-  const moving = new Panel(layer, { position: 'absolute', inset: 0 }).paintedUnshown(true);
   const start = slotsWide([groups[0]]);
   const end = start + SLOT_GAP;
-  const left = new Panel(moving, {
+  const left = new Panel(layer, {
     position: 'absolute', inset: [0, 'auto', 0, 0], width: start, overflow: 'hidden',
   });
-  const right = new Panel(moving, {
+  const right = new Panel(layer, {
     position: 'absolute', inset: [0, 0, 0, 'auto'], width: slotsWide(groups) - end, overflow: 'hidden',
   });
   frame(left, false);
@@ -32,7 +32,7 @@ export function makeJoin(layer: Panel, groups: number[], art: SculptedPictures) 
   // Lap the crop onto the two opaque rims so fractional screen scales cannot open a hairline.
   const lap = 1;
   const crop = (open: boolean) => {
-    const panel = new Panel(moving, {
+    const panel = new Panel(layer, {
       position: 'absolute', inset: [0, 'auto', 0, start - lap],
     }, { keepsTexts: true });
     art.clasp(panel, slotsName(groups, open), start - lap, SLOT_GAP + 2 * lap + (open ? BOOK_EXTRA : 0));
@@ -42,11 +42,6 @@ export function makeJoin(layer: Panel, groups: number[], art: SculptedPictures) 
   const socket = crop(true);
 
   return (clasp: number) => {
-    const sliding = clasp > 0 && clasp < 1;
-    combat.show(!sliding && clasp < 0.5);
-    book.show(!sliding && clasp >= 0.5);
-    moving.show(sliding);
-    if (!sliding) return;
     const width = SLOT_GAP + 2 * lap + BOOK_EXTRA * clasp;
     diamond.style({ width });
     socket.style({ width });

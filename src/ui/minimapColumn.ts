@@ -18,6 +18,7 @@ import { G } from '../state';
 import { tunable } from '../core/tuning';
 import { BEZEL_BAND, BEZEL_BOX, BEZEL_DISK, BEZEL_OVER, bezelAt } from './minimapBezel';
 import { followZoomButtons, listenZoomWheel, makeZoomButtons, type ZoomButtons } from './minimapZoomButtons';
+import { barInBag } from './menus';
 import { minimapAside, roomBesideBag } from './minimapAside';
 
 const INK = '#e6dcc8';
@@ -180,7 +181,9 @@ function widthNow(): number {
 
 /** Whether the column stands beside the bag's open panel (minimapAside.ts): the bag open on a desktop and room
  *  for it there. */
-export const minimapBesideBag = (): boolean => roomBesideBag(widthNow());
+// Village visibility is decided before syncPractice writes #hud.bag. Read the open
+// panel itself here, or both map and checklist vanish on the first frame of I.
+export const minimapBesideBag = (): boolean => roomBesideBag(widthNow(), barInBag());
 
 /** The column placed across the window: at its corner, beside the bag's open panel or gliding between. */
 function placeAcross(c: Column, shown: boolean): void {
