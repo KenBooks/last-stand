@@ -11,7 +11,7 @@ const footer = () => document.querySelector('#pause .pb-build')!;
 const first = () => document.querySelector('#pause [data-pause-tab="controls"]')!;
 let sent = 0, top = 0, ready = false;
 const STATE: Steps = {
-  order: 398,
+  order: 39,
   async open(lab) {
     const before = kitSent();
     openPause('controls', false);
