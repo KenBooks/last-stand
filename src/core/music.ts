@@ -15,7 +15,7 @@ import sunlitBattle from '../audio/music/sunlit-battle.mp3?url';
 import cryptMotif from '../audio/music/crypt-motif.mp3?url';
 import merchantsCozySatchel from '../audio/music/merchants-cozy-satchel.mp3?url';
 import caveShaft from '../audio/music/cave-shaft-of-light.mp3?url';
-import cavePulse from '../audio/music/cave-deep-stone-pulse.mp3?url';
+import caveSiege from '../audio/music/cave-iron-crown-siege.mp3?url';
 import ruinsAwakening from '../audio/music/ruins-awakening.mp3?url';
 import chamberAwakening from '../audio/music/chamber-awakening.mp3?url';
 import ruinsWaiting from '../audio/music/ruins-waiting.mp3?url';
@@ -25,7 +25,7 @@ export const MUSIC_LEVEL = 0.32;
 const LEVEL = MUSIC_LEVEL;
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-deep-stone-pulse': cavePulse,
+  'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-iron-crown-siege': caveSiege,
   'ruins-awakening': ruinsAwakening, 'chamber-awakening': chamberAwakening, 'ruins-waiting': ruinsWaiting,
   'merchants-cozy-satchel': merchantsCozySatchel,
 };

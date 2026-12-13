@@ -9,7 +9,7 @@ their checks [`tools/lab/page/TRIALS.md`](../../tools/lab/page/TRIALS.md).
 The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 - `caveMusic.ts`: the Trials' music (`CAVE` in `data/music.ts`, from Kenneth's two pieces): The Shaft of Light in
-  the stone chamber, Deep Stone Pulse in the Guardian's Deep (faded as a fight's), both kept decoded while he's below
+  the stone chamber, Iron Crown Siege in the Guardian's Deep (faded as a fight's), both kept decoded while he's below
   and let go once he's back up, so neither is fetched before his first way down; their files are left out of the
   worker's install (`OPTIONAL` in `scripts/pwa.ts`) and kept once fetched. `musicWanted` in `main.ts` asks it first.
   `lab trialfight` reads them unfetched in the village and each heard where it plays (`--canary`: the chamber read

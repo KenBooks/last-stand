@@ -3,7 +3,7 @@
 // between its runs' waves, and one through each wave's fight.
 
 export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel'
-  | 'cave-shaft-of-light' | 'cave-deep-stone-pulse' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting';
+  | 'cave-shaft-of-light' | 'cave-iron-crown-siege' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting';
 
 /** Music heard inside Odo's Wares, with the village waiting at the door. */
 export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
@@ -33,8 +33,8 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   'crypt-motif': { loop: [2.7119, 106.6937] },
   // (The Shaft of Light: its harmony comes back 57.5 s on from 52 s; the piece's end cut)
   'cave-shaft-of-light': { loop: [54.504, 112.0169] },
-  // (Deep Stone Pulse: it comes back to sound as it did at 60.2 s, 64 beats on; the piece's end cut)
-  'cave-deep-stone-pulse': { loop: [62.6803, 98.2359] },
+  // (Iron Crown Siege: the opening plays once, then 96 beats loop. Keep six decimals to align the samples.)
+  'cave-iron-crown-siege': { loop: [58.314195, 94.313832] },
   // (The First Light Below: the ruins' waking, a cutscene cut to it, played once: game/ruinsWake.ts)
   'ruins-awakening': { loop: [0, 39.85], once: true },
   // (Awakening of the Stone: the stone chamber's waking, a cutscene cut to it, played once)
@@ -47,7 +47,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
 
 /** The Trials' tracks (game/caveMusic.ts): the stone chamber's, and the Guardian's Deep's through its fight. Their files
  *  are named `cave-` so the worker leaves them out of the install and keeps each once fetched (scripts/pwa.ts). */
-export const CAVE = { chamber: 'cave-shaft-of-light', deep: 'cave-deep-stone-pulse' } satisfies Record<string, TrackId>;
+export const CAVE = { chamber: 'cave-shaft-of-light', deep: 'cave-iron-crown-siege' } satisfies Record<string, TrackId>;
 /** The cutscenes' tracks (round 20, 21): the ruins' waking and the chamber's. Named `ruins-` and `chamber-` so the
  *  worker leaves them out of the install and keeps each once fetched, as the cave's (scripts/pwa.ts). */
 export const WAKE_MUSIC = { ruins: 'ruins-awakening', chamber: 'chamber-awakening' } satisfies Record<string, TrackId>;

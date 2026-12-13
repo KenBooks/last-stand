@@ -79,7 +79,7 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 | `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
 | `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
 | `cave-shaft-of-light.mp3` | The Shaft of Light | the Trials' stone chamber | `--from 52.004 --to 109.5169` | 54.504 to 112.0169 |
-| `cave-deep-stone-pulse.mp3` | Deep Stone Pulse | the Trial's fight in the Deep | `--from 60.180 --to 95.7359` | 62.6803 to 98.2359 |
+| `cave-iron-crown-siege.mp3` | Iron Crown Siege | the Trial's fight in the Deep | `--from 56.314 --to 92.3138 --crossfade 1.5` | 58.314195 to 94.313832 |
 | `ruins-waiting.mp3` | Glass-Bedded Ruins | by the open ruins, before he goes down | `--from 9.1 --to 23.6` | 11.4629 to 21.8393 |
 
 - **Merchant's Cozy Satchel** uses the supplied MP3 decoded to 44.1 kHz stereo PCM16. The opening strings
@@ -96,11 +96,11 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 
 - **The Shaft of Light:** its harmony comes back 57.5 s on from 52 s (alike 0.69; its onsets don't line up there,
   so the seam is a 2 s equal-power crossfade, -37 dB under the music). Its last 38 s are cut.
-- **Deep Stone Pulse:** it comes back to sound as it did at 60.2 s, 64 beats on (alike 0.83, onsets 0.94); the
-  longer loop it has (24.6 to 111.3 s) made a track of 1.78 MB, over the cave's 1.4 to 1.6. Its last 24 s are cut.
-- **The cave's two were levelled before they were made** (each piece through ffmpeg's `volume`, +0.8 dB and -2.2 dB):
-  made as they were, the pulse was 2.2 dB louder than the other tracks and the shaft 0.4 dB under the quietest.
-  They're named `cave-` so the worker leaves them out of the install (`OPTIONAL` in `scripts/pwa.ts`).
+- **Iron Crown Siege** plays its build once and loops 96 beats of the orchestral section. The 1.5 s crossfade
+  ends half a second before the join. Keep six decimals from the beat grid (56.314195 and 92.313832 s before
+  adding 2 s). Rounding the printed end to four decimals puts the seam one sample off and fails `seam`.
+- The cave tracks were levelled with ffmpeg before encoding (+0.8 dB for The Shaft of Light and -1.9 dB for
+  Iron Crown Siege, decoded from the supplied MP3 to 44.1 kHz 24-bit PCM). They're named `cave-` so the worker leaves them out of the install (`OPTIONAL` in `scripts/pwa.ts`).
 
 `npm run check:music` checks every track's files on each PR, in under a second: what `make` wrote is all there,
 laid out, coded and named as `make` writes it, and matches `TRACKS` and the table above. It reads headers alone, so
