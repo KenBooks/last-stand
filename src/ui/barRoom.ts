@@ -48,7 +48,17 @@ export function barFit(bag: boolean, room: number): number {
 
 /** The touch bars' width (px: `--touch-bar`). */
 export function touchBarWidth(): number {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--touch-bar')) || TOUCH.w;
+  const width = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--touch-bar')) || TOUCH.w;
+  // The touch row shares this edge with the meters. At tablet scale the
+  // village's Bag and Map can reach the numbers in a narrow window.
+  if (document.body.classList.contains('village-row') && innerWidth < 900) {
+    const row = document.getElementById('touch-village');
+    if (row && !row.classList.contains('between-waves')) {
+      const room = (row.getBoundingClientRect().left - 18) / (uiScales.touch || 1) - 54;
+      return Math.min(width, Math.max(110, Math.floor(room)));
+    }
+  }
+  return width;
 }
 
 /** the window the bag's room was last read for (its size and the lobby's scale; none with the bag shut), and how

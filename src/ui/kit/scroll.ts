@@ -38,6 +38,12 @@ export function scrollRoom(panel: Panel): number {
 /** Whether the last finger's press dragged a scrolling panel: its lift presses nothing (`press.ts`). */
 export const pressDragged = uiFingerDragged;
 
+/** Let a zoomable scroller claim Ctrl+wheel before the engine consumes it. */
+const zoomers = new Set<(event: WheelEvent) => boolean>();
+export function onZoomWheel(handle: (event: WheelEvent) => boolean): void {
+  zoomers.add(handle);
+}
+
 /** The page's events told to the engine as this module loads, before the panels' presses (`press.ts`), so what the
  *  engine takes (a bar's press, a handle's drag, the wheel over a scroller) goes no further; the tooltips are held
  *  off while a thumb or a handle is dragged. The kit's own forwarded copies aren't the pointer's, and aren't told. */
@@ -46,6 +52,13 @@ function listen(): void {
   const told = (e: Event): void => {
     // (a field's blur is captured here too: the window's alone is the mouse gone)
     if (e.type === 'blur' && e.target !== window) return;
+    if (e.type === 'wheel' && (e as WheelEvent).ctrlKey) {
+      for (const zoom of zoomers) if (zoom(e as WheelEvent)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
     if (e.isTrusted && uiInput(e)) holdTooltips(uiHolding() === 1);
   };
   for (const type of ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'blur']) {

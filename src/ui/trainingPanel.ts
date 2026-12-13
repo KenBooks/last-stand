@@ -5,6 +5,8 @@
 // short screen). It was `#training`, styled by `_training.scss` and `_responsive.scss`. The page's `#training` stays,
 // out of sight (`.kit-mirror`): `training.ts` writes it as before (its classes, its steps, where it floats), and the
 // panels here follow it each frame.
+import { engraving } from './gearTrim';
+import { fern, metal } from './bookArt';
 import { Panel, onFrame, type Scaled } from './kit/panel';
 import { pressable, standIn } from './kit/press';
 import { input } from '../core/input';
@@ -14,7 +16,6 @@ import type { Shadow, TextStyle } from './overlay/paint';
 import { shownOnPage } from './kit/shownOnPage';
 
 const HIGHLIGHT = '#f0c860';
-const ACCENT = '#e2c07e';
 /** its words' shadow, read over the world with no panel behind them (`#training`'s text-shadow) */
 const SHADE: Shadow[] = [
   { x: 0, y: 1, blur: 1, color: '#000' }, { x: 0, y: 0, blur: 2, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' },
@@ -27,10 +28,13 @@ const LATER: TextStyle = { ...STEP, size: 13, color: '#cfc5ad' };
 const DO: TextStyle = { ...STEP, weight: 700, color: '#ffe7b0' };
 const WHY: TextStyle = { ...STEP, size: 13, italic: true, color: '#e2d6ba' };
 const FINISHED: TextStyle = { face: 'body', size: 14, italic: true, color: '#ffe7b0', shadows: SHADE };
-const SKIP: TextStyle = { face: 'body', size: 13, underline: true, color: '#fbf3e0', shadows: SHADE };
+const SKIP: TextStyle = { face: 'body', size: 13, italic: true, underline: true, color: '#ffe7b0', shadows: SHADE };
 /** the screens' heights (css px) the page's rules change it at */
 const SHORT_PX = 520;
 const SHORTER_PX = 340;
+// A short landscape window can still have the full-size map. Keep the
+// remaining steps below it clear of the top of the touch skill arc.
+const compactColumn = () => input.touchMode && innerHeight <= 600;
 
 /** A step as the page has it: its words (a line each), whether it's done or the one to take now. */
 interface Step { lines: { cls: string; text: string }[]; done: boolean; now: boolean }
@@ -44,8 +48,10 @@ interface Drawn {
   tour: boolean;
   /** its share of its size: the minimap's column's on the shortest screens, where it stands in it */
   zoom: number;
+  compact: boolean;
   root: Panel;
   title: Panel;
+  count: Panel;
   steps: Panel;
   stepsKey: string;
   finished: Panel;
@@ -74,20 +80,48 @@ function stepsOf(list: HTMLElement): Step[] {
   });
 }
 
-/** the tick's picture's size (px), from the box's outer corner: it reaches past the box's right edge, as CSS's did */
-const TICK_PX = 16;
+function diamond(c: CanvasRenderingContext2D, step: Step) {
+  const path = new Path2D('M10 2L18 10L10 18L2 10Z');
+  c.fillStyle = step.done ? '#542700' : '#100d0c';
+  c.fill(path);
+  c.lineWidth = 1.25;
+  c.strokeStyle = step.done || step.now ? HIGHLIGHT : metal(c, 20, 20);
+  if (step.done || step.now) {
+    c.shadowBlur = 5;
+    c.shadowColor = '#ff8c14';
+  }
+  c.stroke(path);
+  if (step.done) {
+    c.strokeStyle = '#fff7c8';
+    c.lineWidth = 1.8;
+    c.stroke(new Path2D('M6 9L10 13L19 4'));
+  }
+}
 
-/** A box's tick: CSS's 5 by 9 px box with its right and bottom borders, turned 40 degrees, from the box's corner. */
-function paintTick(c: CanvasRenderingContext2D): void {
-  c.strokeStyle = ACCENT;
-  c.lineWidth = 2;
-  c.lineCap = 'butt';
-  c.lineJoin = 'miter';
-  c.beginPath();
-  c.moveTo(1.6, 6.1);
-  c.lineTo(6.6, 10.3);
-  c.lineTo(13.3, 2.2);
-  c.stroke();
+function shade(c: CanvasRenderingContext2D) {
+  const bg = c.createLinearGradient(0, 0, 0, 120);
+  for (const [at, opacity] of [[0, 0], [0.1, 0.76], [0.65, 0.58], [0.92, 0.62], [1, 0]]) {
+    bg.addColorStop(at, 'rgba(8,6,4,' + opacity + ')');
+  }
+  c.fillStyle = bg;
+  c.fillRect(0, 0, 120, 120);
+  c.globalCompositeOperation = 'destination-in';
+  const edge = c.createLinearGradient(0, 0, 120, 0);
+  for (const t of [0, 0.15, 0.85, 1]) edge.addColorStop(t, t === 0 || t === 1 ? 'transparent' : 'black');
+  c.fillStyle = edge;
+  c.fillRect(0, 0, 120, 120);
+}
+
+function titleRule(c: CanvasRenderingContext2D) {
+  engraving(c, 222, 20, false);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(side < 0 ? 19 : 203, 20);
+    c.scale(side * 0.65, 0.65);
+    c.rotate(-0.52);
+    fern(c, 32);
+    c.restore();
+  }
 }
 
 /** Where the tracker stands beside the minimap, under the village's touch buttons: from the column's right edge, by
@@ -104,8 +138,9 @@ function rootFor(place: Place, tour: boolean, z: number): Panel {
   if (place === 'column' || place === 'beside') {
     const column = minimapColumnPanels();
     const width = (tour ? (place === 'beside' ? 250 : 300) : 250) * z;
-    const padding = (tour && place === 'beside' ? [4, 8, 4, 8] : [10, 14, 8, 14]).map((n) => n * z) as [number,
-      number, number, number];
+    const pad = place === 'column' && compactColumn() ? [0, 10, 0, 10]
+      : tour && place === 'beside' ? [4, 8, 4, 8] : [10, 14, 8, 14];
+    const padding = pad.map(n => n * z) as [number, number, number, number];
     if (place === 'column' || !column) {
       const margin = [10 * z, 6 * z, 0, 0] as [number, number, number, number];
       return new Panel(column?.below ?? null, { width, padding, margin, direction: 'column' }, {}, scaled);
@@ -131,15 +166,32 @@ function build(place: Place, tour: boolean, z: number): Drawn {
   // (out of the column too, its lines stay painted while the bag hides it: `minimapColumn.ts`)
   root.paintedUnshown(true);
   // (a text's words are drawn across its box: stretched across the column they stretched with it)
-  const title = new Panel(root, { alignSelf: 'start' });
+  const compact = place === 'column' && compactColumn();
+  const ornate = !tour && place === 'column';
+  if (place !== 'foot') {
+    new Panel(root, { position: 'absolute', inset: [-10 * z, -10 * z, -10 * z, -10 * z] })
+      .picture('training-shade', 120, 120, shade, true);
+  }
+  const head = new Panel(root, { direction: 'row', alignItems: 'center', justify: 'between',
+    padding: ornate ? [0, 21 * z] : 0 });
+  if (ornate) {
+    new Panel(head, { position: 'absolute', inset: [0, 0, 'auto', 0], height: 24 * z })
+      .picture('training-rule', 222, 24, titleRule, true);
+  }
+  const title = new Panel(head, { shrink: 1 });
+  const count = new Panel(head);
   const steps = new Panel(root, {
-    direction: 'column', gap: 5 * z, margin: place === 'foot' ? 0 : [8 * z, 0, 6 * z, 0],
+    direction: 'column', gap: compact ? 0 : 5 * z, margin: place === 'foot' || compact ? 0 : [8 * z, 0, 6 * z, 0],
   });
   const finished = new Panel(root, { margin: [6 * z, 0, 0, 0] });
-  const skip = new Panel(root, { alignSelf: 'start', padding: 4 * z });
+  if (ornate && !compact) {
+    new Panel(root, { height: 6 * z, margin: [-3 * z, 0, 0, 0] })
+      .picture('training-end', 222, 10, c => engraving(c, 222, 5), true);
+  }
+  const skip = new Panel(root, { alignSelf: ornate ? 'center' : 'start', padding: 4 * z });
   pressable({ panel: skip, mirror: page!.skip });
   standIn(page!.root, root);
-  return { place, tour, zoom: z, root, title, steps, stepsKey: '', finished, skip };
+  return { place, tour, compact, zoom: z, root, title, count, steps, stepsKey: '', finished, skip };
 }
 
 /** A step's line panels in `li` (a wrapped text each), its style as the page's class gives it. */
@@ -162,27 +214,17 @@ function followSteps(d: Drawn, steps: Step[], short: boolean): void {
   d.stepsKey = key;
   for (const child of d.steps.inside) child.remove();
   const foot = d.place === 'foot';
+  if (!d.tour) {
+    d.count.say(steps.filter(s => s.done).length + '/' + steps.length, zoomed({ ...TITLE, spacing: 0, size: 14 }, d.zoom));
+  }
   for (const step of steps) {
     // (on a short screen what's done goes, and a station shows the step to take now alone)
-    if (short && (step.done || (d.tour && !step.now)) && d.place !== 'column') continue;
+    if ((d.compact || (short && d.place !== 'column')) && (step.done || (d.tour && !step.now))) continue;
     const z = d.zoom;
     const li = new Panel(d.steps, { direction: 'row', padding: [0, 0, 0, foot ? 0 : 22 * z], alignSelf: 'stretch' });
     if (!foot) {
-      // (its shadow, CSS's outer box-shadow, a dark ring round it: a panel's shadow is drawn under its see-through
-      // fill too, and the boxes read black)
-      const ring = new Panel(li, { position: 'absolute', inset: [z, 'auto', 'auto', -z], width: 14 * z,
-        height: 14 * z, border: z }, { border: 'rgba(0,0,0,.55)', radius: 3 * z });
-      const box = new Panel(ring, { width: 12 * z, height: 12 * z, border: z }, {
-        border: step.now ? HIGHLIGHT : '#e8d9b4', radius: 2 * z, fill: 'rgba(0,0,0,.45)',
-      });
-      if (step.done) {
-        const tick = TICK_PX * z;
-        new Panel(box, { position: 'absolute', inset: [-z, 'auto', 'auto', -z], width: tick, height: tick })
-          .picture(`tick ${z}`, tick, tick, (c) => {
-            c.scale(z, z);
-            paintTick(c);
-          });
-      }
+      new Panel(li, { position: 'absolute', inset: [-z, 'auto', 'auto', -3 * z], width: 20 * z, height: 20 * z })
+        .picture('training-mark-' + step.done + step.now, 20, 20, c => diamond(c, step), true);
     }
     sayLines(li, step, d, foot);
   }
@@ -197,7 +239,8 @@ function follow(): void {
   const tour = root.classList.contains('tour');
   // (in the minimap's column, its zoom: the shortest screen's)
   const zoom = place === 'column' || place === 'beside' ? minimapZoom() : 1;
-  if (drawn && (drawn.place !== place || drawn.tour !== tour || drawn.zoom !== zoom || drawn.root.gone)) {
+  if (drawn && (drawn.place !== place || drawn.compact !== (place === 'column' && compactColumn())
+    || drawn.tour !== tour || drawn.zoom !== zoom || drawn.root.gone)) {
     drawn.root.remove();
     drawn = null;
   }
@@ -212,6 +255,7 @@ function follow(): void {
   const foot = place === 'foot';
   d.title.show(!foot);
   d.title.say(page.title.textContent ?? '', zoomed(TITLE, zoom));
+  d.count.show(pending && !tour && !foot);
   d.steps.show(pending);
   followSteps(d, stepsOf(page.steps), innerHeight <= SHORT_PX);
   d.finished.show(!pending);

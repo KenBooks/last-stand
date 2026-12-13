@@ -1,0 +1,115 @@
+// Resolve by base so a trade or inspection can also show another hero's gear.
+// The SVG remains available for new bases and offline cache misses.
+import mage from './gear-mage.webp?url';
+import ranger from './gear-ranger.webp?url';
+import warrior from './gear-warrior.webp?url';
+import shared from './gear-shared.webp?url';
+import heroes from './gearPortraits.webp?url';
+import { SCHOOLS } from '../data/schools';
+import type { Item, School } from '../types';
+
+function atlas(url: string, columns: number, bases: string[]) {
+  return bases.map((base, i) => ({ base, url, x: (i % columns) * 144, y: Math.floor(i / columns) * 144 }));
+}
+
+const tiles = [
+  ...atlas(warrior, 5, [
+    'Sword', 'Axe', 'Mace', 'Greatsword', 'Greataxe',
+    'Maul', 'Shield', 'Buckler', 'Helm', 'Greathelm',
+    'Cuirass', 'Hauberk', 'Gauntlets',
+  ]),
+  ...atlas(ranger, 4, [
+    'Hunting Bow', 'Recurve Bow', 'Longbow', 'Scout Cap',
+    'Trailcoat', 'Trail Charm', 'Bowguards',
+  ]),
+  ...atlas(mage, 6, [
+    'Staff', 'Scepter', 'Wand', 'Rod', 'Spire', 'Orb',
+    'Tome', 'Focus', 'Codex', 'Lantern', 'Hood', 'Circlet',
+    'Cowl', 'Crown', 'Mask', 'Gloves', 'Robes', 'Vestments',
+    'Mantle', 'Raiment', 'Garb', 'Wraps',
+  ]),
+  ...atlas(shared, 5, [
+    'Grips', 'Handguards', 'Amulet', 'Pendant', 'Talisman',
+    'Choker', 'Ring', 'Band', 'Signet', 'Loop',
+  ]),
+];
+const offsets = new Map(tiles.map(({ base }, i) => [base, i]));
+const portraits = ['mage', 'warrior', 'ranger'];
+const sheets = new Map<string, HTMLImageElement>();
+const cutouts = new Map<string, HTMLCanvasElement>();
+
+/** The lab checks the actual decoded item sheets, including those opened during warm-up. */
+export function loadedItemSheets(): string[] {
+  return Object.entries({ mage, ranger, warrior, shared })
+    .filter(([, url]) => sheets.get(url)?.naturalWidth).map(([name]) => name);
+}
+
+export function gearTag(item: Item): string {
+  const i = offsets.get(item.base);
+  return i === undefined ? '' : ' data-art="' + i + '"'
+    + (item.school ? ' data-school="' + item.school + '"' : '');
+}
+
+// The school crystals were painted violet. Preserve their highlights and the
+// metal around them. This runs once per shape and school, never per item.
+function crystal(c: CanvasRenderingContext2D, side: number, school: School) {
+  const image = c.getImageData(0, 0, side, side);
+  const pixels = image.data;
+  const rgb = SCHOOLS[school].color;
+  const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    const violet = Math.min(b - g, r - g);
+    if (violet <= 4) continue;
+    const mix = Math.min(1, (violet - 4) / 25);
+    for (let j = 0; j < 3; j++) {
+      const lit = g + (Math.max(r, b) - g) * channels[j] / 255;
+      pixels[i + j] += (lit - pixels[i + j]) * mix;
+    }
+  }
+  c.putImageData(image, 0, 0);
+}
+
+export function gearArt(svg: SVGSVGElement, wait: (loading: Promise<void>) => void) {
+  const portrait = svg.classList.contains('doll');
+  if (!portrait && !svg.dataset.art) return;
+  const i = portrait ? portraits.indexOf(svg.dataset.class ?? '') : Number(svg.dataset.art);
+  if (i < 0 || !Number.isInteger(i) || (!portrait && i >= tiles.length)) return;
+  const school = svg.dataset.school as School | undefined;
+  const key = (portrait ? 'portrait-' : 'item-') + i + (school ?? '');
+  const ready = cutouts.get(key);
+  if (ready) return { key, image: ready };
+  const url = portrait ? heroes : tiles[i].url;
+  let sheet = sheets.get(url);
+  if (!sheet) {
+    sheet = new Image();
+    sheets.set(url, sheet);
+    sheet.src = url;
+    wait(sheet.decode().catch(() => {}));
+  }
+  if (!sheet.complete) return { key, image: null };
+  if (!sheet.naturalWidth) return;
+  const tile = document.createElement('canvas');
+  const w = tile.width = portrait ? 384 : 144;
+  const h = tile.height = portrait ? 576 : 144;
+  const c = tile.getContext('2d', { willReadFrequently: true });
+  if (!c) return;
+  if (portrait) {
+    // The mantle extends a little beyond the warrior's third.
+    const cuts = [0, 360, 785, 1152];
+    const width = cuts[i + 1] - cuts[i];
+    c.drawImage(sheet, cuts[i], 0, width, h, (w - width) / 2, 0, width, h);
+    const fade = c.createLinearGradient(0, h * 0.45, 0, h);
+    fade.addColorStop(0, '#000');
+    fade.addColorStop(1, 'transparent');
+    c.globalCompositeOperation = 'destination-in';
+    c.fillStyle = fade;
+    c.fillRect(0, 0, w, h);
+  } else {
+    const { x, y } = tiles[i];
+    c.drawImage(sheet, x + 0.5, y + 0.5, w - 1, h - 1, 2, 2, w - 4, h - 4);
+    if (school && SCHOOLS[school]) crystal(c, w, school);
+  }
+  cutouts.set(key, tile);
+  return { key, image: tile };
+}

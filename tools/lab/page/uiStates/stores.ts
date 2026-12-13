@@ -4,6 +4,7 @@
 // at least a row of cells tall; by I alone the stash must not show. Shift-right-click transfers between the stores;
 // right-click swaps an item with equipped gear even when the source store is full. Its canary pushes the stash's grid down out of the panel, which must be
 // found. Every box is read where it's drawn (`boxOf`, `seenOf`): the engine draws the panel, the page's out of sight.
+import { readCookie } from '../../../../src/core/cookies';
 import { G } from '../../../../src/state';
 import { RUN } from '../../../../src/data/balance';
 import { RARITIES, SLOTS } from '../../../../src/data/items';
@@ -122,6 +123,68 @@ async function swapsAtCapacity(lab: Lab, problems: string[]): Promise<void> {
   }
 }
 
+/** Use the actual wheel, buttons and drawn rows. A count inferred from the setting
+ * alone missed cells that wrapped early or never resized on the screen. */
+async function zoom(lab: Lab, lines: string[], problems: string[]) {
+  const cells = (id: string) => [...element('#' + id).children].map(boxOf);
+  const across = (id: string) => {
+    const boxes = cells(id);
+    return boxes.filter(r => Math.abs(r.y - boxes[0].y) < 1).length;
+  };
+  const columns = across('inventory');
+  const first = cells('inventory');
+  const before = first[0].width;
+  const wrapping = columns - 1;
+  const count = element('#inventory-count');
+  const buttons = ['#store-smaller', '#store-larger', '#stash-filter-btn'].map(id => boxOf(element(id)));
+  if (buttons.some(b => Math.max(Math.abs(b.width - b.height), Math.abs(b.y - buttons[0].y),
+    Math.abs(b.width - buttons[0].width)) > 0.5)) problems.push('stores: misaligned header buttons');
+  const full = count.textContent;
+  count.textContent = '(9/40)';
+  await lab.step(2);
+  if (Math.abs(cells('inventory')[0].y - first[0].y) > 0.5) problems.push('stores: count moves the grid');
+  count.textContent = full;
+  await lab.step(2);
+  const path: typeof first = [];
+  const sizes: number[] = [];
+  const counts = (expected: number) => {
+    for (const id of ['inventory', 'stash']) {
+      const actual = across(id);
+      if (actual !== expected) problems.push(id + ': expected ' + expected + ' columns, got ' + actual);
+    }
+  };
+  const wheel = async (id: string, delta: number) => {
+    await lab.wheel(middleOf(element('#' + id + ' .sitem')), delta, true);
+    for (let i = 0; i < 18; i++) {
+      await lab.step(1);
+      if (delta < 0) {
+        const row = cells('inventory');
+        sizes.push(row[0].width);
+        path.push(row[wrapping]);
+      }
+    }
+  };
+  await wheel('inventory', -100);
+  counts(columns - 1);
+  const large = sizes[sizes.length - 1];
+  const moving = sizes.filter(n => n > before + 0.1 && n < large - 0.1).length;
+  const from = first[wrapping], to = path[path.length - 1];
+  if (!path.some(r => r.x > to.x + 1 && r.x < from.x - 1 && r.y > from.y + 1 && r.y < to.y - 1)) {
+    problems.push('stores: the wrapping slot jumped between rows');
+  }
+  if (moving < 4 || large <= before) problems.push('stores: no animated resize ' + sizes.map(n => n.toFixed(1)));
+  if (readCookie('last-stand-store-zoom') !== '-1') problems.push('stores: zoom not saved');
+  await wheel('stash', 100);
+  counts(columns);
+  await lab.clickOn(element('#store-smaller'));
+  await lab.step(18);
+  counts(columns + 1);
+  await lab.clickOn(element('#store-larger'));
+  await lab.step(18);
+  counts(columns);
+  lines.push('  stores: ' + columns + ' columns, ' + moving + ' intermediate widths, Ctrl+wheel and both buttons');
+}
+
 const STATE: Steps = {
   order: 31,
   async open(lab) {
@@ -151,6 +214,13 @@ const STATE: Steps = {
     if (canary) unplant = await plantLayout(lab, element('#stash'), { down: PLANT_DOWN });
     const lines: string[] = [];
     const problems: string[] = [];
+    const art = Object.values(import.meta.glob<{ loadedItemSheets?(): string[] }>(
+      '../../../../src/ui/gearArt.ts', { eager: true }))[0];
+    const loaded = art?.loadedItemSheets?.();
+    if (loaded) {
+      lines.push('  item sheets decoded: ' + loaded.join(', '));
+      if (!loaded.includes(G.player.cls.id) || !loaded.includes('shared')) problems.push('stores: missing item art');
+    }
     const panel = boxOf(element('.menu-right'));
     const drawn = [...gridProblems('inventory', panel), ...gridProblems('stash', panel)];
     const carried = boxOf(element('#inventory')), chest = boxOf(element('#stash'));
@@ -162,6 +232,12 @@ const STATE: Steps = {
       + `in a panel of ${panel.height.toFixed(0)}`);
     await unplant?.();
     unplant = null;
+    if (!canary && document.getElementById('store-smaller')) {
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      await lab.reduceMotion(false);
+      try { await zoom(lab, lines, problems); }
+      finally { await lab.reduceMotion(reduced); }
+    }
     // Shift-right-click moves the same item across and back.
     const p = G.profile;
     const transferred = p.inventory[0];

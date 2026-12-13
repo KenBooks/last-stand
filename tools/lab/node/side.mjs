@@ -330,9 +330,9 @@ async function touchOf(page, type, points) {
  * `y` (css px). The browser's own handling follows from it, as a player's click: its mouse and pointer events, and the
  * focus it moves.
  */
-async function mouseOf(page, type, x, y, deltaY = 0, button = 'left', buttons = undefined) {
+async function mouseOf(page, type, x, y, deltaY = 0, button = 'left', buttons = undefined, ctrl = false) {
   const devtools = await devtoolsOf(page);
-  const wheel = type === 'mouseWheel' ? { deltaX: 0, deltaY } : {};
+  const wheel = type === 'mouseWheel' ? { deltaX: 0, deltaY, modifiers: ctrl ? 2 : 0 } : {};
   const fields = buttonFields(type, button, buttons);
   await devtools.send('Input.dispatchMouseEvent', { type, x, y, ...fields, ...wheel });
 }
@@ -829,7 +829,7 @@ export class Side {
     // (a probe's `lab.touch`: a finger on the touch controls, which no scripted input reaches)
     await page.exposeFunction('__labTouch', (type, points) => touchOf(page, type, points));
     // (a probe's `lab.click` and `lab.press`: the browser's own handling of a click and a key, its focus with them)
-    const mouse = (type, x, y, deltaY, button, buttons) => mouseOf(page, type, x, y, deltaY, button, buttons);
+    const mouse = (type, x, y, deltaY, button, buttons, ctrl) => mouseOf(page, type, x, y, deltaY, button, buttons, ctrl);
     await page.exposeFunction('__labMouse', mouse);
     await page.exposeFunction('__labKey', (type, key) => keyOf(page, type, key));
     // (a probe's `lab.type`: text put in the focused field as a paste or a phone's keyboard puts it, its input events too)

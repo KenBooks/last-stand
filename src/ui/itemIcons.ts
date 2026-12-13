@@ -3,6 +3,7 @@
 // icon is a small string of shapes. Gems and glows take the item's rarity color.
 import { RARITIES, SLOT_INFO } from '../data/items';
 import { rarityOf, basesFor } from '../loot/items';
+import { gearTag } from './gearArt';
 import { schoolCss } from '../data/schools';
 import type { ClassDef, Item, RarityId, School, Slot } from '../types';
 
@@ -301,7 +302,7 @@ function hash(s: string): number {
 export function itemIconSVG(item: Item): string {
   const draw = DRAW[item.base] ?? DRAW[SLOT_INFO[item.slot].bases[0]];
   const cloth = CLOTHS[hash(item.id) % CLOTHS.length];
-  return `<svg class="item-icon" viewBox="0 0 64 64" aria-hidden="true"><g filter="url(#icoShadow)">${draw(item.school ?? item.rarity, cloth)}</g></svg>`;
+  return `<svg class="item-icon"${gearTag(item)} viewBox="0 0 64 64" aria-hidden="true"><g filter="url(#icoShadow)">${draw(item.school ?? item.rarity, cloth)}</g></svg>`;
 }
 
 /** An item's icon as an SVG of its own, `px` square, its gradients and filters inside it: drawn as an image (a label

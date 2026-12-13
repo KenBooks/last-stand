@@ -18,16 +18,19 @@ export type SheetText = Partial<RunStyle> & { align?: 'start' | 'center' | 'end'
  *  changes as what it shows does, and how it's painted (px of the art). */
 export interface Painted {
   key: string;
+  /** Identical paint across cells with this key can use a single atlas slot. */
+  shared?: boolean;
   paint: Paint;
   /** the size it's painted at (px), stretched over its box: a smooth gradient over the whole screen painted small
    *  (the hero selection's shade), its box's own size where none */
   size?: [number, number];
 }
 
-/** A mark over a corner of a box: where it stands (its inset, px), and a dot (its side and fill) or a glyph. */
+/** A mark drawn above the contents of a box. Percentage insets track the box as it resizes. */
 export interface Mark {
   inset: PanelStyle['inset'];
   dot?: { side: number; fill: string };
+  picture?: Painted & { size: [number, number] };
   /** a bar down the box, this wide, in its element's colour (a side's border of another colour: `border-left: 3px
    *  solid var(--cc)`, a save's hero in his class's accent) */
   bar?: { width?: Length; height?: number; fill: string | ((element: Element) => string) };
@@ -89,7 +92,7 @@ export interface Rule {
   /** the ornamented frame's line and corner brackets inside it (`::before` with `corner-brackets`) */
   brackets?: boolean;
   /** an SVG in it drawn as a picture this size (px), as its stylesheet paints it */
-  picture?: Dyn<[number, number]>;
+  picture?: Dyn<[number, number, 'stretch'?]>;
   /** small marks laid over its corners (CSS's `::before` and `::after` boxes: a new item's dot, a better one's ▲) */
   marks?: Dyn<Mark[]>;
   /** its picture turned this far (degrees, clockwise: CSS's `transform: rotate()` on an icon) */
@@ -258,7 +261,7 @@ export interface Gathered {
   ring?: string;
   outline?: Outline | null;
   brackets: boolean;
-  picture?: [number, number];
+  picture?: [number, number, 'stretch'?];
   marks: Mark[];
   turn: number;
   paint?: Rule['paint'];

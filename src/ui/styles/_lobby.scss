@@ -118,7 +118,11 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 .sitem:hover > .item-icon, .eslot:hover { filter: brightness(1.5); }
 :is(#equip, .hs-equip) .eslot { background: radial-gradient(circle, rgba(28,26,28,.6), rgba(10,9,10,.5)); }
 .sitem.new::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--highlight); box-shadow: 0 0 6px var(--highlight); }
-.sitem.up::before { content: '▲'; position: absolute; left: 2px; bottom: 0; font-size: 9px; color: #4cff6a; }
+.sitem.up::before {
+  content: ''; position: absolute; left: 7%; bottom: 9%; width: 19%; height: 16%;
+  clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+  background: linear-gradient(90deg, #70ff91 50%, #0fb958 50%);
+}
 .eslot.droppable { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 14px rgba($highlight, .5) !important; animation: lowpulse .5s infinite alternate; }
 .eslot.over { filter: brightness(1.8); }
 // (an item dragged lights each grid that takes it, its own too: the grid, never each cell; the kit draws it as

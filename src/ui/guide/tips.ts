@@ -91,7 +91,7 @@ export const TIPS_PAGES: Tip[] = [
   {
     id: 'items', title: 'Items and the lobby floor',
     html: () => points('', [
-      `Open the inventory with I (or the Bag button on touch): what you wear, and the ${RUN.stores.inventory} items you carry. Banked spoils come here first. Hover an item to compare it with what you wear; click or right-click (or tap, then Equip) to put it on and swap it with what you wear, and click what you wear to take it off.`,
+      `Open the inventory with I (or the Bag button on touch): what you wear, and the ${RUN.stores.inventory} items you carry. Banked spoils come here first. Use − and + above the grid, or hold Ctrl and scroll over either store, to change how many items fit in a row. Both stores remember the size on this device. Hover an item to compare it with what you wear; click or right-click (or tap, then Equip) to put it on and swap it with what you wear, and click what you wear to take it off.`,
       'To get rid of an item, <b>drag it out onto the floor</b>, Shift-click it, or tap it and press Drop. It lands on the ground in the lobby.',
       `Changed your mind? Click its name on the floor to pick it up again: the time after its name is how long it has left. <b class="red">Anything left on the floor is gone after ${LASTS / 60} minutes, or once a run starts.</b>`,
       'More than 5 items lying together fold into one plate: <b>N items</b>, the best power among them and how many of each rarity. Click anywhere on it to show every name, or a rarity to show that rarity\'s alone (several at once); the pouch at its left picks them all up, the best first, as many as your inventory has room for (on touch, tap it twice). The time beside its title, in that item\'s colour, is when the next one is gone.',

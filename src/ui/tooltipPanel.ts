@@ -3,10 +3,11 @@
 // out and placed as before (`tooltip.ts`: its flip and clamp read its size), painting nothing (`.kit-ghost`), and the
 // cards are drawn where it stands, over every other of the kit's screens (made after them). Sizes are px of the lobby's
 // scale (its cards' `zoom: var(--ui)`).
+import { itemFrame, slotTrim } from './gearTrim';
 import { Panel, LAYERS, layer } from './kit/panel';
 import { SheetTree, type Sheet } from './kit/sheet';
 import { CONTROLS } from './controlsSheet';
-import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, alpha, mix } from './kit/theme';
+import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from './kit/theme';
 import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
 
@@ -40,6 +41,11 @@ export const CARDS: Sheet = [
     look: { fill: 'rgba(8,7,8,.97)', border: '#000', shadow: { blur: 24, y: 8, color: 'rgba(0,0,0,.9)' } },
     ring: cardColour,
   },
+  // Keep the page's measured dimensions for its edge clamps and comparison placement.
+  { at: '.tt-card[data-kit-keyed]', paint: itemFrame, ring: () => '',
+    look: { fill: ['#211710', '#0b0808'], radius: 6 } },
+  { at: '.tt-card[data-kit-keyed] .tt-type', box: { padding: [0, 0, 3, 0], margin: [0, 0, 2, 0], border: [0, 0, 1, 0] },
+    look: { border: alpha(FRAME, 0.36) } },
   { at: '.tt-card.empty', ring: '#555', text: { color: INK_DIM } },
   { at: '.tt-cards .tt-card + .tt-card', look: { opacity: 0.85 } },
   { at: '.attr-card', box: { width: 300 } },
@@ -50,9 +56,8 @@ export const CARDS: Sheet = [
   {
     at: '.tt-icon',
     flex: true,
-    box: { width: 52, height: 52, padding: 3, border: 1, shrink: 0, alignItems: 'center', justify: 'center' },
-    look: (element) => ({ fill: [mix(cardColour(element), 0.25, '#151315'), '#080708'], radial: { y: 0.45, stop: 0.8 },
-      border: mix(cardColour(element), 0.6, '#000000') }),
+    box: { width: 52, height: 52, padding: 4, shrink: 0, alignItems: 'center', justify: 'center' },
+    paint: slotTrim,
   },
   { at: '.tt-icon svg', picture: [44, 44] },
   // A long unequip hint can make the tooltip wider than the card. Give the
@@ -61,12 +66,12 @@ export const CARDS: Sheet = [
   { at: '.tt-name', text: { face: 'display', size: 17, weight: 700 } },
   { at: '.tt-name[style*="color"]', text: (element) => ({ face: 'display', size: 17, weight: 700,
     color: inlineColour(element) }) },
-  { at: '.tt-type', box: { margin: [0, 0, 6, 0] }, text: { size: 12, color: INK_DIM } },
-  { at: '.tt-stat', text: { color: '#8fb4ff' } },
+  { at: '.tt-type', box: { margin: [0, 0, 6, 0] }, text: { size: 12, color: '#cfbda0' } },
+  { at: '.tt-stat', text: { color: '#a4c6ff' } },
   { at: '.tt-stat.implicit', text: { color: INK } },
   { at: '.tt-stat.implicit[style*="color"]', text: (element) => ({ color: inlineColour(element) }) },
   { at: '.tt-stat.lost', text: { color: '#6a6a74' } },
-  { at: '.tt-delta', text: { weight: 700, size: 13 } },
+  { at: '.tt-delta', text: { weight: 700, size: 13, whole: true } },
   { at: '.tt-delta.up', text: { color: GREEN } },
   { at: '.tt-delta.down', text: { color: DANGER } },
   { at: '.tt-desc', box: { margin: [4, 0, 0, 0] }, text: { color: INK_DIM } },

@@ -213,12 +213,17 @@ export class SheetTree implements Forwarded {
     this.stop = onFrame(() => this.tick());
     this.forget = watchTree({
       element,
-      again: () => { this.dirty = this.whole = true; },
+      again: () => this.refresh(),
       on: () => { this.dirty = true; },
       changed: (target, childrenChanged) => this.changed(target, childrenChanged),
       passesBy: (attribute) => undrawn(attribute, this.named),
     });
     forwards(this);
+  }
+
+  /** A setting read by this sheet's layout rules changed outside its markup. */
+  refresh(): void {
+    this.dirty = this.whole = true;
   }
 
   /** `rules` laid over its own until the call it returns takes them out: a lab canary's fault, drawn by the engine
@@ -727,6 +732,9 @@ export class SheetTree implements Forwarded {
     // (still on its way, pulsing or coming in: followed on each frame till it rests)
     const going = !!coming || (!!style.pulse && !reducedMotion()) || node.moving.opacity !== opacity
       || node.moving.shift[0] !== style.shift[0] || node.moving.shift[1] !== style.shift[1];
+    // A transition starts from rest with dt=0. No change is sent on that
+    // frame, so waiting for kitSent alone can strand a reopened bag at zero.
+    if (going) this.dirty = true;
     style.look.opacity = moved.opacity * (coming?.opacity ?? 1);
     const [across, down] = [moved.shift[0] + (coming?.shift[0] ?? 0), moved.shift[1] + (coming?.shift[1] ?? 0)];
     if (!across && !down) return going;

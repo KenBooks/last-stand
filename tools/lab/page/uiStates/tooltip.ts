@@ -48,6 +48,16 @@ const STATE: Steps = {
     if (!card || !name || !card.w || name.x + name.w > card.x + card.w + 1 || name.h < card.w * 0.11)
       throw new Error('long equipped item name did not wrap inside its card');
   },
+  async pictures(lab) {
+    const cls = G.player.cls;
+    const other = G.profile.equipped.weapon;
+    if (!other) return [];
+    const item = makeItem({ cls, slot: 'weapon', rarity: 'epic', ilvl: 7 });
+    showTooltipAt(itemTooltipHTML(item, other, cls),
+      { clientX: innerWidth * TOOLTIP_AT.x, clientY: innerHeight * TOOLTIP_AT.y });
+    await lab.step(4);
+    return [await lab.screen('item-comparison', ['candidate and worn weapon'], '#tooltip')];
+  },
   close: hideTooltip,
 };
 export default STATE;

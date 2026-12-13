@@ -2,6 +2,7 @@
 // The page's `<svg>` is cloned with the paint its stylesheet gives it (fill, stroke, its width and ends, its colour)
 // written on it, and loaded as an image once for each look; the picture paints that image.
 
+import { gearArt } from '../gearArt';
 import { followOnAll, readUnlaid } from './sheetDirty';
 import { countLayoutRead } from './kitCounts';
 import { kitFrame } from './kitCounts';
@@ -113,7 +114,12 @@ function itemIconMarkup(svg: SVGSVGElement, opacity: string | null, color: strin
 
 /** `svg` drawn as the page draws it, once its image has loaded (null till then: ask again the next frame); and a
  *  key that changes as its look does. */
-export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageElement | null } {
+export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageElement | HTMLCanvasElement | null } {
+  const art = gearArt(svg, task => waitsFor(task.then(followOnAll)));
+  if (art) {
+    if (!art.image) countLayoutRead();
+    return art;
+  }
   const itemIcon = svg.classList.contains('item-icon');
   const slotLock = !itemIcon && svg.classList.contains('slot-lock');
   const placeholder = itemIcon && svg.classList.contains('placeholder');
