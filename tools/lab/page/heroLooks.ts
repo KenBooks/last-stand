@@ -37,6 +37,7 @@ export interface HeroLooksOptions {
   headwear?: boolean;
   brims?: boolean;
   regalia?: boolean;
+  orb?: boolean;
   wardrobe?: boolean;
   jewelry?: boolean;
   /** plant the faults the measure is for: each must be caught */
@@ -465,6 +466,62 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
   tile.png = canvas.toDataURL('image/png');
 }
 
+/** One turn at 15 fps. Follow the socket, never the spinning surface.
+ * Compare local angles so swaying with the idle pose cannot pass this check. */
+async function orbTurn(lab: Lab, canary: boolean): Promise<Report> {
+  const player = lab.player;
+  if (player.cls.id !== 'mage') throw new Error('orb needs --class mage');
+  const root = player.model.root, home = root.parent, original = player.gear;
+  const scene = studio(true), moments: Pictured[] = [], problems: string[] = [];
+  const cls = CLASSES.mage;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+  const start = new Vec3(), half = new Vec3(0.129, 0.129, 0.129);
+  try {
+    player.gear = gearOf(cls, {
+      offhand: makeItem({ cls, slot: 'offhand', base: 'Orb', rarity: 'common' }),
+      chest: makeItem({ cls, slot: 'chest', base: 'Vestments', rarity: 'common' }),
+    });
+    player.model.setGear?.(player.gear);
+    await lab.step(12);
+    const sky = root.getObjectByName('orb sky');
+    if (!sky || !sky.parent?.visible) throw new Error('missing worn Orb');
+    const initial = sky.rotation.y;
+    let error = 0;
+    for (let i = 0; i <= 60; i++) {
+      if (i) await lab.step(4);
+      if (canary) sky.rotation.y = initial;
+      const delta = sky.rotation.y - initial - i * Math.PI / 30;
+      error = Math.max(error, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+      if (i === 60) break;
+      player.heroAsOne.pause();
+      scene.add(root);
+      root.updateMatrixWorld(true);
+      sky.getWorldPosition(start);
+      const camera = cameraOn(new Box3(start.clone().sub(half), start.clone().add(half)), [0.72, 0.05, -1]);
+      const { tiles, least } = await shoot(lab, scene, [{ name: 'Orb', camera }]);
+      if (least < 0.02) throw new Error('empty Orb view');
+      const image = new Image();
+      image.src = tiles[0].png;
+      await image.decode();
+      const w = image.width;
+      ctx.drawImage(image, 0, (image.height - w) / 2, w, w, 0, 0, 320, 320);
+      const tile = { view: 'Orb', width: 320, height: 320, png: canvas.toDataURL() };
+      moments.push({ label: String(i).padStart(2, '0'), tiles: [tile], notes: [] });
+      home?.add(root);
+      player.heroAsOne.resume();
+    }
+    if (canary ? error < 3 : error > 0.03) problems.push(canary ? 'missed frozen Orb' : 'irregular Orb turn');
+    return { text: `Orb, 60 pictures at 15 fps, maximum phase error ${error.toFixed(4)} rad`, problems, moments };
+  } finally {
+    home?.add(root);
+    player.heroAsOne.resume();
+    player.gear = original;
+    player.model.setGear?.(original);
+  }
+}
+
 /** Render the same mounts from the same angles on both sides of an A/B.
  * Walk every base, going through inventory data even for jewellery. */
 async function wardrobe(lab: Lab, jewelry: boolean, regalia = false): Promise<Report> {
@@ -643,7 +700,8 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
   const jewelry = !!options.jewelry;
-  await lab.setup(options.brims || options.regalia || options.wardrobe || jewelry ? { view: 'third' } : {});
+  await lab.setup(options.orb || options.brims || options.regalia || options.wardrobe || jewelry ? { view: 'third' } : {});
+  if (options.orb) return orbTurn(lab, !!options.canary);
   if (options.brims) return brims(lab, !!options.canary);
   if (options.wardrobe || options.regalia || jewelry) return wardrobe(lab, jewelry, options.regalia);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);

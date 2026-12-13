@@ -83,6 +83,8 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
 
   // Tome uses the existing bound volume. Alternatives pivot about the same
   // hanging point when he sits, leaving the casting hand free.
+  const skyPivot = new Node();
+  skyPivot.name = 'orb sky';
   for (const base of ['Orb', 'Focus', 'Codex', 'Lantern']) {
     const node = mount('offhand', base, book);
     node.position.copy(bookTop);
@@ -108,7 +110,9 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       // A bail over the globe, with four talons rising from the cup.
       // The feet land on a stepped rim instead of a solid pedestal.
       const z = 0.036;
-      s.add(shapes.sphere(0.066, 20, 14), m.orb, node, [0, -0.112, z]);
+      skyPivot.position.set(0, -0.112, z);
+      node.add(skyPivot);
+      s.add(shapes.sphere(0.066, 20, 14), m.orb, skyPivot);
       s.add(lathe([[0.035, -0.056], [0.031, -0.047], [0.015, -0.043], [0.009, -0.034]], 12), brass, node, [0, 0, z]);
       s.add(shapes.torus(0.019, 0.004, 5, 12), gold, node, [0, -0.029, 0.018], [0, Math.PI / 2, 0]);
       s.add(lathe([[0.006, -0.179], [0.037, -0.174], [0.059, -0.148], [0.063, -0.14]], 16), brass, node, [0, 0, z]);
@@ -305,6 +309,13 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   }
   s.build();
   return {
+    // Only the sky turns. The mount, cup and reflections stay in place.
+    // Use the hero clock, including after an inventory swap or a pause.
+    turnOrb(t: number) {
+      if (!skyPivot.parent?.visible) return;
+      const phase = t * TAU / 4;
+      skyPivot.rotation.set(0.16 * Math.sin(phase), phase, 0.12 * Math.cos(phase));
+    },
     parts: (slot: Slot) => mounts.get(slot) ?? [],
     set(gear: Gear, gloved: boolean, overShoulders: boolean) {
       for (const [slot, nodes] of mounts) {

@@ -1,4 +1,6 @@
 // `npm run lab -- herolooks`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
@@ -17,6 +19,7 @@ export default {
     classes: { kind: 'list', usage: 'a,b', help: 'the heroes (warrior, mage, ranger by default)' },
     jewelry: { kind: 'switch', help: 'compare the worn Mage necklaces and rings with their actual inventory icons' },
     brims: { kind: 'switch', help: 'check the Ranger hat cuts at the fountain in sun, dusk and moonlight (--class ranger)' },
+    orb: { kind: 'switch', help: 'check a turn of the worn Mage Orb and save 60 frames at 15 fps (--class mage)' },
     regalia: { kind: 'switch', help: 'show all seven Mage outfit tiers without rarity glow, front and back (--class mage)' },
     wardrobe: { kind: 'switch', help: 'show equipment bases or all seven Ranger tiers without glow, with finger and chest close-ups' },
     headwear: { kind: 'switch', help: 'show the bare head and every head item on each preset' },
@@ -29,9 +32,18 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('herolooks', { classes: options.classes, brims: Boolean(options.brims), regalia: Boolean(options.regalia), jewelry: Boolean(options.jewelry), wardrobe: Boolean(options.wardrobe), headwear: Boolean(options.headwear), switches: Boolean(options.switches), canary: Boolean(options.canary) });
+    return side.command('herolooks', { classes: options.classes, brims: Boolean(options.brims), orb: Boolean(options.orb), regalia: Boolean(options.regalia), jewelry: Boolean(options.jewelry), wardrobe: Boolean(options.wardrobe), headwear: Boolean(options.headwear), switches: Boolean(options.switches), canary: Boolean(options.canary) });
   },
   finish(results, options, session) {
+    if (options.orb) {
+      const dir = join(session.outFor('herolooks'), 'orb');
+      mkdirSync(dir, { recursive: true });
+      for (const [side, result] of results) for (const moment of result.moments) {
+        const name = (side.filePrefix ?? '') + moment.label + '.png';
+        writeFileSync(join(dir, name), Buffer.from(moment.tiles[0].png.split(',')[1], 'base64'));
+      }
+      return results.map(([side, result]) => side.name + ' ' + asText(result)).join('\n') + '\nframes: ' + dir;
+    }
     return textWithMoments(results, session.outFor('herolooks'), session.browser);
   },
   textOf: asText,

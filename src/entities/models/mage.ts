@@ -1803,6 +1803,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       drape(dt, j.neck.rotation.y + j.head.rotation.y, j.neck.rotation.x + j.head.rotation.x);
     }
 
+    items.turnOrb(t);
     // staff crystal
     crystal.rotation.y = t * 2.2;
     crystal.position.y = Math.sin(t * 3) * 0.02;
