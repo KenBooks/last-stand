@@ -175,11 +175,11 @@ export function runningGlass(base: Node) {
     pour();
   }
   // Roll about the post's midpoint, lifting both plates clear of the ledge.
-  function turn(progress: number, lift: number) {
+  function turn(progress: number, lift: number, across = 0) {
     const wasMoving = moving;
     moving = progress > 0 && progress < 1;
     pivot.rotation.z = ((inverted ? 1 : 0) + progress) * Math.PI;
-    pivot.position.set(0, waist + lift * 0.28, -lift * 0.065);
+    pivot.position.set(across, waist + lift * 0.28, -lift * 0.065);
     if (progress === 1) { inverted = !inverted; left = 1 - left; }
     if (moving || wasMoving || progress === 1 || lastFill < 0) pour(true);
   }

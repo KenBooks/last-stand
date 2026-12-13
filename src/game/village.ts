@@ -149,6 +149,9 @@ const _facing = new Vec3(), _lookTo = new Vec3();
  *  E naming the Dish of Loose Gems beside it): the one whose middle lies nearest the crosshair, within this cone (the
  *  cosine of its half angle, 25 degrees); none within it, the nearest. From above the cursor picks as before. */
 const LOOKED_CONE = Math.cos(25 * Math.PI / 180);
+// Across the map the glass is beyond arm's reach. Give it a little aiming room,
+// but only when it's closer to the crosshair than the map itself.
+const GLASS_CONE = Math.cos(11 * Math.PI / 180);
 /** where an object's middle is read: this far under its name (m, which hangs just over the thing: a curio's over its
  *  top), and never lower than `LOOKED_LOWEST` over its floor */
 const LOOKED_UNDER = 0.25, LOOKED_LOWEST = 0.3;
@@ -294,7 +297,13 @@ function nearest(): VillageObject | null {
     if (!here(o)) continue;
     if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const d = distanceTo(o);
-    if (d >= o.reach) continue;
+    if (d >= o.reach) {
+      if (close && o.use === 'hourglass' && d < 3) {
+        const by = lookedAt(o);
+        if (by > GLASS_CONE && by > lookedBy) { looked = o; lookedBy = by; }
+      }
+      continue;
+    }
     if (d < bestD) { best = o; bestD = d; }
     const by = close ? lookedAt(o) : -1;
     if (by > lookedBy) { looked = o; lookedBy = by; }

@@ -55,7 +55,7 @@ import { curiosWaiting } from './ui/curioPicture';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, selectedTrainingOpts, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
-import { flippingGlass, updateHourglass } from './game/hourglass';
+import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
 import { handOverOn } from './ui/screens/artifact/handOver';
 import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
@@ -1535,7 +1535,7 @@ function update(dt: number): void {
   // arms and what they hold show
   const eyes = focus.player === G.player && viewMode() === 'first' && viewSettled();
   // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
-  if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide());
+  if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
   // (the village's map as it unfolds before the camera, placed for the frame)
   showVillageMapSheet();
   // (the weapons' trails in each hero's own space, the arms placed in the view first)

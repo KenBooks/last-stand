@@ -1562,14 +1562,16 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (the draught's fist over the hook: the draw hand has let go of the string)
     if (flaskOut > 0.01) holdFlask(handR, flask, flaskOut);
     j.chest.worldToLocal(j.handR.getWorldPosition(lastHandC));
-    st.over?.();
-    // the coat's skirt last: over the legs, and behind the hands and the bow where they are now (through the eyes neither shows)
-    // (all of him, the meshes too: what reads them next, this frame's, finds them where they were always found)
     root.updateMatrixWorld(true);
     legBodies.place(hem);
-    // (sat, the bow lies on his lap: `lapBow`)
-    if (!fp) { if (hasBow) stringOffThigh(1 - satBy(st.sit)); handBodies.place(hem); bowBodies.place(hem); arrowBodies.place(hem); }
-    const outer = fp ? [] : !hasBow ? handBodies.list : bow.arrows[0].visible ? outsideNocked : outside;
+    // Solve the carry before blending away from it. Otherwise the hidden bow
+    // pushes the arm off the hourglass, or the elbow jumps when the bow returns.
+    if (!fp && hasBow) stringOffThigh(1 - satBy(st.sit));
+    if (st.over) { st.over(); root.updateMatrixWorld(true); }
+    // The skirt follows the hands as drawn, and only what they still hold.
+    const carrying = hasBow && bow.group.visible;
+    if (!fp) { handBodies.place(hem); bowBodies.place(hem); arrowBodies.place(hem); }
+    const outer = fp ? [] : !carrying ? handBodies.list : bow.arrows[0].visible ? outsideNocked : outside;
     // (through the eyes the body isn't drawn, nor its shadow, a layer the camera and the lights don't see: the coat swings
     // undraped, a tenth of the cost)
     const tuck = st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0;

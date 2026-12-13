@@ -14,7 +14,7 @@ const steps = (list: readonly { name: string; mult: number }[]): string =>
 export const WAR_TABLE_TIP: Tip = {
   id: 'warTable', title: 'The War Table',
   html: () => para('The <b>war table</b> stands in the middle of your Homestead. Pick a battleground and a mode, alone or with your party. No mode stakes loot or score.')
-    + para('To turn the sand timer over, go around to the living room side and use <b>Flip hourglass</b> beside the brass frame. You can flip it while the sand is falling. This timer is separate from battle records.')
+    + para('Click or tap the brass hourglass, or look at it from beside the table and press <b>E</b> at <b>Flip hourglass</b>. Your hero walks around to pick it up. You can flip it while the sand is falling. This timer is separate from battle records.')
     + points('Its modes', [
       `<b>Survival</b>: foes never stop coming and grow stronger every ${TRIAL.survival.every} seconds. Your record is the longest you hold out.`,
       `<b>Gauntlet</b>: the battleground's first ${TRIAL.gauntlet.waves} waves back to back, bosses and all. Your record is the fastest clear.`,

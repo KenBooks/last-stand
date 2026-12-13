@@ -231,8 +231,9 @@ export const isViewModelActive = (m: Model): boolean => shown.has(m) || bodyHidd
 
 /** Show `m` through the camera's eyes (`on`), or as a whole body; `gliding`: the camera is gliding into the eyes or
  *  out of them; `inPlace`: the arms left where his pose put them, the camera at his own eyes (a hero at a book: what
- *  his hands hold is in the world, and placed under the camera they left it behind). Call after the camera has moved. */
-export function viewArms(m: Model, on: boolean, cam: Camera, gliding = on, inPlace = eyesHeld() > 0): void {
+ *  his hands hold is in the world, and placed under the camera they left it behind). A weight from 0 to 1 eases
+ *  from camera space into the world on a reach. Call after the camera has moved. */
+export function viewArms(m: Model, on: boolean, cam: Camera, gliding = on, inPlace = eyesHeld() > 0 ? 1 : 0): void {
   // (a model that has its arms drawn by their own camera has them on its layer, `armsFov`)
   const ownCamera = on && !!m.armsFov;
   // Hide the body before the gliding camera enters the head, at any simulation speed. Only on its way to or from the
@@ -257,7 +258,7 @@ export function viewArms(m: Model, on: boolean, cam: Camera, gliding = on, inPla
   const root = m.root, parent = root.parent;
   let p = placed.get(m);
   if (p && p.ourPos.equals(root.position) && p.ourQuat.equals(root.quaternion)) { root.position.copy(p.pos); root.quaternion.copy(p.quat); }
-  if (!on || !parent || inPlace) return;
+  if (!on || !parent || inPlace === 1) return;
   if (!p) placed.set(m, p = { pos: new Vec3(), quat: new Quat(), ourPos: new Vec3(), ourQuat: new Quat() });
   p.pos.copy(root.position); p.quat.copy(root.quaternion);
   root.updateWorldMatrix(true, false);
@@ -280,5 +281,9 @@ export function viewArms(m: Model, on: boolean, cam: Camera, gliding = on, inPla
   _m.multiply(_t.makeScale(root.scale.x, root.scale.y, root.scale.z)).multiply(_t2.makeTranslation(-_eye.x, -_eye.y, -_eye.z));
   _m.premultiply(_t.copy(parent.matrixWorld).invert());
   _m.decompose(root.position, root.quaternion, _s);
+  if (inPlace) {
+    root.position.lerp(p.pos, inPlace);
+    root.quaternion.slerp(p.quat, inPlace);
+  }
   p.ourPos.copy(root.position); p.ourQuat.copy(root.quaternion);
 }
