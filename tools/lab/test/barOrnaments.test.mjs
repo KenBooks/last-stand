@@ -10,7 +10,7 @@ import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { fernFrame } from '../../../src/ui/fernFrame.ts';
 import { NECK_PIECE } from '../../../src/ui/barPieces.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
-import { sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
+import { sculptClasp, sculptLaurel, sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
 /** samples a px of the art, and how far off its middle a form may measure (px of the art) */
 const FINE = 4;
@@ -127,6 +127,26 @@ function alike(lengths, what) {
     assert.ok(Math.abs(off) <= NEAR, `${what}: one is ${long.toFixed(2)} px, the first ${lengths[0].toFixed(2)}`);
   }
 }
+
+test('the raised clasp is centred on its chevron and its pin reaches the draught', () => {
+  const art = sculptClasp(44, 42, FINE);
+  // Read clear of the projecting pin. Including it measures the entire assembly.
+  const sides = stretches(art, 17).filter(s => s.gold);
+  assert.equal(sides.length, 2);
+  centred({ middle: (sides[0].from + sides[1].from + sides[1].long) / 2 }, 24, 'clasp');
+  centred(down(art, METAL.gold, 0, 5), 21, 'pin');
+});
+
+test('the two branches share a root and leave the key legible', () => {
+  const vine = sculptLaurel(68, 28, FINE);
+  centred(across(vine, METAL.gold), 34, 'laurel');
+  const stem = down(vine, METAL.gold, 33, 35);
+  assert.ok(stem.top > 20);
+  for (const from of [0, 51]) {
+    const tip = down(vine, METAL.gold, from, from + 17);
+    assert.ok(tip.top > 0 && tip.top < 8);
+  }
+});
 
 test('a slot alone has a frame even round it', () => {
   const frame = sculptSlotStrip([1], STRIP, FINE);

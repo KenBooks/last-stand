@@ -10,7 +10,9 @@
 // (one there is the world's, core/input.ts's TIP_ONLY); the mouse over it is its page slot's, which opens its
 // skill's tooltip (`tips` in kit/press.ts).
 import { G } from '../state';
+import { on } from '../events';
 import { Panel } from './kit/panel';
+import { reducedMotion } from './kit/motion';
 import { warmPooledLabel } from './kit/labelPool';
 import { noStandIn, standIn, tips, untipped } from './kit/press';
 import type { TextStyle } from './overlay/paint';
@@ -19,7 +21,7 @@ import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
 import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
-import { skillTrim } from './fernTrim';
+import { castLight, skillTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
 /** the slot's side (its face and a 1 px black border), the frame's moulding between two slots and round a group
@@ -43,8 +45,8 @@ const SECONDS: TextStyle = {
   face: 'display', size: 20, weight: 700, color: '#fff', shadows: [{ x: 0, y: 0, blur: 4, color: '#000' }],
 };
 const KEY: TextStyle = {
-  face: 'display', size: 13, weight: 700, color: '#fff1cd',
-  shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' }],
+  face: 'display', size: 12.5, weight: 700, color: '#fff1cd',
+  shadows: [{ x: 0, y: 2, blur: 1, color: '#000' }, { x: 0, y: 1, blur: 4, color: '#000' }],
 };
 
 /** A slot drawn: its panels, the page's slot it follows, and cached DOM refs to avoid 28 `querySelector`s a frame. */
@@ -57,6 +59,13 @@ interface DrawnSlot {
   cooldown: Panel;
   seconds: Panel;
   cast: Panel;
+  flare: Panel;
+  vine: Panel;
+  branches: Panel;
+  started: number;
+  released: number;
+  skill?: string;
+  open: boolean;
   key: Panel;
   cdEl: HTMLElement | null;
   cdtEl: HTMLElement | null;
@@ -118,7 +127,9 @@ function makeGrounds(tray: Panel, groups: readonly number[]): Panel[] {
     const inset: [number, 'auto', 'auto', number] = [HANG + GROUND.inset, 'auto', 'auto', left + GROUND.inset];
     const size = { width: wide - GROUND.inset * 2, height: BEVEL - GROUND.inset * 2 };
     left += wide + SLOT_GAP;
-    return new Panel(tray, { position: 'absolute', inset, ...size }, { fill: GROUND.fill, radius: GROUND.radius });
+    return new Panel(tray, { position: 'absolute', inset, ...size }, {
+      fill: GROUND.fill, radius: GROUND.radius, shadow: { blur: 7, y: 5, color: 'rgba(0,0,0,0.94)' },
+    });
   });
 }
 
@@ -146,7 +157,7 @@ export function slotsOnGround(bar: Hotbar): { slots: number; bare: number } {
   return { slots: bar.slots.length, bare };
 }
 
-/** The frame of `groups` of slots made in `tray`, under them: one picture, as large as its pixels. */
+/** The frame of `groups` of slots made in `tray`, over the faces and under the vines: one picture, as large as its pixels. */
 function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures): Panel {
   const frame = new Panel(tray, { position: 'absolute', inset: [HANG, 'auto', 'auto', 0] });
   art.show(frame, slotsName(groups));
@@ -154,7 +165,7 @@ function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures
 }
 
 /** A slot made at the tray's end for the page's slot `page`; `first`, the row's first (apart from nothing). */
-function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
+function makeSlot(tray: Panel, page: HTMLElement, first: boolean) {
   // (a column: the slot in its opening of the frame, its key's tab under it)
   const apart = !first && page.classList.contains('sep');
   const cell = new Panel(tray, { direction: 'column', alignItems: 'center', margin: [0, 0, 0, apart ? APART : 0] });
@@ -169,12 +180,13 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
   const seconds = new Panel(middle, {});
   const cast = new Panel(cell, { position: 'absolute', inset: [0, -3, 0, -3] });
   const tab = new Panel(cell, {
-    position: 'absolute', inset: ['auto', 0, 4, 0], height: 15, alignItems: 'center', justify: 'center',
+    position: 'absolute', inset: ['auto', 0, 7, 0], height: 15, alignItems: 'center', justify: 'center',
   });
   const key = new Panel(tab, {});
   tips(root, page);
   return {
     page, cell, root, face, cooldown, seconds, key, cast,
+    started: -Infinity, released: -Infinity, open: false,
     cdEl: page.querySelector<HTMLElement>('.cd'),
     cdtEl: page.querySelector<HTMLElement>('.cdt'),
     keyEl: page.querySelector<HTMLElement>('.key'),
@@ -189,6 +201,20 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
     lastCdt: '',
     lastKey: '',
   };
+}
+
+/** The metal occludes the corners of the shelf. Only the cast's light and
+ *  the folded leaves come forward over its edge. */
+function withVine(frame: Panel, slot: ReturnType<typeof makeSlot>, center: number, art: SculptedPictures): DrawnSlot {
+  const flare = new Panel(frame, {
+    position: 'absolute', inset: [0, 'auto', 'auto', center - 34], width: 68, height: BEVEL,
+  }, { opacity: 0 });
+  const vine = new Panel(flare, {
+    position: 'absolute', inset: ['auto', 0, 0, 0], height: 28, overflow: 'hidden',
+  });
+  const branches = new Panel(vine, { position: 'absolute', inset: [0, 'auto', 'auto', 0], width: 68, height: 28 });
+  art.show(branches, 'laurel', false);
+  return { ...slot, vine, branches, flare };
 }
 
 /** A slot taken away with its page slot. */
@@ -270,6 +296,41 @@ function warmOneSkillFace(): void {
   }
 }
 
+// Instant skills fire without entering the casting state. Keep the same
+// brief opening beat for them as for the start of a channel.
+const usedAt = new Map<string, number>();
+on('skillUsed', impl => usedAt.set(impl, G.time));
+
+/** The stem runs out first, then the leaves climb. Move the clipping
+ *  window round the fixed relief so no pixels are repainted or stretched. */
+function growVine(slot: DrawnSlot, casting: boolean): void {
+  const time = G.time;
+  if (casting && slot.released !== Infinity) {
+    slot.open = false;
+    slot.started = time;
+    slot.released = Infinity;
+  } else if (!casting && slot.released === Infinity) {
+    slot.released = Math.max(time, slot.started + 0.24);
+  }
+  if (slot.started === -Infinity) return;
+  const still = reducedMotion();
+  const fade = still && !casting ? 1 : Math.max(0, (time - slot.released) / 0.32);
+  if (fade >= 1 || time < slot.started) {
+    slot.started = slot.released = -Infinity;
+    slot.flare.look({ opacity: 0 });
+    return;
+  }
+  // Once open, a sustained channel needs no layout writes.
+  if (slot.open && casting) return;
+  const t = still ? 1 : Math.min(1, (time - slot.started) / 0.24);
+  slot.open = t === 1 && casting;
+  const cut = 33 * (1 - t) ** 2;
+  const top = 21 * (1 - t * t);
+  slot.vine.style({ inset: ['auto', cut, 0, cut], height: 28 - top });
+  slot.branches.style({ inset: [-top, 'auto', 'auto', -cut] });
+  slot.flare.look({ opacity: 1 - fade * fade * (3 - 2 * fade) });
+}
+
 /** A slot brought up to its page slot: its face, its cooldown, its words, its glow as it's cast. */
 function followSlot(slot: DrawnSlot): void {
   const icon = iconOf(slot.page);
@@ -294,6 +355,8 @@ function followSlot(slot: DrawnSlot): void {
     const accent = impl && (REFLECTIONS[impl] ?? G.player?.cls.skills.find(s => s.impl === impl)?.icon.color);
     const hue = empty || (!face.active && (face.nomana || face.busy)) ? '#78542a' : accent || '#efb45e';
     slot.cast.picture(`skill-trim-${hue}-${face.active}-${empty}`, 68, BEVEL, skillTrim(hue, face.active, empty), true);
+    const light = accent || '#efb45e';
+    slot.flare.picture(`cast-light-${light}`, 68, BEVEL, castLight(light), true);
     slot.lastIconEl = icon;
     slot.lastIconClass = iconClass;
     slot.lastIconBg = iconBg;
@@ -302,6 +365,14 @@ function followSlot(slot: DrawnSlot): void {
     slot.lastPageClass = pageClass;
     slot.lastArtReady = !face.art || !!image;
   }
+  const skill = slot.page.dataset.impl;
+  if (slot.skill !== skill) {
+    slot.started = slot.released = -Infinity;
+    slot.skill = skill;
+    slot.flare.look({ opacity: 0 });
+  }
+  const elapsed = G.time - (skill ? usedAt.get(skill) ?? -Infinity : -Infinity);
+  growVine(slot, slot.page.classList.contains('active') || (elapsed >= 0 && elapsed < 0.32));
   if (cdP !== slot.lastCdP) {
     slot.lastCdP = cdP;
     const share = parseFloat(cdP) || 0;
@@ -338,9 +409,15 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
     const groups = groupsOf(pages);
     bar.grounds = makeGrounds(bar.tray, groups);
     bar.bare = false;
-    // The cast glints sit over the gold, so the rail goes in before the slots.
-    bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
-    bar.slots = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
+    const cells = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
+    const frame = bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
+    let center = BEVEL / 2;
+    bar.slots = frame ? cells.map((cell, i) => {
+      if (i && pages[i].classList.contains('sep')) center += APART;
+      const slot = withVine(frame, cell, center, bar.slotArt);
+      center += SLOT_PITCH;
+      return slot;
+    }) : [];
   }
   for (const slot of bar.slots) followSlot(slot);
   bar.slotArt.follow();

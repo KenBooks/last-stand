@@ -2,7 +2,7 @@
 import { Panel } from './kit/panel';
 import { pressable, type PressState } from './kit/press';
 import { HIGHLIGHT, alpha } from './kit/theme';
-import { catchPlate } from './fernTrim';
+import type { SculptedPictures } from './barSculptArt';
 import { ease, keyframed, now, reducedMotion } from './kit/motion';
 import type { PanelStyle } from '../engine/ui';
 import { BAR_TALL, ORB } from './barPieces.ts';
@@ -39,14 +39,14 @@ function paintChevron(color: string, down: boolean) {
 }
 
 /** Keep the full hit area around the clasp. */
-export function makeToggle(row: Panel, room: Panel): Toggle {
+export function makeToggle(row: Panel, room: Panel, art: SculptedPictures): Toggle {
   const page = document.getElementById('bb-toggle');
   const panel = new Panel(row, {
     position: 'absolute', inset: [TOP, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
   });
-  new Panel(panel, { position: 'absolute', width: 44, height: 42, inset: [0, 'auto', 'auto', -4] })
-    .picture('fernCatch', 44, 42, catchPlate, true);
+  const clasp = new Panel(panel, { position: 'absolute', width: 44, height: 42, inset: [0, 'auto', 'auto', -4] });
+  art.show(clasp, 'clasp', false);
   const between: PanelStyle = { position: 'absolute', inset: 8 };
   const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0, radius: 15 });
   const glow = new Panel(panel, between, {

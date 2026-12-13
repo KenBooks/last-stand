@@ -93,12 +93,32 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
       }
       if (hero.cls.id === 'warrior') {
         lab.wield({ gear: 'oneHanded' });
-        await lab.step(12, () => ({ keys: ['3'] }));
+        let frame = 0;
+        const advance = async (count: number, press = false) => {
+          const input = press ? () => ({ keys: ['3'] }) : undefined;
+          if (!options.film) return lab.step(count, input);
+          for (let i = 0; i < count; i++) {
+            await lab.step(1, input);
+            if (frame++ % 2 === 0) {
+              moments.push(await lab.screenNow('vine' + String((frame - 1) / 2).padStart(3, '0'), [], clip));
+            }
+          }
+        };
+        await advance(12);
+        await advance(6, true);
+        moments.push(await lab.screenNow('strikeGrowing', [], clip));
+        await advance(16);
         if (hero.casting?.skill.def.impl !== 'powerStrike' || !document.querySelector('#hotbar .slot.active')) {
           problems.push('no active Power Strike');
         }
         if (hero.skillAt('mouse2')) problems.push('expected an empty right-click socket');
         moments.push(await lab.screenNow('strike', [], clip));
+        for (let i = 0; i < 120 && hero.casting; i++) await advance(1);
+        if (hero.casting) problems.push('Power Strike did not finish');
+        await advance(9);
+        moments.push(await lab.screenNow('strikeFading', [], clip));
+        await advance(15);
+        moments.push(await lab.screenNow('strikeClear', [], clip));
       }
       if (hero.cls.id === 'mage') {
         await lab.step(24, () => ({ m2: true }));

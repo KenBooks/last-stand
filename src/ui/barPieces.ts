@@ -11,7 +11,7 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
+import { sculptClasp, sculptLaurel, sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
 
 /** Room for the exposed glass, its cradle and the small tip below it. */
 export const ORB = 120;
@@ -69,7 +69,8 @@ export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surfa
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
 export type SlotsName = `slots${string}`;
 /** A piece's name: a sided one's kind and side, or the slots' frame. */
-export type PieceName = `${SidedKind}${Side}` | SlotsName;
+const FITTINGS = { clasp: { w: 44, h: 42 }, laurel: { w: 68, h: 28 } };
+export type PieceName = keyof typeof FITTINGS | `${SidedKind}${Side}` | SlotsName;
 
 /** The name of the frame of `groups` of slots. */
 export const slotsName = (groups: readonly number[]): SlotsName => `slots${groups.join('-')}`;
@@ -106,6 +107,11 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
     ...GOLD, key: 1.58, bounce: 0.39, room: 0.14, gloss: 1.35,
     ramp: [[0, 9, 3, 1], [0.32, 63, 27, 5], [0.54, 170, 86, 19], [0.74, 250, 176, 60], [1, 255, 241, 191]],
   }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
+};
+
+const STRIP_LOOKS = {
+  ...METAL_LOOKS,
+  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.08, room: 0.10, bounce: 0.31, gloss: 0.58, shine: 56 },
 };
 
 /** The low seat is burnished bronze. Give the fronds a brighter alloy so
@@ -169,12 +175,13 @@ function emblem(size: number, side: Side): Uint8ClampedArray {
 
 /** A sided piece's kind and side, or null for the slots' frame. */
 function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
-  if (slotsOf(name) !== null) return null;
+  if (name in FITTINGS || slotsOf(name) !== null) return null;
   return { kind: name.slice(0, -1) as SidedKind, side: name.slice(-1) as Side };
 }
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
+  if (name === 'clasp' || name === 'laurel') return FITTINGS[name];
   const part = sided(name);
   if (!part) return slotsBox(slotsOf(name) ?? [1]);
   if (part.kind === 'metal') return ORB_PIECE;
@@ -185,11 +192,14 @@ export function pieceSize(name: PieceName): Size {
 
 /** The piece `name` made at `ratio` pixels a px of the HUD. */
 export function sculptPiece(name: PieceName, ratio: number): Piece {
+  if (name === 'clasp' || name === 'laurel') {
+    return metal(FITTINGS[name], ratio, 'L', name === 'clasp' ? sculptClasp : sculptLaurel, 1);
+  }
   const part = sided(name);
   if (!part) {
     const groups = slotsOf(name) ?? [1];
     const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
-    return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT);
+    return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT, STRIP_LOOKS);
   }
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') {

@@ -5,6 +5,9 @@ moved out of [`AGENTS.md`](AGENTS.md) as it passed 60k characters. The rules the
 alphabetical place, never at the end. The bar itself is [`docs/agents/ui-bar.md`](../../../docs/agents/ui-bar.md).
 
 <!-- sorted -->
+- `barLiquid.ts` pictures Power Strike on the warrior with one hand empty. The growing and fading frames must use
+  `screenNow`, since finishing animations before the capture would lose the transition. With `--liquid --film`
+  the `vine` sequence runs at 30 fps and the separate `liquid` sequence at 60 fps.
 - `barShare.ts`: what the bottom bar adds to the frame it shows in (`lab barshow`'s last line): the bag opened and
   shut with the bar following and with its tick taken out, in turns, the middle of 9 each. The page's styles are
   brought up to date inside the time both ways (`stylesSettled`): the first to ask the page whether an element

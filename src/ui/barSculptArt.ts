@@ -34,6 +34,8 @@ function wantAll(ratio: number): void {
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
   want(slotsName(USUAL_SLOTS), ratio);
+  want('laurel', ratio);
+  want('clasp', ratio);
 }
 
 /** what the bar's tick last said of the scale drawn */

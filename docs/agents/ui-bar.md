@@ -35,10 +35,14 @@ The glass tracks the current value. No live surface or spring survives the switc
 the warrior's Power Strike or the mage's channel. The orbs show current values
 at the same size. Keep the touch meters independent.
 
-`slotSculpt.ts` cuts the corners of the shared six-key frame and the draught.
-`fernTrim.ts` paints each skill's reflected light, an empty socket's petals
-and the active key's laurels together. Cache that layer independently of the
-countdown and key text. The octagonal clasp beside Q keeps the whole button
+`slotSculpt.ts` sculpts the iron seat, mitred gold ridge, clasp and folded
+leaves. Draw the metal after the socket floor and before the cast light.
+The floor's shadow used to cover the diagonal corners. The light and vine
+are children of the frame. Grow the pair from its shared root by opening
+a clip around the fixed picture, hold it through the cast, then fade both.
+A skill with no casting state gets its opening from `skillUsed`.
+Reduced motion goes straight to full growth and skips the fade.
+The octagonal clasp beside Q keeps the whole button
 hit area. `lab ui --states bagBar --class warrior` exercises both directions
 and pictures both states of the clasp.
 

@@ -129,7 +129,7 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
   // gap of the column's between them, 5 px of the touch HUD where the kit's stood closer)
   const between = touch ? () => new Panel(row, { height: 0 }) : undefined;
   const pair = makePair(lifeAt, energyAt, fit, touch, ahead, between);
-  const toggle = toggleRoom ? makeToggle(row, toggleRoom) : null;
+  const toggle = toggleRoom ? makeToggle(row, toggleRoom, pair.pictures) : null;
   let hotbar: Hotbar | null = null;
   let over: Panel | null = null;
   if (!touch) {
