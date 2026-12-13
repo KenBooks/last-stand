@@ -732,6 +732,9 @@ export class SheetTree implements Forwarded {
     // (still on its way, pulsing or coming in: followed on each frame till it rests)
     const going = !!coming || (!!style.pulse && !reducedMotion()) || node.moving.opacity !== opacity
       || node.moving.shift[0] !== style.shift[0] || node.moving.shift[1] !== style.shift[1];
+    // A transition starts from rest with dt=0. No change is sent on that
+    // frame, so waiting for kitSent alone can strand a reopened bag at zero.
+    if (going) this.dirty = true;
     style.look.opacity = moved.opacity * (coming?.opacity ?? 1);
     const [across, down] = [moved.shift[0] + (coming?.shift[0] ?? 0), moved.shift[1] + (coming?.shift[1] ?? 0)];
     if (!across && !down) return going;
