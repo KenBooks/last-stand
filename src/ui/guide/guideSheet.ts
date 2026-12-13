@@ -3,13 +3,14 @@
 // beside the page (a row over it, scrolled across, on a narrow or short screen), and the page (`guidePageSheet.ts`:
 // what every page has; `guideHeroSheet.ts`: a hero's skills, keys, styles, loadouts and combos). The page's `#guide`
 // stays, out of sight, written by `index.ts` as before. Sizes are px of the lobby's scale.
-import { bevel, bindingMarks, boundTabs } from '../pauseArt';
+import { bevel, bindingMarks, boundTabs, warmEdge } from '../pauseArt';
+import { SCROLL_BAR_LOOK } from '../kit/scrollBar';
 import { TABS } from '../lobbySheet';
 import { drawModal, finger, windowShare } from '../modalSheet';
 import { TOUCH } from '../controlsSheet';
 import { accent } from '../diagFrame';
 import { CARDS } from '../tooltipPanel';
-import { FRAME, HIGHLIGHT, INK, alpha } from '../kit/theme';
+import { FRAME, INK, alpha } from '../kit/theme';
 import { GUIDE_TEXT, NARROW, innerOf } from './guideRoom';
 import { PAGE } from './guidePageSheet';
 import { HERO_PAGE } from './guideHeroSheet';
@@ -27,14 +28,16 @@ const mini = (): number => (NARROW() ? MINI.narrow : MINI.wide);
 const GROUP: TextStyle = { face: 'display', weight: 700, size: 11, spacing: 2, upper: true, color: INK };
 
 /** The book: its box, its head and the body's two parts. */
+const scroll = { ...SCROLL_BAR_LOOK, shows: 'always', thumb: '#dba754', track: '#362210' } as const;
 const BOOK: Sheet = [
   ...TABS,
   ...boundTabs,
+  { at: '#guide :is(button, a, summary, .link)', marks: warmEdge },
   {
     at: '#guide .gd-box',
     box: () => ({ width: 1180, height: windowShare(0.92).h, maxHeight: windowShare(0.94).h, overflow: 'hidden',
       padding: NARROW() ? [10, 14] : [16, 22], gap: NARROW() ? 8 : 10 }),
-    look: { fill: ['#1e1712', '#0c0908'], radial: { y: 0.6, stop: 0.75 } },
+    look: { fill: ['#24160c', '#0a0705'], radial: { y: 0, stop: .72 }, radius: 16, border: '#090604' },
     text: { align: 'start' },
     marks: bindingMarks, ring: () => '',
   },
@@ -50,10 +53,12 @@ const BOOK: Sheet = [
 
 /** The entries down the spine, or in a row scrolled across. */
 const ENTRIES: Sheet = [
-  // (made in steps as the page is, its top first: built whole, its entries were most of the opening's frame)
-  { at: '.gd-entries', flex: true, scrolls: true, inSteps: true, box: { direction: 'column', gap: 2, width: 236, shrink: 0,
+  // Build long lists in steps. The short boss index can be drawn together
+  // without taking half of the first batch away from the page on tablets.
+  { at: '.gd-entries.long', inSteps: true },
+  { at: '.gd-entries', flex: true, scrolls: true, box: { direction: 'column', gap: 2, width: 236, shrink: 0,
     minHeight: 0, overflow: 'scroll', padding: [0, 10, 0, 0], border: [0, 1, 0, 0] },
-  look: { border: alpha(FRAME, 0.3) } },
+  look: { border: alpha(FRAME, 0.3), bar: scroll } },
   { at: '.gd-entries', when: NARROW, scrolls: 'across', box: { direction: 'row', width: 'auto', alignSelf: 'stretch',
     padding: [0, 0, 4, 0], border: 0 } },
   // a group's name and its line fading out after it (`section-head`)
@@ -67,13 +72,12 @@ const ENTRIES: Sheet = [
     box: () => ({ direction: 'row', alignItems: 'center', justify: 'start', gap: 10, shrink: 0,
       padding: NARROW() ? [3, 8, 3, 4] : [5, 8],
       border: 1, minHeight: TOUCH() ? finger(36) : 0 }),
-    look: { border: 'rgba(0,0,0,0)' },
+    look: { border: 'transparent', radius: 6, fill: ['#1c130c', '#110c08'] },
     text: () => ({ face: 'body', size: NARROW() ? 14 : 15, color: INK, whole: NARROW() }),
     hover: { look: { border: alpha(FRAME, 0.35) } },
   },
-  { at: '.gd-entry.active', paint: bevel, look: { fill: ['#48301b', '#21150d'], border: alpha(FRAME, 0.7) }, text: { color: HIGHLIGHT },
-    marks: () => (NARROW() ? [] : [{ inset: [0, 'auto', 0, 0], bar: { width: 3, fill: HIGHLIGHT } }]),
-    hover: { look: { border: alpha(FRAME, 0.7) } } },
+  { at: '.gd-entry.active', paint: bevel, look: { fill: ['#64350d', '#2b1708'], border: 'transparent' },
+    text: { color: '#ffdf96', weight: 600 } },
   { at: '.gd-mini', box: () => ({ width: mini(), height: mini(), shrink: 0 }),
     look: { radius: MINI.wide / 2 }, ring: alpha(FRAME, 0.6), paint: portrait },
   { at: '.gd-glyph', box: () => ({ width: mini(), height: mini(), shrink: 0, border: 1 }),
@@ -94,7 +98,7 @@ const PAGE_BOX: Rule = {
   blocks: true,
   box: () => ({ direction: 'column', grow: 1, basis: 0, minWidth: 0, minHeight: 0, overflow: 'scroll', border: 1,
     padding: NARROW() ? [10, 12, 14, 12] : [16, 22, 20, 22] }),
-  look: { fill: ['#21180f', '#100c09'], border: alpha(FRAME, 0.55), radius: 6 },
+  look: { fill: ['#25180e', '#100b08'], radial: { y: 0, stop: .85 }, border: '#634321', radius: 8, bar: scroll },
   text: { size: 15, line: 1.45, color: INK },
 };
 /** (what's in the page keeps its height and the page scrolls it, as a block's children do: in a flex column they

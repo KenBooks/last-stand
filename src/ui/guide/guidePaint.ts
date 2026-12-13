@@ -1,6 +1,9 @@
 // The guide's pictures as the kit paints them (#973, `guideSheet.ts`): a foe's or hero's portrait from its canvas
 // (and the spinner standing in its place till it's drawn), a skill's art framed as the hotbar frames it, a heading's
 // gilt rules either side of its words. Sizes are px of the art.
+import { cut, fern, metal } from '../bookArt';
+import { lit, type Mark } from '../kit/sheetRules';
+import { colourOf } from './guideRoom';
 import { artLoaded } from '../slotFace';
 import { drawText, measure, type TextStyle } from '../overlay/paint';
 import { FRAME, alpha } from '../kit/theme';
@@ -41,6 +44,68 @@ function glow(c: CanvasRenderingContext2D, w: number, h: number, y: number, inne
   c.fillRect(0, 0, w, h);
 }
 
+// A relief frame and compass ticks belong to the sitting, so the same
+// portrait bitmap can still be used at a smaller size in the index.
+function mount(c: CanvasRenderingContext2D, w: number, h: number): void {
+  c.save();
+  c.translate(w / 2, h / 2);
+  c.scale(w / 160, h / 160);
+  const gilt = metal(c, 155, 150);
+  c.strokeStyle = '#9b6d37';
+  c.lineWidth = .7;
+  for (const r of [63, 70]) {
+    c.beginPath();
+    c.arc(0, 0, r, 0, 2 * Math.PI);
+    c.stroke();
+  }
+  for (let n = 0; n < 48; n++) {
+    c.fillStyle = n % 6 ? '#c39150' : '#ffdc8c';
+    if (n % 6 === 0) c.fill(new Path2D('M0 -75L2 -68L0 -60L-2 -68Z'));
+    else c.fillRect(-.4, -69, .8, n % 3 ? 2 : 4);
+    c.rotate(Math.PI / 24);
+  }
+  for (const dir of [-1, 1]) {
+    c.save();
+    c.scale(dir, 1);
+    c.translate(38, 68);
+    c.rotate(-.58);
+    fern(c, 38);
+    c.restore();
+  }
+  c.translate(-80, -80);
+  c.strokeStyle = gilt;
+  c.lineWidth = 1.2;
+  c.stroke(cut(160, 160, 2, 11));
+  c.restore();
+}
+
+// Size and tint come from each stat. The highlights are baked into
+// the short fill, so even a 100% bar keeps its end inside the well.
+export function gauge(element: Element): Mark[] {
+  // Give the picture a size on its first frame, before the layout of
+  // the new entry returns the width. Each colour shares one short strip.
+  const w = 320, h = 10;
+  const colour = colourOf(element, '#ebb754');
+  return [{ inset: 0, picture: { key: 'guide-gauge-' + colour, size: [w, h], shared: true, paint(c) {
+    c.save();
+    const glass = c.createLinearGradient(0, 0, 0, h);
+    glass.addColorStop(0, lit(colour, .65));
+    glass.addColorStop(.22, lit(colour, 1.26));
+    glass.addColorStop(.42, colour);
+    glass.addColorStop(1, lit(colour, .43));
+    c.fillStyle = glass;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#fff9d687';
+    c.fillRect(0, 1, w, 1);
+    const cap = c.createLinearGradient(w - 18, 0, w, 0);
+    cap.addColorStop(0, 'transparent');
+    cap.addColorStop(1, '#fff6bbbc');
+    c.fillStyle = cap;
+    c.fillRect(w - 18, 0, 18, h);
+    c.restore();
+  } } }];
+}
+
 /** A foe's or hero's picture (`.gd-pic`): its glow, the picture made of it (`portraitMade`: copied into a canvas of
  *  the page's first, each a fresh 320 px canvas, a hero's page's click was 30 to 70 ms of `drawImage`), the spinner
  *  while it waits; round for the list's (`.gd-mini`, cut by its panel's corners), square for a page's. */
@@ -58,12 +123,17 @@ export function portrait(element: Element, w: number, h: number): Painted {
     paint: (c) => {
       if (mini) glow(c, w, h, 0.4, alpha(FRAME, 0.3), 'rgba(0,0,0,.5)', 0.7);
       else {
-        c.fillStyle = '#0e0c0b';
-        c.fillRect(0, 0, w, h);
-        glow(c, w, h, 0.45, 'rgba(160,124,70,.28)', 'rgba(160,124,70,0)', 0.72);
+        c.save();
+        c.clip(cut(w, h, 1, 12));
+        glow(c, w, h, .45, '#57391a', '#0b0806', .78);
+        mount(c, w, h);
+        c.restore();
       }
       const made = waiting || none ? null : portraitMade(who as Who);
-      if (made) c.drawImage(made, 0, 0, w, h);
+      if (made) {
+        const pad = mini ? 0 : w * .038;
+        c.drawImage(made, pad, pad, w - pad * 2, h - pad * 2);
+      }
       if (waiting) spinner(c, w, h, mini ? SPIN.mini : SPIN.portrait, mini ? 2 : 3, turn);
     },
   };
@@ -123,6 +193,13 @@ export function headRules(styleOf: () => TextStyle, lead: number, gap: number) {
         into.addColorStop(1, alpha(FRAME, 0.8));
         c.fillStyle = into;
         c.fillRect(0, y, lead, 1);
+        c.fillStyle = '#f9c575';
+        c.beginPath();
+        c.moveTo(lead - 10, y);
+        c.lineTo(lead - 5, y - 3);
+        c.lineTo(lead, y);
+        c.lineTo(lead - 5, y + 3);
+        c.fill();
         drawText(c, words, lead + gap, (h - words.h) / 2, style, scale);
         if (end >= w) return;
         const out = c.createLinearGradient(end, 0, w, 0);

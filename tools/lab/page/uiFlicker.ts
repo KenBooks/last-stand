@@ -7,6 +7,8 @@
 // frame, which must be read as a flicker.
 import { boxOf, type Lab, type Pictured } from './lab';
 import { canvasOf, readOpaque } from './pixels';
+import { textsUnpainted } from '../../../src/ui/kit/panel';
+import { atlasRepacks } from '../../../src/ui/overlay/layer';
 import { labelsWaiting } from '../../../src/ui/kit/kitCounts';
 // (as a namespace: an A/B's other tree may not have it, and a named import would stop the module loading)
 import * as sheet from '../../../src/ui/kit/sheet';
@@ -99,6 +101,7 @@ function framesTillShown(between: ImageData[], settled: ImageData): number {
 interface Switched {
   apart: number;
   frames: number;
+  wait: string;
 }
 
 /** The frames after `go` till it settles, against what showed before and what settles: the worst share apart. */
@@ -107,9 +110,15 @@ async function oneSwitch(lab: Lab, screen: Switches, go: () => void, canary: boo
   go();
   const unplant = canary ? screen.hide() : null;
   const between: ImageData[] = [];
+  const repacks = atlasRepacks.count;
+  const waits: string[] = [];
+  let pending = '';
   do {
     await lab.step(1);
     between.push(cellNow(screen.cell));
+    waits.push([labelsWaiting() && 'text', sheet.treesUnfinished?.() && 'layout',
+      sheet.treesHolding?.() && 'hold'].filter(Boolean).join('+') || 'ready');
+    if (between.length === SHOWN_MOST + 1) pending = textsUnpainted().slice(0, 4).join(', ').slice(0, 150);
     unplant?.();
   } while (making() && between.length < SETTLE_MOST);
   await settle(lab);
@@ -123,7 +132,10 @@ async function oneSwitch(lab: Lab, screen: Switches, go: () => void, canary: boo
       worst.images = [frame, settled];
     }
   }
-  return { apart, frames: framesTillShown(between, settled) };
+  const frames = framesTillShown(between, settled);
+  const wait = [...new Set(waits.slice(0, frames))].join(', ') + ', atlas repacks ' + (atlasRepacks.count - repacks)
+    + (pending ? ', missing ' + pending : '');
+  return { apart, frames, wait };
 }
 
 /** Each switch drawn whole from its first frame: a line for each, a problem for each that flickers. */
@@ -135,11 +147,11 @@ export async function switchesShown(lab: Lab, screen: Switches, canary: boolean)
   const lines: string[] = [];
   const problems: string[] = [];
   for (const each of screen.switches) {
-    const { apart, frames } = await oneSwitch(lab, screen, each.go, canary);
+    const { apart, frames, wait } = await oneSwitch(lab, screen, each.go, canary);
     const said = `${each.name}: ${(apart * 100).toFixed(2)}% of a frame between neither before nor settled`;
     lines.push(`  ${said}, shown in ${frames} frame${frames === 1 ? '' : 's'}`);
     if (apart > CHANGED_MOST) problems.push(`${screen.state}: ${FLICKER_CANARY.name}: ${said}`);
-    if (frames > SHOWN_MOST) problems.push(`${screen.state}: ${each.name}: shown ${frames} frames after the click`);
+    if (frames > SHOWN_MOST) problems.push(`${screen.state}: ${each.name}: shown ${frames} frames after the click (${wait})`);
   }
   return { lines, problems };
 }
