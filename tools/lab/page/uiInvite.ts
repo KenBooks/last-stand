@@ -21,7 +21,7 @@ import {
 import { settleAnimations, TOUCH_FRAMES, type Found, type Planted } from './uiKit';
 import { buttonRead } from './uiButtonRead';
 import { uiScales } from '../../../src/ui/scale';
-import { TARGET_TOP } from '../../../src/ui/targetFrame';
+import { targetTop } from '../../../src/ui/targetFrame';
 import { boxOf as drawnBoxOf, type Lab } from './lab';
 
 /** what the toast may not lie over (each where it shows) */
@@ -174,7 +174,7 @@ const BOSS_FRAME = { width: 520, height: 56 };
 function targetBand(): DOMRect {
   const hud = uiScales.hud;
   const width = BOSS_FRAME.width * hud;
-  return new DOMRect(innerWidth / 2 - width / 2, TARGET_TOP * hud, width, BOSS_FRAME.height * hud);
+  return new DOMRect(innerWidth / 2 - width / 2, targetTop() * hud, width, BOSS_FRAME.height * hud);
 }
 
 /** The words on the toast's buttons, keys left out, as "Accept, Decline". */

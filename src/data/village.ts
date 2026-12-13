@@ -13,7 +13,7 @@ export { grown, GROWN } from './villageGrown';
 // (each kind's owner registers what it does, game/villageUses.ts; a new kind adds itself here by `declare module`
 // from its own module, so no shared list grows)
 export interface VillageUses {
-  portal: true; stash: true; heroes: true; coop: true; chronicle: true; help: true; training: true; pvp: true;
+  portal: true; stash: true; heroes: true; coop: true; chronicle: true; help: true; pvp: true;
   enter: true; leave: true; records: true; guide: true; talk: true; merchant: true;
 }
 export type VillageUse = keyof VillageUses;
@@ -127,16 +127,6 @@ export function yardClamp(x: number, z: number, margin = 0): Spot {
   const cz = Math.max(-YARD.halfZ + margin, Math.min(YARD.halfZ - margin, along));
   return yardToWorld(cx, cz);
 }
-
-/** The ghost by the yard's gate, outside its fence (a foe of a first wave as the training grounds show one, game/ghost.ts):
- *  where it stands and the way it faces (rad about y: 0 faces +z), out of the yard toward the road that comes to the
- *  gate. Talked to, it opens the training grounds (from play: "lets add a ghost enemy near training place in village
- *  for that... it will be a random low level enemy, talk to him and enter the new training grounds"). */
-export const GHOST = (() => {
-  const [x, z] = yardToWorld(YARD.gateAt - 3.5, -YARD.halfZ - 1.5);
-  const [ox, oz] = yardToWorld(YARD.gateAt - 3.5, -YARD.halfZ - 2.5);
-  return { x, z, facing: Math.atan2(ox - x, oz - z) };
-})();
 
 /** The weapons rack before the yard's fence, east of its gate, its back to the fence and its swords toward the square
  *  (rad about y: 0 faces +z): where a party sets up a duel (from play: "Item you come up to to interact (open menu), is
@@ -311,9 +301,7 @@ export const VILLAGE_OBJECTS: readonly VillageObject[] = [
  *  `dawn` and `dusk` are when the sun is on the horizon. */
 export const DAY = { dawn: 6.5, dusk: 19.5 };
 
-/** The hours the village is the Thornwood's (its lobby music, the ghost by the yard a forest foe); the crypt's the
- *  rest, the dusk and the night (from play: "for ghost, during daytime should be a forest mob, during night should be
- *  a crypt mob"). */
+/** Hours when the village plays the Thornwood lobby music. */
 export const FOREST_HOURS = { from: 7.5, to: 18.5 };
 /** The battleground the village is given to at `hour` (`FOREST_HOURS`). */
 export const biomeOfHour = (hour: number): BiomeId =>

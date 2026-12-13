@@ -2,7 +2,11 @@
 import type { Lab, Report } from '../lab';
 
 /** Training grounds: saved reached waves, harmless projections, no rewards, repeat and leave. */
-export async function training(lab: Lab, command: { canary: boolean }): Promise<Report> {
+export async function training(lab: Lab, command: { canary: boolean; preview?: boolean; table?: boolean; gift?: number; glass?: boolean; film?: boolean }): Promise<Report> {
+  if (command.glass) return (await import('../turnHourglass')).turnHourglass(lab, command.canary, command.film);
+  if (command.gift !== undefined) return (await import('../medallionGift')).medallionGift(lab, command.gift, command.canary);
+  if (command.table) return (await import('../tableApproach')).tableApproach(lab, command.canary);
+  if (command.preview) return (await import('../customBattle')).checkTableSpawn(lab, command.canary);
   const { training: measure } = await import('../training');
   return measure(lab, command);
 }

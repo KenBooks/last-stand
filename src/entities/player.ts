@@ -11,10 +11,12 @@ import { Material, Maths, Node, PointLight, SkinnedMesh, Vec3 } from '../engine/
 import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
+import { flippingGlass, glassPose } from '../game/hourglass';
 import { heroReading } from './heroReading';
 import { handsEmptied, mapPoseOf } from './heldMap';
 import { watchBody } from './models/anatomy';
 import { G } from '../state';
+import { challengeRules } from '../game/warTable';
 import { CLASSES } from '../data/classes/index';
 import { buildModel, modelSteps } from './models/index';
 import { headFor, headOfPreset, presetOfHead } from './models/head';
@@ -23,6 +25,7 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
+import { challengeEnergyBonus } from '../game/challengeReward';
 import { combatAllowedAt, yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
@@ -657,6 +660,8 @@ export class Player {
     this.stats = computeStats(this.cls.base, this.gearless ? {} : equipped);
     // (Hollis's circlet, found by any hero: +2% pace, every hero, forever: game/hollisQuest.ts)
     if (!this.gearless) this.stats.moveSpeed *= 1 + hollisMoveBonus();
+    // The Marshal's Medallion charges once per distinct challenge across the slot.
+    if (!this.gearless) this.stats.maxEnergy *= 1 + challengeEnergyBonus();
     // (the tavern's ale, drunk before the run: his own hero's life's most a share more, game/aleBoost.ts)
     if (this.local) this.stats.maxLife *= aleLifeShare();
     // (and Quickstep Cider's quicker walking, multiplied on his gear's and the circlet's; Bramblebite Bitter's share
@@ -819,7 +824,7 @@ export class Player {
     const peace = G.mode !== 'run' || G.run?.phase !== 'fighting';
     const pointing = !(this.idle || this.out);
     if (this.local) this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
-    if (this.idle || this.out || this.held || this.seized || heroReading.holds(this)) {
+    if (this.idle || this.out || this.held || this.seized || (this.local && flippingGlass()) || heroReading.holds(this)) {
       // the co-op pause menu, out of the run (banked, he's still standing, unseen), or held by a rival's skill in a
       // duel: stand still and let go of any channel
       this.goal.set(0, 0, 0);
@@ -918,8 +923,11 @@ export class Player {
     // the shot remembered from a press while busy: drawn now, and loosed at once if its key is up again (a tap)
     if (this.queued && !this.casting && !this.channel) this.castQueued();
     const busy = !!(this.casting || this.channel);
+    // (a challenge of basic attacks alone: the left button's skill, the rest locked, data/challenges.ts)
+    const basicOnly = !!challengeRules()?.basicOnly;
     for (const key of SKILL_KEYS) {
       if (this.heldOffByUI(key)) continue;
+      if (basicOnly && key !== 'mouse0') { if (wasPressed(key) && this.skillAt(key)) this.lockedSkill(); continue; }
       const pressed = wasPressed(key);
       if (!isDown(key) && !pressed) continue;
       const skill = this.skillAt(key);
@@ -1454,6 +1462,14 @@ export class Player {
     sfx.denied(why);
   }
 
+  /** a skill pressed that a challenge locks (basic attacks only): said over him, now and then */
+  private lockedSkill(): void {
+    if (!this.local || G.time - this.lastNoTarget < 1.2) return;
+    this.lastNoTarget = G.time;
+    sfx.denied('cooldown');
+    floatText(this.pos.x, 2.6, this.pos.z, 'Basic attacks only', 'info', '#e8d9b0');
+  }
+
   /** a skill that needs something to cast at (a mark, a foe) found nothing */
   private noTarget(): void {
     if (G.time - this.lastNoTarget < 1.2) return;
@@ -1568,7 +1584,7 @@ export class Player {
     if (this.sitting.placed) this.aimHold = 0;
     // (reading, the reading's pose faces him: turned by the view, he was turned by the mouse a frame at a time and his
     // legs stepped under the pose, #964)
-    else if (look !== null && !d) { if (!heroReading.keepsFacing(this)) this.facing = look; }
+    else if (look !== null && !d) { if (!heroReading.keepsFacing(this) && !(this.local && flippingGlass())) this.facing = look; }
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
     // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
     // 36 degrees out past its range, Kenneth's round 6)
@@ -1592,7 +1608,8 @@ export class Player {
   /** Health regeneration, hit flash, block recovery and the ward's timer. */
   private tickVitals(dt: number): void {
     // (twice as quick at a full Frenzy, three times at Unchained's most: combat/frenzyRules.ts `regenAt`)
-    const regen = this.stats.lifeRegen * regenAt(this.frenzy, unchained(this));
+    // (none under a challenge that gives no Health back, data/challenges.ts)
+    const regen = challengeRules()?.noHeal ? 0 : this.stats.lifeRegen * regenAt(this.frenzy, unchained(this));
     this.life = Math.min(this.stats.maxLife, this.life + regen * dt);
     this.hitT = Math.max(0, this.hitT - dt * 4);
     this.blockCd = Math.max(0, this.blockCd - dt);
@@ -1835,7 +1852,7 @@ export class Player {
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
-        over: this.local && this.eyes ? mapPoseOf(this.model) : undefined,
+        over: this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined,
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
@@ -1869,7 +1886,7 @@ export class Player {
       this.auraLit = this.cls.aura.drawn ? damp(this.auraLit, full ? 1 : 0, full ? AURA_EASE.in : AURA_EASE.out, dt) : 1;
       // (hidden, as the hero selection screen hides him: it lights nothing)
       // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
-      const shown = this.obj.visible && !(this.local && handsEmptied()) ? 1 : 0;
+      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? 1 : 0;
       this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
@@ -1884,7 +1901,7 @@ export class Player {
   }
 
   heal(amount: number, silent = false): void {
-    if (!this.alive) return;
+    if (!this.alive || challengeRules()?.noHeal) return;
     const before = this.life;
     this.life = Math.min(this.stats.maxLife, this.life + amount);
     if (this.local) countHealed(this.life - before);
@@ -2001,8 +2018,10 @@ export class Player {
     if (front && this.guarding) amount *= 1 - FIST_GUARD.less;
     else if (front && this.chargingPunch) amount *= 1 - FIST_GUARD.charging;
     this.hurtT = G.time;
-    // (each stack of Frenzy, more of every blow: combat/frenzy.ts)
-    const r = this.resolveHit(amount * (1 + this.frenzy * FRENZY.frail / 100), from);
+    // (each stack of Frenzy, more of every blow: combat/frenzy.ts; Glass Cannon's heroes take more of each too,
+    // data/challenges.ts `hurt`)
+    const glass = G.mode === 'run' ? challengeRules()?.hurt ?? 1 : 1;
+    const r = this.resolveHit(amount * glass * (1 + this.frenzy * FRENZY.frail / 100), from);
     this.showHit(r);
     if (this.local) {
       actionSink?.({ t: 'hurt', r: { taken: round2(r.taken), blocked: round2(r.blocked), broke: r.broke, absorbed: round2(r.absorbed) } });

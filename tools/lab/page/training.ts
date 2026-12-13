@@ -1,20 +1,17 @@
-// Training grounds (#405): exercise the lobby and controller against a real normal-run damage control. The
-// village's way in is the ghost by the training yard's gate (`src/game/ghost.ts`): talked to by E, its card picks
-// a battleground and a wave reached.
+// Exercise the War Table's Custom Battle controls against a normal-run damage control.
 import { Vec3 } from './sceneApi.ts';
 import type { Lab, Report, Pictured } from './lab';
 import { G } from '../../../src/state';
-import { BIOME_IDS, type BiomeId } from '../../../src/data/biomes';
-import { holdHour } from '../../../src/game/clock';
+import { BIOME_IDS } from '../../../src/data/biomes';
 import { villageObject } from '../../../src/game/village';
-import { ghostShown } from '../../../src/game/ghost';
-import { groundHeight } from '../../../src/world/ground';
+import { openCustomBattle } from './customBattle';
 import { startRun, abandonRun, updateRun, gainLoot, hostLeft } from '../../../src/game/run';
 import { hurtPlayer, hitEnemy } from '../../../src/combat/damage';
 import { clearEnemies } from '../../../src/entities/enemy';
 import { loadProfile, saveProfile } from '../../../src/loot/profile';
 import { renderMenu, renderLobbyOptions, selectedWave, selectedTrainingOpts, trainingSelected, pickTrainingOpts } from '../../../src/ui/menus';
 import type { DamageType } from '../../../src/types';
+import { checkWarTable } from './warTable';
 
 /** The command's deliberate fault must be found without leaving it in the game. */
 export interface TrainingOptions {
@@ -24,70 +21,6 @@ export interface TrainingOptions {
 const element = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
 const profileText = (): string => JSON.stringify(G.profile);
 const shown = (selector: string): boolean => !element(selector).classList.contains('hidden');
-
-/** The ghost by the yard's gate checked as the training grounds show a foe, and no foe of the game's. */
-function ghostProblems(): string[] {
-  const ghost = ghostShown();
-  if (!ghost) return ['no ghost stands by the yard'];
-  const problems: string[] = [];
-  const u = ghost.model.kit.u;
-  if (u.uDissolve.value < 0.28 || u.uFrozen.value < 0.3) problems.push(`the ghost (${ghost.kind}) looks solid`);
-  if (Math.max(u.uEdge.value.r, u.uEdge.value.g, u.uEdge.value.b) >= 0.2) problems.push('the ghost glows too bright');
-  if (!ghost.root.parent?.visible) problems.push('the ghost is not in the village shown');
-  if (G.enemies.some((foe) => foe.model === ghost.model)) problems.push('the ghost is a foe skills can strike');
-  return problems;
-}
-
-/** the hours the ghost is checked at, and the battleground's it must be then (from play: "for ghost, during daytime
- *  should be a forest mob, during night should be a crypt mob") */
-const GHOST_HOURS: readonly { hour: number; biome: BiomeId }[] = [
-  { hour: 12, biome: 'forest' },
-  { hour: 0, biome: 'crypt' },
-];
-
-/** At each of `GHOST_HOURS`, the hour's ghost shown alone (`canary`: the other shown too at the first): what's
- *  wrong. */
-async function ghostByTheHour(lab: Lab, canary: boolean): Promise<{ problems: string[]; lines: string[] }> {
-  const problems: string[] = [];
-  const lines: string[] = [];
-  for (const { hour, biome } of GHOST_HOURS) {
-    holdHour(hour);
-    await lab.step(2);
-    const other = BIOME_IDS.find((id) => id !== biome)!;
-    if (canary && hour === GHOST_HOURS[0].hour) ghostShown(other)!.root.visible = true;
-    const shownNow = BIOME_IDS.filter((id) => ghostShown(id)?.root.visible);
-    lines.push(`ghost at ${hour}:00: ${shownNow.map((id) => `${id} (${ghostShown(id)!.kind})`).join(', ') || 'none'}`);
-    if (shownNow.length !== 1 || shownNow[0] !== biome) {
-      problems.push(`at ${hour}:00 the ghost shown is ${shownNow.join(' and ') || 'none'}, not the ${biome}'s alone`);
-    }
-  }
-  holdHour(null);
-  await lab.step(2);
-  return { problems, lines };
-}
-
-/** The ghost made solid for a moment (`--canary`): whether `ghostProblems` says so. */
-function ghostCanaryCaught(): boolean {
-  const u = ghostShown()?.model.kit.u;
-  if (!u) return false;
-  const dissolve = u.uDissolve.value;
-  u.uDissolve.value = 0;
-  const caught = ghostProblems().length > 0;
-  u.uDissolve.value = dissolve;
-  return caught;
-}
-
-/** The hero stood before the ghost and E pressed: its card, the training grounds', open. */
-async function talkToGhost(lab: Lab): Promise<void> {
-  const ghost = villageObject('ghost');
-  if (!ghost) throw new Error('lab: training: the village has no ghost');
-  const [x, z] = ghost.stand;
-  lab.player.walkTo = null;
-  lab.player.place(new Vec3(x, groundHeight(x, z), z), 0);
-  await lab.step(15);
-  await lab.step(1, () => ({ keys: ['e'] }));
-  await lab.step(15);
-}
 
 /** Verify saved progression, mode controls and reward isolation on a fresh lab page. */
 export async function training(lab: Lab, options: TrainingOptions): Promise<Report> {
@@ -125,33 +58,21 @@ export async function training(lab: Lab, options: TrainingOptions): Promise<Repo
   lab.player.sandbox = true;
   renderMenu();
   check(selectedWave() === 2, 'Arena offered an unbanked wave');
-  problems.push(...ghostProblems());
-  const hours = await ghostByTheHour(lab, false);
-  problems.push(...hours.problems);
-  lines.push(...hours.lines);
-  if (options.canary) {
-    const hoursCaught = (await ghostByTheHour(lab, true)).problems.length > 0;
-    check(hoursCaught, 'ghost hour canary was missed');
-    lines.push(`ghost hour canary: ${hoursCaught ? 'caught' : 'missed'}`);
-    const caught = ghostCanaryCaught();
-    check(caught, 'ghost canary was missed');
-    lines.push(`ghost canary: ${caught ? 'caught' : 'missed'}`);
-  }
-  holdHour(GHOST_HOURS[0].hour);
-  await talkToGhost(lab);
-  holdHour(null);
-  check(G.arena.biome === GHOST_HOURS[0].biome, 'the ghost\'s card opened on another battleground than its own');
-  check(shown('#vcard') && shown('#vcard .vc-grounds'), 'the ghost never opened the training grounds');
-  check(trainingSelected(), 'the ghost left the training grounds unchosen');
-  check(shown('#btn-start'), 'the training grounds offered no way in');
-  check(element('#btn-start').textContent === 'Enter the Training Grounds', 'the way in is not the training grounds\'');
+  check(!villageObject('ghost'), 'the yard still has a shade interaction');
+  G.arena.groupOf('village').traverse((node) => {
+    if (node.name.startsWith('ghost: ')) problems.push('the yard still has a permanent shade model');
+  });
+  await openCustomBattle(lab);
+  check(shown('#vcard') && shown('#vcard .vc-grounds'), 'the War Table never showed the practice controls');
+  check(trainingSelected() && !!selectedTrainingOpts().knobs, 'Custom Battle was not selected');
+  check(shown('#btn-start') && element('#btn-start').textContent === 'Begin the Battle', 'Custom Battle offered no way in');
   // (the other battleground picked, where no wave was reached: its first offered, then back)
   await lab.clickOn(element(`#opt-biome [data-b="${other}"]`));
-  check(G.arena.biome === other && selectedWave() === 1, 'the ghost\'s card never picked the other battleground');
+  check(G.arena.biome === other && selectedWave() === 1, 'the War Table never picked the other battleground');
   await lab.clickOn(element(`#opt-biome [data-b="${biome}"]`));
-  check(G.arena.biome === biome, 'the ghost\'s card never picked the battleground back');
+  check(G.arena.biome === biome, 'the War Table never picked the battleground back');
   check(selectedWave() === 4, 'Training did not offer the failed wave');
-  // (the ghost's options, the host's in a party: foe damage on, no cheats, ghostly shades; any wave up to the training's most)
+  // (Custom Battle options, the host's in a party: foe damage on, no cheats, ghostly shades; any wave up to the training's most)
   check(element('#opt-harm [data-v="1"]').classList.contains('active'), 'foe damage is not on by default');
   check(element('#opt-nocd [data-v="0"]').classList.contains('active'), 'cooldowns are off by default');
   check(element('#opt-inf [data-v="0"]').classList.contains('active'), 'infinite energy is off by default');
@@ -172,7 +93,8 @@ export async function training(lab: Lab, options: TrainingOptions): Promise<Repo
   check(!lab.player.sandbox, 'training incorrectly granted free casts');
   const run = G.run!;
   check(run.wave === 4, 'training started a different wave');
-  check(element('.gem-label').textContent === 'Training', 'the wave badge does not say training');
+  check(element('.gem-label').textContent === 'Wave' && element('.gem-mode').textContent === 'Custom Battle',
+    'the wave badge lost its Custom Battle ribbon');
   check(profileText() === before, 'starting training changed the saved profile');
 
   const damageTypes: DamageType[] = ['physical', 'arcane', 'fire', 'cold', 'lightning', 'vitality'];
@@ -303,5 +225,7 @@ export async function training(lab: Lab, options: TrainingOptions): Promise<Repo
   lines.push('migration, failed-wave reload, banked-only Arena and reached-wave Training: checked');
   lines.push('live and harmless shades, projection kill, late loot and wave rewards: checked');
   lines.push('repeat, the fall (revive, restart, continue to the next wave), host disconnect and abandon: no score, loot or profile changes');
+  await checkWarTable(lab, check, moments);
+  lines.push('War Table damage, visibility in three views, timeout, retry and medallion charge: checked');
   return { text: lines.join('\n'), problems, moments };
 }

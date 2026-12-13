@@ -7,8 +7,9 @@
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { CAMERA } from '../data/balance';
-import { ENTER_IN, HOUSES, insideOf, outsideOf, roomOfScene, roomsOfScene, ROOM_IDS, sameScene, TROPHIES, type RoomId } from '../data/houses';
+import { ENTER_IN, HOUSE_OBJECTS, HOUSES, insideOf, outsideOf, roomOfScene, roomsOfScene, ROOM_IDS, sameScene, TROPHIES, type RoomId } from '../data/houses';
 import { circletOnShow } from '../world/trophies/circlet';
+import { medallionOnShow } from '../world/trophies/medallion';
 import { BIOMES, BIOME_IDS, bossesOf, rungBoss } from '../data/biomes';
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
 import { ENEMIES, type EnemyId } from '../data/enemies';
@@ -24,7 +25,7 @@ import { clearEffects } from '../fx/effects';
 import { clearProjectiles } from '../combat/projectiles';
 import { clearFloaters } from '../ui/floaters';
 import { rand } from '../util';
-import { chronicleOf, favouriteSkill } from './chronicle';
+import { chronicleForDisplay, favouriteSkill } from './chronicle';
 import { arrangementOf, turnsOf } from '../loot/decor';
 import { showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
@@ -184,6 +185,7 @@ function goIntoRoom(id: RoomId, slot = 0): void {
   if (rooms.includes('records')) {
     writeRecords();
     circletOnShow([...arrangementOf(G.profile).values()].includes('circlet'));
+    medallionOnShow([...arrangementOf(G.profile).values()].includes('medallion'));
   }
   if (rooms.includes('home')) writeHome();
   // (his zoom reset as he comes into a house, each view's: from above the village's own, held to the room's range)
@@ -230,6 +232,25 @@ export const enterRoom = whenWarm(['rooms'], (id: RoomId): void => {
   pendingJoin = null;
   withFolk(id, () => goIntoRoom(id));
 }, (id: RoomId) => `Opening ${HOUSES[id].name}`);
+
+/** where a party stands at the war table, slot by slot, either side of its middle (m apart) */
+const AT_TABLE_APART = 0.9;
+
+/** The hero back at the Homestead's war table, his partners beside him by slot: a battle begun there and left
+ *  (main.ts `enterMenu`; #995, from play: "place war table at house -- Homestead"). */
+export const backToWarTable = whenWarm(['rooms'], (slot: number): void => {
+  withFolk('records', () => {
+    if (G.mode !== 'menu') return;
+    goIntoRoom('records');
+    const o = HOUSE_OBJECTS.find((x) => x.id === 'warTable');
+    if (roomHere() !== 'records' || !o?.stand) return;
+    const facing = Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]);
+    const aside = G.players.length > 1 ? (slot - (G.players.length - 1) / 2) * AT_TABLE_APART : 0;
+    const at = { x: o.stand[0] + Math.cos(facing) * aside, z: o.stand[1] - Math.sin(facing) * aside };
+    resolveWorld(at, HERO_RADIUS);
+    placeHero({ ...at, facing });
+  });
+}, () => `Opening ${HOUSES.records.name}`);
 
 const enterJoined = whenWarm(['rooms'], (id: RoomId, slot: number, still: () => boolean): void => {
   withFolk(id, () => {
@@ -341,7 +362,7 @@ function skillName(classId: string, impl: string): string {
 
 /** What the house of records shows for the save slot in play and the hero played. */
 export function recordsShown(): RecordsShown {
-  const heroes = heroesOfSlot(), p = G.profile, r = p.records, c = chronicleOf(p);
+  const heroes = heroesOfSlot(), p = G.profile, r = p.records, c = chronicleForDisplay(p);
   const name = CLASSES[p.classId].name;
   const bests: Board = {
     title: 'Best Waves Banked',

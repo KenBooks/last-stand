@@ -41,7 +41,7 @@ import { loadProfile, savedClass, saveClass, addToInventory, wearInFreeSlot, has
 import { initGround, updateGround, clearGround } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
-import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave } from './game/run';
+import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave, restartTrial } from './game/run';
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
 import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, showDecision, hideDecision, resetDecision, updateHud, updateVillageMinimap, readyMinimap, renderSpoils } from './ui/hud';
@@ -53,27 +53,31 @@ import { portrait, stepPortraits } from './ui/guide/portraits';
 import { gearOpenBetweenWaves, setGearBetweenWaves, toggleGearBetweenWaves, updateGearBetweenWaves } from './game/gearBetweenWaves';
 import { curiosWaiting } from './ui/curioPicture';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, selectedTrainingOpts, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
-import { initVillageCard, showVillageCard, villageCardOf, refreshTrainingSub } from './ui/villageCard';
+import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
+import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
+import { handOverOn } from './ui/screens/artifact/handOver';
 import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
 import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
 import { useOf, villageUse, type UseOf } from './game/villageUses';
 import { initDuel, quitDuel, setupNow, type DuelSetup } from './game/duel';
 import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
-import { standGhost, standGhostInSteps, updateGhost, ghostsWarmed, ghostBiome } from './game/ghost';
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import { HOME_CHEST } from './data/houses/home';
-import { clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
+import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { inOwnHouseRoom } from './game/home';
 import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
+import { updateChallengeVeil } from './ui/challengeVeil';
+import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
 import { inVillageYard } from './game/yardBounds';
 import {
   initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
+import { chooseWarTable } from './game/warTable';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -327,7 +331,7 @@ async function boot() {
   // (and its bars' numbers, empty till the lobby's first frame: their blurred shadows' glyphs were first rastered as
   // the hero walked into the yard, 1.2 s of a first visit's GPU process in some walks)
   updateHud();
-  initRun({ banner, showDecision, hideDecision, resetDecision, showSummary });
+  initRun({ banner, showDecision, hideDecision, resetDecision, showSummary, hideSummary });
   initDuel({ banner, name: nameOf, face: faceCamera, result: showDuelResult, back: () => toMenu(), waiting: showDuelWait });
   // (the lobby shows before the fight's programs are warm: pressed early, what needs them goes ahead once they are)
   initMenus({ start: biomeFirst(whenWarm(['fight'], start, READYING.fight), start), toMenu, resume,
@@ -418,8 +422,8 @@ async function boot() {
   if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
 
   await loadingStep('Conjuring spells', 0.55);
-  enterMenu(false, true);
-  await spawnDummiesInSteps();
+  enterMenu();
+  await painted();
   // a first visit opens on the hero selection screen, no hero chosen yet: the logo's exit gathers into its logo
   const firstVisit = !hasSavedClass();
   if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
@@ -436,7 +440,6 @@ async function boot() {
     updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   }
   await Promise.all([warmingLobby, warmView ? sceneReady(render, undefined, false) : undefined]);
-  ghostsWarmed();
   const { built: fightWarmed } = warmTheRest(loadingLeft);
   if (!firstVisit) void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
   // (on WebGPU the lobby held 66 to 108 frames a second for the 8 s the fight warmed behind it, where under the loading
@@ -558,6 +561,8 @@ async function loadDevMode(): Promise<void> {
 // --- flow -------------------------------------------------------------------------
 /** the battleground of the portal the last run went through: the hero comes back out of it */
 let cameThrough: (typeof BIOME_IDS)[number] | null = null;
+/** whether the run was begun at the war table (in the Homestead): left, the hero is put back at it */
+let fromTable = false;
 
 /** the last run was a duel: the hero comes back by the weapons rack, not out of a portal */
 let fromDuel = false;
@@ -565,9 +570,7 @@ let fromDuel = false;
 const EXIT_APART = 1.2;
 
 /** The lobby. `keepSummary`: a co-op run's summary shown as it ended stays over it until closed (`checkRunOver`). */
-/** The lobby entered; its dummies stood up after, by the caller, where `dummiesLater` (the boot's,
- *  `spawnDummiesInSteps`). */
-function enterMenu(keepSummary = false, dummiesLater = false) {
+function enterMenu(keepSummary = false) {
   G.mode = 'menu';
   G.paused = G.menuOpen = G.player.idle = false;
   releaseInput();
@@ -582,6 +585,8 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   showMenu(true);
   G.arena.setCalm(1);
   syncAway();
+  // A new challenge clear can charge the medallion before returning to the table.
+  if (fromTable) G.player.recomputeStats(G.profile.equipped);
   for (const p of G.players) p.reset();
   updateDuelHud();
   hideDuelResult();
@@ -606,33 +611,24 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
     G.player.place(at, exit.facing);
     faceCamera(exit.facing);
   }
+  if (fromTable) { fromTable = false; backToWarTable(G.player.slot); }
   practising = false;
   setZoom(CAMERA.lobbyZoom);
-  if (!dummiesLater) spawnDummies();
+  spawnDummies();
   renderCoop();
   buildNextRunAhead();
 }
 
-/** The training yard's dummies (the lobby's only foes), and the ghost by its gate (built once, with the village). */
+/** The training yard's dummies are the lobby's only permanent foes. */
 function spawnDummies() {
   clearEnemies();
   for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
-  standGhost(G.arena.groupOf('village'));
-}
-
-/** `spawnDummies` with the ghosts a task each, a frame painted before each, as the boot enters the lobby: at once,
- *  they were one task of 0.9 s in a first visit's boot with the CPU 4 times slower (the ghosts 0.55 s of it). The
- *  dummies stand up in this task, their random numbers drawn as `spawnDummies` draws them. */
-async function spawnDummiesInSteps(): Promise<void> {
-  clearEnemies();
-  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
-  await standGhostInSteps(G.arena.groupOf('village'), painted);
 }
 
 // --- the village ------------------------------------------------------------------
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
-  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen()
+  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass()
   && G.arena.place === 'village';
 
 /** A village object used (game/village.ts): what it opens (game/villageUses.ts, each kind registered by its owner). */
@@ -653,14 +649,8 @@ const cardUse = (use: (o: VillageObject) => void): UseOf => ({ use, shows: (o) =
 // the lobby's own kinds of object (a talk's and Odo's counter are ui/talk.ts's and ui/merchant.ts's)
 villageUse('portal', cardUse((o) => {
   // (the portal's battleground the run's, a co-op host's shown its guests; a guest's card waits for the host)
+  chooseWarTable(false);
   if (o.biome && !isGuest()) { G.arena.setBiome(o.biome); selectTraining(false); sendLobbyChoice(); }
-  openPanels(null);
-  showVillageCard(o);
-}));
-villageUse('training', cardUse((o) => {
-  // (the training grounds: the battleground's choice on its card, the ghost's own first)
-  if (!isGuest()) { G.arena.setBiome(ghostBiome()); sendLobbyChoice(); }
-  selectTraining(true);
   openPanels(null);
   showVillageCard(o);
 }));
@@ -753,8 +743,10 @@ function start() {
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
-  sendStart(G.arena.biome, selectedWave(), seed, trainingSelected(), selectedTrainingOpts());
-  beginRun(selectedWave(), seed, trainingSelected(), null, false, selectedTrainingOpts());
+  // (a timed mode of the war table's begins at its first wave, whatever wave the card holds)
+  const topts = selectedTrainingOpts(), wave = trainingSelected() && topts.trial ? 1 : selectedWave();
+  sendStart(G.arena.biome, wave, seed, trainingSelected(), topts);
+  beginRun(wave, seed, trainingSelected(), null, false, topts);
   // (a fight on our server waits for the host's game too, as for every guest's: net/fightServer.ts)
   if (fightGuest()) sendInRun();
 }
@@ -870,6 +862,8 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   endTrades('a run started');   // a trade in the lobby is off, nothing moved (net/trade.ts)
   clearGround();   // what's left on the lobby floor is lost
   fromDuel = !!duel;
+  // (a battle begun at the Homestead's war table, a timed mode's or a custom one: left, back to the table)
+  fromTable = training && !!(topts.trial || topts.knobs);
   cameThrough = G.arena.biome;
   showVillageCard(null);
   closedFrom();
@@ -923,10 +917,9 @@ function toMenu(keepSummary = false) {
   enterMenu(keepSummary);
 }
 
-/** The host's battleground, starting wave and ghost's options, shown in the guests' lobbies. */
+/** The host's battleground, starting wave and War Table options, shown in the guests' lobbies. */
 function sendLobbyChoice() {
   if (!isGuest()) sendLobby(G.arena.biome, selectedWave(), trainingSelected(), selectedTrainingOpts());
-  refreshTrainingSub();
 }
 
 /** The training fall's Rise: back on his feet, whole, where he fell, and the panel put away. */
@@ -938,7 +931,9 @@ function reviveFall() {
 /** The training fall's Begin-again: the wave from its countdown, on every game, and the panel put away. */
 function restartFall() {
   hideSummary();
-  restartTrainingWave();
+  // (a timed mode's Try again: from its first wave, its clock at nothing)
+  if (G.run?.topts.trial) restartTrial();
+  else restartTrainingWave();
 }
 
 /** The training fall's Continue: the next wave from its countdown, on every game, and the panel put away. */
@@ -951,6 +946,8 @@ function continueFall() {
  *  co-op run's last summary (`checkRunOver`) just closes. */
 function summaryDone() {
   if (G.mode === 'menu') { hideSummary(); return; }
+  // (a timed mode's end left, the host's or one alone: the party back to the war table together)
+  if (G.run?.trialEnd) { if (!fightGuest()) endRun(); toMenu(); return; }
   if (G.run && G.run.phase !== 'over' && G.players.some((p) => !p.local && p.inRun)) { hideSummary(); return; }
   toMenu();
 }
@@ -965,7 +962,7 @@ function hostGone() {
 // --- choices -------------------------------------------------------------------------
 function chooseBank() {
   const r = G.run;
-  if (!r || r.phase !== 'cleared' || !G.player.active) return;
+  if (!r || r.topts.trial || r.phase !== 'cleared' || !G.player.active) return;
   if (fightGuest()) sendFight({ t: 'bank' });
   if (!r.training) noteBank();   // the choice taught until a few banks (ui/choiceLesson.ts)
   bankRun();
@@ -973,7 +970,7 @@ function chooseBank() {
 
 function chooseContinue() {
   const r = G.run;
-  if (!r || r.phase !== 'cleared' || !G.player.active || r.votes.has(G.player.slot) || r.sending) return;
+  if (!r || r.topts.trial || r.phase !== 'cleared' || !G.player.active || r.votes.has(G.player.slot) || r.sending) return;
   // (into a boss wave: its boss loaded and warmed first, under the fight's bar, game/bossReady.ts)
   const next = r.training ? r.wave : r.wave + 1;
   // (the button spins meanwhile; its readying failed: said, the button back, and the next press readies it again)
@@ -1450,9 +1447,10 @@ function update(dt: number): void {
   playSession(dt);
   perfLap('session');
   // (the village: what the hero is near and walks to, and whether he may cast there)
+  updateChallengeVeil();
+  updateHourglass(dt);
   updateVillage(dt);
   updateRooms();
-  updateGhost(G.time, dt);
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
   // goTo; in the boot's task it was 120 to 176 ms of a return's loading)
   if (revealed && villageActive()) prepareWalks(HERO_RADIUS);
@@ -1503,6 +1501,7 @@ function update(dt: number): void {
   if (G.mode === 'run') { updateRun(dt); checkRunOver(); }
   updateEnemies(dt);
   separateEnemies(!simulates());
+  placeMist();
   G.player.showAim(dt);
   // co-op pings: Left Shift held and let go, a long press on the minimap (in a run, or the lobby's practice)
   updatePingInput(dt, G.mode === 'run' ? !G.menuOpen : menuStowed() && !savesOpen() && !hallOpen() && !G.menuOpen);
@@ -1536,7 +1535,7 @@ function update(dt: number): void {
   // arms and what they hold show
   const eyes = focus.player === G.player && viewMode() === 'first' && viewSettled();
   // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
-  if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide());
+  if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
   // (the village's map as it unfolds before the camera, placed for the frame)
   showVillageMapSheet();
   // (the weapons' trails in each hero's own space, the arms placed in the view first)
@@ -1550,7 +1549,7 @@ function update(dt: number): void {
   updateLights(dt); perfLap('lights');
   particles.update(dt); perfLap('particles');
   updateTimers(dt); perfLap('timers');
-  updateFloaters(dt); perfLap('floaters');
+  updateFloaters(dt, !handOverOn()); perfLap('floaters');
   // the crosshair bold while a drawn shot is held at full draw, swelling into it once (its arrowhead glints then too)
   crosshair.classList.toggle('full', G.player.drawnFull);
   updateChargeMark();

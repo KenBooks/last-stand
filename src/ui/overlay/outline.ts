@@ -40,6 +40,25 @@ interface Outlined {
   strength: number;
 }
 let current: Outlined | null = null;
+let selection: Outlined | null = null;
+
+// Mist can cover even a fully visible model. Keep its shooters on the same mask as the
+// player's selection so aiming a skill doesn't erase the warning (the engine has one ink).
+const firing: OutlineTarget[] = [];
+const warning: Outlined = { targets: firing, given: firing, color: new Color().setHex(0xffb65a, LinearSRGBColorSpace), strength: 0.9 };
+export function outlineShooters(roots: readonly Node[]): void {
+  for (let i = 0; i < roots.length; i++) {
+    if (firing[i]?.root !== roots[i]) firing[i] = { root: roots[i] };
+  }
+  firing.length = roots.length;
+  refreshOutline();
+}
+
+function refreshOutline(): void {
+  if (!firing.length) current = selection;
+  else if (!selection || selection.targets.some((t) => !t.root.parent)) current = warning;
+  else current = { ...selection, targets: selection.targets.concat(firing) };
+}
 
 const targetOf = (what: Outlinable): OutlineTarget =>
   ((what as Node).isNode ? { root: what as Node } : what as OutlineTarget);
@@ -49,15 +68,17 @@ const targetOf = (what: Outlinable): OutlineTarget =>
 export function outline(what: Outlinable | readonly Outlinable[] | null, color = 0xff3030, strength = 1): void {
   const many = Array.isArray(what);
   if (!what || strength <= 0 || (many && !what.length)) {
-    current = null;
+    selection = null;
+    refreshOutline();
     return;
   }
-  if (current?.given !== what) {
+  if (selection?.given !== what) {
     const targets = many ? (what as readonly Outlinable[]).map(targetOf) : [targetOf(what as Outlinable)];
-    current = { targets, given: what, color: new Color(), strength };
+    selection = { targets, given: what, color: new Color(), strength };
   }
-  current.color.setHex(color, LinearSRGBColorSpace);
-  current.strength = Math.min(1, strength);
+  selection.color.setHex(color, LinearSRGBColorSpace);
+  selection.strength = Math.min(1, strength);
+  refreshOutline();
 }
 
 /** What's outlined now, its colour (as a hex) and how strongly, if anything (tools/lab measures it). */

@@ -2,6 +2,7 @@
 import { ALE_BOOST } from '../../../src/data/tavern';
 import { hurtPlayer } from '../../../src/combat/damage';
 import { ALE_STACKS } from '../../../src/game/aleBoost';
+import { openCustomBattle } from './customBattle';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { villageObject } from '../../../src/game/village';
 import { G } from '../../../src/state';
@@ -47,10 +48,13 @@ async function drink(lab: Lab): Promise<void> {
 
 async function start(lab: Lab, training: boolean, problems: string[]): Promise<void> {
   if (G.arena.room) leaveRoom();
-  const object = villageObject(training ? 'ghost' : 'crypt')!;
-  await stand(lab, object.stand, 0);
-  await useByE(lab, object, problems);
-  await lab.step(15);
+  if (training) await openCustomBattle(lab);
+  else {
+    const object = villageObject('crypt')!;
+    await stand(lab, object.stand, 0);
+    await useByE(lab, object, problems);
+    await lab.step(15);
+  }
   await click(lab, '#btn-start');
   await lab.until(() => G.mode === 'run' && G.run?.training === training, WAIT, 'ale boost: wrong run mode');
   await lab.step(2);

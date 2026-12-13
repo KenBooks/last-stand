@@ -12,6 +12,7 @@ import { formatStat } from '../../loot/items';
 import type { SkillDef, StatKey } from '../../types';
 import { head, num, para, pct, points, secs, whole } from './parts';
 import { HOLLIS } from '../../data/talk';
+import { CHALLENGE_REWARD } from '../../data/quests/challenges';
 import { HOUSES } from '../../data/houses';
 import { CUT, RESTOCK_RUNS, STOCKED_FROM, STOCK_RARITIES, TRADED } from '../../data/merchant';
 import { SCHOLAR_DOES } from '../../data/houses/library';
@@ -19,6 +20,7 @@ import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, priceTag, RESTOCK_EVERY, SHOP_SPOTS, WARES,
 } from '../../data/decor';
 import { INSIGHT_TIP } from './insights';
+import { WAR_TABLE_TIP } from './warTable';
 
 export interface Tip { id: string; title: string; html: () => string }
 
@@ -200,6 +202,8 @@ export const TIPS_PAGES: Tip[] = [
         'Blocks, wards and dodges work as they do against foes: a raised shield still turns a blow from the front.',
       ], 'plain'),
   },
+  // (the war table's custom battles: ui/guide/warTable.ts)
+  WAR_TABLE_TIP,
   // (studying foes in the library: ui/guide/insights.ts)
   INSIGHT_TIP,
   {
@@ -217,6 +221,7 @@ export const TIPS_PAGES: Tip[] = [
       + points('', [
         `He sets out a new choice every ${whole(RESTOCK_EVERY / 3600000)} hours of real time, picked at random, the common pieces more often than the rare; his Curios tab says how long till the next. One sold leaves its spot bare until then. A curio you own already may turn up again, and can be bought again: each copy stands out on a spot of its own. In co-op everyone sees the host's choice, and each buys for themselves.`,
         `Hollis\u2019s Circlet, the reward for his hunt, is a curio too, never sold or traded, its card ringed in a teal of its own: set it out on any display spot or put it away (it lies on its cushion in the Hall of Records then). Its +2% movement speed for every hero holds wherever it is.`,
+        `Hollis gives you the Marshal’s Medallion after your first war table challenge. Put away, it hangs on the trophy cabinet’s top shelf in the Hall of Records. Wherever it stands, it grants ${CHALLENGE_REWARD.rewardShort}.`,
         `The curios and their tags: ${WARES.map((id) => `${DECOR[id].name} (${priceTag(id)}${DECOR[id].grand ? ', grand' : ''})`).join(', ')}. What gear of the first level is worth toward one: a common ${CURIO_WORTH.common}, a magic ${CURIO_WORTH.magic}, a rare ${CURIO_WORTH.rare}, an epic ${whole(CURIO_WORTH.epic)}, a legendary ${whole(CURIO_WORTH.legendary)}, an ascendant ${whole(CURIO_WORTH.ascendant)}, an ultimate ${whole(CURIO_WORTH.ultimate)}; higher levels a little more. Any mix worth as much as his tag pays.`,
       ]),
   },

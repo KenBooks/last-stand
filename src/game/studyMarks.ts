@@ -101,7 +101,7 @@ function pointOutShelf(): void {
     shelfMarkerSaid = false;
   }
   shelfMarkerClamps = studyPlant.markerClamps;
-  shelfMarker ??= Object.assign(anchorLabel(ORDER.marker, shelfMarkerAt, shelfMarkerClamps), { ay: 1 });
+  shelfMarker ??= anchorLabel(ORDER.marker, shelfMarkerAt, shelfMarkerClamps || 'fade');
   const lit = shelfLit();
   if (lit && !shelfMarkerSaid) {
     shelfMarker.show(textArt(SHELF_LIT.says, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffd166', shadows: OUTLINE }));

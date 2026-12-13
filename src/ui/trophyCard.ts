@@ -23,7 +23,8 @@ import { hideTooltip, moveTooltip, showTooltipAt, type TooltipContent } from './
 import { inOwnHouseRoom } from '../game/home';
 import { cameraStaged } from '../core/renderer';
 
-/** A trophy or artifact shown in the room, and the card it shows: a boss's trophy (`id` its boss) or the circlet. */
+/** A trophy or artifact shown in the room, and the card it shows: a boss's trophy (`id` its boss), the circlet or the
+ *  medallion. */
 export interface TrophyShown { id: string; trophy: Node; card: () => TooltipContent }
 
 /** the furthest from the camera a trophy is pointed at (m): from above, where the camera stands furthest off, and
@@ -254,9 +255,13 @@ export function watchCurios(): () => void {
   return frame;
 }
 
+/** the artifacts watched with the trophies, by the ids they're watched under (world/houses/records.ts): no boss's */
+const ARTIFACTS: readonly string[] = ['circlet', 'medallion'];
+
 /** The boss whose trophy's card shows now, and whether a tap pinned it (tools/lab `trophies`). */
 export const trophyCardShown = (): { boss: EnemyId | null; pinned: boolean; said: string } => ({
-  boss: cardShown() && showing && !showing.startsWith('curio:') && showing !== 'circlet' ? showing as EnemyId : null, pinned,
+  boss: cardShown() && showing && !showing.startsWith('curio:') && !ARTIFACTS.includes(showing) ? showing as EnemyId : null,
+  pinned,
   said: input.touchMode ? tapSaid : said,
 });
 

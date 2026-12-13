@@ -54,8 +54,6 @@ const RAY_FROM = 3;
 const GROUND_UP = 0.03;
 /** how much higher than a ray met it the map may hold a solid (m: a byte's step and the cell's slope) */
 const MAP_SLACK = 0.03;
-/** how the ghost's group is named (game/ghost.ts) */
-const GHOST_NAMED = 'ghost: ';
 /** the half width of a post standing in the grass without an obstacle (m) */
 const POST_HALF = 0.1;
 /** the fewest points under a prop the rays must meet, or nothing was measured */
@@ -183,11 +181,10 @@ function builtMeshes(): Mesh[] {
   village.meadow.parent!.traverseVisible((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh || !mesh.geometry?.attributes.position || !drawnSolid(mesh)) return;
-    // (what moves stands nowhere for good: the heroes, the yard's dummies and its ghost, the chest's lid)
+    // (what moves stands nowhere for good: the heroes, the yard's dummies, the chest's lid)
     if ((mesh as SkinnedMesh).isSkinnedMesh || mesh.layers.isEnabled(CROWD_LAYER) || mesh.layers.isEnabled(HERO_SHADOW_LAYER)) return;
-    // (nor the meadow, nor the ghost by the yard's gate, a projection the grass stands through: game/ghost.ts)
     for (let up: Node | null = mesh; up; up = up.parent) {
-      if (up === village.meadow || up.name.startsWith(GHOST_NAMED)) return;
+      if (up === village.meadow) return;
     }
     const instanced = mesh as InstancedMesh;
     if (!instanced.isInstancedMesh) {

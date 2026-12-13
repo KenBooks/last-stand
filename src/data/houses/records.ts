@@ -29,6 +29,19 @@ export const TROPHY_PLACES = {
  *  one room); in the middle of the room before, it took the living room's door's prompt (his review of #1076) */
 export const LEDGER = { x: -4.05, z: 0.1, reach: 1.6, stand: [-2.8, 0.1] as const };
 
+/** where the war table stands (x, z), on its rug across the opening into the living room, about half in each room (the
+ *  rooms' walls 0.6 m apart there, `BETWEEN_ROOMS`), its near side toward the door; where its user stands, before its
+ *  near side's ledge, and how far it's used from (#995: from Kenneth's review, "place war table at house -- Homestead,
+ *  in middle somwhere"; then "move the table and carpet a bit to the right, so its in the middle of the two room
+ *  sections", and asked, "Straddle the opening: half in the Hall, half in the living room"; then, the Hall to the right
+ *  in his view, "You are very close at where I want the table, move it a bit to the right still, somewhere, small
+ *  amount please": 0.4 m further into the Hall) */
+export const WAR_TABLE_AT = { x: 0, z: -3.5, reach: 1.9, stand: [0, -2.3] as const };
+
+/** Offset on the far ledge, and where the hero stands facing +z to grasp the nearest post. */
+export const HOURGLASS = { x: -0.76, z: -0.615 };
+const glassX = WAR_TABLE_AT.x + HOURGLASS.x, glassZ = WAR_TABLE_AT.z + HOURGLASS.z;
+
 export const HOUSE: House = {
   // (the cottage nearest the notice board, beside the Thornwood's road: from play, its pick)
   id: 'records', cottage: 0, name: 'Homestead', roomName: 'Hall of Records', half: [4.6, 3.6], high: 3.3,
@@ -41,5 +54,10 @@ export const HOUSE: House = {
     // (the Chronicle's own lectern, at home here: the save slots, as the one on the hall's porch)
     { id: 'roomChronicle', use: 'chronicle', at: [-rx + 0.9, rz - 1.6], reach: 1.7, stand: [-rx + 2.0, rz - 1.6],
       label: 1.5, tall: 1.6, name: 'Chronicle', verb: 'Save slots' },
+    { id: 'hourglass', use: 'hourglass', at: [glassX, glassZ], reach: 0.74, stand: [glassX, glassZ - 0.60],
+      label: 1.36, tall: 1.2, name: 'Brass Hourglass', verb: 'Flip hourglass' },
+    // (the war table in the room's middle: the trials and the custom battles, game/warTable.ts)
+    { id: 'warTable', use: 'warTable', at: [WAR_TABLE_AT.x, WAR_TABLE_AT.z], reach: WAR_TABLE_AT.reach,
+      stand: [...WAR_TABLE_AT.stand], label: 1.25, tall: 1.1, name: 'War Table', verb: 'Plan a battle' },
   ],
 };

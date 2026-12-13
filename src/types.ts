@@ -9,6 +9,8 @@ import type { Hand } from './entities/models/hands';
 import type { ArmBuild } from './entities/models/build';
 import type { BiomeId } from './data/biomes';
 import type { EnemyId } from './data/enemies';
+import { TRIAL_IDS, type TrialId, type TrialRecords } from './data/trials';
+import { CHALLENGES, isChallenge, type ChallengeId } from './data/challenges';
 
 // ---------------------------------------------------------------------------
 // Damage & stats
@@ -367,7 +369,9 @@ export interface Profile {
    *  (the lobby's starting-wave range); kills and time (seconds) over every run, counted since save slots came */
   records: { bestWave: number; bestBanked: Partial<Record<BiomeId, number>>; bestReached: Partial<Record<BiomeId, number>>; runs: number; banked: number; bestScore: number; kills?: number; time?: number;
     /** what the house of records shows besides (game/chronicle.ts), counted since it came */
-    chronicle?: ChronicleRecords };
+    chronicle?: ChronicleRecords;
+    /** the war table's timed modes' best times (data/trials.ts, game/trials.ts), by mode and battleground */
+    trials?: TrialRecords };
   /** when it was last saved (ms since the epoch): shown as "last played" on the save slots screen */
   saved?: number;
   /** the village's merchant's stock for this hero (loot/merchant.ts), and the runs begun when he last restocked */
@@ -397,6 +401,9 @@ export interface Profile {
   talk?: Record<string, { visits: number; heard: string[] }>;
   /** Hollis's lost-parchment hunt (game/hollisQuest.ts): per hero, so an unfinished hunt saves and a party hunts alone */
   questHollis?: { started: boolean; collected: string[]; done: boolean };
+  /** the war table's challenges' reward taken from Hollis (game/challengeReward.ts): marked on every hero of the slot
+   *  as it's taken; none (a save from before it), not yet */
+  questChallenges?: { done: boolean };
   /** what he's learnt in the library (game/insights.ts, #964): the foes he's met in a run, and each foe studied (its
    *  Insight's damage used of its budget, all of it once run out; whether it's on; how many times he's studied it;
    *  `waves`, its fights left in a save from before the budget, read once into `used`). None: from before it. */
@@ -838,7 +845,7 @@ export interface Effect {
 export interface PropMark { shape: 'brazier' | 'beacon' | 'bonfire' | 'column' | 'cross' | 'deadTree' | 'drum' | 'grave' | 'log' | 'menhir' | 'obelisk' | 'part' | 'rock' | 'shaft' | 'shroom' | 'stump' | 'tomb' | 'tree'; along?: number; size?: number; open?: boolean }
 export interface Obstacle { x: number; z: number; r: number; h: number; /** how the minimap draws it (`ui/minimapProps.ts`); unmarked, a stone the size of its circle */ mark?: PropMark; /** the floor it stands on where the place has two (`Relief.upper`, world/ground.ts): true its upper (a loft's), false its lower, a body on the other walking by it; unset, both (its `h` over whichever is under it) */ aloft?: boolean; /** what an arrow meets here where this isn't a breakable prop (the fountain's tiers and basin: `propSurface`) */ drawn?: readonly import('./engine/api/index.ts').Node[]; /** how far round and how tall it stands to the eye where that isn't what stops a body and a shot (a fountain's tiers over its basin: `core/heroHidden.ts`) */ sight?: { r: number; h: number }; /** a body that walks (Brother Hollis up from his table): a walk's way is found without it, as it's elsewhere by the time he's there (`world/walkPath.ts`) */ moves?: boolean; /** set on a breakable prop's circles: the prop they belong to (`world/destructible.ts`) */ prop?: import('./world/destructible').Prop }
 
-/** The training grounds' options, picked on the ghost's card (the host's in a party, told with the wave). */
+/** The training grounds' options, picked at the War Table (the host's in a party, told with the wave). */
 export interface TrainingOpts {
   /** the shades fight back (on): their blows land, and a fall can end the round */
   harm: boolean;
@@ -848,7 +855,32 @@ export interface TrainingOpts {
   inf: boolean;
   /** ghostly shades (on): off fights in their own skins, to test high waves as the player sees them */
   ghosts: boolean;
+  /** a custom battle's wave (the war table's, data/warTable.ts; #995): unset, the wave as a run fights it */
+  knobs?: WaveKnobs;
+  /** a timed mode of the war table's (data/trials.ts; #995 after #981): survival or the gauntlet, the clock on and its
+   *  record kept, the shades' blows landing and no cheats; unset, a wave as the training grounds or a custom battle has it */
+  trial?: TrialId;
+  /** a challenge of the war table's (data/challenges.ts; #981's list): a gauntlet under one harder rule, with its own
+   *  board; only with the gauntlet */
+  challenge?: ChallengeId;
 }
+
+/** A custom battle's wave as the war table sets it up (data/warTable.ts `WAR_TABLE`): how many foes (a step of
+ *  `foes`), how hard they are to fell and hit (`might`), how often a champion comes (`champions`), the wave's boss
+ *  or none, and which of the battleground's foes come (none set: all of them). */
+export interface WaveKnobs { foes: number; might: number; champions: number; boss: boolean; kinds: EnemyId[] | null }
+
+/** `m's` wave knobs as told over the link, cleaned (steps whole numbers, ids words; the run reads them against its
+ *  lists), or none. */
+const readKnobs = (m: unknown): WaveKnobs | undefined => {
+  if (!m || typeof m !== 'object') return undefined;
+  const k = m as Partial<Record<keyof WaveKnobs, unknown>>;
+  const step = (v: unknown, usual: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), 0), 9) : usual);
+  const kinds = Array.isArray(k.kinds)
+    ? (k.kinds.filter((id) => typeof id === 'string' && /^[a-z]{1,24}$/.test(id)).slice(0, 12) as EnemyId[]) : null;
+  return { foes: step(k.foes, 1), might: step(k.might, 1), champions: step(k.champions, 1), boss: k.boss !== false,
+    kinds: kinds?.length ? kinds : null };
+};
 
 /** Training as the ghost offers it: the shades fight back, no cheats. */
 export const fairTrainingOpts = (): TrainingOpts => ({ harm: true, noCd: false, inf: false, ghosts: true });
@@ -856,5 +888,13 @@ export const fairTrainingOpts = (): TrainingOpts => ({ harm: true, noCd: false, 
 /** `m's` training options as told over the link, cleaned: harm and ghosts stay on unless switched off. */
 export const readTrainingOpts = (m: unknown): TrainingOpts => {
   const o = (m ?? {}) as Partial<TrainingOpts>;
-  return { harm: o.harm !== false, noCd: o.noCd === true, inf: o.inf === true, ghosts: o.ghosts !== false };
+  const knobs = readKnobs(o.knobs);
+  // (a timed mode's rules are its own: the blows land, no cheats, foes in their own skins)
+  // (a challenge rides the gauntlet, its foes shades where it hides them)
+  if (TRIAL_IDS.includes(o.trial as TrialId)) {
+    const challenge = o.trial === 'gauntlet' && isChallenge(o.challenge) ? o.challenge : undefined;
+    return { harm: true, noCd: false, inf: false, ghosts: !!(challenge && CHALLENGES[challenge].rules.unseen), trial: o.trial,
+      ...(challenge ? { challenge } : {}) };
+  }
+  return { harm: o.harm !== false, noCd: o.noCd === true, inf: o.inf === true, ghosts: o.ghosts !== false, ...(knobs ? { knobs } : {}) };
 };

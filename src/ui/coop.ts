@@ -1352,17 +1352,18 @@ function placeMark(): void {
   const { x, y, inView, turn, bottom } = onScreenOrEdge(downed.pos.x, downed.obj.position.y + MARK_HEIGHT, downed.pos.z, EDGE);
   // (pointing down, its words go above the ring, out of the arrow's way)
   const above = !inView && Math.abs(y - bottom) < 1;
-  const bleedLeft = Math.max(0, downed.bleed);
+  const trial = G.run?.topts.trial;
+  const bleedLeft = trial ? COOP.bleedOut : Math.max(0, downed.bleed);
   const second = Math.ceil(bleedLeft);
   // (while someone raises them their clock stops, and so does the beat)
-  if (downed.revive <= 0) beat(second);
+  if (!trial && downed.revive <= 0) beat(second);
   const what = near ? (isTouch() ? 'Hold Revive' : 'Hold E') : downed.revive > 0 ? 'Being raised' : `${nameOf(downed)} is down`;
   const far = `${Math.round(Math.hypot(downed.pos.x - me.pos.x, downed.pos.z - me.pos.z))} m`;
   const since = performance.now() / 1000 - beatAt;
   const beating = downed.revive <= 0 && since < BEAT;
   const big = hurried ? 1.3 : 1.16, swell = beating ? heartbeat(since / BEAT, big) : 1;
   const art = markArt({
-    left: bleedLeft / COOP.bleedOut, raised: downed.revive, second, what, far, above, edge: !inView, turn,
+    left: bleedLeft / COOP.bleedOut, raised: downed.revive, second: trial ? '∞' : second, what, far, above, edge: !inView, turn,
     // (with reduced motion, the glow alone beats)
     scale: reduceMotion?.matches ? 1 : swell, glow: (swell - 1) / (big - 1),
   });
@@ -1376,7 +1377,7 @@ function placeMark(): void {
 /** What the marker shows: the share of the clock left and of the revive done, its words, and how it's placed
  *  (`above`: its words over the ring; `edge`: the arrow turned `turn` towards them), its beat's swell. */
 interface MarkLook {
-  left: number; raised: number; second: number; what: string; far: string;
+  left: number; raised: number; second: number | '∞'; what: string; far: string;
   above: boolean; edge: boolean; turn: number; scale: number; glow: number;
 }
 
@@ -1500,7 +1501,7 @@ export function updateCoopHud(): void {
     // (on the host, a guest still readying the run it started: how far along, from its `rdy` reports)
     const ready = readyingOf(p);
     const state = ready !== null ? `Readying ${Math.round(ready * 100)}%` : p.away ? 'In the lobby' : p.out === 'watching' ? 'Watching' : p.out === 'banked' ? (G.run?.duel ? 'Watching' : G.run?.training ? 'Left training' : 'Banked') : p.out === 'dead' ? 'Fallen'
-      : p.downed ? (p.revive > 0 ? 'Being revived…' : `Down · ${Math.ceil(p.bleed)}s`) : '';
+      : p.downed ? (p.revive > 0 ? 'Being revived…' : G.run?.topts.trial ? 'Down' : `Down · ${Math.ceil(p.bleed)}s`) : '';
     if (t.state.textContent !== state) t.state.textContent = state;
     t.frame.classList.toggle('down', p.downed);
     t.frame.classList.toggle('out', !!p.out || p.away || ready !== null);
@@ -1514,7 +1515,7 @@ export function updateCoopHud(): void {
   // down: how long is left, and that a teammate can help
   const me = G.player;
   const note = $('#down-note');
-  const down = me.downed && !me.out;
+  const down = me.downed && !me.out && !G.run?.trialEnd;
   note.classList.toggle('hidden', !down);
   if (down) {
     const raisers = others.filter((p) => raises(p, me));
@@ -1523,6 +1524,7 @@ export function updateCoopHud(): void {
       ? raisers.length > 1
         ? `${raisers.length} teammates are raising you…`
         : `${esc(raiser ? nameOf(raiser) : 'A teammate')} is raising you…`
+      : G.run?.topts.trial ? 'A teammate can revive you.'
       : `Bleeding out in ${Math.ceil(me.bleed)}s. A teammate can revive you.`;
     note.innerHTML = `<b>You are down</b><span>${raising}</span>
       <div class="dn-bar"><div style="width:${(me.revive * 100).toFixed(0)}%"></div></div>`;

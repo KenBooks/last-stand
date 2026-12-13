@@ -1,10 +1,12 @@
 // Enemy entity: movement, status effects, actions, damage, death.
 // Decision-making lives in enemyAI; visuals come from models/.
 import { Frustum, Mat4, Material, Mesh, Node, SkinnedMesh, Sphere, UnlitMaterial, Vec3 } from '../engine/api/index.ts';
+import { challengeRules, customTerms } from '../game/warTable';
+import { mistCentre, mistReach } from '../core/mist';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
-import { ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
+import { BOSS_AI, ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
 import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
 import { groundHeight } from '../world/ground';
@@ -132,6 +134,8 @@ export interface EnemyAction {
   name: string;
   dur: number;
   t: number;
+  /** Once per ranged action, even when frozen during recovery. */
+  shotRevealed?: boolean;
   events: { at: number; fn: () => void; done: boolean }[];
   cleanup: (() => void) | null;
 }
@@ -200,6 +204,37 @@ export class Enemy {
    *  waves as the player sees them, for performance); outside a training round always (the tutorial's sparring
    *  shade, a developer's spawn) */
   readonly ghostly: boolean;
+  /** Invisible Threat's cloak. A hit reveals it briefly. */
+  readonly unseen: boolean;
+  private readonly sight: number | undefined;
+  get inMist(): boolean {
+    if (this.sight === undefined) return false;
+    const centre = mistCentre();
+    const dx = this.pos.x - centre.x, dz = this.pos.z - centre.z;
+    return Math.hypot(dx, dz) > mistReach(this.sight, dx, dz);
+  }
+  private aiming = false;
+  private afterShot = 0;
+  get revealedShooter(): boolean { return this.alive && (this.aiming || this.afterShot > 0); }
+  get concealed(): boolean { return !this.revealedShooter && (this.inMist || (this.unseen && this.hitT <= 0)); }
+
+  // Both the host and copies see the action clock. Count from release, not the end of recovery.
+  // An interrupted windup has no lingering reveal. A late snapshot may already be in recovery.
+  private updateShotReveal(dt: number): void {
+    this.afterShot = Math.max(0, this.afterShot - dt);
+    this.aiming = false;
+    const a = this.action;
+    if (!a || a.shotRevealed) return;
+    const name = a.name;
+    if (!(name === 'attack' && this.def.ai === 'ranged') && name !== 'throw' && name !== 'cast'
+      && name !== 'volley' && name !== 'bomb' && name !== 'poison') return;
+    const since = a.t - a.dur * (name === 'cast' ? BOSS_AI.lastVolleyShare : this.hitShare(name));
+    if (since < 0) this.aiming = true;
+    else {
+      a.shotRevealed = true;
+      this.afterShot = Math.max(this.afterShot, 1 - since);
+    }
+  }
   /** stands in for a hero in a duel (entities/rival.ts): no foe of the fight's, never reported as one */
   readonly standIn: boolean;
   readonly boss: boolean;
@@ -210,6 +245,9 @@ export class Enemy {
   life: number;
   readonly damage: number;
   readonly speed: number;
+  /** the share of a blow it takes and the protection against light hits */
+  readonly blowShare: number;
+  readonly armour: { block: number; cap: number } | undefined;
   readonly radius: number;
   readonly mass: number;
   readonly score: number;
@@ -462,15 +500,26 @@ export class Enemy {
     this.boss = !!def.boss;
     this.guard = guard && !!def.asGuard;
     const asGuard = this.guard ? def.asGuard! : { life: 1, damage: 1, size: 1 };
+    // (a challenge's foes as it makes them: bigger, tougher, quicker, data/challenges.ts)
+    const rules = training ? challengeRules() : null;
+    this.blowShare = rules?.taken ?? 1;
+    this.armour = rules?.armour;
+    this.unseen = this.ghostly && !!rules?.unseen;
+    this.sight = rules?.sight;
     // (a guard is a lesser body of its kind, scaled down whole: its crowd draws its joints' matrices as placed)
-    const size = (hero ? HERO.scale : 1) * asGuard.size;
+    const size = (hero ? HERO.scale : 1) * asGuard.size * (rules?.size ?? 1);
     this.id = id ?? nextId++;
     this.lifeMult = lifeMult;
     this.name = name ?? (hero ? `${pick(HERO.prefixes)} ${def.name}` : this.guard ? def.asGuard!.name ?? def.name : def.name);
-    this.maxLife = maxLife ?? def.life * SCALING.life(wave) * (hero ? HERO.lifeMult : 1) * lifeMult * asGuard.life;
+    // (a custom battle's foes as strong as the war table set them, game/warTable.ts; a training foe's blows its own in
+    // a live round alone, Foe damage on: off, or the tutorial's sparring shade, they land nothing)
+    const might = training ? customTerms() : null;
+    const live = !!G.run?.training && (G.run.topts?.harm ?? true);
+    this.maxLife = maxLife ?? def.life * SCALING.life(wave) * (hero ? HERO.lifeMult : 1) * lifeMult * asGuard.life * (might?.life ?? 1) * (rules?.life ?? 1);
     this.life = this.maxLife;
-    this.damage = training ? 0 : def.damage * SCALING.damage(wave) * (hero ? HERO.damageMult : 1) * asGuard.damage;
-    this.speed = def.speed * SCALING.speed(wave) * rand(0.92, 1.08);
+    this.damage = training && !live ? 0
+      : def.damage * SCALING.damage(wave) * (hero ? HERO.damageMult : 1) * asGuard.damage * (might?.damage ?? 1);
+    this.speed = def.speed * SCALING.speed(wave) * rand(0.92, 1.08) * (rules?.speed ?? 1);
     this.radius = def.radius * size;
     this.mass = this.radius * this.radius * (this.boss ? 10 : 1);
     this.score = def.score + (hero ? HERO.score : 0);
@@ -481,7 +530,7 @@ export class Enemy {
 
     // Unified presentation for all normal + elite wave foes: simulation data only; live rigs come from RigPool,
     // distant/crowd rendering comes from SwarmBank (headless server falls back cleanly when swarmReady is false).
-    const wantsPooled = !standIn && !this.boss && !this.guard && !def.dummy && !this.ghostly;
+    const wantsPooled = !standIn && !this.boss && !this.guard && !def.dummy && !this.ghostly && !this.sight;
     const tpl = wantsPooled ? ensureKindTemplate(typeId, def.model) : null;
     if (tpl && tpl.swarmReady) {
       this.pooled = true;
@@ -518,7 +567,7 @@ export class Enemy {
     // The rising branch skips updateLooks: set the projection before its first crowd row or draw.
     if (this.ghostly && !def.dummy) {
       this.applyProjection();
-      model.kit.u.uFrozen.value = 0.35;
+      model.kit.u.uFrozen.value = this.unseen ? 0 : 0.35;
     }
     this.height = model.height * size;
     obj.name = typeId;   // names show up in the perf report
@@ -530,7 +579,7 @@ export class Enemy {
       applyShadowDetail(obj);
       joinCrowd(this);
     }
-    if (hero || this.boss) {
+    if ((hero || this.boss) && !this.unseen) {
       const c = this.boss ? def.accent ?? 0x9a40ff : pick(HERO.auraColors);
       // (a guard's ring fainter and tighter: the encounter's boss is its main one)
       // (an encounter's bosses, the warded one and its guards: a soft halo, its peak where the ring's band lies, where
@@ -562,7 +611,7 @@ export class Enemy {
   createBar(): void {
     // (an encounter's guard's bar shows from its rise, its name over it, and isn't hidden behind props: from play,
     // "Bells need a health bar", to see from the main boss how close each is to falling)
-    this.bar = anchorLabel(ORDER.bar, () => (this.alive && !this.spawning && !this.barSuppressed && (this.hero || this.guard || this.life < this.maxLife)
+    this.bar = anchorLabel(ORDER.bar, () => (this.alive && !this.spawning && !this.barSuppressed && !this.concealed && (this.hero || this.guard || this.life < this.maxLife)
       ? { x: this.pos.x, y: this.worldY + this.height + 0.35, z: this.pos.z } : null), false, !this.guard);
     this.barComposed = null;
   }
@@ -1026,11 +1075,15 @@ export class Enemy {
 
   /** Projection uniforms are shared by the initial spawn and the later combat updates. */
   private applyProjection(): void {
-    this.model.kit.u.uDissolve.value = Math.max(0.28, this.model.kit.u.uDissolve.value);
-    this.model.kit.u.uEdge.value.set(0x67edff).multiplyScalar(0.18);
+    const u = this.model.kit.u;
+    // Negative shine selects the cloak in the kit shader. Keep the ordinary fade for a blink or death.
+    if (this.unseen) { u.uShine.value = this.revealedShooter ? 0 : -1; return; }
+    u.uDissolve.value = Math.max(0.28, u.uDissolve.value);
+    u.uEdge.value.set(0x67edff).multiplyScalar(0.18);
   }
 
   private updateLooks(dt: number, t: number, frozen: boolean): boolean {
+    if (this.unseen || this.sight !== undefined) this.updateShotReveal(dt);
     if (this.pooled && !this.rig) {
       // Pure data-only ECS swarm looks: zero kit.u uniform writes, lazy HP bar only when damaged inside 32-bar cap.
       if (this.def.evade) this.fxDissolve = this.goneTo ? 1 : this.forming / BLINK_FORM;
@@ -1052,7 +1105,7 @@ export class Enemy {
     const projection = this.ghostly && this.type !== 'dummy';
     if (this.def.evade) this.model.kit.u.uDissolve.value = this.goneTo ? 1 : this.forming / BLINK_FORM;
     if (projection) this.applyProjection();
-    this.model.kit.u.uFrozen.value = damp(this.model.kit.u.uFrozen.value, frozen ? 1 : projection ? 0.35 : this.chill > 0 ? 0.35 : 0, 10, dt);
+    this.model.kit.u.uFrozen.value = damp(this.model.kit.u.uFrozen.value, frozen ? 1 : projection ? (this.unseen ? 0 : 0.35) : this.chill > 0 ? 0.35 : 0, 10, dt);
     this.model.kit.u.uHit.value = this.hitT;
     this.fxFrozen = this.model.kit.u.uFrozen.value;
     this.fxDissolve = this.model.kit.u.uDissolve.value;
@@ -1268,6 +1321,10 @@ export class Enemy {
     const before = this.life;
     // (a foe that falls in so many hits, whatever each deals: each takes its share of its most life)
     if (this.def.hits && amount > 0) amount = this.maxLife / this.def.hits + 1e-6;
+    else if (amount > 0) {
+      amount *= this.blowShare;
+      if (this.armour) amount -= Math.min(this.armour.block, amount * this.armour.cap);
+    }
     if (!this.meter) this.life -= amount;
     // (a boss sharing its life: its partner's follows it, entities/bossKit.ts)
     if (this.def.shares && !this.meter) shareHit(this, amount);

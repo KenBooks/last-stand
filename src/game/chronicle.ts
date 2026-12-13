@@ -10,7 +10,15 @@ import type { ChronicleRecords, Item, Profile } from '../types';
 
 /** A hero's chronicle as stored, made empty where it never had one (a profile from before the house was built). */
 export function chronicleOf(p: Profile): ChronicleRecords {
-  const c = (p.records.chronicle ??= {} as ChronicleRecords);
+  return fillChronicle(p.records.chronicle ??= {} as ChronicleRecords);
+}
+
+/** Showing the Homestead after a practice run must leave even a new hero's profile untouched. */
+export function chronicleForDisplay(p: Profile): Readonly<ChronicleRecords> {
+  return fillChronicle({ ...p.records.chronicle } as ChronicleRecords);
+}
+
+function fillChronicle(c: ChronicleRecords): ChronicleRecords {
   c.deaths ??= 0; c.banks ??= 0; c.mostWaves ??= 0; c.longestRun ??= 0; c.mostKills ??= 0; c.mostDealt ??= 0;
   c.dealt ??= 0; c.revives ??= 0; c.coopRuns ??= 0;
   c.casts ??= {}; c.bankedBy ??= {}; c.bosses ??= {};

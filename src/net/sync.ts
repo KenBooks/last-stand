@@ -18,7 +18,7 @@ import { inObstacle } from '../world/collision';
 import { setDealtSink, DAMAGE_TYPES, type DealtHit } from '../combat/damage';
 import { flingFrom, flingRow } from '../combat/fling';
 import { setPropSink, setPropLife } from '../world/destructible';
-import { runHooks, vote, refreshDecision, playerOut, showCleared, startNextWave, gainLoot, localOut, endRun, bankedAway, forfeitWave, type RunPhase } from '../game/run';
+import { runHooks, vote, refreshDecision, playerOut, showCleared, startNextWave, gainLoot, localOut, endRun, trialOver, bankedAway, forfeitWave, type RunPhase } from '../game/run';
 import { on, emit } from '../events';
 import { sfx } from '../core/audio';
 
@@ -54,9 +54,10 @@ type WorldEvent =
   | { k: 'out'; s: number; o: 'banked' | 'dead' }
   | { k: 'down'; s: number }
   | { k: 'raise'; s: number; end?: 1 }
-  | { k: 'over' };
+  | { k: 'over' }
+  | { k: 'trial'; t: number; w: 0 | 1; wave: number; kills: number };
 
-/** run: [wave, phase, timer, waveTime, score, multiplier, kills, remaining]; votes: slots that chose
+/** run: [wave, phase, timer, waveTime, score, multiplier, kills, remaining, held, a timed mode's clock]; votes: slots that chose
  *  Continue; players: [slot, bleed, revive]; enemies: [id, x, z, facing, life, action, t, dur, flags];
  *  acks: [slot, the number of its last hit dealt here] */
 interface Snapshot { r: number[]; v: number[]; p: number[][]; e: (number | string)[][]; a: number[][] }
@@ -169,6 +170,7 @@ export function initSync(): void {
   runHooks.down = (p) => push({ k: 'down', s: p.slot });
   runHooks.raised = (p, waveEnd) => push(waveEnd ? { k: 'raise', s: p.slot, end: 1 } : { k: 'raise', s: p.slot });
   runHooks.over = () => push({ k: 'over' });
+  runHooks.trial = (t, won, wave, kills) => push({ k: 'trial', t, w: won ? 1 : 0, wave, kills });
 }
 
 export function hostSync(): void { forget(); }
@@ -278,7 +280,7 @@ function snap(): Snapshot {
   const r = G.run!;
   return {
     r: [r.wave, PHASES.indexOf(r.phase), r2(r.timer), r2(r.waveTime), Math.round(r.score), r.multiplier, r.kills, r.remaining,
-      r.held ? 1 : 0],
+      r.held ? 1 : 0, r2(r.clock)],
     v: [...r.votes],
     p: G.players.filter((p) => !p.away).map((p) => [p.slot, r2(p.bleed), r2(p.revive)]),
     e: G.enemies.filter((e) => e.deadT < 0 && !e.standIn).map((e) => [
@@ -329,7 +331,7 @@ function onDealt(e: Enemy, hit: DealtHit): void {
   pending.push({ seq: hitSeq, id: e.id, amount: hit.amount });
   const from = hit.from ?? { x: 0, z: 0 };
   outgoing.push([
-    hitSeq, e.id, r2(hit.amount), hit.crit ? 1 : 0, DAMAGE_TYPES.indexOf(hit.type),
+    hitSeq, e.id, r2(hit.roll ?? hit.amount), hit.crit ? 1 : 0, DAMAGE_TYPES.indexOf(hit.type),
     r2(hit.knock ?? 0), r2(from.x), r2(from.z), r2(hit.chill ?? 0), r2(hit.freeze ?? 0), r2(hit.daze ?? 0),
     r2(hit.carry?.seconds ?? 0), r2(hit.carry?.way.x ?? 0), r2(hit.carry?.way.z ?? 0),
     hit.evade?.how ?? 0, r2(hit.evade?.x ?? 0), r2(hit.evade?.z ?? 0), r2(hit.burn ?? 0), r2(hit.root ?? 0),
@@ -451,6 +453,8 @@ function apply(ev: WorldEvent): void {
       return;
     }
     case 'over': leaving = null; endRun(); return;
+    // (the host's timed mode over: its time, kept here too, and its end shown)
+    case 'trial': trialOver(ev.t, ev.w === 1, ev.wave, ev.kills); return;
   }
 }
 
@@ -493,8 +497,10 @@ const pendingOn = (id: number): number => pending.reduce((sum, h) => (h.id === i
 
 function applySnapshot(s: Snapshot): void {
   const r = G.run!;
-  const [wave, phase, timer, waveTime, score, mult, kills, remaining, held] = s.r;
+  const [wave, phase, timer, waveTime, score, mult, kills, remaining, held, clock] = s.r;
   Object.assign(r, { wave, timer, waveTime, score, multiplier: mult, kills, remaining, held: held === 1 });
+  // (a timed mode's clock, the host's; held where its end was told)
+  if (typeof clock === 'number' && !r.trialEnd) r.clock = clock;
   // the wave starts when the host's countdown runs out (the other turns of the run come as events)
   if (PHASES[phase] === 'fighting' && r.phase === 'countdown') { r.phase = 'fighting'; sfx.waveStart(); emit('waveStarted', r.wave); }
   // (a run joined under way: its turn as the host has it, whatever it was, as no event of its turns came before)

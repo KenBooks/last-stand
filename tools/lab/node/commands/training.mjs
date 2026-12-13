@@ -1,6 +1,7 @@
 // `npm run lab -- training`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { asReturn } from '../asReturn.mjs';
 
 /**
  * `runTrainingCoop` (trainingCoop.mjs), imported as the command runs: it loads co-op's link (coop.mjs),
@@ -13,24 +14,36 @@ async function runTrainingCoop(...args) {
 
 /** `lab training`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'Training grounds (#405): attempted-wave persistence/migration, the village\'s ghost talked to and its '
-    + 'card\'s battleground, wave and shade options, live and harmless shades, real-looking foes, the fall\'s revive, '
-    + 'restart and continue, no rewards or records, repeat and leave; `--canary` plants ordinary damage and a solid ghost.',
-  help: 'training grounds: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
+  summary: 'War Table practice: the gate shade is gone, Custom Battle opens with E, battleground, wave and foe settings, '
+    + 'saved progression, damage, revive, restart and reward isolation. Checks challenges and medallion charge. '
+    + '`--canary` enables damage against a protected hero.',
+  help: 'Custom Battle: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
+    film: { kind: 'switch', help: 'with --glass, capture the approach of the camera, turn and return at 20 fps' },
+    glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
+    gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
+    table: { kind: 'switch', help: 'walk up to both ends of the War Table and check the reward signs at the library' },
+    preview: { kind: 'switch', help: 'reload the PR preview at the table and check the Homestead spawn in all three views' },
     coop: { kind: 'switch', help: 'two real peers: host unlocks, immunity, rewards, repeat and leave' },
-    canary: { kind: 'switch', help: 'plant ordinary damage in training and verify it is detected' },
+    canary: { kind: 'switch', help: 'plant a fault (a missed grip with --glass) and verify it is detected' },
     ...COMMON_OPTIONS,
   },
-  each(side, options) {
+  async each(side, options) {
+    if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
+    if (options.gift !== undefined) return side.command('training', { gift: options.gift, canary: Boolean(options.canary) });
     if (options.coop) return runTrainingCoop(side, options);
-    return side.command('training', { canary: Boolean(options.canary) });
+    if (options.table) return side.command('training', { table: true, canary: Boolean(options.canary) });
+    if (options.preview) {
+      await side.page.evaluate(() => history.replaceState(null, '', '?pr1377&at=table'));
+      await asReturn(side);
+    }
+    return side.command('training', { canary: Boolean(options.canary), preview: Boolean(options.preview) });
   },
-  // (its moments written: the ghost's card at the yard's gate, the projections, the wave cleared)
+  // (its moments written: Custom Battle at the War Table, the projections, the wave cleared)
   finish(results, options, session) {
     if (options.coop) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
-    return textWithMoments(results, session.outFor('training'), session.browser);
+    return textWithPictureFiles(results, session.outFor('training/frames'));
   },
   textOf: asText,
   problemsOf: problemsIn,

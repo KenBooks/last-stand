@@ -48,6 +48,8 @@ export interface Steps {
 
 /** What this run of a state asked for, set by `ui.ts` before the state opens. */
 export const asked: {
+  /** Include real-time measurements of interactions as well as the settled state. */
+  cost?: boolean;
   /** whether this command plants its canaries (`--canary`) */
   canary: boolean;
   /** the bug report states' reports service, the lab's own (node/tracesService.mjs): Send sends there alone */

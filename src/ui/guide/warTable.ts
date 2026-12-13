@@ -1,0 +1,36 @@
+// The guide's tip on the war table (#995, #981): its timed trials (data/trials.ts), its challenges (data/challenges.ts) and its custom battles
+// (data/warTable.ts its steps), ui/warTable.ts its card. Read into the guide's tips (ui/guide/tips.ts) after the duels'.
+import { WAR_TABLE } from '../../data/warTable';
+import { TRIAL } from '../../data/trials';
+import { CHALLENGES, CHALLENGE_IDS } from '../../data/challenges';
+import { CHALLENGE_REWARD } from '../../data/quests/challenges';
+import { num, para, points } from './parts';
+import type { Tip } from './tips';
+
+/** A knob's steps as the tip lists them: each one's name and what it multiplies. */
+const steps = (list: readonly { name: string; mult: number }[]): string =>
+  list.map((s) => `${s.name} (${num(s.mult, 2)}×)`).join(', ');
+
+export const WAR_TABLE_TIP: Tip = {
+  id: 'warTable', title: 'The War Table',
+  html: () => para('The <b>war table</b> stands in the middle of your Homestead. Pick a battleground and a mode, alone or with your party. No mode stakes loot or score.')
+    + para('Click or tap the brass hourglass, or look at it from beside the table and press <b>E</b> at <b>Flip hourglass</b>. Your hero walks around to pick it up. You can flip it while the sand is falling. This timer is separate from battle records.')
+    + points('Its modes', [
+      `<b>Survival</b>: foes never stop coming and grow stronger every ${TRIAL.survival.every} seconds. Your record is the longest you hold out.`,
+      `<b>Gauntlet</b>: the battleground's first ${TRIAL.gauntlet.waves} waves back to back, bosses and all. Your record is the fastest clear.`,
+      `<b>Challenges</b>: the Gauntlet under one rule that makes it harder, each with its own board of fastest clears.`,
+      '<b>Custom Battle</b>: practice any wave against foes you choose. No clock and no records.',
+    ])
+    + points('The challenges', CHALLENGE_IDS.map((id) => `<b>${CHALLENGES[id].name}</b>: ${CHALLENGES[id].how[0]}`))
+    + para(`After your first challenge win, follow the markers to <b class="gold">Brother Hollis</b> in the library to receive ${CHALLENGE_REWARD.rewardNamed}. It grants ${CHALLENGE_REWARD.rewardShort}. Each of the ${CHALLENGE_IDS.length} challenges lights one stone, whichever hero or battleground you choose. Wins before collection count too. Repeating a challenge only improves its record.`)
+    + para(`Survival, the Gauntlet and every challenge keep each battleground's top ${TRIAL.kept} times, with who fought beside you. Raise fallen partners during a fight or finish the wave to bring them back. If the whole party falls, the run ends. The host can try again or lead everyone back to the table.`)
+    + points('A custom battle\'s card', [
+      `<b>Foes</b>: how many the wave sends, ${steps(WAR_TABLE.foes)}. More come in more groups; no more stand at once than the wave allows.`,
+      `<b>Might</b>: their Health and their blows, ${WAR_TABLE.might.map((m) => `${m.name} (${num(m.life, 2)}× Health, ${num(m.damage, 2)}× damage)`).join(', ')}. Their blows land only with Foe damage on.`,
+      `<b>Champions</b>: how often a foe comes as an elite, ${steps(WAR_TABLE.champions)} the wave's chance.`,
+      '<b>Boss</b>: on a boss wave, its boss or none.',
+      '<b>The foes</b>: the battleground\'s kinds of foe, each one in or out, at least one in. A kind that joins later waves can come from the first.',
+      'Turn foe damage, cooldowns, infinite energy and ghostly foes on or off.',
+    ])
+    + para('In a party the host sets the battle up, and everyone\'s card shows it. A custom battle keeps no records or progress.'),
+};

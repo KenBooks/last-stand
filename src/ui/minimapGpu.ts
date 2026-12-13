@@ -22,9 +22,11 @@ import { state as props } from '../world/destructible';
 import { villageTrees } from '../world/villageTreesSeen';
 import { minimapNight } from './villageMinimapNight';
 import { lampsKey } from './villageMinimapLamps';
-import { questFound } from '../game/hollisQuest';
+import { hollisHasGift } from '../game/challengeReward';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
+import { seenWithin } from '../core/sight';
+import { mistCentre, mistEdge, mistTurn } from '../core/mist';
 
 /** Camera yaw quantization steps per radian for static background caching (~0.11 deg). */
 const YAW_QUANT = 500;
@@ -152,6 +154,9 @@ export class MinimapGpu {
   private readonly swarmDots: Panel;
   private readonly enemyLayer: Panel;
   private readonly markLayer: Panel;
+  /** Limited Vision's clearing follows the same drifting banks as the scene. */
+  private readonly blind: Panel;
+  private blindKey = '';
   private readonly playerLayer: Panel;
 
   private readonly enemyPool: DotSlot[] = [];
@@ -192,6 +197,8 @@ export class MinimapGpu {
     this.swarmDots.show(false);
     this.enemyLayer = new Panel(map, { position: 'absolute', inset: 0 });
     this.markLayer = new Panel(map, { position: 'absolute', inset: 0 });
+    this.blind = new Panel(map, { position: 'absolute', inset: 0 });
+    this.blind.show(false);
     this.playerLayer = new Panel(map, { position: 'absolute', inset: 0 });
     this.unsubAtlas = onAfterAtlas((ratio) => this.bindArrows(ratio));
   }
@@ -292,6 +299,40 @@ export class MinimapGpu {
     if (room) this.hideMarks();
     else this.syncMarks(inRun, S, bgYaw, toPanel, half, cos, sin);
     this.syncPlayers(inRun, S, bgYaw, toPanel, half, cos, sin);
+    this.placeBlind(inRun, S, toPanel, half, cos, sin);
+  }
+
+  /** Follow the same clearing as the sight rays, including its short wake. */
+  private placeBlind(inRun: boolean, S: number, toPanel: number, half: number, cos: number, sin: number): void {
+    const within = inRun ? seenWithin() : null;
+    if (within === null || !G.player) {
+      this.blind.show(false);
+      return;
+    }
+    const centre = mistCentre();
+    const mx = (centre.x - this.middleX) * S;
+    const mz = (centre.z - this.middleZ) * S;
+    const px = half + (mx * cos - mz * sin) * toPanel;
+    const py = half + (mx * sin + mz * cos) * toPanel;
+    const r = within * S * toPanel, side = half * 2;
+    const angle = Math.atan2(sin, cos) - mistTurn();
+    this.blind.show(true);
+    // Repaint only when the boundary has moved by about half a panel pixel.
+    const key = `mist|${side}|${quantHalf(px)}|${quantHalf(py)}|${quantHalf(r)}|${quantHalf(angle * r)}`;
+    if (key === this.blindKey) return;
+    this.blindKey = key;
+    this.blind.picture(key, side, side, (c) => {
+      c.beginPath();
+      c.rect(0, 0, side, side);
+      for (let i = 0; i < 128; i++) {
+        const a = Math.PI * 2 * i / 128, radius = r * mistEdge(a);
+        const x = px + radius * Math.cos(a + angle), y = py + radius * Math.sin(a + angle);
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fillStyle = '#465966';
+      c.fill('evenodd');
+    });
   }
 
   /** The world's point at the round's middle (m): the place's own (`mx`, `mz`) with all of it shown; zoomed in,
@@ -378,6 +419,9 @@ export class MinimapGpu {
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (!e.alive || e.ally) continue;
+        if (e.inMist) continue;
+        // (Invisible Threat's foes no dot: hidden on the field, they'd be found by the map, `Enemy.unseen`)
+        if (e.unseen && !e.boss) continue;
         const mx = (e.pos.x - this.middleX) * S;
         const mz = (e.pos.z - this.middleZ) * S;
         const dx = (mx * cos - mz * sin) * toPanel;
@@ -522,8 +566,9 @@ export class MinimapGpu {
       }
     }
 
-    // The hand-in marker: a gold ring and dot at the library's door while the hunt waits on Hollis (#1186).
-    if (!inRun && questFound()) {
+    // The hand-in marker: a gold ring and dot at the library's door while the hunt waits on Hollis (#1186), or the
+    // war table's challenges' reward does (game/challengeReward.ts).
+    if (!inRun && hollisHasGift()) {
       const door = houseDoor('library');
       const mx = (door.x - this.middleX) * S;
       const mz = (door.z - this.middleZ) * S;

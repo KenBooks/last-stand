@@ -1298,7 +1298,11 @@ export function sendStart(biome: BiomeId, wave: number, seed: number, training =
   endRoomTrades();
   // (its fight the server's, if wanted and there: told the party and the run first, and each guest which peer it is;
   // the guests' readying is then the server's to wait for)
-  const fs = serverFightNow() ? fightServer.id : '';
+  // A table match needs the chosen rules and the host's Try again. FightStart only carries a training
+  // flag and the dedicated server cannot reset a trial, so keep these fights on the host like duels.
+  const atTable = training && (topts.trial || topts.knobs);
+  if (atTable) serverFightOff();
+  const fs = !atTable && serverFightNow() ? fightServer.id : '';
   if (fs) {
     const start: FightStart = { t: 'fight', biome, wave, seed, training, party: fightParty(), ff: foeFire.share };
     send('ctl', start, fs);

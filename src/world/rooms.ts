@@ -127,6 +127,7 @@ export interface Room {
   serveAle?(hero: Player, brew?: import('../data/tavern').BrewId): boolean;
   /** the tavern's keeper and his mugs, whole (tools/lab `tavern`) */
   tavern?(): TavernKeeper;
+  hourglass?: ReturnType<typeof import('./decor/hourglass').runningGlass>;
   /** what goes on in it whether it's shown or not (the tavern's keeper at work, his mugs), every frame */
   always?(dt: number): void;
 }

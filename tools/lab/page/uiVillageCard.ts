@@ -1,8 +1,9 @@
 // `lab ui`'s village card states (`uiStates/card*.ts`): the card a village object opens (`src/ui/villageCard.ts`),
-// one page a state: a portal's (its starting wave and Enter), the training grounds' (a battleground's choice over it),
+// one page a state: a portal's (its starting wave and Enter), the War Table's,
 // the chronicle's (the records and the save slots), the duel's menu, the great ledger. Each checked within the window
 // with its page's own control shown; the canary hides that control, caught as none shown.
 import { showVillageCard } from '../../../src/ui/villageCard';
+import { HOUSE_OBJECTS } from '../../../src/data/houses';
 import { selectTraining } from '../../../src/ui/menus';
 import { drawnFor } from '../../../src/ui/kit/press';
 import { VILLAGE_OBJECTS, type VillageObject, type VillageUse } from '../../../src/data/village';
@@ -15,18 +16,18 @@ const SETTLE = 3;
 /** Each page's control: what the page is for, which must show. */
 const CONTROL: Record<CardPage, { selector: string; name: string }> = {
   portal: { selector: '#btn-start', name: 'Enter' },
-  training: { selector: '#opt-biome', name: 'the battlegrounds' },
   chronicle: { selector: '#btn-saves', name: 'the save slot button' },
   pvp: { selector: '#pvp-size', name: 'the fight\'s size' },
   records: { selector: '.rec-book', name: 'the ledger\'s pages' },
+  warTable: { selector: '#war-modes', name: 'the mode selector' },
 };
 
 /** The card's pages, by the use of the object that opens each. */
-export type CardPage = Extract<VillageUse, 'portal' | 'training' | 'chronicle' | 'pvp' | 'records'>;
+export type CardPage = Extract<VillageUse, 'portal' | 'chronicle' | 'pvp' | 'records' | 'warTable'>;
 
 /** The object opening `page`: the village's own, or the house of records' ledger, which is a room's. */
 function objectFor(page: CardPage): VillageObject {
-  const found = VILLAGE_OBJECTS.find((object) => object.use === page);
+  const found = [...VILLAGE_OBJECTS, ...HOUSE_OBJECTS].find((object) => object.use === page);
   if (found) return found;
   const ledger: Partial<VillageObject> = { id: 'ledger', use: 'records', name: 'The Great Ledger' };
   return ledger as VillageObject;
@@ -34,7 +35,7 @@ function objectFor(page: CardPage): VillageObject {
 
 /** The card opened on `page`. */
 export async function openCard(lab: Lab, page: CardPage): Promise<void> {
-  if (page === 'training' || page === 'portal') selectTraining(page === 'training');
+  if (page === 'portal') selectTraining(false);
   showVillageCard(objectFor(page));
   await lab.step(SETTLE);
 }

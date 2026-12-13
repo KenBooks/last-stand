@@ -545,8 +545,8 @@ the SCSS. In the order they're taken: the kit's own pieces first, then what show
 - [x] The kit: a screen ported as a typed style sheet (`ui/kit/sheet.ts`: rules keyed by the SCSS's own selectors,
   matched by the page's `matches`, each element a panel following the page's hidden markup, its buttons pressed on
   the engine's canvas; the shared controls' rules in `ui/controlsSheet.ts`).
-- [x] The village's card (`ui/villageCardPanel.ts`: a portal's, the training grounds', the chronicle's, the duel's
-  menu, the great ledger): `lab ui --states cardPortal,cardTraining,cardChronicle,cardDuel,cardRecords --ab`, the
+- [x] The village's card (`ui/villageCardPanel.ts`: a portal's, the War Table's, the chronicle's, the duel's
+  menu, the great ledger): `lab ui --states cardPortal,cardWarTable,cardChronicle,cardDuel,cardRecords --ab`, the
   ledger 973x669 as main's, the chronicle within 3 px, the portal within 3; a segmented button stands 1.4 px taller
   than main's, so the duel's card is 11 px taller (479 to 468). On a phone held sideways the duel's Begin button
   spans its row where main's is as wide as its words. `ui --states clicked` presses Leave where it's drawn; `lab

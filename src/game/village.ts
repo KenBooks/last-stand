@@ -149,6 +149,9 @@ const _facing = new Vec3(), _lookTo = new Vec3();
  *  E naming the Dish of Loose Gems beside it): the one whose middle lies nearest the crosshair, within this cone (the
  *  cosine of its half angle, 25 degrees); none within it, the nearest. From above the cursor picks as before. */
 const LOOKED_CONE = Math.cos(25 * Math.PI / 180);
+// Across the map the glass is beyond arm's reach. Give it a little aiming room,
+// but only when it's closer to the crosshair than the map itself.
+const GLASS_CONE = Math.cos(11 * Math.PI / 180);
 /** where an object's middle is read: this far under its name (m, which hangs just over the thing: a curio's over its
  *  top), and never lower than `LOOKED_LOWEST` over its floor */
 const LOOKED_UNDER = 0.25, LOOKED_LOWEST = 0.3;
@@ -294,7 +297,13 @@ function nearest(): VillageObject | null {
     if (!here(o)) continue;
     if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const d = distanceTo(o);
-    if (d >= o.reach) continue;
+    if (d >= o.reach) {
+      if (close && o.use === 'hourglass' && d < 3) {
+        const by = lookedAt(o);
+        if (by > GLASS_CONE && by > lookedBy) { looked = o; lookedBy = by; }
+      }
+      continue;
+    }
     if (d < bestD) { best = o; bestD = d; }
     const by = close ? lookedAt(o) : -1;
     if (by > lookedBy) { looked = o; lookedBy = by; }
@@ -325,6 +334,11 @@ function objectAlong(r: Ray): VillageObject | null {
     if (!here(o)) continue;
     if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const y0 = floorAt(o), rad = Math.min(PICK_MOST, o.reach * PICK_SHARE);
+    // Only the glass itself wins over the much broader column of the table below it.
+    if (o.use === 'hourglass') {
+      if (cylinder(r, o.at[0], o.at[1], 0.15, y0 + 0.88, y0 + o.tall) < Infinity) return o;
+      continue;
+    }
     const y1 = y0 + o.tall + 0.3;
     if (r.origin.y < y1 && Math.hypot(r.origin.x - o.at[0], r.origin.z - o.at[1]) < rad) continue;
     const t = cylinder(r, o.at[0], o.at[1], rad, y0, y1);
@@ -359,6 +373,7 @@ const REACH_IN = 0.15;
  *  Walked to `stand`, a place on one side of it, he went round the campfire and its logs to get there, from play, "when I
  *  click on campfire, hero moves in from the left side, it should be the shortest path". */
 export function spotToUse(o: VillageObject): [number, number] {
+  if (o.use === 'hourglass') return [...o.stand];
   const p = G.player, floor = floorAt(o), up = aloftAt(floor);
   let best: [number, number] = [o.stand[0], o.stand[1]];
   let bestWay = walkLength(p.pos.x, p.pos.z, best[0], best[1], p.radius, floor);
