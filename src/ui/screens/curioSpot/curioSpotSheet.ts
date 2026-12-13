@@ -15,12 +15,23 @@ import type { Panel } from '../../kit/panel';
 import type { Sheet } from '../../kit/sheet';
 import type { PanelStyle } from '../../../engine/ui';
 
-/** how long the camera flies from spot to spot (s, eased in and out: `Shot.ease`) and how long the card fades out as
- *  it closes (the kit's ease on it) (`curioSpot.ts`; Victor's review of #1321: "cancelling out of curio placement
- *  view is abrupt and not pleasant. Same with moving between curios") */
+/** How the camera flies from spot to spot and back to the hero, as a film's camera moves (`curioSpot.ts`; from the
+ *  owner: "make transitions from one curio to another, and back to player more cinematic and less jarring", "motion
+ *  should be smoooth like a movie"): each flight's time grows with its way (`least` s, `perMetre` more a metre, at
+ *  most `most`: a neighbour on the mantel in some 0.9 s, across the room 1.4; and a turn no faster than `turnPerSecond`
+ *  degrees a second on the whole, up to `turnMost` s: half round, 2.6 s, its fastest 2.2 degrees a frame), on a quintic, gathering speed and
+ *  settling with no kick (`core/flight.ts`), bowed back into the room and a little up at its middle (`arc`: a dolly
+ *  out and in, where a straight line slid the camera along the wall); the glide back to the hero takes `leave` s, a
+ *  crane's move back off the spot and up over the room. Before it, 0.5 s on a cubic in a straight line and 0.55 s back
+ *  (Victor's review of #1321: "cancelling out of curio placement view is abrupt and not pleasant. Same with moving
+ *  between curios"). `cardOut`: how long the card fades out as it closes (the kit's ease on it). */
 export const SPOT_EASE = {
-  flight: 0.5,
+  flight: { least: 0.8, perMetre: 0.15, most: 1.4, turnPerSecond: 70, turnMost: 2.6 },
+  arc: { out: 0.25, outMost: 0.7, up: 0.08, upMost: 0.3 },
+  leave: 1.05,
   cardOut: 0.25,
+  /** for a harness's canary (tools/lab `decor --ease`): every flight as before it (0.5 s, straight, 0.55 s back) */
+  plain: false,
   /** for a harness's canary (tools/lab `decor --ease`): every move and close at once, as reduced motion has them */
   snaps: false,
 };

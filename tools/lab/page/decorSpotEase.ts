@@ -13,6 +13,7 @@
 import { boxOf, type Lab, type PagePoint, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import type { SpotId } from '../../../src/data/decor';
+import type { ViewMode } from '../../../src/core/renderer';
 import { goUse, villageObject } from '../../../src/game/village';
 import { curioSpotShown } from '../../../src/ui/screens/curioSpot/curioSpot';
 import { drawnOpacity, drawnSeen } from '../../../src/ui/kit/press';
@@ -22,13 +23,16 @@ import * as spotSheet from '../../../src/ui/screens/curioSpot/curioSpotSheet';
 import { Vec3 } from './sceneApi.ts';
 import { goInto, SETTLE, standAt, type Findings } from './decorStand';
 import { roughness, smoothness, type Point3 } from './flightSmooth';
+import { filmRead, type FilmReader } from './decorSpotFilm';
 
 /** the spot opened (the mantel's last), and the most frames his walk to it may take */
 const SPOT: SpotId = 'mantel-3';
 const WALK_MOST = 900;
-/** frames the camera is given to come to its shot, and frames read through a move or a close (about 1.5 s) */
-const SETTLED = 120;
-const READ_FRAMES = 90;
+/** frames the camera is given to come to its shot, and frames read through a move or a close (3 s: a flight that
+ *  turns half round takes 2.6 s, `SPOT_EASE.flight.turnMost`; read for 1.8 s, its film was cut off mid-move, and the
+ *  stop read as a kick) */
+const SETTLED = 200;
+const READ_FRAMES = 180;
 /** how far ahead of the camera along its look the second point is (m): a turn moves it */
 const AHEAD = 2;
 /** the least way a move or a close must take the camera (m): less, and nothing was read */
@@ -44,9 +48,9 @@ const CUT_LEAST = 0.8;
  *  run back from 1 to none (0.45 s: the fade-in this replaced) */
 const PLANT_OFF = 0.5;
 const PLANT_FADE_FRAMES = 27;
-/** frames apart in a film strip, and the frames pictured */
-const STRIP_EVERY = 5;
-const STRIP_FRAMES = 6;
+/** frames apart in a film strip, and the frames pictured (1.2 s: a step's flight on the mantel takes 0.9 s) */
+const STRIP_EVERY = 10;
+const STRIP_FRAMES = 8;
 
 /** What the canaries were caught by. */
 interface EaseCanaries { move: boolean; close: boolean; card: boolean; fade: boolean; jump: boolean }
@@ -149,9 +153,9 @@ function heroRead(f: Findings, what: string, frames: FrameRead[], closing: boole
   return problems;
 }
 
-/** The card's spot opened by a use from the room's middle, the camera let come to its shot. */
-async function opened(lab: Lab): Promise<boolean> {
-  await standAt(lab, 0, 1.2, Math.PI, 'top');
+/** The card's spot opened by a use from the room's middle (in `view`), the camera let come to its shot. */
+async function opened(lab: Lab, view: ViewMode = 'top'): Promise<boolean> {
+  await standAt(lab, 0, 1.2, Math.PI, view);
   goUse(villageObject(`curioSpot-${SPOT}`)!);
   const came = await lab.until(() => curioSpotShown() === SPOT, WALK_MOST, '').then(() => true, () => false);
   await lab.step(SETTLED);
@@ -264,7 +268,19 @@ async function strips(lab: Lab, f: Findings): Promise<void> {
   await strip(lab, f, 'close', () => {}, ['escape']);
 }
 
-/** The card stepped and closed, smoothly, by the keyboard and a finger; then its film strips. */
+/** What the film's read is handed: the card opened at `SPOT`, frames read through an act, the camera settled. */
+const FILM: FilmReader = {
+  spot: SPOT,
+  // (over the shoulder, where the close ends in the room: from above it ends over the roof, through the house)
+  opened: (lab) => opened(lab, 'third'),
+  read: async (lab, act, keys) => readThrough(lab, act, keys),
+  settle: async (lab) => {
+    await lab.step(SETTLED);
+  },
+};
+
+/** The card stepped and closed, smoothly, by the keyboard and a finger, and round every spot as a film's camera; then
+ *  its film strips. */
 export async function easeRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   const ease = spotSheet.SPOT_EASE;
   await goInto(lab, 'home');
@@ -276,7 +292,8 @@ export async function easeRead(lab: Lab, f: Findings, canary: boolean): Promise<
     f.problems.push(...keys.move, ...keys.close, ...keys.card, ...keys.hero);
     f.problems.push(...touch.move, ...touch.close, ...touch.card, ...touch.hero);
     if (canary) await canaryRead(lab, f, ease);
-    else await strips(lab, f);
+    await filmRead(lab, f, FILM, canary);
+    if (!canary) await strips(lab, f);
   } finally {
     if (ease) ease.snaps = false;
     G.player.model.kit.u.uDissolve.value = 0;

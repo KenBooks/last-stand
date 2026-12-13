@@ -47,7 +47,8 @@ import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
 import { picture, pictureOf } from '../../curioPicture';
 import { showHomeDecor } from '../../../world/homeDecor';
-import { stageCamera } from '../../../core/renderer';
+import { stageCamera, type Shot } from '../../../core/renderer';
+import { Vec3 } from '../../../engine/api/index.ts';
 import { spotShot, type Covered } from './spotShot';
 import { markSpots, pickSpots } from './spotMarks';
 import { turnSpots, updateSpotTurn, type Turnable } from './spotTurn';
@@ -108,10 +109,24 @@ function covered(): Covered {
     : { side: Math.min(0.8, (innerWidth - box.left) / innerWidth), foot: 0 };
 }
 
-/** The camera on the spot shown, `id` standing on it (`cut`: at once). */
+/** How long the camera flies to `shot` from where it is (s: `SPOT_EASE.flight`): by its way, and by how far it turns. */
+function flightTime(shot: Shot): number {
+  const time = SPOT_EASE.flight;
+  const camera = G.camera;
+  const byWay = Math.min(time.most, time.least + time.perMetre * camera.position.distanceTo(shot.pos));
+  const turn = camera.getWorldDirection(new Vec3()).angleTo(shot.look.clone().sub(shot.pos).normalize());
+  return Math.max(byWay, Math.min(time.turnMost, (turn * 180) / Math.PI / time.turnPerSecond));
+}
+
+/** The camera on the spot shown, `id` standing on it (`cut`: at once): flown there by its way, bowed back into the
+ *  room, and glided back to the hero by a crane's move as the card closes. */
 function frame(id: DecorId | null, cut = false): void {
   if (!spot) return;
-  stageCamera({ ...spotShot(spot, id, G.camera.aspect, covered()), ease: SPOT_EASE.flight }, cut || snapped());
+  const shot = spotShot(spot, id, G.camera.aspect, covered());
+  const flown = SPOT_EASE.plain
+    ? { ease: 0.5, leave: 0.55 }
+    : { ease: flightTime(shot), arc: SPOT_EASE.arc, leave: SPOT_EASE.leave };
+  stageCamera({ ...shot, ...flown }, cut || snapped());
 }
 
 /** Whether the dialog is up. */

@@ -83,7 +83,7 @@ function seenThrough(mesh: Mesh): boolean {
 
 /** The room's meshes a ray may meet: shown, drawn (not for shadows alone) and solid, never a curio piece or the hero
  *  (read as the fire's flames, the mantel's middle spots were all hidden behind the box their shader draws in). */
-function roomMeshes(): Mesh[] {
+export function roomMeshes(): Mesh[] {
   const pieces = new Set<Node>(homeDecor().map((piece) => piece.piece));
   const meshes: Mesh[] = [];
   G.scene.traverse((object) => {
@@ -98,7 +98,7 @@ function roomMeshes(): Mesh[] {
 }
 
 /** A mesh's name for a line, or its nearest named parent's. */
-function nameOf(mesh: Mesh): string {
+export function nameOf(mesh: Mesh): string {
   const source = (mesh.userData.chunkOf as Mesh | undefined) ?? mesh;
   for (let node: Node | null = source; node; node = node.parent) if (node.name) return node.name;
   return 'an unnamed mesh';

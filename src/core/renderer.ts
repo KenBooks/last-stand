@@ -4,7 +4,7 @@ import {
   Color, floats, Geometry, Light, Mat3, Maths, Node, OrthoCamera, PerspectiveCamera, Quat,
   Texture, Vec2, Vec3, World,
 } from '../engine/api/index.ts';
-import { Flight } from './flight';
+import { Flight, arcBump, smoother, type Window } from './flight';
 import { aimSight } from './sight';
 import { setWholeView, wholeView } from './wholeView';
 import { GameScreen } from './screen';
@@ -163,6 +163,10 @@ const rig = {
   blend: 1,
   /** the glide back from a staged shot that flew, its time (s: `STAGE_LEAVE`), 0 for a view switch's own */
   leave: 0,
+  /** how far that glide bows out of its straight line at its middle (m): back off the spot and up, a crane's move */
+  leaveArc: new Vec3(),
+  /** whether the glide back from a staged shot is a crane's (`leaveArc`, on a quintic) */
+  crane: false,
   fromPos: new Vec3(),
   fromQuat: new Quat(),
   fromFov: CAMERA.fov,
@@ -735,7 +739,11 @@ export function faceCamera(facing: number): void { rig.yaw = rig.targetYaw = rig
  *  leaves the game's own as it found it (the aim follows the camera). */
 export function saveCamera(): () => void {
   const saved = { ...rig }, focus = rig.focus.clone(), fromPos = rig.fromPos.clone(), fromQuat = rig.fromQuat.clone();
-  return () => { Object.assign(rig, saved); rig.focus.copy(focus); rig.fromPos.copy(fromPos); rig.fromQuat.copy(fromQuat); };
+  const leaveArc = rig.leaveArc.clone();
+  return () => {
+    Object.assign(rig, saved);
+    rig.focus.copy(focus); rig.fromPos.copy(fromPos); rig.fromQuat.copy(fromQuat); rig.leaveArc.copy(leaveArc);
+  };
 }
 
 /** Screen px to move the view by, so the character stays in sight beside (x) or below (y) a lobby panel. */
@@ -756,7 +764,12 @@ export function settleCamera(focus: Vec3): void {
 /** A staged shot (the hero selection screen, game/hall.ts): where the camera stands and what it looks at, and how
  *  fast it glides there (`damp`'s rate: `STAGE_GLIDE` if left out; a drag's, faster, to keep up with the finger), or
  *  how long it flies there easing in and out (`ease`, s: the curio spots', `Flight`). */
-export interface Shot { pos: Vec3; look: Vec3; fov: number; glide?: number; ease?: number }
+export interface Shot { pos: Vec3; look: Vec3; fov: number; glide?: number; ease?: number; arc?: ShotArc;
+  leave?: number }
+/** How a flown shot's flights bow out of their straight line (`Shot.arc`): back off the walls it looks at, `out` m
+ *  a metre flown up to `outMost`, and up, `up` m a metre up to `upMost` (the curio spots': a film's dolly out
+ *  and in, where a straight line slid the camera along the wall). `Shot.leave` is its glide back's time (s). */
+export interface ShotArc { out: number; outMost: number; up: number; upMost: number }
 /** the shot asked for (null: the views have the camera), and the camera's glide to it */
 const stage = { shot: null as Shot | null, pos: new Vec3(), look: new Vec3(), fov: CAMERA.fov };
 /** how fast the camera glides to a new shot (`damp`'s rate: most of the way in about a second) */
@@ -768,11 +781,98 @@ const _flown = new Float64Array(7);
  *  view switch's, turning the whole way as it goes (a view switch turns to the hero in its first 40%: from a spot, a
  *  whip round in a fifth of a second, from Victor's review of #1321, "cancelling out ... is abrupt") */
 const STAGE_LEAVE = 0.55;
+/** how fast a glide back from a flown shot turns on the whole (degrees a second), and the longest it takes for it (s) */
+const LEAVE_TURN = 70;
+const LEAVE_TURN_MOST = 2.6;
+
+const _arc = new Float64Array(7);
+const _back = new Vec3();
+const _backTo = new Vec3();
+
+/** The horizontal way from where `look` is looked at back to `pos`, of length 1 (none where it looks straight down). */
+function backFrom(pos: Vec3, look: Vec3, out: Vec3): Vec3 {
+  out.set(pos.x - look.x, 0, pos.z - look.z);
+  const length = out.length();
+  return length > 1e-4 ? out.multiplyScalar(1 / length) : out.set(0, 0, 0);
+}
+
+/** How far a flight of `metres` from a shot looking back along `back` bows out by `arc`, into `out`. */
+function bowOf(arc: ShotArc, back: Vec3, metres: number, out: Vec3): Vec3 {
+  return out.copy(back).multiplyScalar(Math.min(arc.outMost, arc.out * metres))
+    .setY(Math.min(arc.upMost, arc.up * metres));
+}
+
+/** A shot as `Flight`'s numbers: the camera's place, its look as a turn (its yaw, the short way round from `nearYaw`,
+ *  its pitch, and how far off the point it looks at stands), its view's width. Carried as a point, the look slid in a
+ *  straight line from one wall to the other, past the camera between two shots facing away from each other, and the
+ *  view whipped round 20 degrees a frame (desk to the door's bookcase, `lab decor --ease`); as a turn, it turns at a
+ *  pace its time sets. */
+function shotNumbers(pos: Vec3, look: Vec3, fov: number, nearYaw: number, out: Float64Array | number[]): void {
+  const [dx, dy, dz] = [look.x - pos.x, look.y - pos.y, look.z - pos.z];
+  const level = Math.hypot(dx, dz);
+  let yaw = Math.atan2(dx, dz);
+  yaw += Math.round((nearYaw - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+  out[0] = pos.x; out[1] = pos.y; out[2] = pos.z;
+  out[3] = yaw; out[4] = Math.atan2(dy, level); out[5] = Math.hypot(level, dy); out[6] = fov;
+}
+
+/** `Flight`'s numbers as the staged camera's place, look and view's width. */
+function fromNumbers(numbers: Float64Array): void {
+  const [yaw, pitch, reach] = [numbers[3]!, numbers[4]!, numbers[5]!];
+  stage.pos.set(numbers[0]!, numbers[1]!, numbers[2]!);
+  stage.look.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+    .multiplyScalar(reach).add(stage.pos);
+  stage.fov = numbers[6]!;
+}
 
 /** The staged camera as `Flight`'s numbers. */
 function stageNumbers(out: Float64Array): Float64Array {
-  out.set([stage.pos.x, stage.pos.y, stage.pos.z, stage.look.x, stage.look.y, stage.look.z, stage.fov]);
+  shotNumbers(stage.pos, stage.look, stage.fov, 0, out);
   return out;
+}
+
+/** the least rise or fall (m) that's a change of floor, and the share of a flight's time its height is changed in
+ *  then: rising first and then travelling, or travelling and then coming down, a crane's way (in a straight line the
+ *  flight from the shelf up to the loft's chest went through the loft's deck, `lab decor --ease`) */
+const FLOOR_RISE = 2;
+const HEIGHT_SHARE = 0.55;
+/** A way a flight may take: how far its bow reaches out into the room at the least (m: 0, as `ShotArc` has it), the
+ *  windows its height and its travel move in (`Window`, the whole flight where none), and how much higher its bow
+ *  rises (m). */
+interface Way {
+  wider: number;
+  height?: Window;
+  travel?: Window;
+  lift: number;
+}
+/** the bows out a flight tries, its own and wider (m) */
+const WIDER = [0, 1.4, 2.4, 3.5];
+/** a rise's ways at each bow: rising first, in the middle, last; then a crane's, up and then across, over what stands
+ *  on the floor above at its edge (from the reading shelf beside the loft, its railing: up first and across into the
+ *  deck's corner, `lab decor --ease`), lifted more and more. A fall's are these the other way round. */
+const RISE_WAYS: Omit<Way, 'wider'>[] = [
+  { height: { from: 0, to: HEIGHT_SHARE }, lift: 0 },
+  { height: { from: (1 - HEIGHT_SHARE) / 2, to: (1 + HEIGHT_SHARE) / 2 }, lift: 0 },
+  { height: { from: 1 - HEIGHT_SHARE, to: 1 }, lift: 0 },
+  { height: { from: 0, to: 0.5 }, travel: { from: 0.3, to: 1 }, lift: 0 },
+  { height: { from: 0, to: 0.5 }, travel: { from: 0.3, to: 1 }, lift: 0.35 },
+  { height: { from: 0, to: 0.45 }, travel: { from: 0.35, to: 1 }, lift: 0.7 },
+];
+/** `way` the other way round in time (a fall's for a rise's) */
+const backwards = (window: Window | undefined): Window | undefined =>
+  window && { from: 1 - window.to, to: 1 - window.from };
+/** how many points along a way are tried */
+const WAY_POINTS = 16;
+
+/** The ways a flight rising `rise` m (a change of floor past `FLOOR_RISE`) tries, in turn. */
+function waysOf(rise: number, arced: boolean): Way[] {
+  const ways: Way[] = [];
+  for (const wider of arced ? WIDER : [0]) {
+    if (Math.abs(rise) < FLOOR_RISE) ways.push({ wider, lift: 0 });
+    else if (rise > 0) for (const way of RISE_WAYS) ways.push({ ...way, wider });
+    else for (const way of RISE_WAYS) ways.push({ ...way, height: backwards(way.height), travel: backwards(way.travel), wider });
+  }
+  return ways;
 }
 
 /**
@@ -791,7 +891,16 @@ export function stageCamera(shot: Shot | null, cut = false): void {
     rig.fromPos.copy(cam.position); rig.fromQuat.copy(cam.quaternion); rig.fromFov = cam.fov;
     rig.blend = 0;
     rig.fromView = rig.view;
-    rig.leave = stage.shot.ease ? STAGE_LEAVE : 0;
+    // (its time by how far it turns too, toward the hero: no faster than `LEAVE_TURN` degrees a second on the whole)
+    const turn = (cam.getWorldDirection(_back).angleTo(_backTo.copy(rig.focus).sub(cam.position).normalize()) * 180) / Math.PI;
+    // (a shot flown on an arc is left as a crane: its time by its turn too, on a quintic, bowed back; one flown straight
+    // on its old glide)
+    const arc = stage.shot.ease ? stage.shot.arc : undefined;
+    const leave = stage.shot.leave ?? STAGE_LEAVE;
+    rig.leave = !stage.shot.ease ? 0 : arc ? Math.max(leave, Math.min(LEAVE_TURN_MOST, turn / LEAVE_TURN)) : leave;
+    rig.crane = !!arc;
+    if (arc) bowOf(arc, backFrom(stage.pos, stage.look, _back), cam.position.distanceTo(rig.focus), rig.leaveArc);
+    else rig.leaveArc.set(0, 0, 0);
   }
   stage.shot = shot;
 }
@@ -818,13 +927,78 @@ function onStage(cam: PerspectiveCamera, shot: Shot, dt: number): void {
 
 /** The staged camera flown on toward `shot` (`Shot.ease`), a new flight begun where the shot is a new one. */
 function flyTo(shot: Shot, time: number, dt: number): void {
-  const to = [shot.pos.x, shot.pos.y, shot.pos.z, shot.look.x, shot.look.y, shot.look.z, shot.fov];
-  if (!flight.bound(to)) flight.aim(to, time);
+  const here = flight.now(_flown);
+  // (the shot's yaw the short way round from where the flight is going, not from where it is: half round, the short
+  // way from the camera flipped as it turned, and the flight was aimed again midway, a kick, `lab decor --ease`)
+  shotNumbers(shot.pos, shot.look, shot.fov, flight.goal(3), _flyTo);
+  if (!flight.bound(_flyTo)) aimClear(shot, time, shot.pos.y - here[1]!);
   flight.step(dt, _flown);
-  stage.pos.set(_flown[0]!, _flown[1]!, _flown[2]!);
-  stage.look.set(_flown[3]!, _flown[4]!, _flown[5]!);
-  stage.fov = _flown[6]!;
+  fromNumbers(_flown);
 }
+const _flyTo = new Float64Array(7);
+
+/** The flight aimed at `_flyTo` by the first of its ways (`waysOf`) that meets nothing the camera keeps off, else by
+ *  its first. */
+function aimClear(shot: Shot, time: number, rise: number): void {
+  // (the room's own wall too, where the loft's deck is, and what its flights alone keep off: the camera's own holds
+  // the ceiling it stays under alone)
+  const room = G.arena?.room ? G.arena.rooms[G.arena.room] : null;
+  const walls = [cameraWall()?.wall, room?.wall, room?.flight].filter((wall): wall is Wall => !!wall);
+  const ways = waysOf(rise, !!shot.arc);
+  flight.aim(_flyTo, time, null);
+  for (const way of ways) {
+    aimBy(shot, way);
+    if (wayClear(walls)) return;
+  }
+  aimBy(shot, ways[0]!);
+}
+
+/** The flight just aimed aimed again by `way`. */
+function aimBy(shot: Shot, way: Way): void {
+  const arc = shot.arc ? arcOf(shot, shot.arc, way.wider, way.lift) : null;
+  _windows[0] = _windows[2] = way.travel;
+  _windows[1] = way.height;
+  flight.reaim(_flyTo, arc, _windows);
+}
+const _windows: (Window | undefined)[] = [undefined, undefined, undefined];
+
+/** Whether the aimed flight's way meets nothing `walls` hold, tried at `WAY_POINTS` points. */
+function wayClear(walls: readonly Wall[]): boolean {
+  flight.sample(0, _wayFrom);
+  for (let i = 1; i <= WAY_POINTS; i++) {
+    flight.sample(i / WAY_POINTS, _wayTo);
+    _wayA.set(_wayFrom[0]!, _wayFrom[1]!, _wayFrom[2]!);
+    _wayB.set(_wayTo[0]!, _wayTo[1]!, _wayTo[2]!);
+    if (walls.some((wall) => wall.cast(_wayA, _wayB, _boomHit, true, true))) return false;
+    _wayFrom.set(_wayTo);
+  }
+  return true;
+}
+const _wayFrom = new Float64Array(7);
+const _wayTo = new Float64Array(7);
+const _wayA = new Vec3();
+const _wayB = new Vec3();
+
+/** A new flight's bow to `shot` from where the camera stands now: out of the room's walls the two shots look at (the
+ *  mean of their ways back), and up, by the way it flies. */
+function arcOf(shot: Shot, arc: ShotArc, wider = 0, lift = 0): Float64Array {
+  const from = _flyFrom.copy(stage.pos);
+  const fromLook = _flyLook.copy(stage.look);
+  const back = backFrom(from, fromLook, _back).add(backFrom(shot.pos, shot.look, _backTo));
+  const length = back.length();
+  // (shots looking at walls facing each other cancel out: no way out of both, the bow is up alone)
+  back.multiplyScalar(length > 0.5 ? 1 / length : 0);
+  const bow = bowOf(arc, back, from.distanceTo(shot.pos), _bow);
+  // (a wider way: out at least `wider` m, its rise as it was)
+  if (wider > 0) bow.set(back.x * wider, bow.y, back.z * wider);
+  bow.y += lift;
+  _arc.fill(0);
+  _arc.set([bow.x, bow.y, bow.z]);
+  return _arc;
+}
+const _flyFrom = new Vec3();
+const _flyLook = new Vec3();
+const _bow = new Vec3();
 
 const _boomAt = new Vec3();
 const _boomFrom = new Vec3();
@@ -1178,12 +1352,17 @@ export function updateCamera(dt: number, focus: Vec3, height: number, floor = 0)
   }
   if (rig.blend < 1) {
     rig.blend = Math.min(1, rig.blend + dt / (rig.leave || CAMERA.switchTime));
-    const e = ease(rig.blend);
+    // (back from a staged shot, a crane's move: no speed or acceleration at either end, bowed back off the spot and
+    // up at its middle)
+    // (a view's switch after one leaves no crane: `rig.leave` is none then)
+    const crane = !!rig.leave && rig.crane;
+    const e = crane ? smoother(rig.blend) : ease(rig.blend);
     cam.position.lerpVectors(rig.fromPos, cam.position, e);
+    if (crane) cam.position.addScaledVector(rig.leaveArc, arcBump(rig.blend));
   }
   if (rig.blend < 1 && rig.leave) {
     // (back from a staged shot: turned from its look to the view's own the whole way, as it moves)
-    const e = ease(rig.blend);
+    const e = rig.crane ? smoother(rig.blend) : ease(rig.blend);
     cam.quaternion.slerpQuaternions(rig.fromQuat, _quat.copy(cam.quaternion), e);
     fov = rig.fromFov + (fov - rig.fromFov) * e;
     near = 0.5 + (near - 0.5) * e;
