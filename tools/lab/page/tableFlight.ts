@@ -171,6 +171,21 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   await play(26);
   lines.push(`Map FOV: ${fov.toFixed(1)} → ${close.toFixed(1)} → ${G.camera.fov.toFixed(1)}`);
   if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Wheel did not restore the map');
+  if (!film) {
+    // At the near edge a free tilt to 45 degrees put the lens inside the warrior's hair.
+    const low = { x: map.x, y: map.y + innerHeight * 0.18 };
+    const start = G.camera.position.clone();
+    await lab.mouseDown(map, 'right');
+    await lab.mouseTo(low);
+    await play(12);
+    const eye = G.camera.position;
+    const gap = Math.hypot(eye.x - hero.pos.x, eye.z - hero.pos.z, Math.max(0, eye.y - hero.pos.y - 2.06));
+    lines.push(`Low tilt clearance: ${gap.toFixed(3)} m`);
+    if (eye.distanceTo(start) < 0.04 || gap < 0.32) problems.push('Low tilt missed or intersected the hero');
+    await lab.mouseTo(map);
+    await lab.mouseUp(map, 'right');
+    await play(12);
+  }
   await lab.mouseTo(centre('#war-feature'));
   await play(24);
   await lab.wheel(centre('#war-chals'), -100);

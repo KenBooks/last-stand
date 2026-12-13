@@ -30,7 +30,9 @@ let framed: { hero: typeof G.player; idle: boolean; w: number; h: number } | nul
 const centre = new Vec3(), point = new Vec3(), eye = new Vec3();
 let zoom = 1, focusX = 0, focusZ = 0, targetFov = 0;
 let yaw = 0, elevation = 0;
-const overviewDistance = 1.72;
+// In the stacked layout the bottom half of the view looks down at the hero.
+// Lift the camera above the head and frame the same span with a longer lens.
+const overviewDistance = () => stacked() ? 2.28 : 1.72;
 let metresAcross = 0, metresDown = 0, overviewSpan = 0;
 export const canPanTable = (): boolean => !!framed && zoom > 1.001;
 
@@ -63,6 +65,18 @@ export function orbitTable(dx: number, dy: number): void {
   fitTable('drag');
 }
 
+// Along the bearing from the target to the eye, keep the lens on the table
+// side of the hero's shoulders or above the head. Ease off as we orbit past.
+function clearHero(distance: number): number {
+  const x = G.player.pos.x - centre.x - focusX, z = G.player.pos.z - centre.z - 0.04 - focusZ;
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const along = x * s + z * c, side = Math.abs(x * c - z * s);
+  if (along <= 0 || along >= distance + 0.34 || side >= 0.55) return 0;
+  const inside = Math.acos(Math.max(0, along - 0.34) / distance);
+  const above = Math.atan2(1.6, along - 0.2);
+  return Maths.radToDeg(Math.min(inside, above)) * (1 - Maths.smoothstep(side, 0.2, 0.55));
+}
+
 // Lower the eye past the overview so the player sees the fronts of the cottages.
 // In portrait the lens looks below the island to place it above the two lists.
 function lens(magnification: number) {
@@ -70,12 +84,12 @@ function lens(magnification: number) {
   const field = portrait ? mapHeight() : h - header() - footer();
   const span = overviewSpan / magnification;
   const close = Maths.smoothstep(magnification, 2.5, 8);
-  const distance = Maths.lerp(overviewDistance, 0.84, close);
+  const distance = Maths.lerp(overviewDistance(), 0.84, close);
   const shift = Math.atan((0.5 - (header() + field / 2) / h) * span / distance);
-  const basePitch = Maths.lerp(portrait ? 48 : 63, 33, close);
+  const basePitch = Maths.lerp(63, 33, close);
   const minPitch = Maths.lerp(45, 26, Maths.smoothstep(magnification, 1, 4));
   const maxPitch = Math.min(76, 87 - Maths.radToDeg(shift));
-  const pitch = Maths.degToRad(Maths.clamp(basePitch + elevation, minPitch, maxPitch));
+  const pitch = Maths.degToRad(Math.min(maxPitch, Math.max(basePitch + elevation, minPitch, clearHero(distance))));
   return { span, distance, pitch, tilt: pitch + shift, basePitch, minPitch, maxPitch };
 }
 
@@ -158,7 +172,7 @@ export function bannerPosition(el: Element) {
   if (framed && (G.camera.position.distanceToSquared(eye) > 1e-10 || Math.abs(G.camera.fov - targetFov) > 0.001)) runsOnTheClock();
   const margin = stacked() ? 0 : rail() + 12;
   const field = stacked() ? mapHeight() : tall() - header() - footer();
-  const span = 2 * overviewDistance * Math.tan(Maths.degToRad(G.camera.fov / 2));
+  const span = 2 * overviewDistance() * Math.tan(Maths.degToRad(G.camera.fov / 2));
   const close = Maths.smoothstep(overviewSpan / span, 1, 2.3);
   const height = Math.max(58, 42 / uiScales.ui), gap = height + 8;
   const inset = close * Math.max(0, field - height - gap) * 0.16;
