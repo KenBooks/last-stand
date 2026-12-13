@@ -29,12 +29,15 @@ export interface Framed {
 }
 
 /** The lights a portrait is drawn by: a warm key from the front right, a cool rim from behind, a dim fill. */
-function lights(scene: World): void {
-  scene.add(new HemisphereLight(0xcfd8ff, 0x2a1e14, 1.1));
-  const key = new DirectionalLight(0xfff0dc, 2.6);
-  key.position.set(3, 5, 6);
+function lights(scene: World, preview: boolean): void {
+  // At full height the face and the dye need a softer, more oblique
+  // key than the tiny Guide portraits. Keep the same colour temperature.
+  scene.add(new HemisphereLight(0xcfd8ff, 0x2a1e14, preview ? .78 : 1.1));
+  const key = new DirectionalLight(0xfff0dc, preview ? 1.7 : 2.6);
+  if (preview) key.position.set(4, 4, 5);
+  else key.position.set(3, 5, 6);
   scene.add(key);
-  const rim = new DirectionalLight(0x9fc4ff, 2.2);
+  const rim = new DirectionalLight(0x9fc4ff, preview ? 1.3 : 2.2);
   rim.position.set(-4, 3, -5);
   scene.add(rim);
 }
@@ -53,10 +56,12 @@ function shownBox(root: Node): Box3 {
 
 /** The model at rest, a moment into its idle, in a scene of its own, and a camera framing it head to feet from a
  *  little round its front. */
-export function staged(model: Pick<Model, 'root' | 'animate'>, round = VIEW.round, dt = .1): { scene: World; camera: PerspectiveCamera } {
+export function staged(model: Pick<Model, 'root' | 'animate'>, round = VIEW.round, preview = false):
+  { scene: World; camera: PerspectiveCamera } {
+  const dt = preview ? 1 / 60 : .1;
   for (let i = 0; i < 3; i++) model.animate({ t: 0.4 + i * dt, dt, phase: 0, move: 0, action: null, hit: 0, dead: -1 });
   const scene = new World();
-  lights(scene);
+  lights(scene, preview);
   scene.add(model.root);
   model.root.updateMatrixWorld(true);
   const box = shownBox(model.root);

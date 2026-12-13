@@ -12,10 +12,10 @@ import { caught, type Steps } from '../uiKit';
 
 const hidden = { name: 'preview missing', what: 'a colour preview with no visible picture' };
 const menu = () => document.querySelector<HTMLElement>('#pause')!;
-const preview = () => drawnFor(menu())?.parent?.inside.find(p => p.said.startsWith('pause-colour-'));
+export const preview = () => drawnFor(menu())?.parent?.inside.find(p => p.said.startsWith('pause-colour-'));
 // Unlike a synchronous kit layout, the portrait needs a GPU readback
 // and a task on the matte worker before a picture can be put on screen.
-async function waitForPicture(lab: Lab, colour: string): Promise<void> {
+export async function waitForPicture(lab: Lab, colour: string): Promise<void> {
   for (let frame = 0; frame < 180; frame++) {
     await lab.step(1);
     if (preview()?.said.endsWith(colour)) return;

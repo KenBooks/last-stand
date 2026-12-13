@@ -35,7 +35,7 @@ function* prepare(): Generator<void, Sitter | undefined, undefined> {
     // this separate scene. At the origin the arena has a raised dais.
     model.root.position.y = groundHeight(0, 0);
     model.reset?.();
-    const { scene, camera } = staged(model, .32, 1 / 60);
+    const { scene, camera } = staged(model, .32, true);
     yield* handedOver(`hero:${cls.id}`, model.root);
     ready = true;
     return { model, scene, camera, center: true, fov: camera.fov, preview: true };
@@ -54,7 +54,8 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
   let sitter: Sitter | undefined;
   let painted: string | null | undefined;
   let applied: string | null | undefined;
-  let deadline = 0, fade = 0, tries = 0;
+  let deadline = 0, tries = 0;
+  let fadingOut = false, opacity = 0, sampledAt = 0;
   let drawing = false;
   let angle = 0, shownAngle = 0, aspect = .56;
   let dragging = false, previousX = 0;
@@ -79,9 +80,9 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
   const show = () => {
     if (!here() || settings.classList.contains('off') || margin() < 150) return;
     deadline = now() + STAY;
-    fade = 0;
+    fadingOut = false;
     if (!panel) {
-      panel = new Panel(room, { position: 'absolute' }, {}, 'ui').show(false);
+      panel = new Panel(room, { position: 'absolute' }, { opacity: 0 }, 'ui').show(false);
       const hint = new Panel(panel, { position: 'absolute', inset: ['auto', 0, -22, 0],
         height: 27, alignItems: 'center', justify: 'center' }, {}, 'ui').show(false);
       const key = new Panel(hint, { padding: [4, 10], border: 1 },
@@ -118,7 +119,7 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     window.removeEventListener('pointermove', turn, true);
     window.removeEventListener('blur', release);
     dragging = false;
-    angle = shownAngle = 0;
+    angle = shownAngle = opacity = 0;
     panel?.remove();
     panel = undefined;
     drawing = false;
@@ -147,7 +148,10 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
         if (subject !== sitter || !panel) return;
         drawing = false;
         tries = 0;
-        if (colour !== G.player.colour || fade) return;
+        if (colour !== G.player.colour || fadingOut) return;
+        // The worker can finish several frames after the pick. Start at
+        // the first picture and keep the fade through turns and recolours.
+        if (painted === undefined) sampledAt = now();
         painted = colour;
         shownAngle = yaw;
         deadline = now() + STAY;
@@ -170,13 +174,18 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     const space = margin();
     if (!here() || space < 150) return stop();
     const time = now();
-    if (!fade && (settings.classList.contains('off') || (!dragging && time >= deadline))) fade = time;
-    if (fade && (painted === undefined || reducedMotion() || time - fade >= FADE)) return stop();
+    if (settings.classList.contains('off') || (!dragging && time >= deadline)) fadingOut = true;
+    if (painted !== undefined) {
+      const step = reducedMotion() ? 1 : Math.max(0, time - sampledAt) / FADE;
+      sampledAt = time;
+      opacity = fadingOut ? Math.max(0, opacity - step) : Math.min(1, opacity + step);
+    }
+    if (fadingOut && opacity === 0) return stop();
     const side = Math.min((space - 12) / aspect, innerHeight / uiScales.ui * .77, 675);
     panel.style({ inset: [(innerHeight / uiScales.ui - side) / 2, 'auto', 'auto', (space - side * aspect) / 2],
       width: side * aspect, height: side });
-    panel.look({ opacity: fade ? 1 - (time - fade) / FADE : 1 });
-    if (fade || drawing) return;
+    panel.look({ opacity });
+    if (fadingOut || drawing) return;
     if (building) {
       // Use the same incremental mesh preparation as the Guide. Leave
       // the rest of each frame for input and drawing the menu.
