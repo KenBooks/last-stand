@@ -177,10 +177,10 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       const x = lerp(0.116, -0.065, drop) + a * 0.037;
       const shoulder = 0.258 - 0.009 * a;
       const y = lerp(shoulder, beltLine(j), drop);
-      const face = (v <= 0.5 ? tunicFront : tunicBack)(x, y, lerp(0.005, 0.012, smooth(clamp(drop * 5, 0, 1))));
+      const face = (v <= 0.5 ? tunicFront : tunicBack)(x, y, 0.012);
       if (t >= 0.2) return out.copy(face);
       const arc = t * Math.PI / 0.4;
-      return out.set(face.x, y + (0.035 - 0.004 * a) * Math.cos(arc), face.z * Math.sin(arc));
+      return out.set(face.x, y + (0.04 - 0.004 * a) * Math.cos(arc), face.z * Math.sin(arc));
     };
     // End under the cape when one is worn. Its hidden middle section
     // would otherwise poke through when the shoulder turns forward.
