@@ -38,7 +38,7 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
     if (rule.inSteps) out.inSteps = true;
     if (rule.blocks) out.blocks = true;
     if (rule.ease !== undefined) out.ease = rule.ease;
-    if (rule.shift) out.shift = rule.shift;
+    if (rule.shift) out.shift = now(rule.shift, element, round);
     if (rule.pulse) out.pulse = rule.pulse;
     if (rule.enters) out.enters = rule.enters;
     if (rule.animated) out.animated = true;
@@ -53,6 +53,9 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
   return out;
 }
 
+/** the most time one step of a transition counts (s): a frame at 20 fps */
+const STEP_MOST = 0.05;
+
 /** An element's opacity and shift as they stand in their transition, and the time it was stepped last. */
 export interface Moving {
   opacity: number;
@@ -65,7 +68,10 @@ export interface Moving {
 export function step(moving: Moving, opacity: number, shift: [number, number], ease: number,
   pulse: Rule['pulse']): { opacity: number; shift: [number, number] } {
   const t = clock();
-  const dt = Math.max(0, t - moving.at);
+  // (a step after a rest counts a frame's time at most: an element is stepped only while it moves, so the time since
+  // its last step is the rest's, and counted whole its next change came at once: from play, a dragged item's slide
+  // "animates first time only and then doesn't")
+  const dt = Math.min(Math.max(0, t - moving.at), STEP_MOST);
   moving.at = t;
   const reach = ease > 0 && !reducedMotion() ? dt / ease : Infinity;
   const toward = (from: number, to: number, whole: number): number => {

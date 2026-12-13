@@ -99,7 +99,8 @@ const asText = (worn: Partial<Record<Slot, string>>): string => JSON.stringify(w
 async function act(lab: Lab, step: Step, moments: Pictured[]): Promise<boolean> {
   const from = await endOf(lab, step.from);
   if (!step.to) {
-    await lab.clickOn(from);
+    // (a right click: a left one wears and takes off nothing)
+    await lab.clickOn(from, 'right');
     await lab.step(FOLLOW_FRAMES);
     if (step.picture) moments.push(await lab.screen(step.picture, [step.name]));
     return false;

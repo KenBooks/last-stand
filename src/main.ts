@@ -37,7 +37,7 @@ import { updateBurns, clearBurns } from './combat/burn';
 import { barPiecesReady } from './ui/barPieceStore';
 import { updateChargeMark } from './ui/chargeMark';
 import { onPr1352 } from './loot/pr1352Homestead'; // PR 1352's Homestead seed: to remove, unbind these lines only
-import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
+import { loadProfile, savedClass, saveClass, addToInventory, wearInFreeSlot, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
 import { initGround, updateGround, clearGround } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
@@ -372,7 +372,13 @@ async function boot() {
   // (the fight's loading bar rastered under the loading screen too, hidden as the lobby is entered: ui/readying.ts)
   layOutReadyingAhead();
   // an item picked up off the lobby floor goes back in the stash, marked new
-  initGround((it) => { if (!addToInventory(G.profile, it)) return false; markNew([it]); renderMenu(); return true; });
+  initGround((it) => {
+    // (a full inventory: on in an empty slot it fits, if one is)
+    if (addToInventory(G.profile, it)) markNew([it]);
+    else if (!wearInFreeSlot(G.profile, it)) return false;
+    renderMenu();
+    return true;
+  });
   initSync();
   initSession({ startRun: guestStarted, inProgress: (w) => showInProgress(w, guestWatch), startDuel: whenWarm(['fight'], guestDuel, READYING.fight), hostGone, changed: () => { renderCoop(); renderPvp(); sendLobbyChoice(); } });
   initCoop();

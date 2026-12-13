@@ -8,6 +8,7 @@
 import { CLASSES } from '../data/classes/index';
 import { saveKey } from './saveSlots';
 import { makeItem } from './items';
+import { onPr1403 } from './pr1403Drag'; // PR 1403's preview opens at the chest too
 import type { Profile, RarityId } from '../types';
 
 const HOST = 'pr-1349.ls.wellscoped.dev';
@@ -56,7 +57,7 @@ export function seedPr1349Stash(p: Profile, isNew: boolean): boolean {
 
 /** Where the preview opens the hero: at the Homestead's chest (the default), before the hall's, or as a game opens. */
 export function pr1349Start(): 'home' | 'hall' | null {
-  if (!onPr1349()) return null;
+  if (!onPr1349() && !onPr1403()) return null; // PR 1403's preview opens there too
   const asked = new URLSearchParams(location.search).get('start');
   return asked === 'hall' ? 'hall' : asked === 'village' ? null : 'home';
 }

@@ -22,6 +22,7 @@ import { seedPr1352Homestead } from './pr1352Homestead'; // PR 1352's Homestead 
 import { seedPr1384Gear } from './pr1384Gear'; // PR 1384's wardrobe
 import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove, unbind these lines only
 import { seedPr1349Stash } from './pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
+import { seedPr1403Drag } from './pr1403Drag'; // PR 1403's full bag: to remove, unbind these lines only
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
 import { placesOff, takenOff, type Hands, type Room } from './wear';
@@ -64,6 +65,7 @@ function fresh(classId: string): Profile {
   seedPr1349Stash(p, true); // PR 1349's test stash
   seedPr1352Homestead(p); // PR 1352's Homestead seed
   seedPr1384Gear(p, true); // PR 1384's wardrobe
+  seedPr1403Drag(p, true); // PR 1403's full bag
   arrange(p);
   return p;
 }
@@ -157,6 +159,7 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1349Stash(loaded, false)) saveProfile(loaded); // PR 1349's test stash
       if (seedPr1352Homestead(loaded)) saveProfile(loaded); // PR 1352's Homestead seed
       if (seedPr1384Gear(loaded, false)) saveProfile(loaded); // PR 1384's wardrobe
+      if (seedPr1403Drag(loaded, false)) saveProfile(loaded); // PR 1403's full bag
       return loaded;
     }
     if (classId === 'mage' && saveSlot() === 1) {
@@ -290,6 +293,26 @@ export function equipItem(p: Profile, itemId: string, to?: Slot, how: Wearing = 
   p.equipped[slot] = item;
   // (the first taken off takes the cell of the item put on)
   if (off.length) arrange(p, new Map([[off[0].id, item.id]]));
+  saveProfile(p);
+  emit('itemEquipped', item);
+  return true;
+}
+
+/** The empty equipment slot `item` goes on in as it is, taking nothing off (its own slot first, then a hand that
+ *  takes it): where a pick-up goes with the inventory full (from the owner: "when picking up but inventory is
+ *  full... but wear slot is empty, it should use that instead"). Null: none. */
+export function freeSlotFor(p: Profile, item: Item): Slot | null {
+  const hands = handsOf(p);
+  const slots = [slotToWear(p, item), ...hands.slotsFor(item)];
+  return slots.find((slot) => hands.slotsFor(item).includes(slot) && !p.equipped[slot]
+    && !takenOff(p.equipped, item, slot, hands).length) ?? null;
+}
+
+/** `item`, from outside the stores (a pick-up), put on in an empty slot it fits (`freeSlotFor`); whether it was. */
+export function wearInFreeSlot(p: Profile, item: Item): boolean {
+  const slot = freeSlotFor(p, item);
+  if (!slot) return false;
+  p.equipped[slot] = item;
   saveProfile(p);
   emit('itemEquipped', item);
   return true;

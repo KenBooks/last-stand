@@ -81,6 +81,26 @@ const GLOW: Rule[] = [
   { at: '.glow-arc, .glow-sheen', box: { display: 'none' } },
 ];
 
+/** `--yield`'s move, as the page writes it (`data-yield`: "across,down", px of the panels' scale). */
+function yieldOf(element: Element): [number, number] {
+  const [across, down] = ((element as HTMLElement).dataset.yield ?? '').split(',').map(Number);
+  return [across || 0, down || 0];
+}
+
+/** An item dragged (from the owner: "when I grab an item, I should actually grab an item leaving that cell empty"):
+ *  its cell drawn empty while the drag's picture follows the pointer (`kit/forward.ts`), and the item a drop where
+ *  the pointer is would swap with moved into that cell (`data-yield`, `menus.ts`), eased there and back as the
+ *  pointer goes from item to item; let go onto it, the two stand in their new cells at once (`.settled`). */
+const LIFT: Rule[] = [
+  { at: '.sitem.lifted', look: { fill: [mix('#555', 0.22, '#151315'), '#080708'] }, ring: '#555' },
+  { at: '.eslot.lifted', look: { fill: ['rgba(28,26,28,.6)', 'rgba(10,9,10,.5)'], radial: { y: 0.5, stop: 1 } },
+    ring: alpha(FRAME, 0.5) },
+  { at: ':is(.sitem, .eslot).lifted > *', box: { display: 'none' } },
+  { at: ':is(.sitem, .eslot)', ease: 0.08 },
+  { at: ':is(.sitem, .eslot)[data-yield]', shift: yieldOf },
+  { at: ':is(.sitem, .eslot).settled', ease: 0 },
+];
+
 export const STASH: Sheet = [
   // the paper doll: its slots round the class's silhouette
   // (as wide as the panel, as the page's grid is, its slots centred in it)
@@ -179,16 +199,18 @@ export const STASH: Sheet = [
     const side = Math.max(1, widthOf(round) - 8);
     return [side, side];
   } },
-  { at: '.sitem.new', marks: [{ inset: [3, 3, 'auto', 'auto'], dot: { side: 6, fill: HIGHLIGHT } }] },
-  { at: '.sitem.up', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
+  { at: '.sitem.new:not(.lifted)', marks: [{ inset: [3, 3, 'auto', 'auto'], dot: { side: 6, fill: HIGHLIGHT } }] },
+  { at: '.sitem.up:not(.lifted)', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
   // (picked by the touch sheet's Exchange, till an item of the other store is tapped: menus.ts `exchanging`)
   { at: '.sitem.exchanging', outline: { color: HIGHLIGHT, width: 2, offset: -2, dash: 6 } },
-  // (an item a drag swaps with, where only some of a full grid's do: worn gear over the items that fit its slot)
-  { at: '.sitem.droppable', outline: { color: alpha(HIGHLIGHT, 0.9), width: 2, offset: -2 } },
+  // (an item a drag swaps with, where only some of a full grid's do: worn gear over the items that fit its slot;
+  // the others dimmed, each keeping its rarity's colour: from the owner, an outline over the ring hid it)
+  { at: '#menu .store.picks .sitem[data-item]:not(.droppable)', look: { opacity: 0.35 } },
   { at: '.sitem.filtered', look: { opacity: 0.3 } },
   { at: '.sitem.filtered', hover: { look: { opacity: 0.75 } } },
   { at: '#menu.discard .sitem[draggable="true"]', hover: { ring: DANGER } },
   { at: '#menu.slot-focus .sitem:not(.match)', look: { opacity: 0.28 } },
+  ...LIFT,
   { at: '.sitem.focal, #menu.slot-focus .sitem.match', look: { opacity: 1 } },
   ...GLOW,
   // the stash's title, as the inventory's without the filter, and the grip that shares the room between the two

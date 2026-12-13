@@ -15,7 +15,8 @@ import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
 import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, roomOf, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
-import { placesOff, slotToSwap } from '../loot/wear';
+import { placesOff, slotToSwap, takenOff } from '../loot/wear';
+import { hoveredAt, liftEnd, liftFollow, liftStart } from './dragLift';
 import { floatText } from './floaters';
 import { tradeLocked } from '../loot/trade';
 import { itemsByCell, otherStore, type StoreId } from '../loot/stores';
@@ -415,31 +416,25 @@ export function initMenus(h: MenuHooks): void {
   for (const grid of document.querySelectorAll<HTMLElement>('#menu .store')) {
     const into = grid.dataset.store as StoreId;
     grid.addEventListener('contextmenu', (e) => e.preventDefault());
-    grid.addEventListener('dragover', (e) => { if (takesDrop(into, itemUnder(e.target))) e.preventDefault(); });
+    // (a drop over an item of another grid or a slot, whose cell's drawn here meanwhile, is the document's)
+    const mine = (e: DragEvent): boolean => !awayFrom(e) || awayFrom(e)?.closest('.store') === grid;
+    grid.addEventListener('dragover', (e) => {
+      if (mine(e) && takesDrop(into, ontoIn(e, into))) e.preventDefault();
+    });
     grid.addEventListener('drop', (e) => {
+      if (!mine(e)) return;
       e.preventDefault();
-      const onto = itemUnder(e.target);
-      if (!drag || !takesDrop(into, onto)) return;
-      // (onto an item: the two swap, in one store or across the two; onto an empty cell, there; anywhere else on the
-      // grid, the first free cell)
-      const at = cellUnder(e.target);
-      if (drag.from === into) placeWithin(G.profile, drag.item.id, onto, at);
-      else if (drag.from === 'equip') {
-        const wearing = onto ? swapSlot(onto) : null;
-        if (onto && wearing) equipItem(G.profile, onto, wearing, { dropped: drag.slot, spare: spareOf(onto) });
-        else unequip(G.profile, drag.slot, into, at);
-      }
-      else if (onto && STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
-      else moveItem(G.profile, drag.item.id, into, at);
-      sfx.click();
-      endDrag();
-      changed();
+      dropOnStore(into, ontoIn(e, into), cellUnder(e.target));
     });
   }
   // an item dragged out of the panels onto the game field is thrown on the floor (with a landing preview while held)
   const field = (t: EventTarget | null): boolean => t === G.renderer.domElement;
   document.addEventListener('dragover', (e) => {
     if (!drag) return;
+    liftFollow(e, moverFor);
+    // (a slot or an item whose place another's drawn in meanwhile still takes the drop)
+    const away = awayFrom(e);
+    if (away && takesAt(away)) { e.preventDefault(); return; }
     if (field(e.target) && throwsAllowed()) {
       e.preventDefault();
       e.dataTransfer!.dropEffect = 'move';
@@ -452,6 +447,14 @@ export function initMenus(h: MenuHooks): void {
     if (drag && field(e.target)) previewDrop(null);
   });
   document.addEventListener('drop', (e) => {
+    const away = drag ? awayFrom(e) : null;
+    if (away && takesAt(away)) {
+      e.preventDefault();
+      const store = away.closest<HTMLElement>('.store')?.dataset.store as StoreId | undefined;
+      if (away.dataset.slot) dropOnSlot(away.dataset.slot as Slot);
+      else if (store) dropOnStore(store, away.dataset.item!, undefined);
+      return;
+    }
     if (!drag || !field(e.target) || !throwsAllowed()) return;
     e.preventDefault();
     const { from, item } = drag;
@@ -459,7 +462,7 @@ export function initMenus(h: MenuHooks): void {
     // it lands where it was let go (within a throw)
     toss(from === 'equip' ? discardEquipped(G.profile, drag.slot) : discard(G.profile, item.id), floorAt(e.clientX, e.clientY));
     sfx.salvage();
-    endDrag();
+    endDrag(true);
     changed();
   });
   // holding Shift in the sanctuary marks the stores' items: Shift-click throws one on the floor
@@ -889,18 +892,13 @@ function makeEquipSlot(slot: Slot): EquipSlot {
   d.addEventListener('dragleave', () => d.classList.remove('over'));
   d.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (!drag || !fits()) return;
-    if (drag.from === 'equip') swapWorn(G.profile, drag.slot, slot);
-    else { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot, { spare: spareOf(drag.item.id) }); }
-    sfx.click();
-    endDrag();
-    changed();
+    dropOnSlot(slot);
   });
   bindSlotFocus(d, slot);
   // (taken off into the inventory, which shows with it anywhere: before the stash was split, it came off at the chest
   // alone, as a click by I sent it to a stash out of sight; from play, "clicking an item on character in I mode
   // teleports it to stash")
-  const how = () => (isFull(G.profile, 'inventory') ? 'Your inventory is full · ' : 'Click or drag to your inventory to unequip · ')
+  const how = () => (isFull(G.profile, 'inventory') ? 'Your inventory is full · ' : 'Right-click or drag to your inventory to unequip · ')
     + (atChest() ? 'drag it onto the stash to put it there · ' : '') + 'drag it onto the floor to throw it there';
   bindTooltip(d, () => {
     if (state.locked && state.main) return lockedTooltip(state.main, state.swaps);
@@ -921,7 +919,9 @@ function makeEquipSlot(slot: Slot): EquipSlot {
   d.onclick = () => {
     const it = state.item;
     if (!it) return;
-    if (!isTouch()) { doUnequip(); return; }
+    // (a left click wears and takes off nothing, a right click does: from the owner, "left click should not equip,
+    // right click should equip", a click being the end of a grab)
+    if (!isTouch()) return;
     if (longPressClick()) return;
     openItemSheet(it, false, 'Unequip', isFull(G.profile, 'inventory') ? null : doUnequip,
       throwsAllowed() ? () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); }
@@ -1299,7 +1299,9 @@ function stashCell(it: Item): HTMLElement {
         atChest() ? move : undefined);
       return;
     }
-    if (!e.shiftKey) { equip(); return; }
+    // (a left click wears nothing, a right click does: from the owner, "left click should not equip, right click
+    // should equip")
+    if (!e.shiftKey) return;
     if (!throwsAllowed()) return;
     throwOut();
     hideTooltip();
@@ -1319,7 +1321,7 @@ function stashCell(it: Item): HTMLElement {
 
 /** What a store item's card says at its foot: what a click, a right-click and a drag do with it where it's shown. */
 function cellFoot(it: Item): string {
-  const equip = wears(it, slotToWear(G.profile, it)) ? 'Click, right-click or drag to equip'
+  const equip = wears(it, slotToWear(G.profile, it)) ? 'Right-click or drag to equip'
     : `Equipping it takes off two items: ${fullFor(it)}, free a slot first`;
   return `${equip}${moveFoot(it)}`;
 }
@@ -1489,6 +1491,7 @@ function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | nu
     const got = typeof payload === 'function' ? payload() : payload;
     if (!got) { e.preventDefault(); return; }
     drag = got;
+    liftStart(el);
     hideTooltip();
     focusSlot(null);
     e.dataTransfer!.effectAllowed = 'move';
@@ -1498,7 +1501,7 @@ function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | nu
     }
     for (const store of STORES) lightDrops(store);
   });
-  el.addEventListener('dragend', endDrag);
+  el.addEventListener('dragend', () => endDrag());
 }
 
 /** Whether the item dragged now goes on in the equipment slot `slot`: a stored item that fits it with the room for
@@ -1512,18 +1515,106 @@ function takesSlot(slot: Slot): boolean {
 }
 
 /** `store`'s grid lit while an item is dragged, where its drop is taken: the grid where any cell takes it (from the
- *  owner: "if every cell lights up, lets light up the container instead"), else each item that does (worn gear over
- *  a full store: the items it swaps with). */
+ *  owner: "if every cell lights up, lets light up the container instead"), else each item that does; worn gear lights
+ *  the items it swaps with either way, the rest dimmed. */
 function lightDrops(store: StoreId): void {
-  if (takesDrop(store)) { $(`#${store}`).classList.add('droppable'); return; }
+  const whole = takesDrop(store);
+  if (whole) $(`#${store}`).classList.add('droppable');
+  // (worn gear lights the items it swaps with too, where the grid takes it whole: from play, of a staff dragged from
+  // its slot over a grid with a free cell, "where is staff highlight?", "you highlight only when I hover")
+  const swaps = drag?.from === 'equip';
+  if (whole && !swaps) return;
   for (const cell of document.querySelectorAll<HTMLElement>(`#${store} .sitem[data-item]`)) {
-    if (takesDrop(store, cell.dataset.item!)) cell.classList.add('droppable');
+    const id = cell.dataset.item!;
+    if (whole ? !swapSlot(id) : !takesDrop(store, id)) continue;
+    cell.classList.add('droppable');
+    // (the rest of its grid dimmed, each lit one keeping its rarity's ring: `stashSheet.ts`; the class on the grid,
+    // not the menu: put on `#menu` and taken off with a drop, every sheet restyled and a cell of the grid laid out
+    // again was drawn where it stood, `lab village --only itemsDragged`)
+    $(`#${store}`).classList.add('picks');
   }
 }
 
+/** The stored item a drop at `e` on `store`'s grid goes onto: the one under the pointer, or the one moved
+ *  out from under it into the dragged item's cell (`dragLift.ts`). */
+function ontoIn(e: DragEvent, store: StoreId): string | null {
+  const hovered = hoveredAt(e);
+  const id = hovered?.dataset.item;
+  if (id && hovered.closest<HTMLElement>('.store')?.dataset.store === store) return id;
+  return itemUnder(e.target);
+}
+
+/** The item or slot a drag at `e` is over where its own handlers aren't told (`dragLift.ts`: drawn under the
+ *  pointer is another's, the lifted cell or a moved one), or null: a slot's are told over it, a grid's over the
+ *  grid. */
+function awayFrom(e: DragEvent): HTMLElement | null {
+  const hovered = hoveredAt(e);
+  if (!hovered || !(e.target instanceof Node)) return hovered;
+  const home = hovered.dataset.slot ? hovered : hovered.closest('.store');
+  return home?.contains(e.target) ? null : hovered;
+}
+
+/** Whether `hovered` (a stored item, an equipment slot) takes the item dragged now. */
+function takesAt(hovered: HTMLElement): boolean {
+  if (hovered.dataset.slot) return takesSlot(hovered.dataset.slot as Slot);
+  const store = hovered.closest<HTMLElement>('.store')?.dataset.store as StoreId | undefined;
+  return !!store && takesDrop(store, hovered.dataset.item);
+}
+
+/** The item dragged now let go on `into`'s grid: onto the item `onto` the two swap, in one store or across the
+ *  two; onto the empty cell `at`, there; anywhere else on the grid, the first free cell. */
+function dropOnStore(into: StoreId, onto: string | null, at: number | undefined): void {
+  if (!drag || !takesDrop(into, onto)) return;
+  if (drag.from === into) placeWithin(G.profile, drag.item.id, onto, at);
+  else if (drag.from === 'equip') {
+    const wearing = onto ? swapSlot(onto) : null;
+    if (onto && wearing) equipItem(G.profile, onto, wearing, { dropped: drag.slot, spare: spareOf(onto) });
+    else unequip(G.profile, drag.slot, into, at);
+  }
+  else if (onto && STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
+  else moveItem(G.profile, drag.item.id, into, at);
+  sfx.click();
+  endDrag(true);
+  changed();
+}
+
+/** The item dragged now let go on the equipment slot `slot`: put on there, or the hands swapped. */
+function dropOnSlot(slot: Slot): void {
+  if (!drag || !takesSlot(slot)) return;
+  if (drag.from === 'equip') swapWorn(G.profile, drag.slot, slot);
+  else {
+    newIds.delete(drag.item.id);
+    equipItem(G.profile, drag.item.id, slot, { spare: spareOf(drag.item.id) });
+  }
+  sfx.click();
+  endDrag(true);
+  changed();
+}
+
+/** What moves into the dragged item's cell while the pointer is over `hovered` (`dragLift.ts`): the item a drop
+ *  there swaps with, the dragged one going to its place (a stored item; a worn one, the slot's piece or the
+ *  hand's whose wearing takes the first piece off), or none where a drop there swaps nothing. */
+function moverFor(hovered: HTMLElement): HTMLElement | null {
+  if (!drag) return null;
+  const id = hovered.dataset.item;
+  if (id) {
+    const store = hovered.closest<HTMLElement>('.store')?.dataset.store as StoreId | undefined;
+    if (!store || !takesDrop(store, id)) return null;
+    const swaps = drag.from === 'equip' ? !!swapSlot(id) : drag.from === store || STORE_EXCHANGE.on;
+    return swaps ? hovered : null;
+  }
+  const slot = hovered.dataset.slot as Slot;
+  if (!takesSlot(slot)) return null;
+  if (drag.from === 'equip') return G.profile.equipped[slot] ? hovered : null;
+  const first = takenOff(G.profile.equipped, drag.item, slot, handsOf(G.profile))[0];
+  return first ? document.querySelector<HTMLElement>(`#menu .eslot[data-slot="${first}"]`) : null;
+}
+
 // Also called from drop handlers: a re-render may remove the dragged node before 'dragend' fires.
-function endDrag(): void {
+function endDrag(dropped = false): void {
   drag = null;
+  liftEnd(dropped);
+  document.querySelectorAll('.store.picks').forEach((grid) => grid.classList.remove('picks'));
   previewDrop(null);
   syncDiscard();
   document.querySelectorAll('.droppable, .over').forEach((n) => n.classList.remove('droppable', 'over'));

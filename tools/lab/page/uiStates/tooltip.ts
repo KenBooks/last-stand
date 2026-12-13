@@ -37,7 +37,7 @@ const STATE: Steps = {
     await lab.step(2);
     const staff = makeItem({ cls, slot: 'weapon', base: 'Wand', rarity: 'ultimate', ilvl: 10, school: 'fire' });
     staff.name = 'Spire of the Burning Heart';
-    const foot = 'Click or drag to your inventory to unequip · drag it onto the floor to throw it there';
+    const foot = 'Right-click or drag to your inventory to unequip · drag it onto the floor to throw it there';
     showTooltipAt({ html: '<div class="tt-card empty"><div class="tt-name">Weapon</div>'
       + '<div class="tt-type">Empty</div></div>', color: '#666' }, at);
     await lab.step(2);
