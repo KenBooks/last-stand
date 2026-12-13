@@ -98,7 +98,7 @@ function cachedInset(scale: number, nomana: boolean, round: boolean, radius: num
   oc.fill('evenodd');
   oc.restore();
   oc.lineWidth = 1;
-  oc.strokeStyle = nomana ? NOMANA_LINE : FRAME_LINE;
+  oc.strokeStyle = nomana ? NOMANA_LINE : round ? FRAME_LINE : 'transparent';
   roundedPath(oc, 0.5, 0.5, size - 1, size - 1, radius - 0.5);
   oc.stroke();
   insetCache.set(key, canvas);
@@ -108,7 +108,7 @@ function cachedInset(scale: number, nomana: boolean, round: boolean, radius: num
 /** The slot's inset shadows over what's painted: the frame's 1 px line (or a cast's 2 px gold ring) and its shade. */
 function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number, round = false): void {
   const size = FACE;
-  if (face.active) {
+  if (face.active && round) {
     c.lineWidth = 2;
     c.strokeStyle = HIGHLIGHT;
     roundedPath(c, 1, 1, size - 2, size - 2, Math.max(0, radius - 1));
@@ -143,6 +143,23 @@ function paintGlyph(c: CanvasRenderingContext2D, face: SlotFace, scale: number, 
   c.restore();
 }
 
+// A tiny downsample of the painted icon supplies its own coloured spill.
+// Reuse one canvas, without a blur filter or reading pixels back from the GPU.
+let spill: HTMLCanvasElement | undefined;
+function bloom(c: CanvasRenderingContext2D, art: CanvasImageSource, active: boolean): void {
+  if (!spill) {
+    spill = document.createElement('canvas');
+    spill.width = spill.height = 9;
+  }
+  const tiny = spill.getContext('2d', { willReadFrequently: true })!;
+  tiny.clearRect(0, 0, 9, 9);
+  tiny.drawImage(art, 0, 0, 9, 9);
+  c.globalCompositeOperation = 'screen';
+  c.imageSmoothingEnabled = true;
+  c.globalAlpha = active ? 0.78 : 0.29;
+  c.drawImage(spill, -5, -5, FACE + 10, FACE + 10);
+}
+
 /** Paints `face` (its painted icon `image`, if loaded) at `scale` canvas pixels a px, its top left at the origin;
  *  `round`, as a touch button is (`border-radius: 50%`), its inset line and shade round with it. */
 export function paintFace(c: CanvasRenderingContext2D, face: SlotFace, image: HTMLImageElement | null,
@@ -166,6 +183,7 @@ export function paintFace(c: CanvasRenderingContext2D, face: SlotFace, image: HT
         const h = image.naturalHeight * fit;
         c.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
       }
+      if (!round && !face.nomana && !face.busy) bloom(c, baked ?? image, face.active);
       c.restore();
     }
     paintInset(c, face, scale, radius, round);

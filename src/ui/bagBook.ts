@@ -8,7 +8,7 @@
 import { SheetTree, type Sheet } from './kit/sheet';
 import { CONTROLS } from './controlsSheet';
 import { LOADOUT } from './loadoutSheet';
-import { FRAME, alpha } from './kit/theme';
+import { bookTrim } from './fernTrim';
 import { easeOut } from './kit/motion';
 import { uiScales } from './scale';
 import { shownBox } from './kit/press';
@@ -59,7 +59,7 @@ function placeAbove(): PanelStyle {
 /** the book's own box over the bar: as wide as its skills, no wider than its room */
 function bookBox(): PanelStyle {
   const scale = uiScales.hud || 1;
-  return { display: 'flex', padding: [7, 11, 9, 11], border: 1, maxWidth: bagRoom() / scale - SIDES };
+  return { display: 'flex', padding: [12, 12, 12, 12], border: 1, maxWidth: bagRoom() / scale - SIDES };
 }
 
 const SHEET: Sheet = [
@@ -69,10 +69,18 @@ const SHEET: Sheet = [
   { at: '#frenzy', apart: true },
   { at: '.bb-book', flex: true, box: { direction: 'column', alignItems: 'center' } },
   ...LOADOUT,
+  { at: '#hud.bag .lo-title', text: { color: '#ffedbe', weight: 700, size: 17 } },
+  { at: '#hud.bag .lo-hint', text: { color: '#dccab1' } },
+  { at: '#hud.bag .lo-style', text: { color: '#efa955' } },
+  { at: '#hud.bag #spellbook .slot', box: { margin: [2, 1], width: 46, height: 46 },
+    look: { radius: 2, border: '#291909', fill: '#030205' }, ring: '#986134',
+    hover: { ring: '#fff0ac', lit: 1.2 } },
   {
     at: '#hud.bag.book-open .bb-book .lo-book',
     box: bookBox,
-    look: { fill: 'rgba(8,7,9,.72)', border: alpha(FRAME, 0.45), radius: 6 },
+    look: { fill: ['#1d1210', '#040305'], border: '#331d0b', radius: 8,
+      shadow: { blur: 14, y: 5, color: 'rgba(0,0,0,.86)' } },
+    paint: bookTrim,
     ring: '#000',
     hits: true,
     enters: { time: 0.18, opacity: 0, shift: [0, 10], curve: easeOut },

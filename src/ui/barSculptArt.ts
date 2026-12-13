@@ -30,7 +30,7 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
 /** Every piece a desktop's bar shows is wanted at `ratio` pixels a px of the HUD. */
 function wantAll(ratio: number): void {
   for (const side of ['L', 'R'] as const) {
-    const kinds = ['metal', 'empty', 'liquid', 'surface', 'shine'] as const;
+    const kinds = ['neck', 'empty', 'plain', 'crown', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
   want(slotsName(USUAL_SLOTS), ratio);

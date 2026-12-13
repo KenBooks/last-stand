@@ -4,15 +4,11 @@
 import { holdLayout } from '../engine/ui';
 import { bagRoom } from './bagBook';
 import { uiScales } from './scale';
+import { slotsWide, USUAL_SLOTS } from './barPieces.ts';
 import { pageHotbarWidth } from './hotbarPanel';
 import { kitFrame } from './kit/kitCounts';
-import { DESKTOP, KEYS_OVER, NARROW, ORB_ROOM, TOUCH } from './barMeter';
+import { KEYS_OVER, NARROW, ORB_ROOM, TOGGLE, TOUCH } from './barMeter';
 import { BAR_ORNAMENTS } from './barPlants';
-
-/** a bar's width with the bag open: its room's half less 273 (half the keys and the chevron, the
- *  scroll's reach past its orb: 7 less, the health's scroll ran 5 px off the window's left edge) and its
- *  orb's, at most 300 (`#hud.bag .bar`) */
-const BAG_BAR = { most: 300, less: 273 };
 
 /** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
 export const inBag = (): boolean => !!document.getElementById('hud')?.classList.contains('bag');
@@ -37,70 +33,17 @@ export function besideBag(): boolean {
   return hud.classList.contains('bag') || (hud.classList.contains('bag-beside') && !BAR_ASIDE.asideOff);
 }
 
-/** Whether the HUD is the lobby's (`#hud.lobby`): the bar beside the bag is then the bag's key bar, a chevron and
- *  the book's scroll at its keys' end; a run's own keeps its keys as they are. */
-const inLobby = (): boolean => !!document.getElementById('hud')?.classList.contains('lobby');
-
-/** A row `wide` css px across as the bar's widths are worked out in it (px of the HUD): what it has between the
- *  window's edges' margins, and what the keys take of it. */
-function rowOf(wide: number): { avail: number; keys: number } {
-  const scale = uiScales.hud || 1;
-  // (the page's keys as they stand now: read off the drawn tray, a change of the keys (the yard's practice) remade the
-  // bars once as the tray followed and again the frame after, 10 ms each with the CPU 4 times slower)
-  const page = document.getElementById('hotbar');
-  const keys = page ? pageHotbarWidth(page) - KEYS_OVER * 2 : 2 * BAG_BAR.less;
-  return { avail: ((BAR_ASIDE.rowHeld || wide) - 2 * NARROW.edge) / scale, keys };
-}
-
-/** How much smaller than the HUD a bar is drawn that has `avail` px of the HUD and takes `orbsAlone` with its
- *  keys and both orbs (1: as the HUD): the share it has room for, in steps (`FIT`). */
-function fitOf(avail: number, orbsAlone: number): number {
-  if (avail >= orbsAlone || BAR_ASIDE.fitOff) return 1;
-  const fit = Math.floor(avail / orbsAlone / FIT.step) * FIT.step;
-  return fit >= FIT.least ? Math.round(fit * 100) / 100 : 1;
-}
-
-/** How much smaller than the HUD the bar is drawn in a row `wide` css px across (`fitOf`). */
-function rowFit(wide: number): number {
-  const { avail, keys } = rowOf(wide);
-  return fitOf(avail, keys + 2 * (NARROW.bare + ORB_ROOM));
-}
-
-/** How much smaller than the HUD the lobby's key bar is drawn in the room the bag leaves, `room` css px across
- *  (`fitOf`): its keys, its chevron and both orbs (`BAG_BAR`). */
-function bagFit(room: number): number {
-  return fitOf(room / (uiScales.hud || 1), 2 * (BAG_BAR.less + ORB_ROOM + NARROW.bare));
-}
-
-/** A bar's width in a row `wide` css px across (px of the bar's own): half of what the keys leave there, 300 at
- *  most; its orbs alone where the bar is drawn smaller for them (`rowFit`). */
-function rowBarWidth(wide: number): number {
-  if (rowFit(wide) < 1) return NARROW.bare;
-  const { avail, keys } = rowOf(wide);
-  return Math.floor(Math.min(DESKTOP.w, (avail - keys) / 2 - ORB_ROOM));
-}
-
-/** How much smaller than the HUD a desktop's bar is drawn now (1: as the HUD; `barFitIs` in ui/scale.ts): in a
- *  run, and in the lobby with the bag shut, the share its keys and both orbs have room for in their row, the
- *  window's or with the inventory open between waves the room the bag leaves (from the owner, of the orbs left out
- *  under some 621 css px with the bag open, 450 without: "just make the skills bar smaller"); the lobby's key bar
- *  beside the bag, the share its keys, its chevron and both orbs have room for there. */
+/** Fit the whole strip, including both sprays and the bag's chevron. Below the
+ *  smallest readable scale the keys alone keep the HUD scale. */
 export function barFit(bag: boolean, room: number): number {
-  if (bag && inLobby()) return bagFit(room);
-  return rowFit(bag ? room : innerWidth);
-}
-
-/** A desktop bar's width now (px of the bar's own, the HUD's but where `barFit` has it smaller): half the row the keys leave in the window, 300 at most; with the
- *  bag open, the lobby's key bar's (its room's half less 300), or a run's own bar's between waves, half the row its
- *  keys leave in the room (by the key bar's rule, which keeps room for a chevron it hasn't got, a room 454 css px
- *  wide left its orbs out with 7 px to spare for them). Under `NARROW.bare` the bars and orbs aren't drawn
- *  (`follow`). */
-export function barWidth(bag: boolean, room: number): number {
-  if (!bag) return rowBarWidth(innerWidth);
-  if (!inLobby()) return rowBarWidth(room);
-  if (bagFit(room) < 1) return NARROW.bare;
-  const scale = uiScales.hud || 1;
-  return Math.round(Math.min(BAG_BAR.most, room / scale / 2 - BAG_BAR.less - ORB_ROOM));
+  const page = document.getElementById('hotbar');
+  const keys = (page ? pageHotbarWidth(page) : slotsWide(USUAL_SLOTS)) - KEYS_OVER * 2;
+  const wide = BAR_ASIDE.rowHeld || (bag ? room : innerWidth);
+  const required = keys + ORB_ROOM * 2 + (bag && inBag() ? TOGGLE.width : 0);
+  const share = (wide - 2 * NARROW.edge) / ((uiScales.hud || 1) * required);
+  if (BAR_ASIDE.fitOff || share >= 1) return 1;
+  if (share < FIT.least) return 0; // keys only
+  return Math.round(Math.floor(share / FIT.step) * FIT.step * 100) / 100;
 }
 
 /** The touch bars' width (px: `--touch-bar`). */

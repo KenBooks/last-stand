@@ -1,5 +1,40 @@
 # The bottom bar's look
 
+## The fern frame (C3)
+
+Use the reference with two gold fern sprays outside **each** glass, open glass at the top,
+a forked gold cradle below, one straight thin frame around all six skills, and the
+draught on its own linked by a gold stud. `fernFrame.ts` sculpts one side. Mirror
+the relief before lighting the other. Keep the ground, keys and faces at the same
+offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
+including beside the bag. Touch keeps its two compact meters.
+
+The front stem runs from the fork of both fronds to the point under
+the glass. In `fernFrame.ts` even its edges stand above the bronze and
+the bead. The higher sample wins here, regardless of draw order.
+
+`orbMotion.ts` carries displacement and velocity on two axes. Rotate both
+into the current camera basis before adding the change in world velocity.
+A push can reinforce a wave or cancel it. `sculpt/orbWater.ts` projects the
+moving disc from its far edge to the near edge. Use the continuous slopes
+and level. The old 11 by 5 sheet snapped between angles, most visibly in a
+slow turn. Limit each column and its halo and bubbles to the sphere. The
+rounded parent clips the last filtered pixels against the same glass.
+Keep one private atlas slot and reuse its pixel buffer per moving surface.
+The frame, glass and full orb's caustic are still made by the worker.
+
+`lab barshow --liquid --film --class mage` records every frame at 60 fps
+through a turn, stop, damage and refill, plus a live channel. Compare both
+CPU tick and paint times with reduced motion on and off. These exclude GPU
+time and sending the atlas. The pure tests in `orbMotion.test.mjs` check
+the rendered lip and its bounds as well as the spring state.
+
+`fernTrim.ts` supplies the inventory book's edging, its diamond catch (keep
+the whole rectangular hit area), and the full-height active slot light. A
+second outline painted into the icon ends above the binding and cuts across it.
+
+## Earlier rail and emblem design
+
 The run's bottom bar (`src/ui/bottomBar.ts`, its skills' row `hotbarPanel.ts`): the health's orb and bar, the
 skills' slots joined in one frame (the potion's tied to it by a wire), the energy's bar and orb, one piece of dark
 iron and gold from end to

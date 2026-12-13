@@ -63,7 +63,22 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
     const dark = eased(0.58, 1, off);
     const sheen = eased(0.1, 1.1, -v * 0.85 - u * 0.5) * depth * 0.5;
     // (the light gathered at its foot)
-    const glow = Math.exp(-(u - 0.04) * (u - 0.04) * 3 - (v - 0.74) * (v - 0.74) * 8.5) * (0.3 + 0.7 * depth);
+    // Flatten the vortex into the floor of the glass. Refract the far curls
+    // more than the near ones and pinch the spiral into a dark central well.
+    const x = u - 0.04 - 0.045 * Math.sin(v * 6 + 2.5);
+    const y = (v - 0.65) * (1.84 - v * 0.6);
+    const dist = Math.hypot(0.84 * x, y);
+    const turn = Math.atan2(y, 0.84 * x);
+    const flow = Math.sin(12 * u + 8 * v) + 0.45 * Math.sin(28 * u - 9 * v + Math.cos(v * 35));
+    const phase = 8.6 * Math.log(1 + 5 * dist) + 2 * turn + flow * dist * 0.86;
+    const ridge = (0.5 + 0.5 * Math.sin(phase)) ** 5;
+    const thread = (0.5 + 0.5 * Math.sin(phase * 3 + flow * 1.9)) ** 9;
+    const curl = Math.exp(-dist * dist * 6) * eased(0, 0.12, dist)
+      * (0.12 + ridge * (0.66 + 0.31 * Math.cos(turn)) + 0.29 * thread);
+    const rim = off - 0.9 + flow * 0.042;
+    const caustic = 0.8 * Math.exp(-Math.abs(rim) * 90) * (0.55 + 0.45 * Math.sin(v * 28 + 5 * u));
+    const foot = Math.exp(-((off - 0.88) ** 2) * 480);
+    const glow = (2.05 * curl + caustic + foot * (0.32 + 2.52 * eased(0.7, 0.89, v))) * depth;
     // (the emblem swells with the sphere's face, a shade darker than the liquid, lit along its foot by the glow)
     const swell = 1 / (0.8 + 0.2 * depth);
     const ex = Math.round(half + u * swell * half - 0.5);
@@ -75,8 +90,9 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
       let value = mix(mix(hue.deep[part], hue.body[part], facing), hue.rim[part], dark * 0.92);
       value = mix(value, hue.sheen[part], sheen * (1 - dark * 0.6));
       if (inside) value = mix(value, emblem[from + part] * (1 - dark * 0.5), sunk * 0.9);
-      value += (hue.glow[part] - value * 0.3) * glow * (1 - sunk * 0.3) * 1.2;
-      into[part] = clamp01(value / 255);
+      value *= 0.15 + 0.46 * Math.abs(v);
+      value += hue.glow[part] * glow * (1 - sunk * 0.3) * 1.8;
+      into[part] = clamp01((value + 140 * Math.max(0, glow - 0.54)) / 255);
     }
     into[3] = 1;
   });
@@ -120,23 +136,47 @@ export function emptySphere(size: number, hue: GlassHue): Uint8ClampedArray {
   });
 }
 
+/** The refracted line of light at capacity. Keeping it separate prevents a
+ *  second waterline on the glass when the moving surface drops past it. */
+export function crown(size: number, hue: GlassHue): Uint8ClampedArray {
+  return sphere(size, (u, v, depth, into) => {
+    const swell = v + 0.36 + 0.061 * Math.sin(u * 6.7) + 0.013 * Math.sin(16 * u + Math.sin(u * 13));
+    const caustic = swell + 0.014 * Math.cos(22 * u + Math.sin(u * 41));
+    const arc = swell + 0.058 * Math.sin(8 * u + 1.2);
+    const flash = (0.5 + 0.5 * Math.sin(17 * u + Math.cos(13 * u))) ** 6;
+    const lit = (1.25 * Math.exp(-Math.abs(caustic) * 100) + 0.66 * Math.exp(-Math.abs(arc) * 105)
+      + 0.47 * Math.exp(-Math.abs(swell) * 12) + flash * Math.exp(-Math.abs(swell) * 11)) * eased(0, 0.48, depth);
+    for (let i = 0; i < 3; i++) into[i] = clamp01(hue.glow[i] / 255 + Math.max(0, lit - 0.78) * 0.75);
+    into[3] = clamp01(lit * 1.17);
+  });
+}
+
 /** What lies on an orb's glass, over its liquid: one small hot glint with its bloom, a thin sheen along the upper
  *  left, a rim of the liquid's light along the lower right, and the ring's shadow across the upper left. */
 export function sphereShine(size: number, hue: GlassHue): Uint8ClampedArray {
   return sphere(size, (u, v, depth, into) => {
     const off = Math.hypot(u, v);
     const fromGlint = (u - 0.34) * (u - 0.34) + (v + 0.6) * (v + 0.6);
-    const glint = 1.4 * Math.exp(-fromGlint / 0.006) + 0.34 * Math.exp(-fromGlint / 0.045);
+    const glint = Math.exp(-fromGlint / 0.002) + 0.24 * Math.exp(-fromGlint / 0.03);
     const turn = Math.atan2(v, u);
     const along = (centre: number, wide: number): number => {
       const apart = Math.atan2(Math.sin(turn - centre), Math.cos(turn - centre));
       return Math.exp(-(apart * apart) / (wide * wide));
     };
     const band = (radius: number, thin: number): number => Math.exp(-((off - radius) * (off - radius)) / (thin * thin));
-    const sheen = 0.2 * band(0.84, 0.05) * along(-2.45, 0.55);
-    const rim = 0.38 * band(0.95, 0.035) * along(0.75, 0.7);
-    const shadow = 0.6 * eased(0.72, 1, off) * along(-2.3, 1.1);
-    const white = clamp01(glint + sheen);
+    // A narrow polished boundary, a dark return just inside it and a soft
+    // rectangular catchlight foreshortened around the upper-left shoulder.
+    const softbox = 1.48 * band(0.805, 0.061) * along(-2.33, 0.23);
+    const sheen = softbox + 0.29 * band(0.81, 0.16) * along(-2.33, 0.46)
+      + 0.45 * band(0.94, 0.018) * along(-2.16, 0.58)
+      + 1.24 * band(0.986, 0.012) * along(-2.06, 0.82);
+    const rim = 0.7 * band(0.95, 0.018) * along(0.72, 0.83)
+      + 0.53 * band(0.918, 0.024) * (0.5 + 0.5 * Math.cos(5 * turn + 1.7));
+    const shadow = 0.88 * band(0.964, 0.024) + 0.52 * band(0.855, 0.043);
+    const grain = Math.sin(41 * u + 17 * v + 3 * Math.sin(31 * u + 21 * v))
+      * Math.sin(73 * v - 55 * u + 4 * Math.cos(22 * v - 7 * u));
+    const fleck = Math.max(0, grain) ** 18 * eased(0.4, 0.7, off) * depth;
+    const white = clamp01(0.16 * glint + sheen + 0.78 * fleck + 0.56 * band(0.992, 0.008) * along(-1.57, 1.7));
     const light = white + rim;
     const alpha = clamp01(light + shadow * (1 - light));
     for (let part = 0; part < 3; part++) {
@@ -186,10 +226,10 @@ export function emptyTube(count: number, hue: GlassHue): Uint8ClampedArray {
 
 /** The health's liquid. */
 export const BLOOD: GlassHue = {
-  rim: [24, 1, 4], deep: [88, 5, 14], body: [172, 18, 30], sheen: [196, 74, 84], glow: [222, 132, 70],
+  rim: [24, 1, 4], deep: [88, 5, 14], body: [172, 18, 30], sheen: [196, 74, 84], glow: [255, 41, 39],
 };
 
 /** The energy's liquid. */
 export const TIDE: GlassHue = {
-  rim: [1, 14, 18], deep: [4, 60, 70], body: [14, 132, 146], sheen: [84, 196, 204], glow: [150, 240, 232],
+  rim: [1, 14, 18], deep: [4, 60, 70], body: [14, 132, 146], sheen: [84, 196, 204], glow: [28, 221, 255],
 };

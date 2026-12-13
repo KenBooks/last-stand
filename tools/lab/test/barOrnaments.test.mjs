@@ -7,6 +7,8 @@ import {
   EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem,
 } from '../../../src/ui/barSculpt.ts';
 import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
+import { fernFrame } from '../../../src/ui/fernFrame.ts';
+import { NECK_PIECE } from '../../../src/ui/barPieces.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
 import { sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
@@ -77,6 +79,24 @@ test('the canary: a jewel 2 px off its orb\'s middle is caught', () => {
   assert.throws(() => centred(jewel, 92, 'the jewel'), /off its middle/);
 });
 
+test('the fern stem crosses the bronze seat without disappearing on either glass', () => {
+  const { w, h, cx, cy } = NECK_PIECE;
+  const left = fernFrame(w, h, FINE, cx, cy);
+  for (const art of [left, mirrored(left)]) {
+    // The stem uses the bright alloy. Between the fork and the foot each
+    // column through the seat must still show its ridge, above the bead.
+    for (let i = (cx - 56) * FINE; i < (cx - 38) * FINE; i++) {
+      const x = art === left ? i : art.w - 1 - i;
+      let exposed = false;
+      for (let y = (cy + 30) * FINE; y < (cy + 50) * FINE; y++) {
+        const at = y * art.w + x;
+        if (art.material[at] === METAL.jewel && art.height[at] > 3 * FINE) exposed = true;
+      }
+      assert.ok(exposed, `branch buried at column ${x}`);
+    }
+  }
+});
+
 test('each emblem is on its glass\'s middle', () => {
   const mid = ORB_FORM.glass;
   centred(across(sculptLifeEmblem(FINE), EMBLEM.raised), mid, 'the health\'s drop');
@@ -113,18 +133,23 @@ test('a slot alone has a frame even round it', () => {
   centred(across(frame, METAL.gold), STRIP.tall / 2, 'the slot\'s frame');
 });
 
-test('joined slots share one moulding: every opening as wide, a divider as wide as the frame\'s side', () => {
+test('joined slots share one moulding: every opening as wide, a finer divider than the frame\'s side', () => {
   const count = 4;
   const frame = sculptSlotStrip([count], STRIP, FINE);
   const wide = stripWide([count], STRIP);
   // (a row a quarter down: clear of the corners' curve)
   const row = stretches(frame, STRIP.tall / 4);
   const mouldings = row.filter((stretch) => stretch.gold);
-  const openings = row.filter((stretch) => !stretch.gold && stretch.from > 0 && stretch.from < wide - 1);
+  const openings = row.filter((stretch) => !stretch.gold && stretch.from > 0 && stretch.from + stretch.long < wide);
   assert.equal(mouldings.length, count + 1, 'a moulding either end and one between each two slots, no more');
   assert.equal(openings.length, count, 'an opening a slot');
-  alike(mouldings.map((stretch) => stretch.long), 'the mouldings');
-  alike(openings.map((stretch) => stretch.long), 'the openings');
+  const [first, last] = [mouldings[0], mouldings.at(-1)];
+  alike([first.long, last.long], 'the two outer rails');
+  alike(mouldings.slice(1, -1).map(m => m.long), 'the partitions');
+  assert.ok(mouldings[1].long < first.long);
+  // Read centre to centre, since the outer rails are wider than the partitions.
+  const centres = mouldings.map(m => m.from + m.long / 2);
+  alike(centres.slice(1).map((x, i) => x - centres[i]), 'the openings');
 });
 
 test('a group apart is tied to the one before by a wire across the gap, on the frame\'s middle', () => {
@@ -134,8 +159,9 @@ test('a group apart is tied to the one before by a wire across the gap, on the f
   centred(wire, STRIP.tall / 2, 'the wire');
   assert.ok(wire.foot - wire.top < STRIP.tall / 4, 'the wire is slim: the gap is open over and under it');
   // (a quarter down, the gap is clear: the two frames are apart but for the wire)
-  const clear = stretches(frame, STRIP.tall / 4).find((stretch) => !stretch.gold && stretch.from > gapFrom - 1);
-  assert.ok(clear && Math.abs(clear.long - STRIP.gap) <= 1, 'the gap between the two frames is clear off the wire');
+  const clear = stretches(frame, STRIP.tall / 4).find(s => !s.gold && s.from <= gapFrom && s.from + s.long >= gapFrom + STRIP.gap);
+  assert.ok(clear, 'the full gap between the two frames is clear off the wire');
+  assert.ok(clear.long - STRIP.gap < 8, 'both frames reach the gap');
 });
 
 /** The heights along `relief`'s row `y` between the columns `from` and `to` (px of the art), a sample each. */
@@ -149,13 +175,14 @@ function heights(relief, y, from, to) {
 test('the wire shows on neither frame it ties: each side is the same on the wire\'s row as clear of it', () => {
   const frame = sculptSlotStrip([2, 1], STRIP, FINE);
   const gapFrom = STRIP.pitch + STRIP.tall;
-  // (a side's moulding is 8 px in from its frame's edge at the most; the wire runs under its first 1.5)
-  const sides = { before: [gapFrom - 8, gapFrom - 1.5], after: [gapFrom + STRIP.gap + 1.5, gapFrom + STRIP.gap + 8] };
+  // The fine side rails stand 4 px inside each edge. Read the centre and inner flank.
+  const gapTo = gapFrom + STRIP.gap;
+  const sides = { before: [gapFrom - 5, gapFrom - 4], after: [gapTo + 4, gapTo + 5] };
   for (const [name, [from, to]] of Object.entries(sides)) {
     const onWire = heights(frame, STRIP.tall / 2, from, to);
     const clear = heights(frame, STRIP.tall / 4, from, to);
     const worst = Math.max(...onWire.map((high, i) => Math.abs(high - clear[i])));
-    assert.ok(onWire.length > 8, 'the side is read');
+    assert.ok(onWire.length >= 4, 'the side is read');
     assert.ok(worst < 0.01, `the wire stands ${worst.toFixed(2)} px off the side of the frame ${name} it`);
   }
 });
