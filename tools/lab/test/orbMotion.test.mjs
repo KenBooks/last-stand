@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbMotion } from '../../../src/ui/orbMotion.ts';
-import { WAVE, EDDY, waterHeight, waterSheet } from '../../../src/ui/sculpt/orbWater.ts';
+import { BAND, paintWater, waterHeight } from '../../../src/ui/sculpt/orbWater.ts';
 
 test('an equal speed turn tips the surface opposite the acceleration at different frame rates', () => {
   for (const fps of [20, 60, 144]) {
@@ -81,38 +81,54 @@ test('a diagonal wave lifts one quarter of the bowl and cancels on the other dia
   assert.ok(Math.abs(rise(0.55, 0.55)) < 0.05);
 });
 
-test('a positive roll puts the lit lip higher on the right of both glasses', () => {
+function render(red, fill, roll, pitch, w = 144) {
+  const h = Math.ceil(w * BAND);
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  paintWater(pixels, w, h, red, fill, roll, pitch, 0);
+  return { pixels, w, h };
+}
+
+test('the actual lip moves between the old angle bins and stays continuous across their edges', () => {
   for (const red of [true, false]) {
-    const { pixels, w } = waterSheet(true, red, 1);
-    // Integrate the entire rim on each side. The brightest individual pixel
-    // can be on either the near or far reflection.
-    const litCentre = (from, to) => {
-      let ySum = 0, sum = 0;
-      const left = (WAVE.cols - 1) * WAVE.w;
-      const top = (WAVE.rows - 1) / 2 * WAVE.h;
-      for (let x = from; x < to; x++) {
-        for (let y = 0; y < WAVE.h; y++) {
-          const p = 4 * ((top + y) * w + left + x);
-          const light = pixels[p + 1] * pixels[p + 3];
-          ySum += y * light;
-          sum += light;
+    const tilt = (roll) => {
+      const { pixels, w, h } = render(red, 0.5, roll, 0);
+      const centre = (from, to) => {
+        let sum = 0, moment = 0;
+        for (let i = from; i < to; i++) {
+          for (let j = 0; j < h; j++) {
+            const p = (j * w + i) * 4;
+            const bright = pixels[p + 1] * pixels[p + 3];
+            sum += bright;
+            moment += bright * j;
+          }
         }
-      }
-      return ySum / sum;
+        return moment / sum;
+      };
+      return centre(14, 54) - centre(90, 130);
     };
-    const offset = litCentre(7, 21) - litCentre(41, 55);
-    assert.ok(offset > 4, String(offset));
+    assert.ok(tilt(0.8) > 8);
+    assert.ok(tilt(0.08) - tilt(0.02) > 0.5);
+    assert.ok(Math.abs(tilt(0.101) - tilt(0.099)) < 0.25);
+    assert.notDeepEqual(render(red, 0.5, 0, 0.02).pixels, render(red, 0.5, 0, 0.08).pixels);
   }
 });
 
-test('two sets of water pictures fit within 1.2 MiB per 1080p scale and have clear tile gutters', () => {
-  let bytes = 0;
-  for (const plan of [WAVE, EDDY]) {
-    const { pixels, w, h } = waterSheet(plan === WAVE, true, 1.28);
-    bytes += pixels.byteLength * 2;
-    for (let x = 0; x < w; x++) {
-      for (let y = 0; y < h; y += h / plan.rows) assert.equal(pixels[(y * w + x) * 4 + 3], 0);
+test('the whole reflection stays in the sphere at all fills, including at maximum diagonal tilt', () => {
+  for (const width of [65, 144, 287]) {
+    for (const fill of [0, 0.003, 0.03, 0.15, 0.5, 0.83, 0.97, 0.997, 1]) {
+      for (const roll of [-1, 0, 1]) for (const pitch of [-1, 0, 1]) {
+        const { pixels, w, h } = render(false, fill, roll, pitch, width);
+        let visible = 0;
+        for (let i = 0; i < w * h; i++) {
+          if (!pixels[i * 4 + 3]) continue;
+          const x = (i % w + 0.5) / w - 0.5;
+          const y = 0.5 - fill + ((Math.floor(i / w) + 0.5) / h - 0.5) * BAND;
+          assert.ok(x * x + y * y <= 0.25);
+          visible++;
+        }
+        if (fill === 0 || fill === 1) assert.equal(visible, 0);
+        else if (fill >= 0.03 && fill <= 0.97) assert.ok(visible > 0);
+      }
     }
   }
-  assert.ok(bytes <= 1.2 * 1024 * 1024, String(bytes));
 });

@@ -30,7 +30,7 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
 /** Every piece a desktop's bar shows is wanted at `ratio` pixels a px of the HUD. */
 function wantAll(ratio: number): void {
   for (const side of ['L', 'R'] as const) {
-    const kinds = ['neck', 'empty', 'plain', 'crown', 'waves', 'eddy', 'shine'] as const;
+    const kinds = ['neck', 'empty', 'plain', 'crown', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
   want(slotsName(USUAL_SLOTS), ratio);
@@ -148,7 +148,7 @@ function paintPiece(name: PieceName): Paint {
     if (!piece) return;
     const { w, h } = pieceSize(name);
     // (at the pixels it was made for it lands a pixel a pixel)
-    const same = piece.ratio === scale && !name.startsWith('waves') && !name.startsWith('eddy');
+    const same = piece.ratio === scale;
     c.drawImage(piece.canvas, 0, 0, same ? piece.canvas.width / scale : w, same ? piece.canvas.height / scale : h);
   };
 }

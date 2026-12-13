@@ -9,15 +9,25 @@ the relief before lighting the other. Keep the ground, keys and faces at the sam
 offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
 including beside the bag. Touch keeps its two compact meters.
 
-The worker projects a unit disc (`sculpt/orbWater.ts`) from the far wall to
-the near one. Light it from the surface normals and preserve the dark gap
-between the reflections. Each orb carries displacement and velocity on two
-axes (`orbMotion.ts`). Rotate both into the current camera basis before adding
-the change in world velocity. A push can reinforce a wave or cancel it.
-`Panel.pictureTile` selects a projection by slope and surge without repainting.
-The full glass has a separate caustic. `lab barshow --liquid --film --class mage`
-records the turn, stop, damage and refill, plus a live channel. Compare warmed CPU
-tick times with reduced motion on and off. This doesn't time the GPU.
+The front stem runs from the fork of both fronds to the point under
+the glass. In `fernFrame.ts` even its edges stand above the bronze and
+the bead. The higher sample wins here, regardless of draw order.
+
+`orbMotion.ts` carries displacement and velocity on two axes. Rotate both
+into the current camera basis before adding the change in world velocity.
+A push can reinforce a wave or cancel it. `sculpt/orbWater.ts` projects the
+moving disc from its far edge to the near edge. Use the continuous slopes
+and level. The old 11 by 5 sheet snapped between angles, most visibly in a
+slow turn. Limit each column and its halo and bubbles to the sphere. The
+rounded parent clips the last filtered pixels against the same glass.
+Keep one private atlas slot and reuse its pixel buffer per moving surface.
+The frame, glass and full orb's caustic are still made by the worker.
+
+`lab barshow --liquid --film --class mage` records every frame at 60 fps
+through a turn, stop, damage and refill, plus a live channel. Compare both
+CPU tick and paint times with reduced motion on and off. These exclude GPU
+time and sending the atlas. The pure tests in `orbMotion.test.mjs` check
+the rendered lip and its bounds as well as the spring state.
 
 `fernTrim.ts` supplies the inventory book's edging, its diamond catch (keep
 the whole rectangular hit area), and the full-height active slot light. A

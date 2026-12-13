@@ -649,19 +649,6 @@ export class Panel {
     return this.text ? this.text.w * this.scale() : null;
   }
 
-  private tile: { column: number; row: number; columns: number; rows: number } | null = null;
-
-  /** Select a cell of a picture sheet. Keep fractions of the picture, never atlas coordinates:
-   *  the label can move on repack. This changes only the draw, no layout or new paint. */
-  pictureTile(column: number, row: number, columns: number, rows: number): void {
-    if (this.removed) return;
-    const t = this.tile;
-    if (t && t.column === column && t.row === row && t.columns === columns && t.rows === rows) return;
-    this.tile = { column, row, columns, rows };
-    countSent();
-    uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
-  }
-
   /** Its look with its text's picture in it. */
   private fullLook(): PanelLook {
     const slot = this.text?.label.slot;
@@ -671,14 +658,6 @@ export class Panel {
     const ph = Math.ceil(this.text.label.size.h * this.paintedAt);
     const uv: [number, number, number, number] = [slot.x / side, slot.y / side, (slot.x + pw) / side,
       (slot.y + ph) / side];
-    if (this.tile) {
-      const { column, row, columns, rows } = this.tile;
-      const w = pw / columns / side, h = ph / rows / side;
-      uv[0] += column * w;
-      uv[1] += row * h;
-      uv[2] = uv[0] + w;
-      uv[3] = uv[1] + h;
-    }
     return { ...this.lookNow, picture: { uv, bleed: this.text.reach } };
   }
 

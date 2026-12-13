@@ -8,15 +8,16 @@ import { Panel } from '../../../src/ui/kit/panel';
 import { Label } from '../../../src/ui/overlay/layer';
 
 /** The bar's work: the changes its tick sent, the tick's time by the browser's clock (ms), and its pictures painted. */
-export interface BarWork { sent: number; tickMs: number; painted: string[] }
+export interface BarWork { sent: number; tickMs: number; paintMs: number; painted: string[] }
 
 /** No work. */
-export const noBarWork = (): BarWork => ({ sent: 0, tickMs: 0, painted: [] });
+export const noBarWork = (): BarWork => ({ sent: 0, tickMs: 0, paintMs: 0, painted: [] });
 
 /** `more` added to `sum`. */
 export function addBarWork(sum: BarWork, more: BarWork): void {
   sum.sent += more.sent;
   sum.tickMs += more.tickMs;
+  sum.paintMs += more.paintMs;
   sum.painted.push(...more.painted);
 }
 
@@ -80,8 +81,11 @@ export async function barWorkIn(run: () => Promise<void>): Promise<BarWork> {
     refreshed = null;
   };
   Label.prototype.paint = function ownedPaint(this: Label, ratio: number): void {
-    if (ofBar(refreshed) && this.size.w > 0) work.painted.push(refreshed?.said ?? '');
+    if (!ofBar(refreshed) || this.size.w <= 0) return paint.call(this, ratio);
+    work.painted.push(refreshed?.said ?? '');
+    const began = realNow();
     paint.call(this, ratio);
+    work.paintMs += realNow() - began;
   };
   swapTick(tick, timedTick);
   try {

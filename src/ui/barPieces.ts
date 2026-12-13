@@ -2,7 +2,6 @@
 // frame (`slotSculpt.ts`) lit, and each orb's glass in its layers (`sculpt/glass.ts`), made at the screen's own
 // pixels. Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes
 // them for the game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
-import { WAVE, EDDY, waterSheet } from './sculpt/orbWater.ts';
 import { fernFrame } from './fernFrame.ts';
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem } from './barSculpt.ts';
 import {
@@ -66,7 +65,7 @@ export const USUAL_SLOTS: readonly number[] = [6, 1];
 export type Side = 'L' | 'R';
 /** A piece with a side: an orb's metalwork with a bar beside it or alone, and its glass's layers (empty, its liquid
  *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
-export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'crown' | 'waves' | 'eddy';
+export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'crown';
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
 export type SlotsName = `slots${string}`;
 /** A piece's name: a sided one's kind and side, or the slots' frame. */
@@ -178,10 +177,6 @@ function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
 export function pieceSize(name: PieceName): Size {
   const part = sided(name);
   if (!part) return slotsBox(slotsOf(name) ?? [1]);
-  if (part.kind === 'waves' || part.kind === 'eddy') {
-    const plan = part.kind === 'waves' ? WAVE : EDDY;
-    return { w: plan.w * plan.cols, h: plan.h * plan.rows };
-  }
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
@@ -196,7 +191,6 @@ export function sculptPiece(name: PieceName, ratio: number): Piece {
     const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
     return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT);
   }
-  if (part.kind === 'waves' || part.kind === 'eddy') return waterSheet(part.kind === 'waves', part.side === 'L', ratio);
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') {
     const { cx, cy } = NECK_PIECE;

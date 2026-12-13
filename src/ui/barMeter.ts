@@ -10,7 +10,7 @@ import { paintGloss } from './barFrames';
 import { FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_SPHERE } from './barPieces.ts';
 import type { SculptedPictures } from './barSculptArt';
 import { OrbMotion } from './orbMotion';
-import { WAVE, EDDY } from './sculpt/orbWater';
+import { BAND, paintWater } from './sculpt/orbWater';
 
 const FRAME = '#a07c46';
 /** a bar's gold rim (the frame's gold, as the skill bar's slots) */
@@ -54,7 +54,7 @@ export interface DrawnBar {
   fillClip: Panel;
   glow: Panel;
   lagClip: Panel | null;
-  orb: { crown: Panel; surface: Panel; eddy: Panel; motion: OrbMotion; metal: Panel } | null;
+  orb: { crown: Panel; surface: Panel; water: LiveWater; motion: OrbMotion; metal: Panel } | null;
   glass: Panel | null;
   text: Panel;
   fit: BarFit;
@@ -156,19 +156,15 @@ export function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolea
     if (lagClip) art.show(new Panel(lagClip, full, { opacity: 0.45 }), 'plainL', false);
     const fillClip = cut();
     art.show(new Panel(fillClip, full), `plain${side}`, false);
-    const eddy = new Panel(fillClip, full, { opacity: 0.4 });
-    eddy.pictureTile(0, 0, EDDY.cols, EDDY.rows);
-    art.show(eddy, `eddy${side}`, false);
-    const surface = new Panel(ring, { ...absolute, width: 0, height: 0 });
-    surface.pictureTile((WAVE.cols - 1) / 2, (WAVE.rows - 1) / 2, WAVE.cols, WAVE.rows);
-    art.show(surface, `waves${side}`, false);
+    const bowl = new Panel(ring, { ...absolute, inset: ORB_FOOT, overflow: 'hidden' }, { radius: ball / 2 });
+    const surface = new Panel(bowl, { ...absolute, width: ball, height: ball * BAND });
     const crown = sphere();
     art.show(crown, `crown${side}`, false);
     art.show(sphere(), `shine${side}`, false);
     const metal = new Panel(whole, { ...absolute, inset: [0, life ? 'auto' : 0, 'auto', life ? 0 : 'auto'] });
     art.show(metal, `neck${side}`);
     const text = new Panel(new Panel(ring, centred), {});
-    const orb = { crown, surface, eddy, motion: new OrbMotion(), metal };
+    const orb = { crown, surface, water: new LiveWater(life), motion: new OrbMotion(), metal };
     return { ...common, whole, ring, well: glass, fillClip, lagClip, glow, orb, glass, text };
   }
   const { w, h, border: b, radius: r } = fit;
@@ -203,10 +199,58 @@ function shareOf(element: HTMLElement | null): number {
   return Number.isFinite(share) ? Math.max(0, Math.min(1, share / 100)) : 1;
 }
 
-/** Stretch the wave across the chord at this fill. The liquid ends before the rim at either extreme. */
+/** One non-pooled slot per glass. Reuse its pixels, including on atlas
+ *  repacks. The private label needs a new key only when the water moves. */
+class LiveWater {
+  private image?: ImageData;
+  private fill = -1;
+  private roll = 0;
+  private pitch = 0;
+  private rising = 0;
+  private flip = false;
+  private time = 0;
+
+  constructor(private readonly red: boolean) {}
+
+  private paint = (c: CanvasRenderingContext2D, scale: number): void => {
+    const width = ORB_SPHERE * 2;
+    const w = Math.ceil(width * scale), h = Math.ceil(width * BAND * scale);
+    if (this.image?.width !== w || this.image.height !== h) this.image = c.createImageData(w, h);
+    paintWater(this.image.data, w, h, this.red, this.fill, this.roll, this.pitch, this.rising, this.time);
+    // putImageData ignores the transform. The label owns exactly w by h
+    // device pixels at the atlas row's translated origin.
+    const origin = c.getTransform();
+    c.putImageData(this.image, origin.e, origin.f);
+  };
+
+  follow(panel: Panel, level: number, motion: OrbMotion): void {
+    const ball = ORB_SPHERE * 2;
+    const fill = level / ball;
+    if (fill !== this.fill) {
+      panel.style({ inset: [ball - level - ball * BAND / 2, 'auto', 'auto', 0] });
+      panel.look({ opacity: fill > 0 && fill < 1 ? 1 : 0 });
+    }
+    if (fill <= 0 || fill >= 1) {
+      this.fill = fill;
+      return;
+    }
+    const roll = motion.roll.height, pitch = motion.pitch.height;
+    // Stop painting a resting glass below a hundredth of a HUD pixel.
+    if (fill === this.fill && Math.abs(roll - this.roll) < 0.0004 &&
+        Math.abs(pitch - this.pitch) < 0.0004 && this.rising === motion.rising) return;
+    this.fill = fill;
+    this.roll = roll;
+    this.pitch = pitch;
+    this.rising = motion.rising;
+    this.time = G.time;
+    this.flip = !this.flip;
+    panel.picture(this.flip ? 'water-a' : 'water-b', ball, ball * BAND, this.paint);
+  }
+}
+
 function liquid(bar: DrawnBar, level: number, share: number): void {
   if (!bar.orb) return;
-  const { motion, surface, eddy } = bar.orb;
+  const { motion, surface, water } = bar.orb;
   const p = G.player;
   if (!p || !G.camera) return;
   const m = G.camera.matrixWorld.elements;
@@ -217,19 +261,7 @@ function liquid(bar: DrawnBar, level: number, share: number): void {
   // upper third of the full glass. As it drains, only the true surface shows.
   const full = level === ball;
   bar.orb.crown.look({ opacity: full ? 1 : 0 });
-  const line = level;
-  const chord = 2 * Math.sqrt(Math.max(0, line * (ball - line)));
-  const thick = Math.min(chord * 0.43, line * 1.8, (ball - line) * 1.8);
-  surface.style({
-    inset: [ORB_FOOT + ball - line - thick / 2, 'auto', 'auto', ORB / 2 - chord / 2],
-    width: chord, height: thick,
-  });
-  const column = Math.round((1 + motion.roll.height) * (WAVE.cols - 1) / 2);
-  const row = Math.round((1 + motion.pitch.height) * (WAVE.rows - 1) / 2);
-  surface.pictureTile(column, row, WAVE.cols, WAVE.rows);
-  const index = still || full || !level ? 0 : Math.floor(G.time * (bar.life ? 9 : 11)) % (EDDY.cols * EDDY.rows);
-  eddy.pictureTile(index % EDDY.cols, Math.floor(index / EDDY.cols), EDDY.cols, EDDY.rows);
-  eddy.look({ opacity: full || !level ? 0 : 0.38 + 0.56 * motion.rising });
+  water.follow(surface, level, motion);
 }
 
 export function followBar(bar: DrawnBar): void {
@@ -238,7 +270,7 @@ export function followBar(bar: DrawnBar): void {
   const share = shareOf(bar.fillEl);
   easeTo(bar.filled, share);
   const extent = bar.orb ? ORB_SPHERE * 2 : bar.fit.w - 2 * bar.fit.border;
-  const size = (value: number) => value >= 1 ? extent : Math.min(extent, Math.round(extent * value * 2) * 0.5);
+  const size = (value: number) => value >= 1 ? extent : Math.min(extent, bar.orb ? extent * value : Math.round(extent * value * 2) * 0.5);
   const level = size(easedNow(bar.filled));
   bar.fillClip.style(bar.orb ? { height: level } : { width: level });
   if (bar.orb) liquid(bar, level, share);

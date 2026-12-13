@@ -7,6 +7,8 @@ import {
   EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem,
 } from '../../../src/ui/barSculpt.ts';
 import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
+import { fernFrame } from '../../../src/ui/fernFrame.ts';
+import { NECK_PIECE } from '../../../src/ui/barPieces.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
 import { sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
@@ -75,6 +77,24 @@ test('the canary: a jewel 2 px off its orb\'s middle is caught', () => {
   const orb = sculptOrb(220, 130, FINE, 90, 60, 120);
   const jewel = across(orb, METAL.jewel, 90 - JEWEL_REACH, 90 + JEWEL_REACH);
   assert.throws(() => centred(jewel, 92, 'the jewel'), /off its middle/);
+});
+
+test('the fern stem crosses the bronze seat without disappearing on either glass', () => {
+  const { w, h, cx, cy } = NECK_PIECE;
+  const left = fernFrame(w, h, FINE, cx, cy);
+  for (const art of [left, mirrored(left)]) {
+    // The stem uses the bright alloy. Between the fork and the foot each
+    // column through the seat must still show its ridge, above the bead.
+    for (let i = (cx - 56) * FINE; i < (cx - 38) * FINE; i++) {
+      const x = art === left ? i : art.w - 1 - i;
+      let exposed = false;
+      for (let y = (cy + 30) * FINE; y < (cy + 50) * FINE; y++) {
+        const at = y * art.w + x;
+        if (art.material[at] === METAL.jewel && art.height[at] > 3 * FINE) exposed = true;
+      }
+      assert.ok(exposed, `branch buried at column ${x}`);
+    }
+  }
 });
 
 test('each emblem is on its glass\'s middle', () => {

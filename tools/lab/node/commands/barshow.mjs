@@ -24,7 +24,7 @@ export default {
     + 'frozen, in turns, the middle of 9: what the bar adds to it (a reading for a quiet machine, never held)',
   options: {
     liquid: { kind: 'switch', help: 'reverse direction and stop with both orbs part full, time motion and the still bar' },
-    film: { kind: 'switch', help: 'with --liquid, capture the turn and settling at 20 fps' },
+    film: { kind: 'switch', help: 'with --liquid, capture the turn and settling at 60 fps' },
     canary: {
       kind: 'switch',
       help: 'the paints held to a few a frame, the bar made only as it shows and at one width alone, the room of '
