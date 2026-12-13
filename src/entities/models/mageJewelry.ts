@@ -78,9 +78,9 @@ export function necklaces(s: Sculpt, chest: Node, mount: (base: string, parent: 
       for (let i = 1; i <= 12; i++) {
         const t = i / 12;
         const x = side * (0.042 * t + 0.009 * Math.sin(Math.PI * t));
-        points.push(tunicFront(x, lerp(bail, 0.278, t), 0.027 - 0.012 * t ** 3));
+        points.push(tunicFront(x, lerp(bail, 0.278, t), 0.027 - 0.003 * t ** 3));
       }
-      points.push(new Vec3(side * 0.044, 0.29, 0.074), new Vec3(side * 0.047, 0.301, 0.061),
+      points.push(new Vec3(side * 0.044, 0.29, 0.08), new Vec3(side * 0.047, 0.301, 0.061),
         new Vec3(side * 0.05, 0.308, 0.052));
       for (let i = 0; i <= 10; i++) points.push(atNeck(side * lerp(angle, Math.PI, i / 10)));
       cord(points, tablet ? 0.0033 : 0.0022, metal);

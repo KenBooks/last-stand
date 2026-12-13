@@ -21,8 +21,13 @@ const palette = [
   ['#40162c', '#160e20', '#ffcf76', '#ae3351', '#ff4256'],
 ];
 
+// Narrow straps use the border lengthwise, at a constant stitch spacing.
+// Reserve the large crests for the skirt and the full-width chest.
+export const ribbonUV = (u: number, v: number): [number, number] => [(4 + 755 * v) / 768, (5 + 52 * u) / 512];
 export const facingUV = (u: number, v: number): [number, number] => [(180 + 172 * u) / 768, 1 - (4 + v * 442) / 512];
-export const shoulderUV = (u: number, v: number): [number, number] => [(364 + u * 224) / 768, 1 - (6 + v * 202) / 512];
+// Roll the long axis along the hem. Keep the motif clear of the shoulder
+// crown where the fabric turns away and its apparent width collapses.
+const shoulderUV = (u: number, v: number): [number, number] => [(366 + 218 * v) / 768, (74 + 432 * u) / 512];
 
 export function brocade(rank: number, runes = false): Texture {
   const key = rank * 2 + Number(runes);
@@ -105,7 +110,7 @@ export function brocade(rank: number, runes = false): Texture {
       for (const s of [-1, 1]) {
         path([s * 47, -47, s * 17, -173, 0, -210], 2, gold);
         path([s * 9, -139, 0, -176, -s * 9, -139], 2, stone);
-        for (let i = 0; i < 5; i++) disc(s * (46 - i*5), -62 - i*21, 2.5, gold);
+        for (let i = 0; i < 5; i++) disc(s * (46 - i * 5), -62 - i * 21, 2.5, gold);
       }
     }
     crest(0, 0, rear ? 0.88 : 0.95);
@@ -126,45 +131,26 @@ export function brocade(rank: number, runes = false): Texture {
   }
   for (const y of [106, 316]) {
     path([0, y - 98, 51, y, 0, y + 98, -51, y, 0, y - 98], 3, braid);
-    crest(0, y, 0.83);
-  }
-  c.restore();
-  // A scalloped fan on each shoulder, the pendant point at the sleeve.
-  c.save(); c.translate(476, 0);
-  for (const s of [-1, 1]) {
-    path([0, 207, s * 110, 161, s * 110, 50, 0, 129], 0, silk, true);
-    path([0, 181, s * 112, 140], 5, gold);
-    path([0, 194, s * 112, 154], 3, braid);
-    if (rich) for (let i = 1; i < 6; i++) {
-      const x = s * i * 17;
-      path([x, 156 - i*6, x, 124 - i*10], 3, gold);
-      disc(x, 114 - i*10, 4, stone);
-    }
-  }
-  c.save(); c.beginPath(); c.rect(-112, 2, 224, 208); c.clip();
-  for (const x of [-112, 112]) {
-    c.save(); c.translate(x, 0);
-    for (const d of [-1, 1]) {
-      path([0, 170, d * 39, 121, 0, 72], 2, braid);
-      if (rich) path([0, 162, d * 30, 121, 0, 81], 2, gold);
-    }
-    crest(0, 121, 0.46);
+    c.save(); c.translate(0, y); c.scale(1, 0.78);
+    crest(0, 0, 0.83);
     c.restore();
   }
   c.restore();
-  crest(0, 110, 0.67);
-  c.restore();
-  // Weave the gold edge into the last rows. A separate round wire
-  // intersected the moving hem and cost 960 triangles per layer.
-  path([364, 205, 588, 205], 6, gold);
-  // A shorter repeat follows the hem of the split tunic.
-  c.fillStyle = silk; c.fillRect(364, 220, 224, 208);
-  for (const y of [227, 246, 406, 421]) path([364, y, 588, y], 4, gold);
-  for (const x of [420, 532]) {
-    path([x - 56, 310, x, 255, x + 56, 310, x, 395, x - 56, 310], 4, braid);
-    crest(x, 320, 0.71);
+  // Single continuous embroidered border. The short and long cuts share
+  // this strip. Save the heraldry for the flat panels on chest and skirt.
+  c.save(); c.translate(366, 438); c.rotate(-Math.PI / 2);
+  c.fillStyle = velvet; c.fillRect(-4, -4, 440, 227);
+  c.fillStyle = silk; c.fillRect(-4, 156, 440, 67);
+  for (const y of [155, 162, 204, 216]) path([-4, y, 436, y], y === 216 ? 6 : 3, y === 162 ? braid : gold);
+  if (rank >= 2) for (let x = 0; x < 432; x += 54) {
+    path([x, 182, x + 27, 166, x + 54, 182, x + 27, 200, x, 182], 2, gold);
+    if (rich) {
+      path([x + 14, 182, x + 27, 174, x + 40, 182, x + 27, 192, x + 14, 182], 0, braid, true);
+      disc(x + 27, 183, 4, stone);
+    }
   }
-  c.globalAlpha = 0.35;
+  c.restore();
+  c.globalAlpha = 0.22;
   c.globalCompositeOperation = 'multiply';
   c.fillStyle = c.createPattern(wool().albedo, 'repeat')!;
   c.fillRect(0, 0, 768, 512);
@@ -183,9 +169,7 @@ export function waistBlend(g: Geometry): Geometry {
   return g;
 }
 
-// Shoulder pieces follow the same arm blend as the fitted sleeves. The long
-// mantle falls in lobes over the upper arm. The short stole laps over it
-// on ceremonial outfits. No rigid plates pivoting out of the collar.
+// Each cut follows the existing sleeve blend. Only one is worn at once.
 export function* shoulderCloth(j: Joints, sets: SetInShoulders, silk: Material) {
   const layers: Mesh[][] = [];
   for (let k = 0; k < 2; k++) {
@@ -195,27 +179,27 @@ export function* shoulderCloth(j: Joints, sets: SetInShoulders, silk: Material) 
         // Cut each side from the centre of the sternum to the spine.
         // Both halves end on the same two lines, even at full arm raise.
         const angle = Math.PI * u, out = Math.sin(angle), front = Math.cos(angle);
-        const t = v * (k ? 0.72 : 1), spread = Math.sin(1.51 * t);
-        const fold = (0.004 + 0.006 * v) * Math.cos(angle * 8) * out;
-        const width = 0.091 + 0.21 * spread + fold + 0.015 * k;
-        const x = side * out * width;
-        const y = 0.303 + 0.013 * k - 0.051 * t - 0.12 * t ** 3
-          - (1 - out) * (0.03 + 0.04 * t) + 0.01 * v * Math.sin(3 * angle);
-        // At the sternum lie outside the placket and under the pendant.
-        const lift = 0.031 + 0.009 * k - 0.014 * (1 - v) ** 3;
+        // Roll over the shoulder first, then drop almost vertically down
+        // the sleeve. The shorter cut needs the same drop at the sides.
+        const t = v * (k ? 0.94 : 1), spread = Math.sin(Math.PI * 0.5 * t);
+        const fold = 0.004 * Math.cos(angle * 8) * out * v;
+        const x = side * out * (0.089 + 0.207 * spread + fold);
+        const y = 0.297 - 0.071 * t - 0.101 * t ** 3 + 0.027 * out * (1 - t ** 2)
+          - (1 - out * out) * (0.022 + (k ? 0.03 : 0.046) * t) + 0.005 * v * Math.sin(3 * angle);
+        const lift = 0.03 - 0.012 * (1 - v) ** 3;
         const torso = (front > 0 ? tunicFront : tunicBack)(x, y, lift);
         // Round the outer third over the deltoid. An ellipse from the
         // sternum flattened here and the arm broke through both hems.
-        const depth = (0.096 + 0.084 * spread + fold + k * 0.009) * Math.abs(front);
-        const sleeve = (0.103 + 0.008 * k) * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - 0.2) / 0.116) ** 2));
+        const depth = (0.088 + 0.083 * spread + fold) * Math.abs(front);
+        const sleeve = 0.099 * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - 0.2) / 0.104) ** 2));
         const z = Math.max(
-          (Math.abs(torso.z) + 0.009 * smooth(clamp(out / 0.32, 0, 1))) * smooth(clamp((1 - out) / 0.23, 0, 1)),
+          (Math.abs(torso.z) + 0.013 * smooth(clamp((out - 0.23) / 0.22, 0, 1))) * smooth(clamp((1 - out) / 0.23, 0, 1)),
           depth * smooth(clamp((out - 0.35) / 0.38, 0, 1)),
-          sleeve * smooth(clamp(Math.abs(front) * 5, 0, 1))
+          sleeve * smooth(clamp(Math.abs(front) * 4, 0, 1))
         );
         return p.set(x, y, Math.sign(front) * z);
       };
-      const cloth = plate(surface, 20, 7, 0, shoulderUV, new Vec3(0, 0.16, 0));
+      const cloth = plate(surface, 24, 9, 0, shoulderUV, new Vec3(0, 0.16, 0));
       s.skinChain(sets.withArm(cloth, side), silk, j.chest, sets.chainOf(side));
     }
     layers.push(s.build());

@@ -2,18 +2,54 @@
 // Merge the static parts of each variant by material, then switch its mount.
 import { type Geometry, type Material, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
+import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import type { Gear, Slot } from '../../types';
 import { clamp, lerp, smooth, TAU } from '../../util';
 import { belt, gem, plate, taperTube, type SurfaceFn } from './armor';
 import type { Hand } from './hands';
 import { necklaces, rings } from './mageJewelry';
-import { beltLine, facingUV, waistBlend } from './mageBrocade';
+import { beltLine, facingUV, ribbonUV, waistBlend } from './mageBrocade';
 import { lozenge } from './mageRegalia';
 import { joint, type Joints } from './rig';
 import { lathe, Sculpt } from './shapes';
 import { tunicBack, tunicFront } from './tunic';
 
+// Latitude bands meet at the same longitude on either side of the seam.
+// Build the star field once. The polished surface supplies moving highlights.
+let sky: ReturnType<typeof textureFromCanvas> | undefined;
+export function orbSky() {
+  if (sky) return sky;
+  const canvas = canvasOf(256, 128), c = ctx2d(canvas);
+  const fill = c.createLinearGradient(0, 0, 0, 128);
+  for (const [t, color] of [[0, '#111332'], [0.28, '#433691'], [0.59, '#107592'],
+    [0.8, '#0c214b'], [1, '#060e22']] as const) fill.addColorStop(t, color);
+  c.fillStyle = fill;
+  c.fillRect(0, 0, 256, 128);
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 32; i++) {
+    c.beginPath();
+    for (let x = 0; x <= 256; x++) {
+      const a = TAU * x / 256;
+      c.lineTo(x, 47 + i * 0.88 + 12 * Math.sin(3 * a + i * 0.07) + 6 * Math.cos(7 * a - i * 0.13));
+    }
+    c.strokeStyle = i % 3 === 0 ? '#7298ec25' : '#15a8e20d';
+    c.lineWidth = i % 5 === 0 ? 1 : 4;
+    c.stroke();
+  }
+  for (let i = 1; i <= 96; i++) {
+    const x = i * 97 % 251, y = 25 + i * i * 17 % 73;
+    c.fillStyle = '#badfff';
+    c.fillRect(x, y, 1.6, 1.3);
+    if (i % 11) continue;
+    c.fillRect(x - 3, y, 8, 1);
+    c.fillRect(x, y - 3, 1, 7);
+  }
+  sky = textureFromCanvas(canvas);
+  return sky;
+}
+
 interface Fabrics {
+  orb: Material;
   gold: Material; brass: Material; silver: Material; stone: Material; bezel: Material;
   steel: Material; amber: Material; crimson: Material; paper: Material; brocade: Material; leather: Material; coat: Material; wood: Material;
 }
@@ -69,11 +105,24 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
         s.add(shapes.cylinder(0.005, 0.005, 0.108, 5), steel, node, [0.056 * Math.sin(a), -0.13, 0.028 + 0.056 * Math.cos(a)]);
       }
     } else if (base === 'Orb') {
-      s.add(shapes.sphere(0.067, 14, 10), stone, node, [0, -0.102, 0.04]);
-      s.add(lathe([[0.075, -0.208], [0.075, -0.197], [0.025, -0.193]], 12), steel, node, [0, 0, 0.04]);
-      s.add(lathe([[0.026, -0.199], [0.022, -0.171], [0.049, -0.155], [0.06, -0.14]], 12), gold, node, [0, 0, 0.04]);
-      for (const side of [-1, 1]) line(node, [new Vec3(side * 0.055, -0.143, 0.04),
-        new Vec3(side * 0.045, -0.167, 0.04), new Vec3(side * 0.06, -0.2, 0.04)], 0.006);
+      // A bail over the globe, with four talons rising from the cup.
+      // The feet land on a stepped rim instead of a solid pedestal.
+      const z = 0.036;
+      s.add(shapes.sphere(0.066, 20, 14), m.orb, node, [0, -0.112, z]);
+      s.add(lathe([[0.035, -0.056], [0.031, -0.047], [0.015, -0.043], [0.009, -0.034]], 12), brass, node, [0, 0, z]);
+      s.add(shapes.torus(0.019, 0.004, 5, 12), gold, node, [0, -0.029, 0.018], [0, Math.PI / 2, 0]);
+      s.add(lathe([[0.006, -0.179], [0.037, -0.174], [0.059, -0.148], [0.063, -0.14]], 16), brass, node, [0, 0, z]);
+      s.add(lathe([[0.001, -0.205], [0.059, -0.205], [0.068, -0.199], [0.064, -0.193],
+        [0.036, -0.19], [0.022, -0.169]], 16), steel, node, [0, 0, z]);
+      for (const y of [-0.196, -0.141]) s.add(shapes.torus(0.064, 0.003, 4, 16), gold, node, [0, y, z], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        const point = (r: number, y: number, turn = 0) => new Vec3(r * Math.sin(a + turn), y, z + r * Math.cos(a + turn));
+        s.add(taperTube([point(0.054, -0.195), point(0.044, -0.166), point(0.064, -0.14),
+          point(0.068, -0.108, 0.2), point(0.057, -0.075, 0.44)], t => 0.009 * (1 - t) + 0.001, 7, 5), gold, node);
+        s.add(shapes.octahedron(0.012), gold, node, point(0.067, -0.14).toArray(), [0, a, 0], [1, 1.55, 0.55]);
+        s.add(shapes.octahedron(0.007), m.amber, node, point(0.072, -0.14).toArray(), [0, a, 0], [1, 1.4, 0.55]);
+      }
     } else {
       s.add(shapes.octahedron(0.087), stone, node, [0, -0.115, 0.015], [0, 0, 0], [0.417, 1, 0.47]);
       for (const side of [-1, 1]) s.add(shapes.octahedron(0.048), silver, node,
@@ -113,26 +162,34 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
         const y = lerp(0.259, beltLine(j), v);
         return out.copy(tunicFront(x, y, lerp(0.012, 0.024, smooth(clamp(v * 5, 0, 1)))));
       };
-      layer(plate(stole, 5, 12, 0, facingUV), m.brocade, node);
+      layer(plate(stole, 5, 12, 0, (u, v) => ribbonUV(u, 0.5 * v)), m.brocade, node);
     }
   }
   yield;
   // Both ends of the sash tuck under the belt. Round the shoulder in
   // one strip so there is no cut edge even without the ceremonial stole.
+  const garb = mount('chest', 'Garb', j.chest);
+  const sashTop = joint(garb);
   {
-    const node = mount('chest', 'Garb', j.chest);
     const sash: SurfaceFn = (u, v, out) => {
       const a = 2 * u - 1, t = Math.abs(2 * v - 1);
       const drop = Math.max(0, (t - 0.2) / 0.8);
       const x = lerp(0.116, -0.065, drop) + a * 0.037;
       const shoulder = 0.258 - 0.009 * a;
       const y = lerp(shoulder, beltLine(j), drop);
-      const face = (v <= 0.5 ? tunicFront : tunicBack)(x, y, 0.014);
+      const face = (v <= 0.5 ? tunicFront : tunicBack)(x, y, lerp(0.005, 0.012, smooth(clamp(drop * 5, 0, 1))));
       if (t >= 0.2) return out.copy(face);
       const arc = t * Math.PI / 0.4;
-      return out.set(face.x, y + (0.04 - 0.004 * a) * Math.cos(arc), face.z * Math.sin(arc));
+      return out.set(face.x, y + (0.035 - 0.004 * a) * Math.cos(arc), face.z * Math.sin(arc));
     };
-    layer(plate(sash, 6, 30, 0, (u, v) => facingUV(u, Math.abs(2 * v - 1))), m.brocade, node);
+    // End under the cape when one is worn. Its hidden middle section
+    // would otherwise poke through when the shoulder turns forward.
+    const strip = (start: number, end: number, rows: number) =>
+      plate((u, v, out) => sash(u, lerp(start, end, v), out), 6, rows, 0,
+        (u, v) => ribbonUV(u, lerp(start, end, v)));
+    layer(strip(0, 0.3, 9), m.brocade, garb);
+    s.add(strip(0.3, 0.7, 12), m.brocade, sashTop);
+    layer(strip(0.7, 1, 9), m.brocade, garb);
   }
   yield;
   for (const [side, elbow] of [[1, j.elbowL], [-1, j.elbowR]] as const) {
@@ -166,17 +223,68 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
     { base: 'Spire', foot: -1.06, top: 0.68, scale: 1, tines: 3 },
     { base: 'Scepter', foot: -0.26, top: 0.44, scale: 0.65, tines: 6 },
   ];
+  const chased: Node[] = [];
   for (const { base, foot, top, scale, tines } of cuts) {
     const node = mount('weapon', base, staff);
-    const wand = base === 'Wand', rod = base === 'Rod';
+    if (base === 'Wand') {
+      // Keep the staff's grip only inside the fingers. Ivory tapers from
+      // the ferrule to a fine point beneath the floating school crystal.
+      s.add(lathe([[0.014, foot + 0.012], [0.022, -0.092], [0.026, -0.058], [0.026, 0.049],
+        [0.019, 0.081]], 12), leather, node);
+      s.add(lathe([[0.002, foot], [0.017, foot + 0.012], [0.018, foot + 0.021],
+        [0.016, foot + 0.03]], 10), brass, node);
+      s.add(lathe([[0.022, 0.064], [0.022, 0.076], [0.014, 0.084], [0.013, 0.101]], 10), gold, node);
+      s.add(lathe([[0.013, 0.098], [0.009, 0.185], [0.0055, top]], 10), paper, node);
+      s.add(lathe([[0.006, top - 0.03], [0.009, top - 0.023], [0.006, top],
+        [0.012, top + 0.019], [0.001, top + 0.025]], 8), brass, node);
+      const petals = joint(node);
+      chased.push(petals);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        const p = (r: number, y: number) => new Vec3(r * Math.sin(a), y, r * Math.cos(a));
+        s.add(taperTube([p(0.018, 0.08), p(0.014, 0.102), p(0.01, 0.165)],
+          t => 0.004 * (1 - t) + 0.0007, 4, 4), brass, node);
+        s.add(taperTube([p(0.007, top), p(0.019, top + 0.019), p(0.027, top + 0.04)],
+          t => 0.0045 * (1 - t) + 0.0007, 4, 4), gold, petals);
+        s.add(shapes.octahedron(0.006), gold, petals, p(0.019, -0.097).toArray(), [0, a, 0], [1, 3, 0.55]);
+      }
+      yield;
+      continue;
+    }
+    const rod = base === 'Rod', scepter = base === 'Scepter';
     const metal = rod || base === 'Spire' ? silver : gold;
-    const end = wand ? 0.012 : 0.026;
-    s.add(lathe([[0.024, foot + 0.024], [0.026, -0.08], [0.026, 0.08], [end, top]], 12), rod ? steel : wand ? paper : base === 'Scepter' ? silver : wood, node);
-    if (wand) s.add(lathe([[0.026, -0.091], [0.027, 0.086]], 10), leather, node);
+    const end = 0.026;
+    s.add(lathe([[0.024, foot + 0.024], [0.026, -0.08], [0.026, 0.08], [end, top]], 12), rod || scepter ? steel : wood, node);
     s.add(lathe([[0.004, foot], [0.032, foot + 0.022], [0.027, foot + 0.058]], 10), brass, node);
     for (const y of [-0.079, 0.078]) s.add(belt(0.026, 0.026, y, 0.019, 0.005, 0, 12), brass, node);
     s.add(lathe([[end, -0.065], [end + 0.008, -0.059], [end + 0.002, -0.04],
       [0.068 * scale, -0.012], [0.065 * scale, 0], [0.001, 0.012]], 10), metal, node, [0, top, 0]);
+    if (scepter) {
+      // A fluted dark core, close-wrapped handle and faceted counterweight.
+      // Keep the grip radius and school crystal clearance of the plain cut.
+      s.add(lathe([[0.028, -0.078], [0.027, 0.079]], 12), leather, node);
+      s.add(lathe([[0.024, foot + 0.045], [0.039, foot + 0.059], [0.034, foot + 0.074],
+        [0.027, foot + 0.092]], 8), gold, node);
+      s.add(lathe([[0.028, 0.101], [0.035, 0.119], [0.028, 0.144], [0.026, 0.183]], 8), brass, node);
+      for (const y of [0.094, 0.152, top - 0.089, top - 0.07]) {
+        // Only the narrow bevel is exposed above the shaft.
+        s.add(lathe([[0.025, y - 0.004], [0.03, y], [0.025, y + 0.004]], 10), gold, node);
+      }
+      const inlay = joint(node);
+      chased.push(inlay);
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6;
+        const at = (r: number, y: number) => new Vec3(r * Math.sin(a), y, r * Math.cos(a));
+        s.add(shapes.octahedron(0.012), gold, node, at(0.026, 0.276).toArray(), [0, a, 0], [1, 9, 0.4]);
+        s.add(shapes.octahedron(0.009), brass, node, at(0.025, -0.129).toArray(), [0, a, 0], [1, 5, 0.5]);
+        // High-tier scepters carry a second rank of settings below the crown.
+        for (const y of [0.204, 0.328]) {
+          s.add(shapes.octahedron(0.014), gold, inlay, at(0.028, y).toArray(), [0, a, 0], [1, 2.5, 0.55]);
+          s.add(shapes.octahedron(0.009), m.crimson, inlay, at(0.035, y).toArray(), [0, a, 0], [1, 2.2, 0.45]);
+        }
+        s.add(shapes.octahedron(0.009), stone, inlay, at(0.036, foot + 0.06).toArray(), [0, a, 0], [1, 1.3, 0.6]);
+      }
+    }
     if (rod) {
       for (let i = 0; i < 4; i++) s.add(belt(0.026, 0.026, 0.128 + i * 0.068, 0.009, 0.003, 0.014, 10), gold, node);
       for (const side of [-1, 1]) {
@@ -189,8 +297,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
     for (let i = 0; i < tines; i++) {
       const a = TAU * i / tines;
       const p = (r: number, h: number) => new Vec3(Math.sin(a) * scale * r, top + h * scale, Math.cos(a) * scale * r);
-      const crown = base === 'Scepter';
-      s.add(taperTube([p(0.043, -0.028), p(0.153, 0.056), p(0.17, 0.19), crown ? p(0.146, 0.28) : p(0.15, 0.5)],
+      s.add(taperTube([p(0.043, -0.028), p(0.153, 0.056), p(0.17, 0.19), scepter ? p(0.146, 0.28) : p(0.15, 0.5)],
         t => scale * (0.026 - 0.024 * t), 6, 5), metal, node);
       s.add(shapes.octahedron(0.024 * scale), brass, node, p(0.153, 0.056).toArray(), [0, a, 0], [1, 1.75, 1]);
     }
@@ -208,11 +315,14 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
           // Let the chain follow the outer layer at the chest.
           if (slot === 'amulet' && base !== 'Choker') {
             const panel = gear.chest && (gear.bases?.chest === 'Vestments' || gear.bases?.chest === 'Raiment');
-            node.scale.z = overShoulders ? 1.09 : panel ? 1.04 : 0.951;
+            node.scale.z = overShoulders ? 1.105 : panel ? 1.04 : 0.951;
           }
           if (slot === 'ring') node.scale.setScalar(gloved ? 1.1 : 1);
         }
       }
+      sashTop.visible = !overShoulders;
+      const rarity = gear.rarity.weapon;
+      for (const detail of chased) detail.visible = rarity === 'legendary' || rarity === 'ascendant' || rarity === 'ultimate';
       return cuts.find(c => c.base === gear.weapon);
     },
   };
