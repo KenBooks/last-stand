@@ -44,6 +44,7 @@ export function initVillageCard(onClose: (o: VillageObject) => void, pickBiome: 
 /** The card `o` opens (a portal's, the chronicle's) shown, or none. */
 export function showVillageCard(o: VillageObject | null): void {
   shown = o;
+  $('.menu-crest').classList.toggle('hidden', o?.use === 'warTable');
   const card = $('#vcard');
   card.classList.toggle('hidden', !o);
   // (closed, the duel's menu gives back an ask's prompt it held to the screen's top)
@@ -56,6 +57,7 @@ export function showVillageCard(o: VillageObject | null): void {
   // (the starting wave, which a timed mode of the war table's hides: shown again for any card, the table's sets its own)
   card.querySelectorAll<HTMLElement>('.vc-wave').forEach((row) => row.classList.remove('hidden'));
   card.dataset.war = o.use === 'warTable' ? 'on' : 'off';
+  if (o.use !== 'warTable') delete card.dataset.mode;
   card.dataset.page = page;
   card.querySelectorAll<HTMLElement>('.vc-page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== page));
   if (o.use === 'portal' && o.biome) {

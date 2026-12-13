@@ -40,9 +40,9 @@ export const TRIALS: Record<TrialId, TrialDef> = {
     line: 'Ten waves against the clock',
     board: 'Fastest clears',
     how: [
-      'Waves 1 to 10 back to back, bosses and all.',
-      'The clock runs while you fight, and stops between waves.',
-      'Clear wave 10 to set a time. If everyone falls, the run ends.',
+      'Fight waves 1–10, including bosses.',
+      'The clock pauses between waves.',
+      'Clear wave 10 to set a time. If all fall, the run ends.',
     ],
     begin: 'Begin the Gauntlet',
   },
