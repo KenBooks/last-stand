@@ -6,7 +6,7 @@
 // inventory is full... but wear slot is empty, it should use that instead"). It reads what the engine draws while a
 // drag is held: the grabbed cell drawn empty, the item hovered drawn in that cell, the one hovered before back in its
 // own, each back as the drag is let go where nothing takes it, and after a drop the two in their new cells at once.
-// `--canary`: the lift off (`DRAG_LIFT`), which every drag step must catch.
+// `--canary`: the lift off (`DRAG_LIFT`) and the drag's comparison (`DRAG_COMPARE`), which every drag step must catch.
 import { G } from '../../../src/state';
 import { RUN } from '../../../src/data/balance';
 import { makeItem } from '../../../src/loot/items';
@@ -45,6 +45,10 @@ const LIFT = Object.values(import.meta.glob('../../../src/ui/dragLift.ts', { eag
 /** Where the pictures gliding across panels are drawn, where this commit has them. */
 const GLIDE = Object.values(import.meta.glob('../../../src/ui/dragGlide.ts', { eager: true }))[0] as
   { glidesShown?: () => { x: number; y: number; w: number; h: number }[] } | undefined;
+
+/** The comparison shown while worn gear is dragged, where this commit has it. */
+const COMPARE = Object.values(import.meta.glob('../../../src/ui/dragCompare.ts', { eager: true }))[0] as
+  { DRAG_COMPARE?: { on: boolean }; comparedNow?: () => string | null } | undefined;
 
 /** The middles of the pictures gliding across panels now (none where this commit has none). */
 const glidesNow = (): Box[] =>
@@ -326,6 +330,52 @@ async function wornLights(lab: Lab, problems: string[], moments: Pictured[]): Pr
     + `the rest dimmed ${dimmed}`;
 }
 
+/** A worn helm dragged over an empty cell, then over a stored helm it would swap with: over the helm the stored one's
+ *  card shows against the worn one's (from the owner: "needs to display comparison when I'm dragging over an item
+ *  using an item I just took off myself"), over the empty cell and after the drag none. */
+async function wornCompared(lab: Lab, problems: string[], moments: Pictured[]): Promise<string> {
+  const cells: (Item | null)[] = Array.from({ length: RUN.stores.inventory }, () => null);
+  cells[0] = piece('ring-a', 'ring');
+  cells[1] = piece('stored-helm', 'head');
+  lay(cells, { head: piece('worn-helm', 'head') });
+  await gridsNow(lab);
+  const slot = document.querySelector<HTMLElement>('.eslot[data-slot="head"]')!;
+  const helm = await cellShown(lab, 'inventory', 1);
+  const ring = await cellShown(lab, 'inventory', 0);
+  const title = document.querySelector('.stash-head > span')!;
+  const fail = (what: string) => problems.push(`worn compared: ${what}`);
+  await lab.mouseDown(middleOf(slot));
+  await lab.step(1);
+  await moveIn(lab, middleOf(slot), middleOf(ring));
+  await lab.step(FOLLOW_FRAMES);
+  const overRing = shownCard();
+  await moveIn(lab, middleOf(ring), middleOf(helm));
+  await lab.step(FOLLOW_FRAMES);
+  const overHelm = shownCard();
+  moments.push(await lab.screen('worn-compared', ['a worn helm held over the stored one: the two compared']));
+  await moveIn(lab, middleOf(helm), middleOf(title));
+  await lab.mouseUp(middleOf(title));
+  await lab.step(FOLLOW_FRAMES);
+  const after = shownCard();
+  const stored = G.profile.inventory.find((one) => one.id === 'lab-lift-stored-helm');
+  const worn = G.profile.equipped.head;
+  const names = !!overHelm && !!stored && !!worn && overHelm.includes(stored.name) && overHelm.includes(worn.name);
+  if (!overHelm || !overHelm.includes('Currently equipped') || !names) {
+    fail(`over the stored helm the card read "${(overHelm ?? 'nothing').slice(0, 120)}"`);
+  }
+  if (overRing) fail('a card shown over a ring it swaps with nothing');
+  if (after) fail('a card left shown after the drag');
+  return `worn compared: over a ring ${overRing ? 'a card' : 'none'}, over the stored helm `
+    + `${names ? 'both helms compared' : 'no comparison'}, after the drag ${after ? 'a card' : 'none'}`;
+}
+
+/** The tooltip's words where it shows with a size, the comparison's own tooltip noted shown (null: none). */
+function shownCard(): string | null {
+  const tip = document.getElementById('tooltip');
+  if (!tip || tip.classList.contains('hidden') || !COMPARE?.comparedNow?.()) return null;
+  return boxOf(tip).width > 0 ? tip.textContent ?? '' : null;
+}
+
 /** A left click on a stored helm and on the worn one does nothing, a right click on the stored one wears it (from
  *  the owner: "left click should not equip, right click should equip"). */
 async function clicks(lab: Lab, problems: string[]): Promise<string> {
@@ -386,7 +436,7 @@ async function pickUps(lab: Lab, problems: string[]): Promise<string> {
 }
 
 /** the steps the lift alone passes, each of which the canary must fail (a drop's swap passes without it) */
-const DRAG_STEPS_NAMED = ['hover a row', 'hover back', 'worn over a full inventory'];
+const DRAG_STEPS_NAMED = ['hover a row', 'hover back', 'worn over a full inventory', 'worn compared'];
 
 export async function dragLifts(lab: Lab, options: DragLiftOptions): Promise<Report> {
   await lab.setup(options.fixture);
@@ -399,6 +449,7 @@ export async function dragLifts(lab: Lab, options: DragLiftOptions): Promise<Rep
   const moments: Pictured[] = [];
   const turned = await openChest(lab);
   if (options.canary) flag!.on = false;
+  if (options.canary && COMPARE?.DRAG_COMPARE) COMPARE.DRAG_COMPARE.on = false;
   // (the slides run as a player sees them: the lab opens its pages with reduced motion, where every ease is at once,
   // and a slide that jumped on every drag after the first read as eased)
   await lab.reduceMotion(false);
@@ -410,8 +461,10 @@ export async function dragLifts(lab: Lab, options: DragLiftOptions): Promise<Rep
     lines.push(await wornBack(lab, problems));
     lines.push(await wornLights(lab, problems, moments));
     lines.push(await clicks(lab, problems));
+    lines.push(await wornCompared(lab, problems, moments));
   } finally {
     if (options.canary) flag!.on = true;
+    if (options.canary && COMPARE?.DRAG_COMPARE) COMPARE.DRAG_COMPARE.on = true;
     await lab.reduceMotion(true);
     closeChest(turned);
   }
