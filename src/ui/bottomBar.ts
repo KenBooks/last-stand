@@ -350,7 +350,12 @@ export { follow as barTick };
 export function barWaves(): number[] {
   if (!drawn?.root.seen || !drawn.life.orb || !drawn.energy.orb) return [];
   const a = drawn.life.orb.motion, b = drawn.energy.orb.motion;
-  return [a.roll.height, a.pitch.height, b.roll.height, b.pitch.height];
+  return [a?.roll.height ?? 0, a?.pitch.height ?? 0, b?.roll.height ?? 0, b?.pitch.height ?? 0];
+}
+
+/** Whether either solver is attached, even if the hero is standing still. */
+export function barSensesMotion(): boolean {
+  return !!(drawn?.life.orb?.motion || drawn?.energy.orb?.motion);
 }
 
 export const barRoot = (): Panel | null => drawn?.root ?? null;

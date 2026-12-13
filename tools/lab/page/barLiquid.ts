@@ -1,5 +1,6 @@
 // lab barshow --liquid: use the game's input, animation phase and HUD tick. A turn between
 // two strafes exercises the acceleration term even at the same speed. Still mode is the control.
+import { qualityLevel, qualitySetting, setQuality } from '../../../src/core/quality';
 import { G } from '../../../src/state';
 import * as bar from '../../../src/ui/bottomBar';
 import { barWorkIn } from './barWork';
@@ -14,10 +15,12 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
   const hero = G.player;
   const start = hero.pos.clone();
+  const previousQuality = qualitySetting();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lastFrame = window.__labClock.frame;
   window.__labClock.frame = 1000 / 60;
   const waves = (bar as { barWaves?: () => number[] }).barWaves;
+  const senses = (bar as { barSensesMotion?: () => boolean }).barSensesMotion;
   const reset = async (quiet: boolean) => {
     await lab.reduceMotion(quiet);
     lab.lifeShare = 0.66;
@@ -28,23 +31,34 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
     await lab.madeWhole();
   };
   try {
+    setQuality('high');
     // Prime the changing resource labels before either timed run.
     await reset(true);
     await lab.step(FRAMES);
-    for (const quiet of [true, false, false, true]) {
-      await reset(quiet || options.canary);
+    for (const preset of ['reduced', 'high', 'low', 'verylow', 'medium'] as const) {
+      const fixed = preset === 'low' || preset === 'verylow';
+      const quiet = preset === 'reduced' || fixed;
+      const level = preset === 'reduced' ? 'high' : preset;
+      if (qualityLevel() !== level) setQuality(level);
+      await reset(preset === 'reduced' || options.canary);
+      if (qualityLevel() !== level) problems.push(`did not reach ${level}`);
       const shares = bar.drawnShares();
       if (!shares || shares.life < 0.6 || shares.life > 0.7 || shares.energy <= 0 || shares.energy > 0.85) {
         problems.push('both meters must be partially filled');
       }
       const speeds: number[] = [];
       const samples: number[][] = [];
+      let sensed = false;
       const work = await barWorkIn(async () => {
         await lab.step(FRAMES, f => ({ keys: keyAt(f) ? [keyAt(f)] : [] }), () => {
+          sensed ||= !!senses?.();
           speeds.push(hero.vel.x);
           samples.push(waves?.() ?? []);
         });
       });
+      if (quiet && sensed) problems.push(`${preset} sampled motion`);
+      if (quiet && work.painted.some(key => key === 'water-a' || key === 'water-b')) problems.push(`${preset} painted live water`);
+      if (!quiet && !options.canary && senses && !sensed) problems.push(`${preset} did not resume sensing`);
       if (!work.sent || !waves) problems.push('orb motion readings unavailable');
       const range = (i: number, a: number, b: number) => samples.slice(a, b).map(row => row[i] ?? 0);
       const moved = Math.min(...speeds) < -1 && Math.max(...speeds) > 1;
@@ -52,16 +66,17 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
       for (const i of [0, 2]) {
         const roll = range(i, 0, 84), surge = range(i + 1, 84, 140);
         const settled = peak(range(i, 166, FRAMES).concat(range(i + 1, 166, FRAMES)));
-        if (quiet && (peak(roll) || peak(surge))) problems.push('reduced motion moved');
+        if (quiet && (peak(roll) || peak(surge))) problems.push(`${preset} moved`);
         if (settled > 0.09) problems.push('liquid did not settle');
         if (waves && !quiet && !(Math.min(...roll) < -0.18 && Math.max(...roll) > 0.18 && peak(surge) > 0.2)) {
           problems.push('no wave on turn');
         }
       }
-      lines.push(`${quiet ? 'reduced' : 'motion'}: ${FRAMES} frames, entire HUD bar tick ${(work.tickMs / FRAMES).toFixed(4)} ms/frame CPU, `
+      lines.push(`${preset}: ${FRAMES} frames, entire HUD bar tick ${(work.tickMs / FRAMES).toFixed(4)} ms/frame CPU, `
         + `paint ${(work.paintMs / FRAMES).toFixed(4)} ms/frame CPU, ${work.sent} updates, ${work.painted.length} paints, roll ${peak(range(0, 0, 84)).toFixed(2)}, pitch ${peak(range(1, 84, 140)).toFixed(2)}`);
     }
     if (options.film && !options.canary) {
+      setQuality('high');
       await reset(false);
       const box = boxOf(document.getElementById('bottombar')!);
       const w = Math.min(innerWidth, Math.ceil(box.width / 2) * 2 + 16);
@@ -84,6 +99,7 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
       }
     }
   } finally {
+    setQuality(previousQuality);
     lab.keysHeld.clear();
     window.__labClock.frame = lastFrame;
     await lab.reduceMotion(reduced);

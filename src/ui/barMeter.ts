@@ -1,5 +1,6 @@
 // The bottom HUD's two resources. Desktop glass and touch pills share the same readings,
 // damage lag and low health pulse. Only the liquid moves inside the desktop glass.
+import { qualityLevel } from '../core/quality';
 import { G } from '../state';
 import { Panel } from './kit/panel';
 import { ease, easeOut, keyframed, now, reducedMotion } from './kit/motion';
@@ -7,7 +8,7 @@ import type { TextStyle } from './overlay/paint';
 import type { Length } from '../engine/ui';
 import { uiScales } from './scale';
 import { paintGloss } from './barFrames';
-import { FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_SPHERE } from './barPieces.ts';
+import { FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_SPHERE, SURFACE_TILT } from './barPieces.ts';
 import type { SculptedPictures } from './barSculptArt';
 import { OrbMotion } from './orbMotion';
 import { BAND, paintWater } from './sculpt/orbWater';
@@ -54,7 +55,7 @@ export interface DrawnBar {
   fillClip: Panel;
   glow: Panel;
   lagClip: Panel | null;
-  orb: { crown: Panel; surface: Panel; water: LiveWater; motion: OrbMotion; metal: Panel } | null;
+  orb: { crown: Panel; surface: Panel; still: Panel; water: LiveWater; motion: OrbMotion | null; metal: Panel } | null;
   glass: Panel | null;
   text: Panel;
   fit: BarFit;
@@ -157,6 +158,8 @@ export function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolea
     const fillClip = cut();
     art.show(new Panel(fillClip, full), `plain${side}`, false);
     const bowl = new Panel(ring, { ...absolute, inset: ORB_FOOT, overflow: 'hidden' }, { radius: ball / 2 });
+    const still = new Panel(bowl, { ...absolute, width: 0, height: 0 });
+    art.show(still, `surface${side}`, false);
     const surface = new Panel(bowl, { ...absolute, width: ball, height: ball * BAND });
     const crown = sphere();
     art.show(crown, `crown${side}`, false);
@@ -164,7 +167,7 @@ export function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolea
     const metal = new Panel(whole, { ...absolute, inset: [0, life ? 'auto' : 0, 'auto', life ? 0 : 'auto'] });
     art.show(metal, `neck${side}`);
     const text = new Panel(new Panel(ring, centred), {});
-    const orb = { crown, surface, water: new LiveWater(life), motion: new OrbMotion(), metal };
+    const orb = { crown, surface, still, water: new LiveWater(life), motion: null, metal };
     return { ...common, whole, ring, well: glass, fillClip, lagClip, glow, orb, glass, text };
   }
   const { w, h, border: b, radius: r } = fit;
@@ -250,18 +253,31 @@ class LiveWater {
 
 function liquid(bar: DrawnBar, level: number, share: number): void {
   if (!bar.orb) return;
-  const { motion, surface, water } = bar.orb;
+  const orb = bar.orb;
+  const ball = ORB_SPHERE * 2;
+  orb.crown.look({ opacity: level === ball ? 1 : 0 });
+  // The effective preset follows Auto as well as explicit choices. Branch
+  // before reading the hero, animation clock or camera. Only the fill sets
+  // the bounds of this fixed reflection, already painted by the worker.
+  const quality = qualityLevel();
+  const fixed = quality === 'low' || quality === 'verylow' || reducedMotion();
+  orb.surface.show(!fixed);
+  orb.still.show(fixed);
+  if (fixed) {
+    orb.motion = null;
+    const width = 2 * Math.sqrt(Math.max(0, level * (ball - level)));
+    const height = Math.min(width * SURFACE_TILT, 2 * level, 2 * (ball - level));
+    orb.still.style({
+      inset: [ball - level - height / 2, 'auto', 'auto', (ball - width) / 2], width, height,
+    });
+    return;
+  }
   const p = G.player;
   if (!p || !G.camera) return;
   const m = G.camera.matrixWorld.elements;
-  const still = reducedMotion();
-  motion.step(G.time, p.vel.x, p.vel.z, m[0], m[2], p.phase, share, still);
-  const ball = ORB_SPHERE * 2;
-  // At capacity there is no air gap. A bright stationary caustic crosses the
-  // upper third of the full glass. As it drains, only the true surface shows.
-  const full = level === ball;
-  bar.orb.crown.look({ opacity: full ? 1 : 0 });
-  water.follow(surface, level, motion);
+  orb.motion ??= new OrbMotion();
+  orb.motion.step(G.time, p.vel.x, p.vel.z, m[0], m[2], p.phase, share, false);
+  orb.water.follow(orb.surface, level, orb.motion);
 }
 
 export function followBar(bar: DrawnBar): void {
@@ -281,10 +297,7 @@ export function followBar(bar: DrawnBar): void {
   }
   const words = bar.txtEl?.textContent ?? '';
   if (bar.orb) {
-    const narrow = uiScales.bar < uiScales.hud * 0.95 || innerWidth / uiScales.hud < 1050 || words.length > 11;
-    const value = narrow ? words.split('/')[0].trim() : words.replaceAll(' ', '\u2009');
-    const font = narrow ? 21 : value.length > 9 ? 14 : 18;
-    bar.text.say(value, { ...TEXT, size: font, color: '#ffefd0' });
+    bar.text.say(words.split('/')[0].trim(), { ...TEXT, size: 21, color: '#ffefd0' });
   } else bar.text.say(words, bar.fit.text);
   const low = page.classList.contains('low');
   if (low) {
