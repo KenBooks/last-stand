@@ -5,6 +5,7 @@ import type { BiomeId } from '../data/biomes';
 import type { VillageObject } from '../data/village';
 import { Maths, Vec3 } from '../engine/api/index.ts';
 import type { WarMode } from '../game/warTable';
+import { planningAtTable, showCarriedGear } from '../game/home';
 import { G } from '../state';
 import { tablePins } from '../world/warTablePins';
 import { SHORT } from './controlsSheet';
@@ -152,7 +153,8 @@ export function frameTable(table: VillageObject | null): void {
       if (!cut && hero === G.player && !viewSettled() && !cameraStaged()) return;
       stopReturn?.();
       stopReturn = undefined;
-      if (hero === G.player) hero.model.setGear?.(hero.gear);
+      planningAtTable(null);
+      if (hero === G.player) showCarriedGear(hero, true);
     };
     if (cut || viewSettled()) restore();
     else stopReturn = onFrame(restore);
@@ -170,7 +172,8 @@ export function frameTable(table: VillageObject | null): void {
   hero.idle = true;
   // As when studying a book, leave the hero in the room but clear the hands
   // so carried gear cannot stand between the lens and the miniatures.
-  hero.model.setGear?.({ ...hero.gear, weapon: null, offWeapon: null, shield: false, twoHanded: false });
+  planningAtTable(hero);
+  showCarriedGear(hero, false);
   centre.set(table.at[0], 0, table.at[1]);
   fitTable();
 }

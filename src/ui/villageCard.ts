@@ -17,6 +17,7 @@ import { renderPvp } from './pvpMenu';
 import { showWarTable } from './warTable';
 import { BANNER_ICONS } from './warTableIcons';
 import { frameTable } from './warTableMotion';
+import { visitedHome } from '../game/home';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -79,7 +80,8 @@ export function showVillageCard(o: VillageObject | null): void {
     renderPvp();
   } else if (o.use === 'records') {
     $('.vc-title', card).textContent = o.name;
-    $('.vc-sub', card).textContent = `The deeds of save slot ${saveSlot()}`;
+    const owner = visitedHome();
+    $('.vc-sub', card).textContent = owner ? `${owner.name}’s Homestead` : `The deeds of save slot ${saveSlot()}`;
     renderBook($('.rec-book', card));
   } else {
     $('.vc-title', card).textContent = o.name;

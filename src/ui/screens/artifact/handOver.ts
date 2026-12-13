@@ -17,6 +17,7 @@ import { flashFree, release, type LightSlot } from '../../../fx/lights';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { scholarTalk } from '../../../world/houses/library';
 import { glowMedallion, liftMedallion, raisedMedallion, refreshMedallion } from '../../../world/trophies/medallion';
+import { visitedHome } from '../../../game/home';
 import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
 import { artifactOpen, openArtifact } from './artifact';
@@ -144,7 +145,8 @@ function end(): void {
 
 /** Each frame: the medallion on its stand in the records as the reward stands, and the scene stepped while it runs. */
 function frame(): void {
-  refreshMedallion(challengeRewardDone(), challengesCleared().length);
+  const owner = visitedHome();
+  refreshMedallion(owner?.medallion ?? challengeRewardDone(), owner?.charge ?? challengesCleared().length);
   if (!scene) return;
   // (the hero gone from the library, a run or the hall taking the lobby: the reward still taken, the scene ended)
   if (G.arena.room !== 'library' || G.mode !== 'menu') {

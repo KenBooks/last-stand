@@ -9,7 +9,7 @@
 import { Panel, onFrame } from './kit/panel';
 import { standIn } from './kit/press';
 import { input } from '../core/input';
-import type { TextStyle } from './overlay/paint';
+import { measure, type TextStyle } from './overlay/paint';
 import { MinimapGpu } from './minimapGpu';
 import { shownOnPage } from './kit/shownOnPage';
 import { holdLayout } from '../engine/ui';
@@ -262,7 +262,10 @@ function follow(): void {
     return;
   }
   c.title.show(fit.told && shows(page.title));
-  c.title.say(page.title.textContent ?? '', zoomed(TITLE, z));
+  const title = page.title.textContent ?? '';
+  // A visiting player's map names the owner, whose tag can be sixteen wide letters.
+  const width = measure(title, TITLE).w;
+  c.title.say(title, zoomed(TITLE, width > fit.room ? z * fit.room / width : z));
   // (its box as last laid out: asked as the frame's panels follow their elements, every one after it was laid out
   // again first, the whole tree, once more a frame)
   const inner = holdLayout(() => c.map.rect());

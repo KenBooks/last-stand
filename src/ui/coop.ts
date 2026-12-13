@@ -16,6 +16,7 @@ import { READYING } from './readying';
 import { listRooms, serverUp, SERVER_DOWN, type RoomListing } from '../net/transport';
 import { BIOMES, BIOME_IDS, type BiomeId } from '../data/biomes';
 import { CLASSES } from '../data/classes/index';
+import { showHomestead } from './screens/homestead/homestead';
 import { isCoop } from '../net/role';
 import { cleanTag, sameTag, savedTag, tagProblem, TAG_MAX } from '../net/nameTag';
 import { anchorLabel, removeLabel, onLayout, onScreenOrEdge } from './floaters';
@@ -442,11 +443,13 @@ function partyCardHtml(p: Player | null): string {
   const look = lookOf(p);
   const best = bestOf(look);
   const host = hostsRoom(p) ? '<span class="coop-card-host" title="Host">Host</span>' : '';
+  const home = p.local && session.peers.size && G.mode === 'menu'
+    ? '<button class="btn coop-guests" title="Invite players to your Homestead">Guests</button>' : '';
   return `<li class="coop-card${p.local ? ' own' : ''}"><span class="coop-card-face">${portraitHtml(p)}</span>
     <span class="coop-card-who"><b><span class="coop-dot"${dotColour(p)}></span><span class="coop-card-name">${esc(nameOf(p))}</span></b>
       <small${accent ? ` style="color:${accent}"` : ''}>${esc(p.cls.name)}</small></span>
     <span class="coop-card-stats">${statHtml(String(gearLevel(look)), 'Gear level', 'Gear')}${statHtml(best === null ? '–' : String(best), 'Best wave', 'Best')}</span>
-    <span class="coop-card-mark">${host}${tradeButton(p)}</span></li>`;
+    <span class="coop-card-mark">${host}${home}${tradeButton(p)}</span></li>`;
 }
 
 function renderBody(body: HTMLElement): void {
@@ -494,6 +497,8 @@ function renderBody(body: HTMLElement): void {
   bindReportLinks(body);
   bindFriends(body);
   $('#btn-coop-leave', body).onclick = () => { sfx.click(); leaveRoom(); };
+  const home = body.querySelector<HTMLButtonElement>('.coop-guests');
+  if (home) home.onclick = () => { sfx.click(); openCoop(false); showHomestead('guests'); };
   body.querySelectorAll<HTMLButtonElement>('.coop-trade').forEach((b) => {
     b.onclick = () => {
       const id = b.dataset.peer!;

@@ -6,6 +6,7 @@ import { G } from '../state';
 import { uiScales } from './scale';
 import { roomMapped } from './roomMinimap';
 import { HOUSES } from '../data/houses';
+import { visitedHome } from '../game/home';
 import { queryFoeBox } from '../world/foeGrid';
 import { input } from '../core/input';
 import { rarityCounts } from '../loot/items';
@@ -191,7 +192,8 @@ export function updateVillageMinimap(_dt: number, visible: boolean, indoors = fa
   const mapped = indoors && roomMapped(G.arena.room);
   minimapOut(visible || indoors);
   setIndoors(!visible && indoors && !mapped);
-  const title = mapped ? HOUSES[G.arena.room!].name : 'Wardenhollow';
+  const owner = mapped && visitedHome();
+  const title = owner ? `${owner.name}’s home` : mapped ? HOUSES[G.arena.room!].name : 'Wardenhollow';
   if (titleShown !== title) $('.mm-title').textContent = titleShown = title;
 }
 

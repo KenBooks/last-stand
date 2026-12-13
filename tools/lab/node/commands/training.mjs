@@ -28,10 +28,12 @@ export default {
     preview: { kind: 'switch', help: 'reload the PR preview at the table and check the Homestead spawn in all three views' },
     coop: { kind: 'switch', help: 'two real peers: host unlocks, immunity, rewards, repeat and leave' },
     canary: { kind: 'switch', help: 'plant a fault (a missed grip with --glass) and verify it is detected' },
+    visits: { kind: 'switch', help: 'invite a partner home and exercise both door choices, the table and revocation' },
+    party: { kind: 'number', usage: 'n', help: 'with --visits, 2 (default) or 4 for all four door choices' },
     ...COMMON_OPTIONS,
   },
   async each(side, options) {
-    if (options.coop) return runTrainingCoop(side, options);
+    if (options.coop || options.visits) return runTrainingCoop(side, options);
     if (options.map) return side.command('training', { map: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.gift !== undefined) return side.command('training', { gift: options.gift, canary: Boolean(options.canary) });
@@ -44,7 +46,7 @@ export default {
   },
   // (its moments written: Custom Battle at the War Table, the projections, the wave cleared)
   finish(results, options, session) {
-    if (options.coop) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
+    if (options.coop || options.visits) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
     return textWithPictureFiles(results, session.outFor('training/frames'));
   },
   textOf: asText,

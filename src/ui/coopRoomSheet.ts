@@ -194,7 +194,7 @@ const CARDS: Sheet = [
       width: list ? marksWidth(list) : 64 };
   } },
   {
-    at: '.coop-card-mark > :is(.coop-card-host, .coop-trade)',
+    at: '.coop-card-mark > :is(.coop-card-host, .coop-guests, .coop-trade)',
     box: () => ({ minWidth: SHORT() ? 58 : 78, height: SHORT() ? 22 : 28, padding: SHORT() ? [0, 8] : [0, 12],
       alignItems: 'center', justify: 'center', shrink: 0 }),
     look: { radius: 3 },
@@ -207,7 +207,7 @@ const CARDS: Sheet = [
     box: () => ({ minHeight: finger(36) }) },
   // (the trade screen's: a Trade that can't be asked now, dimmed; a finger's height on touch)
   { at: '.coop-trade:disabled', look: { opacity: 0.45 } },
-  { at: '.coop-trade', when: TOUCH, box: () => ({ minHeight: finger(36) }) },
+  { at: '.coop-guests, .coop-trade', when: TOUCH, box: () => ({ minHeight: finger(36) }) },
 ];
 
 /** The hero's colour folded into a dropdown: the colour worn and its name, the palette under it as it opens. */
