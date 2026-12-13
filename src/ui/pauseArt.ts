@@ -21,21 +21,21 @@ function gleam(c: Brush, x: number, y: number, radius: number) {
   c.restore();
 }
 
-// Four thin strips keep large windows off the label atlas. Rotate the
-// long sides in the canvas so their bevels meet on each mitre.
+// Only the straight runs stretch. Square corner pieces keep both ends of
+// each mitre on the binding even on very wide landscape phones.
 function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
   const vertical = edge === 'left' || edge === 'right';
-  const length = 640, depth = 8;
+  const length = 640, depth = 14;
   return {
-    inset: edge === 'top' ? [0, 0, 'auto', 0] : edge === 'bottom' ? ['auto', 0, 0, 0]
-      : edge === 'left' ? [0, 'auto', 0, 0] : [0, 0, 0, 'auto'],
+    inset: edge === 'top' ? [0, 13, 'auto', 13] : edge === 'bottom' ? ['auto', 13, 0, 13]
+      : edge === 'left' ? [13, 'auto', 13, 0] : [13, 0, 13, 'auto'],
     picture: {
       key: 'binding-' + edge, shared: true, size: vertical ? [depth, length] : [length, depth],
       paint(c) {
         c.save();
         if (vertical) c.transform(0, 1, edge === 'right' ? -1 : 1, 0, edge === 'right' ? depth : 0, 0);
         else if (edge === 'bottom') c.transform(1, 0, 0, -1, 0, depth);
-        const path = new Path2D('M0 8L7 1H633L640 8');
+        const path = new Path2D('M0 2H640');
         c.lineWidth = 3;
         c.strokeStyle = '#482611';
         c.stroke(path);
@@ -44,7 +44,7 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
         c.stroke(path);
         c.strokeStyle = '#9e6a3666';
         c.lineWidth = .7;
-        c.stroke(new Path2D('M6 8L10 4H630L634 8'));
+        c.stroke(new Path2D('M0 5H640'));
         if (!vertical) {
           gleam(c, 145, 1, 60);
           gleam(c, 510, 1, 38);
@@ -55,7 +55,33 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
   };
 }
 
-export const bindingMarks = [binding('top'), binding('bottom'), binding('left'), binding('right')];
+function mitre(right: boolean, bottom: boolean): Mark {
+  return {
+    inset: [bottom ? 'auto' : 0, right ? 0 : 'auto', bottom ? 0 : 'auto', right ? 'auto' : 0],
+    bar: { width: 15, height: 15, fill: 'transparent' },
+    picture: { key: 'mitre-' + right + bottom, shared: true, size: [15, 15], paint(c) {
+      c.save();
+      c.transform(right ? -1 : 1, 0, 0, bottom ? -1 : 1, right ? 15 : 0, bottom ? 15 : 0);
+      c.strokeStyle = '#492512';
+      c.lineWidth = 4;
+      c.stroke(new Path2D('M2 15V13L13 2H15'));
+      c.strokeStyle = metal(c, 15, 0);
+      c.lineWidth = 2.5;
+      c.stroke(new Path2D('M2 15V13L13 2H15'));
+      c.strokeStyle = '#ffe396';
+      c.lineWidth = .8;
+      c.stroke(new Path2D('M1 14V12L12 1H14'));
+      c.strokeStyle = '#875325';
+      c.stroke(new Path2D('M5 15V13L13 5H15'));
+      c.restore();
+    } },
+  };
+}
+
+export const bindingMarks = [
+  binding('top'), binding('bottom'), binding('left'), binding('right'),
+  mitre(false, false), mitre(false, true), mitre(true, false), mitre(true, true),
+];
 
 function rail(element: Element): Painted {
   const active = element.classList.contains('active');
@@ -65,13 +91,19 @@ function rail(element: Element): Painted {
     paint(c) {
       c.save();
       const g = c.createLinearGradient(0, 0, 0, 38);
-      g.addColorStop(0, active ? '#95591a' : '#2c2016');
-      g.addColorStop(.16, active ? '#60401f' : '#1d150f');
-      g.addColorStop(1, active ? '#21160e' : '#0a0706');
+      g.addColorStop(0, active ? '#ae671a' : '#241a10');
+      g.addColorStop(.16, active ? '#432405' : '#17100a');
+      g.addColorStop(.58, active ? '#2d1907' : '#0f0b07');
+      g.addColorStop(1, active ? '#58330c' : '#090604');
       c.fillStyle = g;
-      if (!active) c.fillRect(0, 1, 160, 37);
-      c.strokeStyle = '#644426';
-      c.stroke(new Path2D('M0 1.5H160M0 37.5H160'));
+      if (!active) {
+        const recess = cut(160, 38, 1, 6);
+        c.fill(recess);
+        c.globalAlpha = .48;
+        c.strokeStyle = metal(c, 160, 38);
+        c.stroke(recess);
+        c.globalAlpha = 1;
+      }
       if (active) {
         // The active page has no bottom border. Its raised rim turns out
         // at the foot, continuing the rule under both adjacent pages.
@@ -81,8 +113,12 @@ function rail(element: Element): Painted {
         c.fillRect(4, 34, 152, 4);
         c.lineWidth = 1.6;
         c.strokeStyle = metal(c, 160, 38);
+        c.shadowColor = '#ff8c00';
+        c.shadowBlur = 6;
         c.stroke(rim);
-        gleam(c, 72, 1.5, 62);
+        c.shadowBlur = 0;
+        gleam(c, 72, 1.5, 78);
+        gleam(c, 80, 36, 44);
         c.fillStyle = '#ffc769';
         c.fill(new Path2D('M76 34L80 31L84 34L80 37Z'));
       } else {
@@ -113,18 +149,19 @@ export function bevel(element: Element, w: number, h: number): Painted {
   const dark = element.classList.contains('danger');
   const icon = w >= 174 && h >= 40 && element.closest('.opt-buttons') ? element.id : '';
   return {
-    key: 'bevel-' + lit + dark + icon, shared: true,
+    key: 'bevel-' + lit + dark + element.classList.contains('kb-key') + icon, shared: true,
     paint(c) {
       c.save();
-      const shape = cut(w, h, 1, Math.min(5, h * .17));
+      const key = element.classList.contains('kb-key');
+      const shape = cut(w, h, 1, Math.min(key ? 3 : 5, h * .17));
       c.strokeStyle = metal(c, w, h);
-      c.globalAlpha = lit ? 1 : dark ? .79 : .61;
-      c.lineWidth = lit ? 1.45 : 1;
+      c.globalAlpha = lit ? 1 : dark ? .79 : .72;
+      c.lineWidth = key ? .85 : lit ? 1.45 : 1;
       c.stroke(shape);
       c.clip(shape);
       const lens = c.createLinearGradient(0, 0, 0, h);
-      lens.addColorStop(0, '#ffdb9170');
-      lens.addColorStop(.18, '#ffe7a811');
+      lens.addColorStop(0, key ? '#ffb54129' : '#ffdb9170');
+      lens.addColorStop(.18, '#ffe7a809');
       lens.addColorStop(.65, 'transparent');
       lens.addColorStop(1, '#0008');
       c.fillStyle = lens;
@@ -140,13 +177,130 @@ export function bevel(element: Element, w: number, h: number): Painted {
           : 'M-8 -2V-8H-2M2 -8H8V-2M8 2V8H2M-2 8H-8V2M-8 -8L-3 -3M8 -8L3 -3M8 8L3 3M-8 8L-3 3'));
         c.restore();
       }
-      if (lit) {
-        gleam(c, w * .34, 1, w * .3);
+      if (lit && !key) {
+        gleam(c, w * .34, 1, w * .47);
         gleam(c, w * .7, h - 1, w * .27);
       }
       c.restore();
     },
   };
+}
+
+/** Time spent in a frame part. The label and the unclamped figure remain live text. */
+export function costMeter(share: number): Mark {
+  const fill = Math.max(0, Math.min(100, Math.round(share)));
+  return {
+    inset: [12, 102, 'auto', 'auto'],
+    bar: { width: 110, height: 10, fill: 'transparent' },
+    picture: { key: 'frame-share-' + fill, size: [110, 10], shared: true, paint(c) {
+      c.save();
+      c.fillStyle = '#070402';
+      c.strokeStyle = '#5f411e';
+      c.beginPath();
+      c.roundRect(.5, .5, 109, 9, 4);
+      c.fill();
+      c.stroke();
+      if (!fill) { c.restore(); return; }
+      const fire = c.createLinearGradient(0, 2, 0, 8);
+      fire.addColorStop(0, '#ffb031');
+      fire.addColorStop(.45, '#fffac2');
+      fire.addColorStop(1, '#ed7703');
+      c.fillStyle = fire;
+      c.shadowBlur = 6;
+      c.shadowColor = '#ff7700';
+      c.beginPath();
+      c.roundRect(2, 2, 1.06 * fill, 6, 3);
+      c.fill();
+      c.restore();
+    } },
+  };
+}
+
+export function diagramRule(element: Element, w: number, h: number): Painted {
+  const left = element.textContent === 'Mouse' ? 78 : 111;
+  return { key: 'diagram-' + left, shared: true, paint(c) {
+    const line = c.createLinearGradient(left, 0, w, 0);
+    line.addColorStop(0, '#8e6229');
+    line.addColorStop(.48, '#fbd286');
+    line.addColorStop(1, '#50311633');
+    c.fillStyle = line;
+    c.fillRect(left, Math.floor(h / 2) - 1, w - left, 1);
+  } };
+}
+
+// The callouts live in the layout. Keep their leaders at the same height
+// while the mouse body holds its aspect as the column narrows.
+export function mouseInlay(_: Element, w: number, h: number): Painted {
+  return { key: 'mouse-inlay', shared: true, paint(c) {
+    c.save();
+    c.translate(w / 2, 0);
+    const scale = h / 170;
+    c.scale(scale, scale);
+    const end = w / scale * (84 / 460) - 9;
+    const shell = new Path2D('M0 6C-38 6 -52 31 -52 66V110Q-52 164 0 164Q52 164 52 110V66C52 31 38 6 0 6Z');
+    const light = c.createRadialGradient(-17, 32, 2, 0, 68, 97);
+    light.addColorStop(0, '#4a3520');
+    light.addColorStop(.55, '#1b130d');
+    light.addColorStop(1, '#070504');
+    c.fillStyle = light;
+    c.shadowBlur = 10;
+    c.shadowColor = '#000';
+    c.fill(shell);
+    c.shadowBlur = 0;
+    const edge = c.createLinearGradient(-52, 0, 52, 46);
+    edge.addColorStop(0, '#fcca68');
+    edge.addColorStop(.42, '#704018');
+    edge.addColorStop(.64, '#ffdb90');
+    edge.addColorStop(1, '#875323');
+    c.strokeStyle = edge;
+    c.lineWidth = 1.5;
+    c.stroke(shell);
+    c.strokeStyle = '#040302';
+    c.lineWidth = 3;
+    c.stroke(new Path2D('M0 7V94'));
+    c.fillStyle = '#080503';
+    c.beginPath();
+    c.roundRect(-9, 23, 18, 35, 8);
+    c.fill();
+    c.strokeStyle = '#9a6325';
+    c.lineWidth = 1;
+    c.stroke();
+    const wheel = c.createLinearGradient(-6, 0, 6, 0);
+    wheel.addColorStop(0, '#50290a');
+    wheel.addColorStop(.55, '#ffda84');
+    wheel.addColorStop(1, '#754109');
+    c.fillStyle = wheel;
+    for (let y = 27; y < 54; y += 4) c.fillRect(-6, y, 12, 3);
+    for (const side of [-1, 1]) {
+      c.save();
+      c.scale(side, 1);
+      c.translate(0, 141);
+      c.rotate(-.59);
+      c.globalAlpha = .69;
+      fern(c, 34);
+      c.restore();
+    }
+    const lead = (x: number, y: number, to: number, row: number) => {
+      c.strokeStyle = '#b88841';
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(to * .68, row);
+      c.lineTo(to, row);
+      c.stroke();
+      c.shadowBlur = 7;
+      c.shadowColor = '#ff9805';
+      c.fillStyle = '#ffdf87';
+      c.beginPath();
+      c.arc(x, y, 2.7, 0, Math.PI * 2);
+      c.fill();
+      c.shadowBlur = 0;
+    };
+    lead(-47, 50, -end, 42);
+    lead(47, 50, end, 42);
+    lead(6, 51, end, 100);
+    lead(-50, 114, -end, 130);
+    c.restore();
+  } };
 }
 
 export function ruleLine(_: Element, w: number, h: number): Painted {
@@ -160,8 +314,11 @@ export function sprigs(_: Element, w: number, h: number): Painted | null {
       c.save();
       c.translate(w / 2 + side * h * 2.42, h * .67);
       c.scale(side * h / 60, h / 60);
-      c.rotate(-.32);
+      c.rotate(-.44);
       fern(c, 47);
+      c.globalAlpha = .66;
+      c.rotate(.48);
+      fern(c, 32);
       c.restore();
     }
   } };
@@ -175,7 +332,9 @@ export const spine: Mark = {
     line.addColorStop(.5, '#986234');
     line.addColorStop(1, 'transparent');
     c.fillStyle = line;
-    c.fillRect(0, 0, 1, 320);
+    c.fillRect(3, 0, 1, 320);
+    c.fillStyle = '#ffce73';
+    c.fill(new Path2D('M0 160L4 156L8 160L4 164Z'));
   } },
 };
 

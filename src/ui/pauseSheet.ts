@@ -9,12 +9,13 @@ import { mediaQuery, SHORT, TOUCH } from './controlsSheet';
 import { CONTROLS_HELP } from './controlsHelpSheet';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { WHATS_NEW_SHEET } from './whatsNewSheet';
-import { bevel, bindingMarks, boundTabs, cabochon, guideDoor, ruleLine, spine, sprigs } from './pauseArt';
+import { bevel, bindingMarks, boundTabs, cabochon, costMeter, diagramRule, guideDoor, mouseInlay, ruleLine, spine, sprigs } from './pauseArt';
 import { engraving, statHeading } from './gearTrim';
 import { TABS } from './lobbySheet';
 import { accent } from './diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
 import { now } from './kit/motion';
+import { SCROLL_BAR_LOOK } from './kit/scrollBar';
 import { drawnAt } from './kit/press';
 import { runsOnTheClock } from './kit/sheetDirty';
 import { uiScales } from './scale';
@@ -99,6 +100,16 @@ function holdFill(element: Element, w: number, h: number): Painted | null {
   };
 }
 
+// Keep long names and uncertain readings verbatim. On a wide page a measured
+// row has a label, a meter and a numeric reading, all on the same baseline.
+const compactNames = new Map([
+  ["what's cut out: leaves, grass", 'Leaves & grass'],
+  ["half the scene's pixels", 'Half-resolution pixels'],
+  ["what's blended: smoke, glows, effects", 'Blended effects'],
+  ['on screen: the panels (HUD, lobby, overlays)', 'Panels'],
+  ['on screen: the pause menu and its blur', 'Pause menu & blur'],
+]);
+
 /** The numbers of the profiler's list's items (an `ol`'s `1.`, `2.`...). */
 const NUMBERED: Sheet = Array.from({ length: 12 }, (_, at) => ({
   at: `.profile-parts li:nth-child(${at + 1})`,
@@ -116,31 +127,30 @@ function besideProfile(element: Element): { inset: [number, 'auto', 'auto', numb
   return { inset: [(at.y - rowBox.y) / uiScales.ui, 'auto', 'auto', (at.x - rowBox.x + at.w) / uiScales.ui + 6] };
 }
 
-/** Developer mode's parts of the menu (`src/dev/dev.scss`: its label, its help on the Controls page, the pages
- *  scrolling): rules alone, matching nothing where developer mode isn't (production's bundle has none of its code). */
+const pageBar = { ...SCROLL_BAR_LOOK, shows: 'always', thumb: '#dfac57', track: '#392713' } as const;
+
+/** The mode label and Controls shortcuts only exist in preview and dev builds. */
 const DEVELOPER: Sheet = [
-  { at: '.dv-mode-label', box: { alignSelf: 'center', padding: [3, 16], border: 1 },
+  { at: '.dv-mode-label', box: { alignSelf: 'center', padding: [1, 13], margin: [-3, 0, 0, 0], border: 1 },
     look: () => ({ fill: alpha(hexAccent(), 0.12), border: accent() }),
-    text: { face: 'display', weight: 700, size: 14, spacing: 2, upper: true, color: HIGHLIGHT, whole: true } },
+    text: { face: 'display', weight: 700, size: 12, spacing: 2, upper: true, color: HIGHLIGHT, whole: true } },
   // (none on a short screen, the build line's DEV MODE and the screen's DEV tab saying it there: its row was what
   // the Performance tab lacked on a phone before full screen, which scrolled with a recording and a profile shown,
   // lab ui --states pausePerformanceTouch --screen 751x298@3.75)
   { at: '.dv-mode-label', when: SHORT, box: { display: 'none' } },
   { at: 'body:has(.dv-help) #pause .build-info', before: { says: 'DEV MODE · ', text: { color: HIGHLIGHT, weight: 700 } } },
-  // the pages' cell scrolling (`#pause .pb-pages { overflow-y: auto }`), the box round it held: a cell that scrolls
-  // is sized by taffy below its content, so what's in a page has sizes of its own (the keyboard, the mouse)
-  { at: 'body:has(.dv-help) #pause .pb-pages', scrolls: true, box: { shrink: 1, minHeight: 0 } },
-  { at: '.dv-help', flex: true, box: { direction: 'column', padding: [10, 12], margin: [0, 0, 14, 0], border: 1 },
-    look: { fill: 'rgba(12,11,14,.8)', border: alpha(FRAME, 0.6) }, text: { size: 13 } },
+  { at: '.dv-help', flex: true, box: { direction: 'column', padding: [12, 14], margin: [12, 0, 4, 0], border: 1 },
+    look: { fill: ['#1e150e', '#0b0806'], border: '#654421', radius: 5 }, text: { size: 13 } },
   { at: '.dv-help h3', box: { margin: [0, 0, 5, 0] }, text: () => ({ face: 'display', weight: 700, size: 14,
     color: accent() }) },
   { at: '.dv-help dl + h3', box: { margin: [12, 0, 5, 0] } },
   { at: '.dv-help p', box: { margin: [4, 0, 8, 0] }, text: { color: INK_DIM } },
   { at: '.dv-help dl', flex: true, box: { direction: 'row', wrap: true, gap: [16, 5] } },
-  { at: '.dv-help dl > div', flex: true, box: () => ({ direction: 'row', gap: 6, alignItems: 'start',
+  { at: '.dv-help dl > div', flex: true, box: () => ({ direction: 'row', gap: 8, alignItems: 'center',
     basis: NARROW() ? '100%' : '45%', grow: 1, minWidth: 0 }) },
-  { at: '.dv-help dt', box: { width: 100, shrink: 0 }, text: { color: HIGHLIGHT } },
-  { at: '.dv-help dd', box: { grow: 1, basis: 0, minWidth: 0 } },
+  { at: '.dv-help dt', box: { width: 112, shrink: 0, padding: [3, 5], border: 1 },
+    look: { fill: ['#352416', '#110b08'], border: '#654421', radius: 4 }, text: { color: HIGHLIGHT, align: 'center' } },
+  { at: '.dv-help dd', text: { size: 14 }, box: { grow: 1, basis: 0, minWidth: 0 } },
 ];
 
 /** the accent as `#rrggbb` for a share of it */
@@ -153,20 +163,32 @@ const SHEET: Sheet = [
   ...TABS,
   ...boundTabs,
   ...CONTROLS_HELP,
-  { at: '.kb-key.on:not(.art)', paint: bevel, look: { border: '#533717', shadow: { blur: 3, color: '#140a03' } } },
-  { at: '.ms-what', text: { color: '#ffdb9a' } },
+  { at: '.pb-diagram', box: { alignSelf: 'stretch', padding: [1, 0, 2, 0] }, paint: diagramRule,
+    text: { size: 16, face: 'display', weight: 600, spacing: 1, color: '#ffda91', align: 'start' } },
+  { at: '.pb-diagram', when: SHORT, box: { display: 'none' } },
+  { at: '.kb-key.on:not(.art)', paint: bevel, look: { fill: ['#34220d', '#100a04'], border: '#69421c',
+    shadow: { blur: 4, color: '#b65a102e' } } },
+  { at: '.kb-key.on i', when: roomy, box: { inset: [6, 0, 'auto', 0] } },
+  { at: '.kb-key.on:not(.art) small', when: roomy, text: { size: 10, line: 1 } },
+  { at: '.kb-key.on b', when: roomy, text: { size: 12 } },
+  { at: '.ms svg', box: { display: 'none' } },
+  { at: '.ms', paint: mouseInlay },
+  { at: '.ms-what', text: () => ({ color: '#ffdb9a', size: SHORT() ? 8 : 14, upper: false }) },
   ...COLOUR_PICKER,
   { at: '.pause-note', text: { size: 14, color: ALLY_TEXT } },
-  // The four edges meet inside the window. No large picture behind the pages.
+  // The frame uses small pieces so the label atlas never holds a dialog-sized picture.
   {
     at: '.pause-box',
     box: () => ({ position: 'relative', width: 910, padding: SHORT() ? [6, 18] : [16, 25],
       gap: SHORT() ? 2 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
-    look: { fill: ['#26190f', '#0e0a08'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 9 },
+    look: { fill: ['#1d1109', '#0a0705'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 9 },
     ring: () => '', marks: bindingMarks,
   },
   // the title between the buttons, the title over them where it's narrow
   { at: '.pause-box .btn', ring: () => '', paint: bevel, look: { radius: 6 } },
+  { at: '.pause-box .btn:not(.primary, .danger)', look: { fill: ['#241b10', '#0c0906'] } },
+  { at: '.pb-top .primary', look: { fill: ['#78450a', '#210f02'] } },
+  { at: '.pb-top .danger', look: { fill: ['#54190c', '#210603'] } },
   { at: '.pb-top', flex: true, paint: sprigs, box: () => {
     const title = titleWidth() / 5;
     return NARROW()
@@ -174,6 +196,7 @@ const SHEET: Sheet = [
       : { position: 'relative', direction: 'row', justify: 'between', alignItems: 'center', minHeight: title };
   } },
   { at: '.pb-top .btn', box: () => ({ maxWidth: '100%', padding: SHORT() ? [7, 18] : [10, 18] }) },
+  { at: '.pb-top .btn', when: roomy, box: { minWidth: 150, padding: [12, 24] }, text: { size: 17 } },
   { at: '.pb-top .btn', when: NARROW, box: { grow: 1, basis: 0 } },
   // (its grid's third column, `justify-self: end`: alone in the lobby, where Abandon run isn't shown, the row's
   // spread stood it at the start)
@@ -196,10 +219,13 @@ const SHEET: Sheet = [
   { at: '.pb-rule i', box: { display: 'none' } },
   { at: '.pb-tabs', box: () => ({ width: '100%', maxWidth: '100%', alignSelf: 'center',
     margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
-  { at: '.pb-tabs .tab', box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
+  { at: '.pb-tabs .tab', text: { weight: 600, spacing: .7 }, box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
     text: () => ({ size: SHORT() || NARROW() ? 13 : 15 }) },
   // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
-  { at: '.pb-pages', flex: true, box: { direction: 'row', alignItems: 'start', minHeight: 0, shrink: 0 },
+  // Only the page moves. A visible thumb advertises off-screen rows even without a pointer.
+  { at: '.pb-pages', flex: true, scrolls: true,
+    box: { direction: 'row', alignItems: 'start', minHeight: 0, shrink: 1 },
+    look: { bar: pageBar },
     text: { align: 'start' } },
   // (on a short screen no room over and under it: a phone held sideways scrolled every tab by 4 to 6 px)
   { at: '.pb-page', flex: true, box: () => ({ direction: 'column', width: '100%', shrink: 0, minWidth: 0,
@@ -246,27 +272,31 @@ const SHEET: Sheet = [
   { at: '.pb-opts .seg-row .btn', box: { padding: [3, 10] }, text: { size: 13 } },
   { at: '.cc-swatch:not(.cc-any, .cc-wheel-open)', paint: cabochon },
   { at: '.pb-opts .seg', look: { border: '#82623b', radius: 4 } },
-  { at: '.pb-opts .seg button.active', ring: () => '', paint: bevel },
+  { at: '.pb-opts .seg button.active', look: { fill: ['#664017', '#231405'] }, ring: () => '', paint: bevel },
   { at: '.pb-opts .seg button', box: { padding: [5, 9] } },
   { at: '.pb-opts .pb-heading', paint: statHeading, box: { padding: [5, 8, 5, 31], alignSelf: 'stretch' },
     text: { face: 'display', size: 16, weight: 700, spacing: .5, color: '#ffde9c' } },
+  { at: '.pb-opts .pb-heading', when: roomy,
+    box: { padding: [7, 5, 7, 39] }, text: { size: 17, weight: 600, spacing: .9 } },
   { at: '.pb-opts .pb-heading', when: SHORT, box: { padding: 0 }, paint: () => null,
     text: { size: 13, spacing: 0 } },
   { at: 'div.pb-heading', when: SHORT, box: { display: 'none' } },
-  { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : 12 }) },
-  { at: '.pb-opts .seg button', when: roomy, box: { padding: [7, 10] }, text: { size: 15 } },
+  { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : roomy() ? 16 : 12 }) },
+  { at: '.pb-opts .seg button', when: roomy, box: { padding: [7, 12] }, text: { size: 15 } },
+  { at: '.pb-opts .seg button small:not(:empty)', box: { margin: [0, 0, 0, 4] } },
+  { at: '.pb-opts .opt-row', when: roomy, box: { margin: [10, 0, 17, 0] } },
   { at: '.pb-opts .seg-row .seg button', box: { padding: [3, 10] } },
   { at: '.pb-opts #hero-colour-settings', when: roomy, box: { margin: [6, 0, 23, 0] } },
   { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
   { at: '.pb-opts .opt-advanced summary', when: roomy, box: { padding: [6, 9] }, look: { fill: ['#342614', '#181009'] } },
   { at: '.pb-opts .opt-buttons', when: roomy, box: { margin: [13, 0, 0, 0] } },
-  { at: '.pb-opts .opt-inline', when: roomy, text: { size: 14 } },
+  { at: '.pb-opts .opt-inline', when: roomy, text: { size: 15 } },
   { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row)',
     box: () => ({ direction: 'row', alignItems: 'center', justify: 'between', wrap: true,
       margin: SHORT() ? [0, 0, 4, 0] : roomy() ? [6, 0] : [3, 0], padding: SHORT() ? 0 : [2, 8] }) },
   { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row) > span',
     text: { size: 15, color: INK } },
-  { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:nth-child(even)', look: { fill: '#201710' } },
+  { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:nth-child(even)', look: { fill: '#17100a' } },
   { at: '.pb-opts .opt-advanced summary', text: { face: 'display', weight: 700, color: '#ffda93' } },
   { at: '.pb-opts .opt-buttons', box: { wrap: true } },
   { at: '.opt-buttons .btn', box: { grow: 1, padding: [10, 9] } },
@@ -295,13 +325,27 @@ const SHEET: Sheet = [
   { at: '.profile-parts li', box: () => ({ margin: [1, 0], padding: SHORT() ? 0 : [4, 4, 7, 4] }),
     marks: (element) => {
       const cost = Number(element.getAttribute('data-share'));
-      if (SHORT() || !(cost > 0)) return [];
+      if (SHORT() || !(cost > 0) || (roomy() && element.hasAttribute('data-reading'))) return [];
       return [
         { inset: ['auto', 0, 1, 0], bar: { height: 3, fill: '#402a17' } },
         { inset: ['auto', 'auto', 1, 0], bar: { width: `${Math.min(100, cost)}%`, height: 3, fill: '#f6b84e' } },
       ];
     } },
   ...NUMBERED,
+  { at: '.pb-opts .profile-row', when: roomy, box: { alignSelf: 'stretch', alignItems: 'start' } },
+  { at: '.profile-parts', when: roomy, box: { padding: 0, alignSelf: 'stretch' } },
+  { at: '.profile-parts li[data-reading]', when: roomy,
+    box: { padding: [9, 214, 9, 5], minHeight: 34 }, before: { says: '' },
+    says: (element) => {
+      const name = element.getAttribute('data-part')!;
+      return compactNames.get(name) ?? name;
+    },
+    marks: (element) => [
+      costMeter(Number(element.getAttribute('data-share'))),
+      { inset: [9, 3, 'auto', 'auto'], says: element.getAttribute('data-reading')!,
+        text: { color: '#ffe3ac', size: 13 } },
+    ] },
+  { at: '.profile-parts li:nth-child(even)', when: roomy, look: { fill: '#191009' } },
   // the guide's doors (`_guide.scss`)
   { at: '.pbg-intro', box: () => ({ margin: SHORT() ? [3, 0] : [8, 0, 18, 0] }), text: { color: INK, align: 'center' } },
   { at: '.pbg-key', text: { color: INK_DIM } },
@@ -342,6 +386,7 @@ const SHEET: Sheet = [
     marks: [{ inset: [0, 0, 'auto', 0], picture: { key: 'pause-foot', size: [640, 9], shared: true,
       paint: (c) => engraving(c, 640, 4.5) } }] },
   ...WHATS_NEW_SHEET,
+  { at: '.wn-list', look: { bar: pageBar } },
   ...DEVELOPER,
   // (a row made taller by its inline style: the lab's canary, a page too tall for the window)
   { at: '#pause [style*="min-height"]', box: (element) =>

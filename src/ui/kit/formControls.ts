@@ -112,7 +112,7 @@ export function slider(panel: Panel, input: HTMLInputElement): Control {
       shown = key;
       const at = `${Number((share * 100).toFixed(3))}%` as const;
       track.look({ fill: WELL, border: alpha(FRAME, 0.65), radius: TRACK / 2 });
-      cap.look({ fill: colour, radius: [TRACK / 2, 0, 0, TRACK / 2] });
+      cap.look({ fill: jewel ? ['#fff1b3', '#cd7c28'] : colour, radius: [TRACK / 2, 0, 0, TRACK / 2] });
       filled.style({ width: at });
       filled.look({ fill: jewel ? ['#fff1b3', '#cd7c28'] : [HIGHLIGHT, colour] });
       travel.style({ inset: [0, side / 2, 0, side / 2] });

@@ -50,7 +50,8 @@ function columnOf(element: Element): number {
 }
 
 /** One key's width (CSS's `--u`): as wide as its column lets 11.5 keys and their gaps and the room after them be. */
-const keyUnit = (element: Element): number => Math.min(KEY_MOST, (columnOf(element) - AFTER_ROWS) / ROW_KEYS);
+const keyUnit = (element: Element): number =>
+  Math.min(element.closest('#pause') ? 65 : KEY_MOST, (columnOf(element) - AFTER_ROWS) / ROW_KEYS);
 
 /** The keyboard's widest row (px of one key's unit): its keys' spans and the gaps between them. */
 function widestRow(keyboard: Element): number {
@@ -82,12 +83,17 @@ function keyArt(element: Element, w: number, h: number): Painted | null {
   const url = art ? /url\(["']?([^"')]+)["']?\)/.exec(art)?.[1] : undefined;
   if (!url) return null;
   const image = artLoaded(url, () => undefined);
+  const pause = !!element.closest('#pause');
   return {
-    key: `${url} ${w}x${h} ${!!image}`,
+    key: `${url} ${w}x${h} ${!!image} ${pause}`,
     paint: (c) => {
       if (image) {
-        const side = Math.max(w, h);
-        c.drawImage(image, (w - side) / 2, (h - side) / 2, side, side);
+        const side = pause ? Math.min(w, h * .76) : Math.max(w, h);
+        if (pause) {
+          c.fillStyle = '#080604';
+          c.fillRect(0, 0, w, h);
+        }
+        c.drawImage(image, (w - side) / 2, pause ? 0 : (h - side) / 2, side, side);
       }
       const shade = c.createLinearGradient(0, 0, 0, h);
       shade.addColorStop(0, 'rgba(0,0,0,.55)');
@@ -174,7 +180,7 @@ export const CONTROLS_HELP: Sheet = [
       const span = Number((element as HTMLElement).style.getPropertyValue('--w')) || 1;
       const top = element.parentElement?.matches('.kb-row:first-child');
       return { position: 'relative', shrink: 0, width: (keyUnit(element) * span + KEY_GAP * (span - 1)) * zoom,
-        height: (top ? TOP_KEY_H : KEY_H) * zoom, border: [zoom, zoom, 3 * zoom, zoom] };
+        height: (top ? TOP_KEY_H : element.closest('#pause') ? 47 : KEY_H) * zoom, border: [zoom, zoom, 3 * zoom, zoom] };
     },
     look: (element) => ({ fill: ['#1c1814', '#0e0c0a'], border: '#2e261d', radius: 5 * zoomOf(element) }),
     text: { color: '#574b3c' },
@@ -195,7 +201,7 @@ export const CONTROLS_HELP: Sheet = [
   { at: '.kb-key.on.art', paint: keyArt },
   { at: '.kb-key.on i.art', box: { display: 'none' } },
   { at: '.kb-key.on small', box: (element) => ({ position: 'absolute', inset: ['auto', 2 * zoomOf(element),
-    3 * zoomOf(element), 2 * zoomOf(element)], maxHeight: 18 * zoomOf(element), overflow: 'hidden' }),
+    3 * zoomOf(element), 2 * zoomOf(element)], maxHeight: (element.closest('#pause') ? 21 : 18) * zoomOf(element), overflow: 'hidden' }),
   text: (element) => ({ size: 9 * zoomOf(element), line: 1, color: INK, align: 'center' }) },
   { at: '.kb-row:first-child .kb-key.on small', box: (element) => ({ inset: ['auto', 2 * zoomOf(element),
     4 * zoomOf(element), 2 * zoomOf(element)] }) },
@@ -207,8 +213,9 @@ export const CONTROLS_HELP: Sheet = [
   // (a width and height of its own, the column's at most: as a share of a width and an aspect, it was 0 tall as the
   // pause menu's cell of pages was sized, and the cell held to the keyboard alone cut it off)
   { at: '.ms', flex: true, box: (element) => {
-    const w = Math.min(460 * zoomOf(element), columnOf(element));
-    return { position: 'relative', width: w, height: (w * 170) / 460, shrink: 0 };
+    const w = Math.min((element.closest('#pause') ? 710 : 460) * zoomOf(element), columnOf(element));
+    const height = element.closest('#pause') ? 162 * zoomOf(element) : (w * 170) / 460;
+    return { position: 'relative', width: w, height, shrink: 0 };
   } },
   { at: '.ms svg', box: { position: 'absolute', inset: 0 }, picture: (element) => {
     const w = Math.min(460 * zoomOf(element), columnOf(element));

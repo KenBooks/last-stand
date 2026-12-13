@@ -34,9 +34,11 @@ export const WHATS_NEW_SHEET: Sheet = [
   // the page over the cell, its list filling it and scrolling
   { at: '.pb-pages', box: { position: 'relative' } },
   { at: '.pb-page.pb-news', box: { position: 'absolute', inset: 0, margin: 0 } },
-  { at: '.wn-list', flex: true, scrolls: true, box: () => ({ direction: NARROW() ? 'column' : 'row',
-    alignItems: NARROW() ? 'stretch' : 'start', gap: NARROW() ? 0 : 28, grow: 1, basis: 0, shrink: 1, minHeight: 0, overflow: 'scroll',
+  { at: '.wn-list', flex: true, box: () => ({ direction: NARROW() ? 'column' : 'row',
+    alignItems: NARROW() ? 'stretch' : 'start', gap: NARROW() ? 0 : 28, grow: 1, basis: 0, shrink: 1, minHeight: 0, overflow: 'hidden',
     padding: [0, 6, 4, 0] }) },
+  // This list covers every page. While hidden it must not intercept wheel or touch scrolls.
+  { at: '.pb-news:not(.off) .wn-list', scrolls: true },
   // (two columns side by side where the window allows, stacked as one where it's narrow)
   { at: '.wn-col', flex: true, box: () => ({ direction: 'column', grow: 1, basis: NARROW() ? 'auto' : 0, minWidth: 0,
     shrink: 0 }) },

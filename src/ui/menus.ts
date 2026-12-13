@@ -138,7 +138,11 @@ export function renderControlsHelp(): void {
     return;
   }
   // each copy (pause menu, How to play) gets its own SVG ids: a hidden copy's gradients don't paint
-  document.querySelectorAll('.controls-help').forEach((el, i) => { el.classList.add('diagrams'); el.innerHTML = keyboardDiagram() + mouseDiagram(`ms${i}`); });
+  document.querySelectorAll('.controls-help').forEach((el, i) => {
+    el.classList.add('diagrams');
+    const heading = (name: string) => el.closest('#pause') ? `<h3 class="pb-diagram">${name}</h3>` : '';
+    el.innerHTML = heading('Keyboard') + keyboardDiagram() + heading('Mouse') + mouseDiagram(`ms${i}`);
+  });
 }
 
 /** What a skill key does, for the diagrams: the skill's icon (an element, and its picture if it has one), name and whether it is held. */
@@ -1951,7 +1955,7 @@ function keptPauseTab(): PauseTab {
   return PAUSE_TABS.includes(kept) ? kept : 'controls';
 }
 
-/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls in developer mode: a page
+/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls when needed: a page
  *  shown scrolled as far as the last one was stood past its own top rows), and kept for the next time the menu opens,
  *  this visit or the next. */
 function choosePauseTab(tab: PauseTab): void {

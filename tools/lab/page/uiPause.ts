@@ -109,6 +109,9 @@ export function openPauseProfiled(canary: boolean): void {
   const item = (text: string) => {
     const row = Object.assign(document.createElement('li'), { textContent: text });
     row.dataset.share = text.match(/(\d+)%/)?.[1] ?? '';
+    const split = text.lastIndexOf(': ');
+    row.dataset.part = text.slice(0, split);
+    row.dataset.reading = text.slice(split + 2);
     return row;
   };
   list.replaceChildren(...PROFILED_PARTS.map(item));
