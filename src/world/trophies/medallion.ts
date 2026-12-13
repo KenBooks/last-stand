@@ -407,9 +407,9 @@ function engravedBrass(): LitMaterial {
   cx.strokeRect(4, 4, 248, 72);
   cx.fillStyle = '#251405';
   cx.textAlign = 'center';
-  cx.font = 'bold 35px Georgia, serif';
-  cx.fillText('MARSHAL’S', 128, 35, 230);
-  cx.fillText('MEDALLION', 128, 68, 230);
+  cx.font = 'bold 34px Georgia, serif';
+  cx.fillText('MARSHAL’S', 128, 35, 224);
+  cx.fillText('MEDALLION', 128, 68, 224);
   plaqueMaterial = new LitMaterial({ map: textureFromCanvas(c), metalness: 0.3, roughness: 0.5 });
   return plaqueMaterial;
 }
