@@ -1,20 +1,21 @@
 // Worn Mage items share the existing grip, finger, book and coat joints.
 // Merge the static parts of each variant by material, then switch its mount.
-import { Attribute, type Geometry, type Material, Node, Vec3 } from '../../engine/api/index.ts';
+import { type Geometry, type Material, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import type { Gear, Slot } from '../../types';
 import { clamp, lerp, smooth, TAU } from '../../util';
 import { belt, gem, plate, taperTube, type SurfaceFn } from './armor';
 import type { Hand } from './hands';
 import { necklaces, rings } from './mageJewelry';
+import { beltLine, facingUV, waistBlend } from './mageBrocade';
 import { lozenge } from './mageRegalia';
 import { joint, type Joints } from './rig';
 import { lathe, Sculpt } from './shapes';
-import { tunicFront } from './tunic';
+import { tunicBack, tunicFront } from './tunic';
 
 interface Fabrics {
   gold: Material; brass: Material; silver: Material; stone: Material; bezel: Material;
-  steel: Material; amber: Material; crimson: Material; paper: Material; leather: Material; coat: Material; wood: Material;
+  steel: Material; amber: Material; crimson: Material; paper: Material; brocade: Material; leather: Material; coat: Material; wood: Material;
 }
 
 export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn: number, staff: Node, m: Fabrics) {
@@ -34,10 +35,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   // bottom swings through the coat whenever he twists to cast.
   const layer = (geo: Geometry, material: Material, parent: Node) => {
     if (!mounts.get('chest')?.includes(parent)) return s.add(geo, material, parent);
-    const p = geo.attributes.position;
-    const weights = Float32Array.from({ length: p.count }, (_, i) => smooth(clamp((0.06 - p.getY(i)) / 0.12, 0, 1)));
-    geo.setAttribute('skinK', new Attribute(weights, 1));
-    return s.skinChain(geo, material, parent, [j.chest, j.spine]);
+    return s.skinChain(waistBlend(geo), material, parent, [j.chest, j.spine]);
   };
   const line = (parent: Node, points: Vec3[], r: number, metal = gold) =>
     layer(taperTube(points, () => r, points.length - 1, 5), metal, parent);
@@ -85,30 +83,56 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   }
   yield;
 
-  // Layers over the fitted coat. Garb uses the short tunic hem instead.
-  for (const base of ['Vestments', 'Mantle', 'Raiment', 'Garb']) {
+  // One continuous facing, opening out from the throat. Carry the thread
+  // over the chest/spine bend right down to the top of the belt.
+  for (const base of ['Vestments', 'Raiment']) {
     const node = mount('chest', base, j.chest);
-    const vest = base === 'Vestments', cloak = base === 'Mantle', garb = base === 'Garb';
-    for (const side of [-1, 1]) {
-      const panel: SurfaceFn = (u, v, out) => {
-        const y = lerp(cloak ? 0.258 : 0.288, cloak ? 0.16 : -0.132, v);
-        const x = vest ? (0.042 + 0.004 * Math.sin(Math.PI * v)) * u : cloak ? 0.182 * u : garb ? lerp(0.088, -0.04, v) + u * 0.031 : (0.105 - 0.076 * v) * u;
-        return out.copy(tunicFront(side * x, y + (cloak ? 0.052 * u ** 2 : 0), 0.014 + 0.006 * u + 0.008 * v ** 5 - (cloak ? 0 : 0.012 * (1 - v) ** 18)));
-      };
-      if (!garb || side === 1) {
-        layer(plate(panel, 6, 10, 0.004), vest ? paper : cloak ? coat : garb ? leather : silver, node);
-        for (const u of (garb || side === 1 ? [0, 1] : [1])) line(node, Array.from({ length: 11 }, (_, i) => panel(u, i / 10, new Vec3())), 0.0026);
-      }
-      if (garb && side === 1) s.add(lozenge(0.042), bezel, node, panel(0.5, 0.26, new Vec3()).toArray());
-      if (cloak) {
-        line(node, Array.from({ length: 11 }, (_, i) => panel(i / 10, 1, new Vec3())), 0.004);
-        s.add(lozenge(0.05), bezel, node, panel(0.67, 0.78, new Vec3()).toArray(), [0, side * 0.55, 0]);
-      } else if (!garb) {
-        for (const v of [0.34, 0.53, 0.72, 0.91]) {
-          line(node, [0, 0.5, 1].map(u => panel(u, v + (vest ? 0.043 * (1 - Math.abs(2 * u - 1)) : 0.064 * (1 - u)), new Vec3())), vest ? 0.0035 : 0.0048);
-        }
-      }
+    const vest = base === 'Vestments';
+    const panel: SurfaceFn = (u, v, out) => {
+      const a = 2 * u - 1;
+      const y = lerp(0.282 - 0.026 * a * a, beltLine(j), v);
+      const x = a * (vest ? 0.048 + 0.011 * v : lerp(0.123, 0.054, v));
+      const lift = lerp(0.02, 0.018, smooth(clamp((v - 0.82) / 0.18, 0, 1))) - 0.01 * (1 - v) ** 12;
+      return out.copy(tunicFront(x, y, lift));
+    };
+    layer(plate(panel, 12, 12, 0, facingUV), m.brocade, node);
+    if (!vest) continue; // The broad raiment carries its own woven borders.
+    for (const u of [0, 1]) {
+      const seam = Array.from({ length: 13 }, (_, i) => panel(u, i / 12, new Vec3()));
+      line(node, seam, 0.002, silver);
     }
+  }
+  yield;
+  // Under a raised hood the moving cape takes the whole shoulder.
+  // Let the Mantle emerge from beneath it as two long stole ends.
+  {
+    const node = mount('chest', 'Mantle', j.chest);
+    for (const side of [-1, 1]) {
+      const stole: SurfaceFn = (u, v, out) => {
+        const x = side * (lerp(0.076, 0.09, v) + (u - 0.5) * 0.053);
+        const y = lerp(0.259, beltLine(j), v);
+        return out.copy(tunicFront(x, y, lerp(0.012, 0.024, smooth(clamp(v * 5, 0, 1)))));
+      };
+      layer(plate(stole, 5, 12, 0, facingUV), m.brocade, node);
+    }
+  }
+  yield;
+  // Both ends of the sash tuck under the belt. Round the shoulder in
+  // one strip so there is no cut edge even without the ceremonial stole.
+  {
+    const node = mount('chest', 'Garb', j.chest);
+    const sash: SurfaceFn = (u, v, out) => {
+      const a = 2 * u - 1, t = Math.abs(2 * v - 1);
+      const drop = Math.max(0, (t - 0.2) / 0.8);
+      const x = lerp(0.116, -0.065, drop) + a * 0.037;
+      const shoulder = 0.258 - 0.009 * a;
+      const y = lerp(shoulder, beltLine(j), drop);
+      const face = (v <= 0.5 ? tunicFront : tunicBack)(x, y, 0.014);
+      if (t >= 0.2) return out.copy(face);
+      const arc = t * Math.PI / 0.4;
+      return out.set(face.x, y + (0.04 - 0.004 * a) * Math.cos(arc), face.z * Math.sin(arc));
+    };
+    layer(plate(sash, 6, 30, 0, (u, v) => facingUV(u, Math.abs(2 * v - 1))), m.brocade, node);
   }
   yield;
   for (const [side, elbow] of [[1, j.elbowL], [-1, j.elbowR]] as const) {
@@ -175,15 +199,16 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   s.build();
   return {
     parts: (slot: Slot) => mounts.get(slot) ?? [],
-    set(gear: Gear, gloved: boolean) {
+    set(gear: Gear, gloved: boolean, overShoulders: boolean) {
       for (const [slot, nodes] of mounts) {
         const base = slot === 'weapon' ? gear.weapon : gear.bases?.[slot];
         for (const node of nodes) {
           node.visible = node.name === base && (slot !== 'chest' || gear.chest) && (slot !== 'hands' || gear.hands);
-          // Take up the thickness of the embroidered and metal fronts.
+          if (slot === 'chest' && node.name === 'Mantle' && overShoulders) node.visible = false;
+          // Let the chain follow the outer layer at the chest.
           if (slot === 'amulet' && base !== 'Choker') {
             const panel = gear.chest && (gear.bases?.chest === 'Vestments' || gear.bases?.chest === 'Raiment');
-            node.scale.z = panel ? 1 : 0.951;
+            node.scale.z = overShoulders ? 1.09 : panel ? 1.04 : 0.951;
           }
           if (slot === 'ring') node.scale.setScalar(gloved ? 1.1 : 1);
         }
