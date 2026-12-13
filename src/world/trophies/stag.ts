@@ -131,6 +131,36 @@ function shedding(g: Node, tips: Vec3[], rng: () => number): TrophyLife {
   };
 }
 
+/** One hide from the rounded breast to the jaw. The lower rings sink into the shield at the back.
+ *  Keep the texture seam there too, so the ember cracks flow across the throat. */
+function stagNeck(): Geometry {
+  // Height, half-width, back and front of each oval, in the head's frame.
+  const rings = [
+    [-0.232, 0.001, -0.002, 0.006],
+    [-0.221, 0.042, -0.006, 0.053],
+    [-0.198, 0.078, -0.008, 0.093],
+    [-0.165, 0.106, -0.008, 0.127],
+    [-0.126, 0.121, -0.008, 0.149],
+    [-0.087, 0.119, -0.006, 0.161],
+    [-0.051, 0.105, 0.003, 0.174],
+    [-0.018, 0.089, 0.024, 0.191],
+    [0.014, 0.081, 0.051, 0.214],
+    [0.048, 0.076, 0.084, 0.227],
+    [0.078, 0.062, 0.109, 0.221],
+  ];
+  const neck = shapes.lathe(rings.map(([y, width]) => new Vec2(width, y)), 32, Math.PI);
+  const pos = neck.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const [, width, back, front] = rings[i % rings.length];
+    const x = pos.getX(i), facing = pos.getZ(i) / width;
+    // A central ridge with a shallow hollow to either side, fading into the shoulders.
+    const ridge = 0.055 * width * Math.max(0, facing) ** 3 * Math.cos(8 * x / width);
+    pos.setZ(i, back + (front - back) * (1 + facing) / 2 + ridge);
+  }
+  neck.computeVertexNormals();
+  return organic(neck, 0.003, 26, 4);
+}
+
 /** The Stag of Ash's head on its mount, burning. */
 export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   const maps = pbrMaterialMaps(bark(), 1.4, 2);
@@ -158,10 +188,7 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   const head = new Node();
   head.scale.setScalar(HEAD);
   g.add(head);
-  // the neck, cut where it was mounted, its back on the shield, short and thick, rising out to the head
-  part(head, organic(shapes.sphere(1, 16, 12), 0.08, 4, 3), char, [0, -0.08, 0.05], [0.1, 0, 0], [0.11, 0.15, 0.06]);
-  const neck = [V(0, -0.11, 0.03), V(0, -0.04, 0.09), V(0, 0.03, 0.14)];
-  part(head, organic(taperTube(neck, (t) => 0.092 - t * 0.012, 8, 14), 0.005, 25, 4), char);
+  part(head, stagNeck(), char);
   // the head held up and out to the room: a broad deep skull, a short muzzle tapering to its blunt nose (a stag's
   // head is short and deep; a long thin face read as an anteater's snout, from Kenneth)
   part(head, organic(shapes.sphere(1, 18, 14), 0.05, 4, 5), char, [0, 0.07, 0.17], [-0.15, 0, 0],
@@ -181,15 +208,10 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
     part(head, shapes.sphere(0.004, 6, 5), eye, [s * 0.015, -0.04, 0.36]).castShadow = false;
     part(head, taperTube([V(s * 0.025, 0.095, 0.253), V(s * 0.073, 0.102, 0.235),
       V(s * 0.101, 0.087, 0.18)], t => 0.014 - 0.009 * t, 9, 6), char);
-    // Cupped ears, and the ragged edges of a burnt winter ruff.
+    // Cupped ears.
     for (const inner of [false, true]) {
       part(head, shapes.sphere(1, 12, 7), inner ? coal : char, [s * 0.138, 0.103, inner ? 0.157 : 0.144],
         [0, s * 0.21, s * 0.4], inner ? [0.062, 0.019, 0.012] : [0.084, 0.031, 0.021]);
-    }
-    for (let i = 0; i < 5; i++) {
-      const x = 0.095 - i * 0.016, y = -0.008 - i * 0.032;
-      part(head, taperTube([V(s * x, y, 0.076), V(s * (x + 0.022), y - 0.044, 0.109),
-        V(s * (x + 0.049), y - 0.097, 0.091)], t => 0.034 * (1 - t), 7, 6), char);
     }
   }
 
