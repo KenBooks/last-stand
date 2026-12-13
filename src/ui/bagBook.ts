@@ -8,7 +8,7 @@
 import { SheetTree, type Sheet } from './kit/sheet';
 import { CONTROLS } from './controlsSheet';
 import { LOADOUT } from './loadoutSheet';
-import { bookTrim } from './fernTrim';
+import { bookSkill, bookTrim } from './bookArt';
 import { easeOut } from './kit/motion';
 import { uiScales } from './scale';
 import { shownBox } from './kit/press';
@@ -59,7 +59,7 @@ function placeAbove(): PanelStyle {
 /** the book's own box over the bar: as wide as its skills, no wider than its room */
 function bookBox(): PanelStyle {
   const scale = uiScales.hud || 1;
-  return { display: 'flex', padding: [12, 12, 12, 12], border: 1, maxWidth: bagRoom() / scale - SIDES };
+  return { display: 'flex', padding: [13, 16, 18, 16], gap: 5, border: 0, maxWidth: bagRoom() / scale - SIDES };
 }
 
 const SHEET: Sheet = [
@@ -69,25 +69,32 @@ const SHEET: Sheet = [
   { at: '#frenzy', apart: true },
   { at: '.bb-book', flex: true, box: { direction: 'column', alignItems: 'center' } },
   ...LOADOUT,
-  { at: '#hud.bag .lo-title', text: { color: '#ffedbe', weight: 700, size: 17 } },
-  { at: '#hud.bag .lo-hint', text: { color: '#dccab1' } },
-  { at: '#hud.bag .lo-style', text: { color: '#efa955' } },
-  { at: '#hud.bag #spellbook .slot', box: { margin: [2, 1], width: 46, height: 46 },
-    look: { radius: 2, border: '#291909', fill: '#030205' }, ring: '#986134',
-    hover: { ring: '#fff0ac', lit: 1.2 } },
+  { at: '#hud.bag .lo-top', box: { alignSelf: 'stretch', alignItems: 'center', margin: [0, 5], gap: 10 } },
+  { at: '#hud.bag .lo-title', text: { color: '#ffe6a9', weight: 700, size: 18, spacing: 1,
+    shadows: [{ x: 0, y: 2, blur: 3, color: '#000' }] } },
+  { at: '#hud.bag .lo-style', box: { grow: 1, justify: 'between', alignItems: 'center' } },
+  { at: '#hud.bag .lo-style-name', box: { padding: [0, 9], border: [0, 0, 0, 1] },
+    look: { border: '#986132' }, text: { size: 13, color: '#e9c78f' } },
+  { at: '#hud.bag #btn-lo-reset', box: { border: 1, padding: [4, 10], margin: [0, 0, 0, 'auto'] },
+    look: { border: '#85592d', radius: 4, fill: ['#382719', '#140d0b'] },
+    text: { color: '#f6d69d', size: 12, underline: false },
+    hover: { look: { border: '#e4b568' }, text: { color: '#fff5dc' } } },
+  { at: '#hud.bag .lo-hint', box: { maxWidth: '100%' }, text: { size: 12, align: 'center', color: '#d4c7b2' } },
+  { at: '#hud.bag #spellbook', box: { padding: [3, 0], maxWidth: '100%' } },
+  { at: '#hud.bag #spellbook .slot', box: { margin: 2, width: 54, height: 54, border: 0 },
+    look: { radius: 0, fill: 'rgba(0,0,0,0)' }, ring: () => '', paint: bookSkill,
+    hover: { lit: 1.35, look: { shadow: { blur: 8, color: '#ffae4366' } } } },
+  { at: '#hud.bag #spellbook .slot.unusable', look: { opacity: 0.53 } },
   {
     at: '#hud.bag.book-open .bb-book .lo-book',
     box: bookBox,
-    look: { fill: ['#1d1210', '#040305'], border: '#331d0b', radius: 8,
+    look: { fill: ['#211812', '#070508'], radius: 15,
       shadow: { blur: 14, y: 5, color: 'rgba(0,0,0,.86)' } },
     paint: bookTrim,
-    ring: '#000',
     hits: true,
     enters: { time: 0.18, opacity: 0, shift: [0, 10], curve: easeOut },
   },
-  // (`width: 0; min-width: 100%` on the page, so its words never widen the book: a wrapped text asks for no width
-  // here already, and at 0 wide taffy sized the book's height with the hint wrapped, 26 px taller than main's)
-  { at: '#hud.bag .bb-book .lo-head', box: { minWidth: '100%' } },
+  { at: '#hud.bag .bb-book .lo-head', box: { minWidth: '100%', maxWidth: '100%' } },
 ];
 
 let tree: SheetTree | null = null;

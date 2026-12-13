@@ -242,7 +242,7 @@ function follow(): void {
   const fit = slide?.fit ?? (roomFit || 1);
   const clasp = slide?.clasp ?? (bag ? 1 : 0);
   const shows = visible || (!!slide?.opacity && !!clasp && !!cachedId('hud')?.classList.contains('lobby'));
-  barFitIs(fit, roomFit || 1);
+  barFitIs(fit);
   piecesAhead(touch);
   const width = touch ? touchBarWidth() : DESKTOP.w;
   const bare = !touch && (!roomFit || BAR_ASIDE.orbsOff);

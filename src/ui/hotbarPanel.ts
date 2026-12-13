@@ -17,7 +17,7 @@ import { now, reducedMotion } from './kit/motion';
 import { warmPooledLabel } from './kit/labelPool';
 import { noStandIn, standIn, tips, untipped } from './kit/press';
 import type { TextStyle } from './overlay/paint';
-import { barArtScale } from './scale';
+import { uiScales } from './scale';
 import { makeJoin } from './barJoin';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
@@ -262,6 +262,11 @@ const REFLECTIONS: Record<string, string> = {
   powerStrike: '#ff1308', tempest: '#a4dbff',
 };
 
+/** The skill's reflected light in the rail and spellbook. */
+export function skillAccent(impl?: string): string {
+  return (impl && (REFLECTIONS[impl] ?? G.player?.cls.skills.find(s => s.impl === impl)?.icon.color)) || '#efb45e';
+}
+
 const NOTHING = (): void => undefined;
 
 let warmKey = '';
@@ -273,7 +278,7 @@ function warmOneSkillFace(): void {
   const player = G.player;
   const cls = player?.cls;
   if (!cls || !G.renderer) return;
-  const paintRatio = G.renderer.getPixelRatio() * barArtScale();
+  const paintRatio = G.renderer.getPixelRatio() * uiScales.hud;
   if (paintRatio <= 0) return;
   const k = `${cls.id}@${paintRatio}`;
   if (k !== warmKey) {
@@ -370,10 +375,9 @@ function followSlot(slot: DrawnSlot): void {
       fade.at = slot.skill !== impl ? -Infinity : now();
     }
     const empty = !face.art && !face.glyph;
-    const accent = impl && (REFLECTIONS[impl] ?? G.player?.cls.skills.find(s => s.impl === impl)?.icon.color);
-    const hue = empty ? '#78542a' : accent || '#efb45e';
+    const light = skillAccent(impl);
+    const hue = empty ? '#78542a' : light;
     slot.cast.picture(`skill-trim-${hue}-${face.active}-${empty}`, 68, BEVEL, skillTrim(hue, face.active, empty), true);
-    const light = accent || '#efb45e';
     slot.flare.picture(`cast-light-${light}`, 68, BEVEL, castLight(light), true);
     slot.lastIconEl = icon;
     slot.lastIconClass = iconClass;

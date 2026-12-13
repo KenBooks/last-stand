@@ -2,7 +2,7 @@
 // including rest. Swapping the cropped Q for another frame on the last tick
 // changed its bevel's lighting and subpixel alignment.
 import { Panel } from './kit/panel';
-import { BOOK_EXTRA, SLOT_FRAME, SLOT_GAP, slotsName, slotsWide } from './barPieces.ts';
+import { BOOK_EXTRA, SLOT_GAP, slotsName, slotsWide } from './barPieces.ts';
 import type { SculptedPictures } from './barSculptArt';
 
 export function makeJoin(layer: Panel, groups: number[], art: SculptedPictures) {

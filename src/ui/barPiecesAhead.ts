@@ -4,7 +4,7 @@
 // with the window gone full screen, so that change paints with its own pieces in its first frame.
 import { G } from '../state';
 import { barDrawnAt } from './barSculptArt';
-import { barArtScale, scalesFor, uiScales } from './scale';
+import { scalesFor, uiScales } from './scale';
 
 /** The screen's size as the lab says it (css px), where the browser's own is read otherwise: under the lab's
  *  emulation the screen is the window, so no window there has a larger full screen to make pieces ahead for. */
@@ -27,7 +27,7 @@ export function piecesAhead(touch: boolean): void {
   const pixels = G.renderer?.getPixelRatio() ?? 0;
   const whole = BAR_SCREEN.said ?? screen;
   const foreseen = pixels * scalesFor(whole.width, whole.height).hud;
-  const drawnAt = pixels * ((touch ? uiScales.touch : barArtScale()) || 1);
+  const drawnAt = pixels * ((touch ? uiScales.touch : uiScales.hud) || 1);
   if (!touch && (document.fullscreenElement || FULL_MODE.matches)) fullSeenAt = drawnAt;
   barDrawnAt(drawnAt, touch ? 0 : fullSeenAt || foreseen, !touch);
 }

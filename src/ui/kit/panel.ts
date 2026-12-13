@@ -5,7 +5,7 @@
 // label of the overlay's (painted into its atlas with the canvas, as the world's labels are, and painted again when
 // the atlas is emptied), laid out by its text's box, its shadows reaching past it as CSS's do.
 import { G } from '../../state';
-import { barArtScale, uiScales } from '../scale';
+import { uiScales } from '../scale';
 import { atlasSide, type Slot } from '../overlay/atlas';
 import { Label, atlasRepacks, keepAtlas, onFontLoad } from '../overlay/layer';
 import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint';
@@ -785,7 +785,8 @@ export class Panel {
         markPoolSeen(text.pool);
         this.poolSeen = true;
       }
-      const paint = ratio * (this.scaled === 'bar' ? barArtScale() : k);
+      // Fit the bar by scaling its boxes. Repainting at the inventory scale can replace its art after it settles.
+      const paint = ratio * (this.scaled === 'bar' ? uiScales.hud : k);
       const label = text.label;
       // (one painted at another ratio is drawn stretched till it's painted again, in its own count of a frame: a
       // window dragged by its edge is a new ratio every frame, and each was every text of the UI painted, #1236)
