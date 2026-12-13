@@ -1,5 +1,5 @@
 // The weapon in the hero's hand against his own body through a scenario (tools/lab `range`): the frames any part of
-// it passes into a leg (a thigh, a shin or a foot, each a capsule round its bone) or the trunk (the belly and the chest, the
+// it passes into a leg (a thigh, a shin or a foot, each a capsule round its bone) or the head, neck and trunk (the
 // anatomy's own solids), and the deepest. Every corner of its surface is read, as `weaponFloor.ts` reads them. The
 // arms aren't parts here: the hands hold it. A two-handed blow ending in the floor before him put the haft through
 // his thigh, and no measure said so (from play: "main problem here is axe shaft going through leg").
@@ -50,6 +50,8 @@ const mainGrip: PieceOf = (lab) => lab.model.tip?.parent;
 export class WeaponBody {
   private readonly scenario: string;
   private readonly pieceOf: PieceOf;
+  /** First frame the weapon entered the head, for the mage's moving carry. */
+  headHit = '';
   private frames = 0;
   private deepest: Into | null = null;
   /** the nearest it came to the body, in it or not */
@@ -69,6 +71,7 @@ export class WeaponBody {
     const into = deepestInto(lab, frame, this.pieceOf(lab));
     if (into && (!this.nearest || into.depth > this.nearest.depth)) this.nearest = into;
     if (!into || into.depth < INTO_FROM) return '';
+    if (into.part === 'head' && !this.headHit) this.headHit = describeInto(into);
     this.frames++;
     this.listed.push(`  ${this.scenario} frame ${frame}: the weapon ${describeInto(into)}`);
     if (this.deepest && into.depth <= this.deepest.depth) return '';
@@ -101,20 +104,26 @@ export class WeaponBody {
   }
 }
 
-/** The canary: the weapon's grip moved to the middle of the left thigh for one measure, and back. Returns how deep
+/** The canary: the weapon's grip moved to the middle of the left thigh or head for one measure, and back. Returns how deep
  *  it read (m; none held, 0). */
-export function bodyCanary(lab: Lab): number {
+export function bodyCanary(lab: Lab, head = false): number {
   const grip = lab.model.tip?.parent;
   if (!grip?.parent) return 0;
   const j = lab.joints;
   j.thighL.getWorldPosition(_from);
   j.kneeL.getWorldPosition(_to);
+  const target = _from.lerp(_to, 0.5);
+  if (head) {
+    const face = bodyShape(j).solids.find((part) => part.name === 'head');
+    if (!face) return 0;
+    target.copy(face.c).applyMatrix4(face.at.matrixWorld);
+  }
   const was = grip.position.clone();
-  grip.position.copy(grip.parent.worldToLocal(_from.lerp(_to, 0.5)));
-  const depth = deepestInto(lab, 'canary')?.depth ?? 0;
+  grip.position.copy(grip.parent.worldToLocal(target));
+  const hit = deepestInto(lab, 'canary');
   grip.position.copy(was);
   grip.updateWorldMatrix(true, true);
-  return depth;
+  return hit && (!head || hit.part === 'head') ? hit.depth : 0;
 }
 
 /** A point in the body as words: how deep, in which part, where along the weapon, and in which frame. */
@@ -125,7 +134,7 @@ function describeInto(into: Into): string {
 
 const cm = (metres: number) => `${(metres * 100).toFixed(1)} cm`;
 
-/** The legs (capsules round their bones, at their drawn radii) and the trunk (the anatomy's solids), in the world. */
+/** The legs (capsules round their bones, at their drawn radii) and the head, neck and trunk (the anatomy's solids), in the world. */
 function partsOf(lab: Lab): Part[] {
   const j = lab.joints;
   j.root.updateMatrixWorld(true);
@@ -142,7 +151,7 @@ function partsOf(lab: Lab): Part[] {
     const heel = j[`ankle${side}`].localToWorld(new Vec3(0, -FOOT.down, -FOOT.heel));
     parts.push({ name: `${left} foot`, depthAt: (point) => capsuleDepth(point, heel, toes, FOOT.radius * scale) });
   }
-  for (const solid of bodyShape(j).solids.filter((each) => each.name === 'belly' || each.name === 'chest')) {
+  for (const solid of bodyShape(j).solids.filter((each) => !each.name.startsWith('thigh'))) {
     const toSolid = solid.at.matrixWorld.clone().invert();
     const depthAt = (point: Vec3) => {
       _local.copy(point).applyMatrix4(toSolid).sub(solid.c);
