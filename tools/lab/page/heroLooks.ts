@@ -486,14 +486,29 @@ async function orbTurn(lab: Lab, canary: boolean): Promise<Report> {
     player.model.setGear?.(player.gear);
     await lab.step(12);
     const sky = root.getObjectByName('orb sky');
-    if (!sky || !sky.parent?.visible) throw new Error('missing worn Orb');
-    const initial = sky.rotation.y;
-    let error = 0;
+    const core = root.getObjectByName('orb core'), shell = root.getObjectByName('orb glass');
+    if (!(sky instanceof Mesh) || !(core instanceof Mesh) || !(shell instanceof Mesh)
+      || !sky.parent?.parent?.visible || sky.parent !== core.parent || sky.parent !== shell.parent)
+      throw new Error('missing worn Orb or its contents');
+    const glass = shell.material;
+    if (!(glass instanceof LitMaterial) || !glass.transparent || glass.depthWrite || !(glass.opacity > 0 && glass.opacity < 1))
+      throw new Error('Orb glass must be translucent');
+    const initial = sky.rotation.y, coreInitial = core.rotation.y;
+    let error = 0, radius = 0;
+    const vertex = new Vec3();
     for (let i = 0; i <= 60; i++) {
       if (i) await lab.step(4);
       if (canary) sky.rotation.y = initial;
-      const delta = sky.rotation.y - initial - i * Math.PI / 30;
-      error = Math.max(error, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+      for (const layer of [sky, core]) {
+        const phase = i * Math.PI / 30;
+        const delta = layer.rotation.y - (layer === sky ? initial + phase : coreInitial - phase);
+        error = Math.max(error, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+        // Both layers move in the glass's frame. Leave room for the shell's flat facets.
+        layer.updateMatrix();
+        const positions = layer.geometry.getAttribute('position');
+        for (let j = 0; j < positions.count; j++)
+          radius = Math.max(radius, vertex.fromBufferAttribute(positions, j).applyMatrix4(layer.matrix).length());
+      }
       if (i === 60) break;
       player.heroAsOne.pause();
       scene.add(root);
@@ -513,7 +528,8 @@ async function orbTurn(lab: Lab, canary: boolean): Promise<Report> {
       player.heroAsOne.resume();
     }
     if (canary ? error < 3 : error > 0.03) problems.push(canary ? 'missed frozen Orb' : 'irregular Orb turn');
-    return { text: `Orb, 60 pictures at 15 fps, maximum phase error ${error.toFixed(4)} rad`, problems, moments };
+    if (!(radius > 0 && radius < 0.064)) problems.push('Orb contents outside glass');
+    return { text: `Orb, 60 pictures at 15 fps, maximum phase error ${error.toFixed(4)} rad, contents within ${(radius * 1000).toFixed(1)} mm`, problems, moments };
   } finally {
     home?.add(root);
     player.heroAsOne.resume();
