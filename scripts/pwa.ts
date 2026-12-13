@@ -44,7 +44,7 @@ export function pwa(): Plugin {
         // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
         // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
         .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION && f !== SHARE
-          && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl') && !MUSIC.test(f)).sort();
+          && !f.startsWith('assets/gear-') && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl') && !MUSIC.test(f)).sort();
       const html = bundle['index.html'];
       const version = createHash('sha256').update(files.join('\n')).update(html && 'source' in html ? html.source : '').digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(version, files) });
@@ -123,10 +123,10 @@ async function file(req) {
   const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(req);
-  // Optional portraits, the WebGL2 fallback bundle and the music stay out of install downloads,
+  // Optional item sheets, portraits, the WebGL2 fallback bundle and the music stay out of install downloads,
   // but remain available offline once requested on a device that needs them (the music: once heard).
   const pathname = new URL(req.url).pathname;
-  const onDemand = pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl')
+  const onDemand = pathname.includes('/assets/gear-') || pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl')
     || ${MUSIC}.test(pathname);
   if (response.ok && onDemand) {
     const cache = await caches.open(CACHE);

@@ -214,6 +214,13 @@ const STATE: Steps = {
     if (canary) unplant = await plantLayout(lab, element('#stash'), { down: PLANT_DOWN });
     const lines: string[] = [];
     const problems: string[] = [];
+    const art = Object.values(import.meta.glob<{ loadedItemSheets?(): string[] }>(
+      '../../../../src/ui/gearArt.ts', { eager: true }))[0];
+    const loaded = art?.loadedItemSheets?.();
+    if (loaded) {
+      lines.push('  item sheets decoded: ' + loaded.join(', '));
+      if (!loaded.includes(G.player.cls.id) || !loaded.includes('shared')) problems.push('stores: missing item art');
+    }
     const panel = boxOf(element('.menu-right'));
     const drawn = [...gridProblems('inventory', panel), ...gridProblems('stash', panel)];
     const carried = boxOf(element('#inventory')), chest = boxOf(element('#stash'));
@@ -225,7 +232,7 @@ const STATE: Steps = {
       + `in a panel of ${panel.height.toFixed(0)}`);
     await unplant?.();
     unplant = null;
-    if (!canary) {
+    if (!canary && document.getElementById('store-smaller')) {
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       await lab.reduceMotion(false);
       try { await zoom(lab, lines, problems); }

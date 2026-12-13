@@ -1,31 +1,48 @@
-// Two transparent sheets for the inventory, tooltips and drag ghost. The original
-// SVG is still a fallback for new bases, a failed load or an unsupported format.
-import items from './itemAtlas.webp?url';
+// Resolve by base so a trade or inspection can also show another hero's gear.
+// The SVG remains available for new bases and offline cache misses.
+import mage from './gear-mage.webp?url';
+import ranger from './gear-ranger.webp?url';
+import warrior from './gear-warrior.webp?url';
+import shared from './gear-shared.webp?url';
 import heroes from './gearPortraits.webp?url';
 import { SCHOOLS } from '../data/schools';
 import type { Item, School } from '../types';
 
-const bases = [
-  'Sword', 'Axe', 'Mace', 'Greatsword', 'Greataxe', 'Maul',
-  'Shield', 'Buckler', 'Helm', 'Greathelm', 'Cuirass', 'Hauberk',
-  'Gauntlets', 'Hunting Bow', 'Recurve Bow', 'Longbow', 'Scout Cap', 'Trailcoat',
-  'Staff', 'Scepter', 'Wand', 'Rod', 'Spire', 'Orb',
-  'Tome', 'Focus', 'Codex', 'Lantern', 'Trail Charm', 'Bowguards',
-  'Hood', 'Circlet', 'Cowl', 'Crown', 'Mask', 'Gloves',
-  'Robes', 'Vestments', 'Mantle', 'Raiment', 'Garb', 'Wraps',
-  'Grips', 'Handguards', 'Amulet', 'Pendant', 'Talisman', 'Choker',
-  'Ring', 'Band', 'Signet', 'Loop',
+function atlas(url: string, columns: number, bases: string[]) {
+  return bases.map((base, i) => ({ base, url, x: (i % columns) * 144, y: Math.floor(i / columns) * 144 }));
+}
+
+const tiles = [
+  ...atlas(warrior, 5, [
+    'Sword', 'Axe', 'Mace', 'Greatsword', 'Greataxe',
+    'Maul', 'Shield', 'Buckler', 'Helm', 'Greathelm',
+    'Cuirass', 'Hauberk', 'Gauntlets',
+  ]),
+  ...atlas(ranger, 4, [
+    'Hunting Bow', 'Recurve Bow', 'Longbow', 'Scout Cap',
+    'Trailcoat', 'Trail Charm', 'Bowguards',
+  ]),
+  ...atlas(mage, 6, [
+    'Staff', 'Scepter', 'Wand', 'Rod', 'Spire', 'Orb',
+    'Tome', 'Focus', 'Codex', 'Lantern', 'Hood', 'Circlet',
+    'Cowl', 'Crown', 'Mask', 'Gloves', 'Robes', 'Vestments',
+    'Mantle', 'Raiment', 'Garb', 'Wraps',
+  ]),
+  ...atlas(shared, 5, [
+    'Grips', 'Handguards', 'Amulet', 'Pendant', 'Talisman',
+    'Choker', 'Ring', 'Band', 'Signet', 'Loop',
+  ]),
 ];
-// The staff, sceptre and open codex extend past a regular 144px cell.
-// Cut at the transparent gutters, then fit the whole item proportionally.
-const gutters: Record<number, number[]> = {
-  3: [0, 159, 303, 437, 585, 729, 864],
-  4: [0, 151, 273, 451, 572, 719, 864],
-};
-const offsets = new Map(bases.map((base, i) => [base, i]));
+const offsets = new Map(tiles.map(({ base }, i) => [base, i]));
 const portraits = ['mage', 'warrior', 'ranger'];
 const sheets = new Map<string, HTMLImageElement>();
 const cutouts = new Map<string, HTMLCanvasElement>();
+
+/** The lab checks the actual decoded item sheets, including those opened during warm-up. */
+export function loadedItemSheets(): string[] {
+  return Object.entries({ mage, ranger, warrior, shared })
+    .filter(([, url]) => sheets.get(url)?.naturalWidth).map(([name]) => name);
+}
 
 export function gearTag(item: Item): string {
   const i = offsets.get(item.base);
@@ -57,12 +74,12 @@ export function gearArt(svg: SVGSVGElement, wait: (loading: Promise<void>) => vo
   const portrait = svg.classList.contains('doll');
   if (!portrait && !svg.dataset.art) return;
   const i = portrait ? portraits.indexOf(svg.dataset.class ?? '') : Number(svg.dataset.art);
-  if (i < 0 || !Number.isInteger(i) || (!portrait && i >= bases.length)) return;
+  if (i < 0 || !Number.isInteger(i) || (!portrait && i >= tiles.length)) return;
   const school = svg.dataset.school as School | undefined;
   const key = (portrait ? 'portrait-' : 'item-') + i + (school ?? '');
   const ready = cutouts.get(key);
   if (ready) return { key, image: ready };
-  const url = portrait ? heroes : items;
+  const url = portrait ? heroes : tiles[i].url;
   let sheet = sheets.get(url);
   if (!sheet) {
     sheet = new Image();
@@ -89,12 +106,8 @@ export function gearArt(svg: SVGSVGElement, wait: (loading: Promise<void>) => vo
     c.fillStyle = fade;
     c.fillRect(0, 0, w, h);
   } else {
-    const row = Math.floor(i / 6), col = i % 6;
-    const x = gutters[row]?.[col] ?? col * w;
-    const width = (gutters[row]?.[col + 1] ?? (col + 1) * w) - x;
-    const fit = (w - 4) / Math.max(width, h);
-    c.drawImage(sheet, x + 0.5, row * h + 0.5, width - 1, h - 1,
-      (w - width * fit) / 2, (h - h * fit) / 2, width * fit, h * fit);
+    const { x, y } = tiles[i];
+    c.drawImage(sheet, x + 0.5, y + 0.5, w - 1, h - 1, 2, 2, w - 4, h - 4);
     if (school && SCHOOLS[school]) crystal(c, w, school);
   }
   cutouts.set(key, tile);
