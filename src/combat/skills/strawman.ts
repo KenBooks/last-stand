@@ -5,6 +5,7 @@
 // The scarecrow itself is entities/models/scarecrow.ts.
 import { Color, Geometry, Mesh, UnlitMaterial, Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
+import { scatter } from '../../fx/rangerWind';
 import { addEffect, shockwave } from '../../fx/effects';
 import { debris } from '../../fx/particles';
 import { sfx } from '../../core/audio';
@@ -126,6 +127,7 @@ const skill: InstantSkill = {
     lures.push(lure);
     const unlure = () => { const i = lures.indexOf(lure); if (i >= 0) lures.splice(i, 1); };
     const floor = groundHeight(pos.x, pos.z);
+    scatter('chaff', new Vec3(pos.x, floor, pos.z), 0xffb14a, 2.7);
     debris({ x: pos.x, y: floor, z: pos.z }, { count: 14, color: 0x4a3a28, speed: 3.5, size: 0.12, life: 0.9 });
     debris({ x: pos.x, y: floor + 0.8, z: pos.z }, { count: 10, color: STRAW, speed: 2.5, size: 0.07, life: 0.9 });
     // (how far it calls them from)

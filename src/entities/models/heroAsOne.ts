@@ -576,8 +576,8 @@ export class HeroAsOne {
     return this.built && !this.dirty && this.deferFrames === 0;
   }
 
-  /** Restores original hero pieces and takes the merged meshes out (used while the inventory or the stash is open,
-   *  for stowing and `StillAsOne`): their slots are kept, so the rebuild as it resumes merges only what changed. */
+  /** Restore original pieces for stowing and StillAsOne. Keep slots so that
+   *  resuming merges only the pieces that changed. */
   pause(): void {
     this.paused = true;
     this.deferFrames = 0;

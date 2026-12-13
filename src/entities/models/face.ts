@@ -91,6 +91,7 @@ export interface FaceShape {
   /** The shared facial features of the Mage and his alternate looks. */
   mageFeatures?: boolean;
   warriorFeatures?: boolean;
+  rangerFeatures?: boolean;
   /** how much closer (mm) the ears sit in against the side of the head (0 as most), set (even to 0) riding out over the
    *  head where it bulges under them: a lean head drawn in round the ear canal left a gap before them, and a full back of
    *  the skull swallowed their back halves (the mage) */
@@ -242,7 +243,7 @@ const BASE_FACES: Record<BaseFace, FaceShape> = {
       pz: [1.2, 1.3, 1.5, 1.75, 1.95, 2.1, 2.3, 2.45, 2.55, 2.65, 2.75, 2.75, 2.65, 2.5, 2.4, 2.2, 2.2], hollow: 0 } },
   // the ranger, after his reference sheet: younger and darker than the mage, his eyes brown and deep-set, his full beard
   // cut short (about 3 cm under the chin)
-  ranger: { jaw: 25.9, chin: -5.4, chinFwd: 1.1, brow: 1.4, cheek: 1.25, noseLen: 51, noseW: 17.5, nosePro: 1.1, hump: 0, noseRoot: 6, bridgeW: 7.5, lips: 1, long: 1.04, eyeOpen: 3, iris: [0.27, 0.17, 0.1], lidSoft: 4, eyeTilt: -0.3, lidUp: 1.25, lidLow: 1.03, eyeW: 14, lidFold: 5, gridEye: 1, beardDepth: 6, beardFull: 15, beardLine: 12, neckBack: -5, neckCol: [65, 62], beardUnder: -30,
+  ranger: { rangerFeatures: true, neckCords: 2.6, earThick: 4.3, earRound: 0.9, earScale: 1.04, jaw: 25.9, chin: -5.4, chinFwd: 1.1, brow: 1.4, cheek: 1.25, noseLen: 51, noseW: 17.5, nosePro: 1.1, hump: 0, noseRoot: 6, bridgeW: 7.5, lips: 1, long: 1.04, eyeOpen: 3.55, iris: [0.35, 0.24, 0.125], lidSoft: 4, eyeTilt: -0.3, lidUp: 1.25, lidLow: 1.03, eyeW: 14, lidFold: 5, gridEye: 1, beardDepth: 6, beardFull: 13, beardLine: 19, stacheCurve: 6, neckBack: -5, neckCol: [65, 62], beardUnder: -30,
     // (the mask and the broad shape fitted by least squares (tools/facelab/fit.mjs) to his reference sheet's head views
     // rebuilt in 3D (from 4.0 to 1.4 mm rms), started from the mage's; the eyes' lids and the grid over them the warrior's;
     // the nose shorter and broader, the eyes narrower, to the sheet's landmarks)
@@ -250,7 +251,7 @@ const BASE_FACES: Record<BaseFace, FaceShape> = {
     templeNarrow: -2.3,
     muzzleFwd: -35.2,
     browFwd: 3,
-    browDrop: 9.3,
+    browDrop: 7.8,
     lipFwd: 35.2,
     mask: { y: [-2, 8, 18, 30, 45, 60, 75, 90, 100, 110, 120, 132, 145, 160, 175, 190],
       front: [95, 95.4, 98.6, 101.4, 103.4, 103.3, 101.3, 97.8, 92.9, 91.6, 94.5, 98.8, 99.6, 96.8, 94, 80],
@@ -803,7 +804,7 @@ const BASE_LOOKS: Record<BaseFace, FaceLook> = {
   mage: { skin: [0.66, 0.495, 0.405], hair: [0.15, 0.085, 0.055], streak: [0.22, 0.13, 0.08], ao: 0.34, freckles: 0.32, beardHair: [0.055, 0.04, 0.032], eyeShade: 0.22, flush: 0.96, noseWarm: 0.24, lipGloss: 0.48, grey: 0, beard: 0, age: 0, folds: 0.1, brows: 0.76, hairDrop: 6, nape: 40, templeDrop: 6, cheekShade: 0.18, contour: 0.34, browArch: 0.54, pores: 0.32, lipTint: 0.93, lipColor: [0.62, 0.39, 0.35], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.47, browEven: 0.5, under: 0.12, browLift: 1.6, browY: -1.5, browIn: 15 },
   // (weathered from the outdoors, his hair and beard a dark brown; shaded and textured as the warrior's, which was tuned
   // against a photograph: the mage's plain look left his face flat and his eyes staring)
-  ranger: { skin: [0.72, 0.5, 0.38], hair: [0.1, 0.066, 0.045], streak: [0.22, 0.15, 0.1], ao: 0.55, beardHair: [0.16, 0.105, 0.072], eyeShade: 0.55, flush: 1.1, noseWarm: 0.1, lipGloss: 0.3, grey: 0.01, beard: 1, age: 0.45, brows: 1, hairDrop: 20, nape: 55, cheekShade: 0.5, beardClump: 1, contour: 0.7, browArch: 0.1, pores: 0.8, lipTint: 1.1, lipColor: [0.6, 0.38, 0.33], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.3, browEven: 1, under: 0.8, browLift: 2.5, browY: -5.5, browIn: 10, templeDrop: 22 },
+  ranger: { skin: [0.72, 0.5, 0.38], hair: [0.1, 0.066, 0.045], streak: [0.22, 0.15, 0.1], ao: 0.43, freckles: 0.26, beardHair: [0.13, 0.079, 0.048], eyeShade: 0.33, flush: 1.1, noseWarm: 0.1, lipGloss: 0.3, grey: 0.01, beard: 1, age: 0.45, brows: 1, hairDrop: 20, nape: 55, cheekShade: 0.5, beardClump: 1, contour: 0.48, browArch: 0.1, pores: 0.71, lipTint: 0.93, lipColor: [0.6, 0.38, 0.33], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.3, browEven: 1, under: 0.8, browLift: 2.5, browY: -5.5, browIn: 10, templeDrop: 22 },
 };
 
 /**
@@ -832,7 +833,7 @@ const VARIANTS = {
     L: { beard: 1, stubble: 0, beardClump: 1, hair: [0.3, 0.29, 0.27], streak: [0.5, 0.48, 0.45], beardHair: [0.36, 0.35, 0.33], grey: 0.25, age: 1.1, folds: 0.7, contour: 0.4, brows: 1 } },
   // a tracker: younger, his beard cut back to stubble, his hair cropped short
   'ranger-tracker': { base: 'ranger', F: { beardFull: 0, beardDepth: 0.8, beardLine: 22, beardUnder: -12 },
-    L: { stubble: 0.75, beardHair: [0.14, 0.095, 0.065], age: 0.3, hairDrop: 14, templeDrop: 16 } },
+    L: { stubble: 0.75, beardHair: [0.14, 0.095, 0.065], age: 0.3, hairDrop: 14, templeDrop: 16, fringe: 0.65, nape: 39 } },
   // an elder of the woods: greying, lined, his beard grown long
   'ranger-elder': { base: 'ranger', F: { beardFull: 22, beardUnder: -42 },
     L: { grey: 0.35, age: 1, folds: 0.6, hair: [0.22, 0.2, 0.18], streak: [0.45, 0.43, 0.4], beardHair: [0.3, 0.28, 0.26] } },
@@ -925,8 +926,11 @@ export function beardAt(ax: number, y: number, z: number, F: FaceShape, soft = 1
   const axm = ax / (F.mouthW ?? 1), my = mouthY(Math.min(axm, 24));
   // the cheek line: high at the sideburns, dropping across the cheek to the moustache
   const cheek = lerp(66, 112, sm(26, 58, ax)) - 8 * sm(40, 80, z) * sm(20, 50, ax);
-  const bl = cheek - (F.beardLine ?? 0) * sm(20, 45, ax);
+  const bl = cheek - (F.beardLine ?? 0) * sm(20, 45, ax)
+    - (F.rangerFeatures ? 6 * sm(24, 35, ax) * sm(60, 46, ax) : 0);
   let b = sm(bl + 3 * soft, bl - 6 * soft, y);
+  // A tapered sideburn bridges the gap between the cropped temple and cheek.
+  if (F.rangerFeatures) b = Math.max(b, sm(54, 66, ax) * sm(5, 18, z) * sm(48, 29, z) * sm(122, 103, y));
   // the moustache over the upper lip, clear of the nostrils
   const nb = 124 - F.noseLen + 4 - 5;
   // (a trimmed one follows the upper lip, curving down and thinning to the mouth's corners)
@@ -1121,7 +1125,7 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
         const shade = (1 - lo) * 0.07 * sm(top - 0.5, my + 0.5, yq) + 0.1 * sm(12, 22, axm) + lo * 0.1 * sm(bot + 3, bot + 0.5, yq);
         const k = 1 + (0.05 * mid - shade) * lipK;
         c[0] *= k; c[1] *= k; c[2] *= k; dh *= k;
-        if (!F.mageFeatures && !F.warriorFeatures) hh += lipK * 0.25 * Math.sin(x * 9 + Math.sin(yq * 2) * 0.6);
+        if (!F.mageFeatures && !F.warriorFeatures && !F.rangerFeatures) hh += lipK * 0.25 * Math.sin(x * 9 + Math.sin(yq * 2) * 0.6);
         rr -= lipK * (0.12 + 0.1 * lo + 0.06 * mid) * (L.lipGloss ?? 1);
       }
       // the line between the lips, darker into the corners
@@ -1154,7 +1158,7 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
         const lit = k * sm(-1, 2, out) * Math.exp(-((Math.max(0, out - 2) / 6) ** 2));
         c[0] *= 1 - shade * 0.08 + lit * 0.035; c[1] *= 1 - shade * 0.1 + lit * 0.035; c[2] *= 1 - shade * 0.1 + lit * 0.03; dh *= 1 - shade * 0.1 + lit * 0.035;
       }
-      if ((F.mageFeatures || F.warriorFeatures) && z > 40) {
+      if ((F.mageFeatures || F.warriorFeatures || F.rangerFeatures) && z > 40) {
         // Taper the groove between nose and lip. Small vertical furrows
         // break up the lower lip's highlight.
         const phil = G(x, yq - (my + 11), 0, 6) * face;
@@ -1169,7 +1173,7 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
       // --- the beard: dense short hairs growing down, lighter strands through it, stubble at its edge
       const taper = F.warriorFeatures && !F.beardFull
         ? 0.72 + 0.22 * sm(35, 6, yy) + 0.06 * sm(18, 36, ax) : 1;
-      const b = yy < 125 && z > -40 ? L.beard * taper * beardAt(ax, yy, z, F, 1.5 + 2.5 * (L.stubble ?? 0)) : 0;
+      const b = yy < 125 && z > -40 ? L.beard * taper * beardAt(ax, yy, z, F, (F.rangerFeatures ? 2.8 : 1.5) + 2.5 * (L.stubble ?? 0)) : 0;
       if (b > 0.005) {
         // (cropped short, the strokes are short too: long ones read as a full beard's strands)
         const st0 = L.stubble ?? 0, sy = lerp(0.12, 0.7, st0);
@@ -1197,18 +1201,25 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
           const fib = 0.55 * vnoise(ac / 0.25, al / 1.6, 0, 15) + 0.45 * vnoise(ac / 0.15, al / 0.9, 7.7, 16);
           const dn = clamp(dens * (0.75 + 0.5 * vnoise(arc / 4, yy / 5, 3.3, 17)), 0, 1);
           cover = lerp(cover0, clamp(dn * (0.35 + 1.3 * sm(0.3, 0.75, fib)), 0, 0.95), bc);
+          if (F.rangerFeatures) {
+            // Keep a continuous shadow under the hairs. Let the edge thin
+            // gradually across the cheek and break it up in small tufts.
+            const edge = sm(0.06, 0.86, b + (s2 - 0.5) * 0.19);
+            const clump = vnoise((ac + 0.7 * Math.sin(al * 0.52)) / 1.4, al / 5, 4, 22);
+            cover = lerp(cover, edge * (0.58 + 0.18 * fib + 0.36 * clump), 0.8 * (1 - st0));
+          }
           const shade = 1 - 0.12 * dn * bc;
           c[0] *= shade; c[1] *= shade; c[2] *= shade; dh *= shade;
           dk = lerp(dk, 0.92, bc);
         }
         const strand = sm(0.55, 0.8, s2);
-        const sk = 0.55 * (1 - 0.6 * st0);
+        const sk = (F.rangerFeatures ? 0.39 : 0.55) * (1 - 0.6 * st0);
         let hr = lerp(BH[0], L.streak[0], strand * sk) * dk, hg = lerp(BH[1], L.streak[1], strand * sk) * dk, hb = lerp(BH[2], L.streak[2], strand * sk) * dk;
         // (grey hairs stay grey whatever the colour picked)
         const greyed = L.grey > 0 && tnoise(tx * 0.5, ty * 0.05, w * 0.5, 11) > 1 - L.grey;
         if (greyed) { hr = 0.42; hg = 0.4; hb = 0.38; }
         (greyed ? mix : mixHair)(clamp(cover, 0, 0.97), hr, hg, hb);
-        hh += b * (s1 * 0.9 + s3 * 0.3); rr = lerp(rr, 0.8, clamp(cover, 0, 1));
+        hh += b * (F.rangerFeatures ? 0.56 : 1) * (s1 * 0.9 + s3 * 0.3); rr = lerp(rr, 0.8, clamp(cover, 0, 1));
       }
       // --- an old scar: a pale, shiny seam from the forehead down through the brow and over the cheekbone, sunk a little
       // with its edges raised, cutting the brow's and the beard's hairs
@@ -1252,7 +1263,7 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
         hh *= nk; rr = lerp(L.ao ? 0.88 : 0.6, rr, nk);
         // (and its colour the rig's neck's own by the seam)
         if (pk < 1) {
-          const grain = F.warriorFeatures ? throatGrain(x, yy, z) * sm(2, 10, yy - s) : 0;
+          const grain = F.warriorFeatures || F.rangerFeatures ? throatGrain(x, yy, z) * sm(2, 10, yy - s) : 0;
           for (let ch = 0; ch < 3; ch++) c[ch] = lerp(L.skin[ch] * PLAIN_SKIN * (1 + grain), c[ch], pk);
         }
         dh *= pk;

@@ -5,14 +5,14 @@
 // drawn (world/wall.ts): an arrow over it flies on. The ranger's
 // other skills: arrowRain.ts, quarryMark.ts, snarebloom.ts (an arrow of these that blooms into vines), strawman.ts.
 import {
-  AdditiveBlending, Color, DoubleSide, floats, Geometry, Mesh, Node, UnlitMaterial, Vec3,
+  Mesh, Node, Vec3,
 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { borrowProjectileMesh, spawnProjectile, type Projectile, type TrailOpts } from '../projectiles';
 import { hitEnemy } from '../damage';
 import type { Blow } from '../fling';
 import { addEffect } from '../../fx/effects';
-import { nearGlow } from '../../core/materials';
+import { flight, windLight as streakOf, scatter } from '../../fx/rangerWind';
 import { burst, debris, particles, col } from '../../fx/particles';
 import { sfx } from '../../core/audio';
 import { groundHeight } from '../../world/arena';
@@ -53,20 +53,8 @@ const GATE_DEPTH = 2, GATE_TOP = 4.5;
 /** an arrow's flight ends this far out whatever happens (m): past the furthest trees round the Thornwood */
 export const ARROW_EDGE = 62;
 
-/** a streak of light behind an arrow (a shaft is a few pixels from the top-down view, and a fast one is gone in two frames):
- *  two crossed strips along +z from its tail (z = -1, dark: it's added light) to its point (z = 0, bright), seen from any side */
-export const streakGeo = (() => {
-  const pos: number[] = [], col: number[] = [], w = 0.05;
-  for (const [ax, ay] of [[1, 0], [0, 1]]) {
-    const v = (sx: number, z: number) => [sx * w * ax, sx * w * ay, z];
-    for (const q of [v(-1, -1), v(1, -1), v(1, 0), v(-1, -1), v(1, 0), v(-1, 0)]) { pos.push(...q); const b = q[2] === 0 ? 1 : 0; col.push(b, b, b); }
-  }
-  const g = new Geometry();
-  g.setAttribute('position', floats(pos, 3)); g.setAttribute('color', floats(col, 3));
-  return g;
-})();
-const streakOf = (color: number, k: number, opacity = 1) => nearGlow(new UnlitMaterial({ color: new Color(color).multiplyScalar(k), vertexColors: true, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-export const streakMat = streakOf(0xe6efc4, 2.2);
+export const streakGeo = flight;
+export const streakMat = streakOf(0xb7ecdf, 1.64);
 
 /** The angle above level (the lower of the two arcs) that takes an arrow at `v` from `from` through `target`, the point
  *  aimed at (`y` its height over the floor under it): the floor, a log, a foe's head, whatever was under the aim (aimed at
@@ -376,11 +364,11 @@ const drawnTo = new WeakMap<Player, number>();
  * full. (Glow particles fade out within 3.5 m of the camera, so through the eyes they showed nothing; a star of light
  * on the head and bursts of glints as it came to full read as a bright spark.)
  */
-function drawGlint(player: Player, k: number): void {
+function drawGlint(player: Player, k: number, color: number): void {
   const was = drawnTo.get(player) ?? 0;
   drawnTo.set(player, k);
   if (k < FULL_DRAW) return;
-  glintMotes(player);
+  glintMotes(player, color);
   if (was < FULL_DRAW && player.local) sfx.bowReady();
 }
 
@@ -421,7 +409,7 @@ export const SHORT_DRAW = 'less drawn short';
  *  the arrow's, `pierce` a shot through foes). */
 export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.22, pierce = false): void {
   previewShot(player, def, k, radius, pierce);
-  drawGlint(player, k);
+  drawGlint(player, k, def.impl === 'snarebloom' ? 0xb4ff68 : def.missiles > 1 ? 0x60ffcd : GLINT);
   drawSound(player, def, k);
 }
 
@@ -451,9 +439,12 @@ export function looseArrow(
   const mesh = borrowProjectileMesh(arrowGeometry(), arrowMat, 'projectile');
   mesh.scale.setScalar(1);
   mesh.quaternion.setFromUnitVectors(FWD, dir);
-  return spawnProjectile({
+  const fan = def.missiles > 1;
+  const tint = hooks.trail ? 0xb4ff68 : fan ? 0x60ffcd : GLINT;
+  const shot = spawnProjectile({
     pos: from.origin, dir, speed: from.v, radius: 0.22, life: 4, mesh, pooledMesh: true, color: 0xd3bf8d, swept: true, level: true, point: ARROW / 2, tip: ARROW / 2, tick: fly, edge: ARROW_EDGE, onProp: arrowProp, by: player, judged,
-    trail: hooks.trail,
+    trail: hooks.trail ?? { color: tint, colorEnd: fan ? 0x297268 : 0x9b6030, intensity: 0.8,
+      size: fan ? 0.066 : 0.092, rate: fan ? 22 : 48, life: 0.19 },
     onHit(enemy, proj) {
       intoFoe(enemy as Enemy, proj.pos, proj.vel);
       // (one that strikes the head is a headshot, always a critical hit: #750)
@@ -461,10 +452,35 @@ export function looseArrow(
       at: proj.pos,
         from: { x: proj.pos.x - proj.vel.x, z: proj.pos.z - proj.vel.z }, flight: proj.vel,
         blow: arrowBlow(enemy as Enemy, proj.pos, proj.vel, 0.9) });
-      burst(proj.pos, { count: 6, color: 0xd3bf8d, speed: 2, life: 0.2, size: 0.07 });
+      scatter('strike', proj.pos, tint, fan ? 0.47 : 0.69);
+      burst(proj.pos, { count: 4, color: tint, speed: 2, life: 0.2, size: 0.07 });
       sfx.arrowHit(0.6 + 0.4 * pull);
       hooks.onHit?.(enemy as Enemy, proj);
     },
+  });
+  wake(shot, from.origin, tint, fan ? 0.58 : 0.84, fan ? 3.7 : 2.65, 0.115);
+  return shot;
+}
+
+/** Follow the live flight, then fade in place without following a recycled mesh. */
+function wake(pr: Projectile, origin: Vec3, tint: number, width: number, length: number, fade: number) {
+  const mat = streakOf(tint, width > 1 ? 1.8 : 1.25), trace = new Mesh(streakGeo, mat), from = origin.clone();
+  trace.visible = false;
+  trace.frustumCulled = false;
+  G.scene.add(trace);
+  let gone = 0;
+  addEffect({
+    update(dt) {
+      if (pr.alive) {
+        _d.copy(pr.pos).addScaledVector(_e.copy(pr.vel).normalize(), ARROW / 2);
+        trace.position.copy(_d); trace.quaternion.setFromUnitVectors(FWD, _e);
+        trace.scale.set(width, width, Math.min(length, _d.distanceTo(from)));
+        trace.visible = true;
+      } else gone += dt;
+      mat.opacity = Math.max(0, 1 - gone / fade);
+      return gone < fade;
+    },
+    dispose() { G.scene.remove(trace); mat.dispose(); },
   });
 }
 
@@ -509,7 +525,7 @@ export const piercingShot: InstantSkill = {
   },
   charging(player, def, k) {
     previewShot(player, def as BowDef, k, 0.24, true);
-    drawGlint(player, k);
+    drawGlint(player, k, 0xff8c41);
     drawSound(player, def as BowDef, k);
   },
   cast(player, rawDef, target, power) {
@@ -533,27 +549,14 @@ export const piercingShot: InstantSkill = {
           head: proj.onHead, at: proj.pos,
           from: { x: proj.pos.x - proj.vel.x, z: proj.pos.z - proj.vel.z }, flight: proj.vel,
           blow: arrowBlow(enemy as Enemy, proj.pos, proj.vel, full ? 1.3 : 1) });
-        burst(proj.pos, { count: 8, color: 0xd3bf8d, speed: 2.4, life: 0.22, size: 0.07 });
+        scatter('strike', proj.pos, 0xff924b, full ? 1.16 : 0.66);
+        burst(proj.pos, { count: 8, color: 0xffcb8d, speed: 2.4, life: 0.22, size: 0.07 });
         debris(proj.pos, { count: 3, color: 0x6a4a2a, speed: 2, size: 0.05, life: 0.5 });
         sfx.arrowHit(full ? 1.3 : 0.7 + 0.4 * pull, true);
       },
     });
     // its line through the pack, a streak behind the arrow from the bow, fading once it's down
-    const mat = streakOf(GLINT, full ? 1.6 : 0.9), trace = new Mesh(streakGeo, mat), from = origin.clone();
-    trace.frustumCulled = false; G.scene.add(trace);
-    let gone = 0;
-    addEffect({
-      update(dt) {
-        if (pr.alive) {
-          _d.copy(pr.pos).addScaledVector(_e.copy(pr.vel).normalize(), ARROW / 2);
-          trace.position.copy(_d); trace.quaternion.setFromUnitVectors(FWD, _e);
-          trace.scale.set(full ? 1.4 : 1, full ? 1.4 : 1, Math.min(TRACE, _d.distanceTo(from)));
-        } else gone += dt;
-        mat.opacity = 1 - gone / TRACE_FADE;
-        return gone < TRACE_FADE;
-      },
-      dispose() { G.scene.remove(trace); mat.dispose(); },
-    });
+    wake(pr, origin, 0xffac5e, full ? 1.54 : 1, TRACE, TRACE_FADE);
     sfx.lancewood(pull, full);
     reloadSound(player, def.castTime);
   },

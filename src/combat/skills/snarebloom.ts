@@ -14,6 +14,7 @@
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { rootEnemy } from '../damage';
+import { scatter } from '../../fx/rangerWind';
 import { addEffect } from '../../fx/effects';
 import { burst, debris, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
@@ -118,6 +119,7 @@ function spokes(x: number, z: number, radius: number, hold: number): void {
  *  own (the foes', and a partner caught in it told to his game). */
 export function bloom(player: Player, def: Def, x: number, z: number, power: number): void {
   const y = groundHeight(x, z), at = new Vec3(x, y, z);
+  scatter('bloom', at, 0x9ef565, def.radius);
   spokes(x, z, def.radius, snareTime(def, power));
   burst(new Vec3(x, y + 0.3, z), { count: 16, color: SAP, speed: 4, life: 0.45, size: 0.14 });
   debris(at, { count: 14, speed: 3.2 });
