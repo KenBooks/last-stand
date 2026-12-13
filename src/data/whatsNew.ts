@@ -80,4 +80,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1321 Turn any curio in your house by dragging it; smoother spot cards',
   '2026-12-13 1411 Health and energy swirl in glass orbs as you move and turn',
   '2026-12-13 1414 The camera glides between curios and back like a film camera',
+  '2026-12-13 1415 Zoom your inventory and stash with +, − or Ctrl and the wheel',
+  '2026-12-13 1416 Pause has clearer controls, guide sections and frame time bars',
 ];
