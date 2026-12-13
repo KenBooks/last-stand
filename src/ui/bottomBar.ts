@@ -6,10 +6,10 @@
 // writes it as before, and the panels here follow it each frame (its bars' widths, words and low health, whether it
 // shows: the lobby's practice and the watching bar hide it by the page's own rules). A fill's width eases as the
 // page's did (`transition`), and low health pulses. With the bag open on a desktop (`#hud.bag`, main's #1041) it's
-// the bag's key bar: it stands in the room the bag's panel leaves, its bars narrowed to leave the keys room, a chevron
+// the bag's key bar: it stands in the room the bag's panel leaves, its whole row scaled to fit, a chevron
 // beside the keys opens the skill book over them (`bagBook.ts`), and its slots take the clicks and drags the loadout's
 // own key bar takes (`loadoutEditor.ts` listens on the page's `#hotbar`; `kit/forward.ts` tells it). Its look, the
-// sculpted orbs, rails and slot frames: `docs/agents/ui-bar.md`. Its parts: a bar (`barMeter.ts`), the chevron
+// sculpted orbs, fern sprays and slot frames: `docs/agents/ui-bar.md`. Its parts: a bar (`barMeter.ts`), the chevron
 // (`barToggle.ts`), the room the bag leaves it and its bars' widths (`barRoom.ts`).
 import { Panel, onFrame, type Scaled } from './kit/panel';
 import { standIn } from './kit/press';
@@ -25,16 +25,16 @@ import {
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
 import { cachedId } from './domCache';
-import { ORB, ORB_FOOT, ORB_SPHERE } from './barPieces.ts';
+import { ORB_FOOT } from './barPieces.ts';
 import { piecesAhead } from './barPiecesAhead';
 import { SculptedPictures } from './barSculptArt';
 import { kitFrame, paintWhole } from './kit/kitCounts';
 import {
-  DESKTOP, KEYS_OVER, NARROW, TOGGLE, TOUCH, followBar, makeBar, orbCentred, sideWide, type BarFit,
+  DESKTOP, KEYS_OVER, TOGGLE, TOUCH, followBar, makeBar, orbCentred, sideWide, type BarFit,
   type Centred, type DrawnBar,
 } from './barMeter';
 import { followToggle, makeToggle, type Toggle } from './barToggle';
-import { BAR_ASIDE, barFit, barWidth, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
+import { BAR_ASIDE, barFit, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
 import { statusRowOver } from './statusRowAt';
 import { BAR_ORNAMENTS } from './barPlants';
 
@@ -61,9 +61,6 @@ interface Pair {
 interface Drawn {
   touch: boolean;
   root: Panel;
-  /** the bars at every width they stand at here, by width: as the window leaves them, and beside the open bag
-   *  (`follow`). All are kept made and painted, one shown: opening the bag changes which, and makes nothing. */
-  pairs: Map<number, Pair>;
   /** the pair shown, and its bars */
   shown: Pair;
   life: DrawnBar;
@@ -105,20 +102,6 @@ function makePair(lifeAt: Panel, energyAt: Panel, fit: BarFit, touch: boolean, a
   return { w: fit.w, life, energy, pictures, glassOff: 0 };
 }
 
-/** A pair of the desktop's put out of the row, or back: out of it its pictures stay painted (`paintedUnshown`),
- *  so shown again it paints nothing. */
-function parkPair(pair: Pair, parked: boolean): void {
-  pair.life.whole.show(!parked);
-  pair.energy.whole.show(!parked);
-}
-
-/** A pair's panels taken away. */
-function removePair(pair: Pair): void {
-  pair.life.whole.remove();
-  pair.energy.whole.remove();
-  pair.pictures.clear();
-}
-
 /** The page's bars stand for `pair`'s from now on. */
 function standForBars(pair: Pair): void {
   for (const bar of [pair.life, pair.energy]) {
@@ -127,35 +110,7 @@ function standForBars(pair: Pair): void {
   }
 }
 
-/** `pair` is the one shown from now on, the one shown before parked. */
-function showPair(d: Drawn, pair: Pair): void {
-  if (d.shown === pair) return;
-  if (!d.shown.life.whole.gone) parkPair(d.shown, true);
-  parkPair(pair, false);
-  d.shown = pair;
-  d.life = pair.life;
-  d.energy = pair.energy;
-  standForBars(pair);
-}
-
-/** The desktop's bars kept at each of `widths` and no other: a width new to it made, parked, in the sides' rooms
- *  (its pictures painted over the frames after, out of sight), one no longer stood at taken away. */
-function keepPairs(d: Drawn, widths: number[]): void {
-  for (const w of widths) {
-    if (d.pairs.has(w)) continue;
-    const pair = makePair(d.lifeAt, d.energyAt, { ...DESKTOP, w }, false, true);
-    parkPair(pair, true);
-    d.pairs.set(w, pair);
-  }
-  for (const [w, pair] of d.pairs) {
-    if (widths.includes(w)) continue;
-    d.pairs.delete(w);
-    removePair(pair);
-  }
-}
-
-/** The bottom bar made for the desktop or for touch, standing for the page's `#bottombar`; its bars `w` wide (on
- *  the desktop the first of the widths it keeps: `keepPairs`). `ahead`: made out of sight. */
+/** One pair at all desktop widths. Beside the bag, scale the entire row as a unit. */
 function make(touch: boolean, w: number, ahead: boolean): Drawn {
   const scaled: Scaled = touch ? 'touch' : 'bar';
   const fit = touch ? { ...TOUCH, w } : { ...DESKTOP, w };
@@ -196,7 +151,7 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
   const chevron = document.getElementById('bb-toggle');
   if (chevron && toggle) standIn(chevron, toggle.panel);
   return {
-    touch, root, pairs: new Map([[w, pair]]), shown: pair, life: pair.life, energy: pair.energy, lifeAt, energyAt,
+    touch, root, shown: pair, life: pair.life, energy: pair.energy, lifeAt, energyAt,
     hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt, over,
   };
 }
@@ -269,28 +224,6 @@ let wasShown = false;
 /** how often the bar out of sight is brought up to the page's (frames): what changed meanwhile (a skill bound, a
  *  value) is painted before it shows, a few pictures a frame */
 const HIDDEN_EVERY = 20;
-/** the other width the desktop's bars stand at (beside the bag while it's shut, the window's own while it's open),
- *  and for how many frames it has been that: its bars are made once it's been steady `AHEAD_AFTER` frames, so a
- *  window dragged to a new size makes the bars shown alone a frame */
-const ahead = { w: 0, frames: 0 };
-const AHEAD_AFTER = 6;
-
-/** The widths the desktop's bars are kept at: `shown`, and `other` (0: none) once it's made or has been steady. */
-function widthsKept(d: Drawn | null, shown: number, other: number): number[] {
-  if (other !== ahead.w) {
-    ahead.w = other;
-    ahead.frames = 0;
-  }
-  ahead.frames++;
-  if (!other || other === shown) return [shown];
-  return d?.pairs.has(other) || ahead.frames > AHEAD_AFTER ? [shown, other] : [shown];
-}
-
-/** The bottom bar brought up to the page's each frame: made for the desktop or touch ahead of its first show, its
- *  pictures painted out of sight, and shown as the page's is. On the desktop its bars are kept at both widths they
- *  stand at, the window's own and beside the open bag, so neither its showing nor the bag's opening makes or
- *  paints anything: from play, a frame of 132 ms as it first showed, and the owner's aim of no more than 1 ms to
- *  show it (`lab barshow` counts what the bar's tick sends and paints in each such frame). */
 function follow(): void {
   const page = cachedId('bottombar');
   if (!page) return;
@@ -305,15 +238,11 @@ function follow(): void {
   // `Sheet(menu)` mutated panels triggered a full synchronous Rust Taffy layout in the middle of `beginFrame()`)
   const room = touch ? 0 : roomNow(aside);
   // (in a row too narrow for its keys and both orbs the whole bar is drawn smaller, never without them)
-  const fit = touch ? 1 : barFit(aside, room);
+  const roomFit = touch ? 1 : barFit(aside, room);
+  const fit = roomFit || 1;
   barFitIs(fit);
-  const plain = touch ? touchBarWidth() : barWidth(false, 0);
-  const beside = !touch && (aside || room > 0) ? barWidth(true, room) : null;
-  const wanted = aside && beside !== null ? beside : plain;
-  // (a bar too narrow to draw is made at the least and left out of the row: the keys keep the middle)
-  const bare = !touch && (wanted < NARROW.bare || BAR_ASIDE.orbsOff);
-  const least = (w: number): number => (touch ? w : Math.max(w, NARROW.bare));
-  const width = least(wanted);
+  const width = touch ? touchBarWidth() : DESKTOP.w;
+  const bare = !touch && (!roomFit || BAR_ASIDE.orbsOff);
   const late = BAR_ORNAMENTS.late;
   if (drawn && (drawn.touch !== touch || (touch && drawn.shown.w !== width) || (late && !shows))) {
     drawn.root.remove();
@@ -322,16 +251,8 @@ function follow(): void {
   if (late && !shows) return;
   drawn ??= make(touch, width, !shows);
   const d = drawn;
-  if (!touch) {
-    const other = aside ? least(plain) : beside === null ? 0 : least(beside);
-    keepPairs(d, widthsKept(d, width, late ? 0 : other));
-    showPair(d, d.pairs.get(width)!);
-  }
-  for (const pair of d.pairs.values()) {
-    pair.pictures.ahead = !shows || pair !== d.shown;
-    // (a piece made since is shown in the frame it comes, the bar in sight or not)
-    pair.pictures.follow();
-  }
+  d.shown.pictures.ahead = !shows;
+  d.shown.pictures.follow();
   d.root.show(shows && !BAR_ORNAMENTS.hidden);
   // (shown anew with something of it still to paint (a width made this frame, a piece just come): all of it in this
   // frame, or the bar stood in pieces as it came)
@@ -352,11 +273,9 @@ function follow(): void {
     d.lifeAt.show(!bare);
     d.energyAt.show(!bare);
   }
-  for (const pair of d.pairs.values()) {
-    followBar(pair.life);
-    followBar(pair.energy);
-    plantGlass(pair);
-  }
+  followBar(d.life);
+  followBar(d.energy);
+  plantGlass(d.shown);
   const bar = cachedId('hotbar');
   if (d.hotbar && d.spacer && bar) {
     followHotbar(d.hotbar, bar);
@@ -388,19 +307,15 @@ export function drawnShares(): { life: number; energy: number } | null {
   if (!drawn?.root.seen) return null;
   const share = (bar: DrawnBar): number => {
     // (an orb alone: how high its liquid stands in its sphere)
-    if (bar.orbsOnly) {
-      const level = bar.level?.rect();
-      const orb = bar.level?.parent?.rect();
-      if (!level || !orb) return 0;
-      const scale = orb.w / ORB;
-      return level.h / scale / (ORB_SPHERE * 2);
+    if (bar.orb) {
+      const level = bar.fillClip.rect();
+      const glass = bar.well.rect();
+      return level && glass?.h ? level.h / glass.h : 0;
     }
     const fill = bar.fillClip.rect();
     const whole = bar.well.rect();
     if (!fill || !whole) return 0;
-    // (of what the orb leaves: `drawnWidth`)
-    const tucked = bar.tucked * (whole.w / bar.inner.w);
-    return fill.w > 0 ? (fill.w - tucked) / (whole.w - tucked) : 0;
+    return whole.w ? fill.w / whole.w : 0;
   };
   return { life: share(drawn.life), energy: share(drawn.energy) };
 }
@@ -431,6 +346,13 @@ export function barOrnaments(): Centred[] {
 /** The bar's tick and its root panel (none until it's made), for the lab's count of the bar's own work in a frame
  *  (`tools/lab/page/barWork.ts`). */
 export { follow as barTick };
+/** The lab watches the two independent displacements through actual changes of direction. */
+export function barWaves(): number[] {
+  if (!drawn?.root.seen || !drawn.life.orb || !drawn.energy.orb) return [];
+  const a = drawn.life.orb.motion, b = drawn.energy.orb.motion;
+  return [a.roll.height, a.pitch.height, b.roll.height, b.pitch.height];
+}
+
 export const barRoot = (): Panel | null => drawn?.root ?? null;
 
 /** The bottom bar drawn by the engine from now on, the page's kept out of sight. */

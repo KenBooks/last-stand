@@ -2,9 +2,11 @@
 // frame (`slotSculpt.ts`) lit, and each orb's glass in its layers (`sculpt/glass.ts`), made at the screen's own
 // pixels. Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes
 // them for the game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
+import { WAVE, EDDY, waterSheet } from './sculpt/orbWater.ts';
+import { fernFrame } from './fernFrame.ts';
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem } from './barSculpt.ts';
 import {
-  BLOOD, TIDE, emptySphere, liquidSphere, liquidSurface, sphereShine, type GlassHue,
+  BLOOD, TIDE, crown, emptySphere, liquidSphere, liquidSurface, sphereShine, type GlassHue,
 } from './sculpt/glass.ts';
 import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
@@ -12,14 +14,11 @@ import {
 import { mirrored, type Relief } from './sculpt/relief.ts';
 import { sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
 
-/** An orb's box (px of the HUD): the bar's row is as tall. It was 104 with a framed tray round the slots (from the
- *  owner, of that bar: "it looks good, but its too big", "remove double border... and just have one, skills...
- *  adjust orb sizes accordingly"): the slots' own frames are the row now, and the orbs, their rails and the bars'
- *  glass are sized to it, every measure below drawn at 104 and brought down by `sized`. */
-export const ORB = 90;
+/** Room for the exposed glass, its cradle and the small tip below it. */
+export const ORB = 120;
 const DRAWN = 104;
-/** `px` of the bar as it was drawn (an orb's box 104), at the size it is now. */
-export const sized = (px: number): number => (px * ORB) / DRAWN;
+/** The older framed orb in bar-art and the bag chevron use the original 90 px scale. */
+export const sized = (px: number): number => (px * 90) / DRAWN;
 /** px of the HUD to a px of the orbs' sculpted art, and to one of the slots' frame (which keeps its size) */
 export const SCULPT = sized(0.9);
 const SLOT_SCULPT = 0.9;
@@ -27,20 +26,20 @@ const SLOT_SCULPT = 0.9;
 const FINE = 2;
 
 /** an orb's glass's radius and the glass's foot over its box's */
-export const ORB_SPHERE = ORB_FORM.glass * SCULPT;
+export const ORB_SPHERE = 56;
 export const ORB_FOOT = ORB / 2 - ORB_SPHERE;
 /** how tall the liquid's top shows in an orb, of how wide it is there: seen from a little above */
 export const SURFACE_TILT = 0.2;
 /** how far an orb's fan of leaves reaches past its box */
-export const FAN_OUT = sized(26);
+export const FAN_OUT = 52;
 /** how far an orb's piece reaches under its box: the fan's lowest leaves and their shadow */
 const FAN_UNDER = sized(16);
 /** An orb's piece with a bar beside it: its box, the orb's middle (`cx` from its outer end, the health's left;
  *  `cy` from its top). Past the orb its rails run straight to the piece's end, the drop under the lower one whole
  *  inside it. */
 export const ORB_PIECE = { w: sized(200), h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
-/** An orb's piece alone (a narrow window's: no bar, no drop): a short neck of its rails to the first slot's frame. */
-export const NECK_PIECE = { w: FAN_OUT + ORB, h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
+/** The two fronds and cradle. The glass is drawn separately. */
+export const NECK_PIECE = { w: FAN_OUT + ORB, h: ORB, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The rails' rows in an orb's piece, from its top: the upper with its shadow on the glass under it, the lower with
  *  its shadow on the ground. A bar's rails are these rows of the piece's last column, drawn along it. */
 export const RAILS = {
@@ -67,7 +66,7 @@ export const USUAL_SLOTS: readonly number[] = [6, 1];
 export type Side = 'L' | 'R';
 /** A piece with a side: an orb's metalwork with a bar beside it or alone, and its glass's layers (empty, its liquid
  *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
-export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine';
+export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'crown' | 'waves' | 'eddy';
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
 export type SlotsName = `slots${string}`;
 /** A piece's name: a sided one's kind and side, or the slots' frame. */
@@ -104,7 +103,10 @@ interface Size { w: number; h: number }
 type Forms = (w: number, h: number, k: number) => Relief;
 
 const METAL_LOOKS: Readonly<Record<number, Look>> = {
-  [METAL.gold]: GOLD, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
+  [METAL.gold]: {
+    ...GOLD, key: 1.58, bounce: 0.39, room: 0.14, gloss: 1.35,
+    ramp: [[0, 9, 3, 1], [0.32, 63, 27, 5], [0.54, 170, 86, 19], [0.74, 250, 176, 60], [1, 255, 241, 191]],
+  }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
 };
 
 /** `forms` lit as a picture `box` px of the HUD at `ratio` pixels a px, mirrored for the energy's side; `sculpt`
@@ -141,6 +143,7 @@ function glass(kind: SidedKind, ratio: number, side: Side): Piece {
   const hue: GlassHue = side === 'L' ? BLOOD : TIDE;
   let pixels: Uint8ClampedArray;
   if (kind === 'empty') pixels = emptySphere(size, hue);
+  else if (kind === 'crown') pixels = crown(size, hue);
   else if (kind === 'shine') pixels = sphereShine(size, hue);
   else if (kind === 'plain') pixels = liquidSphere(size, hue);
   else pixels = liquidSphere(size, hue, emblem(size, side));
@@ -166,6 +169,10 @@ function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
 export function pieceSize(name: PieceName): Size {
   const part = sided(name);
   if (!part) return slotsBox(slotsOf(name) ?? [1]);
+  if (part.kind === 'waves' || part.kind === 'eddy') {
+    const plan = part.kind === 'waves' ? WAVE : EDDY;
+    return { w: plan.w * plan.cols, h: plan.h * plan.rows };
+  }
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
@@ -180,7 +187,12 @@ export function sculptPiece(name: PieceName, ratio: number): Piece {
     const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
     return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT);
   }
+  if (part.kind === 'waves' || part.kind === 'eddy') return waterSheet(part.kind === 'waves', part.side === 'L', ratio);
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
-  if (part.kind === 'neck') return orb(NECK_PIECE, ratio, part.side, true);
+  if (part.kind === 'neck') {
+    const { cx, cy } = NECK_PIECE;
+    return metal(NECK_PIECE, ratio, part.side,
+      (w, h, k) => fernFrame(w, h, k, cx, cy), 1);
+  }
   return glass(part.kind, ratio, part.side);
 }

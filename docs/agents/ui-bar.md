@@ -1,5 +1,24 @@
 # The bottom bar's look
 
+## The fern frame (C3)
+
+Use the reference with two gold fern sprays outside **each** glass, open glass at the top,
+a forked gold cradle below, one straight thin frame around all six skills, and the
+draught on its own linked by a gold stud. `fernFrame.ts` sculpts one side. Mirror
+the relief before lighting the other. Keep the ground, keys and faces at the same
+offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
+including beside the bag. Touch keeps its two compact meters.
+
+`orbMotion.ts` tracks each orb's velocity and fill history on game time. Project the
+**change** of world velocity onto the view axes. Turning the camera while stationary
+should leave both orbs alone. `sculpt/orbWater.ts` makes the shapes in a worker.
+`Panel.pictureTile` selects the slope and surge with UVs, so turning needs no new
+painting. A positive roll lifts the right edge (screen y decreases). `lab barshow
+--liquid --film` reverses strafe, goes forward, stops and records both glasses.
+Compare warmed CPU tick times with reduced motion on and off. This doesn't time the GPU.
+
+## Earlier rail and emblem design
+
 The run's bottom bar (`src/ui/bottomBar.ts`, its skills' row `hotbarPanel.ts`): the health's orb and bar, the
 skills' slots joined in one frame (the potion's tied to it by a wire), the energy's bar and orb, one piece of dark
 iron and gold from end to

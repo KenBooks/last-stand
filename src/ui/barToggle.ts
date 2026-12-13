@@ -1,7 +1,6 @@
 // The chevron beside the bottom bar's keys with the bag open (`bottomBar.ts`, `#hud.bag #bb-toggle`): it opens the
-// skill book over the keys (`bagBook.ts`). It stands on the energy's own rails, run on under it over a dark plate
-// (`makeMetal` in `barMeter.ts`), its arrow painted ahead of the bag's opening and its glow beckoning while the book
-// is shut.
+// skill book over the keys (`bagBook.ts`). It stands on a dark plate. Its arrow is painted ahead
+// of the bag's opening and its glow beckons while the book is shut.
 import { Panel } from './kit/panel';
 import { pressable, type PressState } from './kit/press';
 import { HIGHLIGHT, alpha } from './kit/theme';
@@ -48,8 +47,8 @@ export function makeToggle(row: Panel, room: Panel): Toggle {
   const panel = new Panel(row, {
     position: 'absolute', inset: [(ORB - BAR_TALL) / 2, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
-    padding: [0, 0, 0, TOGGLE.lapped],
-  });
+    padding: [0, 0, 0, TOGGLE.lapped], border: 1,
+  }, { fill: ['#282322', '#0b0909'], border: '#a58655', radius: 5 });
   // (between the rails: brighter under the mouse, and the glow that beckons)
   const between: PanelStyle = { position: 'absolute', inset: [3, 0, 3, TOGGLE.lapped] };
   const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0 });

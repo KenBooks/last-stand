@@ -33,14 +33,10 @@ const BEVEL = SLOT_FRAME;
  *  middle, clear of the frame's round corners), and its own corners. What lies under the row (the energy's rails,
  *  run on under the potion's slot for the chevron) showed as specks in the hairline between the moulding's soft
  *  inner edge and a slot's face, and at a face's round corners. */
-const GROUND = { inset: 3, radius: 3, fill: '#000' };
 if (BEVEL !== SLOT + MOULDING * 2) throw new Error(`a slot of ${SLOT} px doesn't fill its frame of ${BEVEL}`);
-/** the key's tab under a slot, over the bevel's foot by `over` (its letter stood in the slot's corner before), and
- *  how far it hangs under the frame: the row keeps as much over the frames, so they stand on its middle */
-const TAB = { h: 14, w: 22, over: 7 };
-const HANG = TAB.h - TAB.over;
-const TAB_FILL: [string, string] = ['#2a221c', '#0d0a08'];
-const TAB_LINE = '#b8894a';
+/** Lower the strip a little to meet the swept branches at the base of each orb. */
+const HANG = (ORB - BEVEL) / 2 + 6;
+const GROUND = { inset: 3.5, radius: 5, fill: '#050405' };
 /** a cast's glow round its slot (`.slot.active`'s `0 0 12px rgba($highlight, .6)`) */
 const CAST_GLOW = { blur: 12, color: 'rgba(240,200,96,.6)' };
 const COOLDOWN = 'rgba(0,0,0,.78)';
@@ -48,7 +44,7 @@ const SECONDS: TextStyle = {
   face: 'display', size: 20, weight: 700, color: '#fff', shadows: [{ x: 0, y: 0, blur: 4, color: '#000' }],
 };
 const KEY: TextStyle = {
-  face: 'body', size: 13, weight: 700, color: '#f6e4b4',
+  face: 'display', size: 13, weight: 700, color: '#fff1cd',
   shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' }],
 };
 
@@ -97,7 +93,7 @@ export function makeHotbar(parent: Panel): Hotbar {
   // (as much room over the frame as the keys' tabs hang under it: the frame on the row's middle, the bars'; the
   // slots a moulding apart and a moulding in from the frame's ends)
   const tray = new Panel(root, {
-    position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING, padding: [HANG, MOULDING, 0, MOULDING],
+    position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING, padding: [HANG, MOULDING, ORB - HANG - BEVEL, MOULDING],
   });
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
@@ -165,16 +161,15 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
   const bevel = new Panel(cell, { width: SLOT, height: BEVEL, alignItems: 'center', justify: 'center' });
   const root = new Panel(bevel, { width: SLOT, height: SLOT, border: 1, overflow: 'hidden' }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
-  const face = new Panel(root, { ...inner, width: FACE, height: FACE }, { radius: 2 });
+  const face = new Panel(root, { position: 'absolute', inset: [-3, 'auto', 'auto', -1], width: FACE + 2, height: FACE - 3 }, { radius: 2 });
   // (the bevel's shadow on the face, so it sits in its frame)
   new Panel(root, { ...inner, width: FACE, height: FACE }).picture('slotShade', FACE, FACE, paintSlotShade(FACE), true);
   const cooldown = new Panel(root, inner, { fill: COOLDOWN, radius: 2, sweep: 0 });
   const middle = new Panel(root, { ...inner, alignItems: 'center', justify: 'center' });
   const seconds = new Panel(middle, {});
   const tab = new Panel(cell, {
-    minWidth: TAB.w, height: TAB.h, padding: [0, 5], margin: [-TAB.over, 0, 0, 0], border: 1,
-    alignItems: 'center', justify: 'center',
-  }, { fill: TAB_FILL, border: TAB_LINE, radius: 3, shadow: { blur: 4, color: 'rgba(0,0,0,.7)' } });
+    position: 'absolute', inset: ['auto', 0, 4, 0], height: 15, alignItems: 'center', justify: 'center',
+  }, { fill: ['rgba(4,3,6,0)', '#040306'] });
   const key = new Panel(tab, {});
   tips(root, page);
   return {
@@ -332,8 +327,8 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
     const groups = groupsOf(pages);
     bar.grounds = makeGrounds(bar.tray, groups);
     bar.bare = false;
-    bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
     const next = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
+    bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
     bar.slots = next;
   }
   for (const slot of bar.slots) followSlot(slot);
@@ -341,11 +336,7 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   warmOneSkillFace();
 }
 
-/** The row's height (px): the bottom bar's row's, an orb's box (`ORB`), the slots' frame on its middle with the
- *  keys' tabs hung under it and as much left over it. */
-export const HOTBAR_HEIGHT = BEVEL + HANG * 2;
-if (HOTBAR_HEIGHT !== ORB) throw new Error(`the skill bar is ${HOTBAR_HEIGHT} px tall, the bar's row ${ORB}`);
-
+export const HOTBAR_HEIGHT = ORB;
 
 /** The tray's width with `bar`'s slots (px), as the page lays it out: its ring's room in the bottom bar. */
 export const hotbarWidth = (bar: Hotbar): number => trayWidth(bar.slots.map((slot) => slot.page));
