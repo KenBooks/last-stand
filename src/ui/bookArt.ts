@@ -5,7 +5,7 @@ import { skillAccent } from './hotbarPanel';
 
 type Context = CanvasRenderingContext2D;
 
-function metal(c: Context, w: number, h: number) {
+export function metal(c: Context, w: number, h: number) {
   const g = c.createLinearGradient(0, 0, w, h * 0.5);
   for (const [at, tone] of [
     [0, '#70401e'], [0.035, '#ffdd92'], [0.13, '#b87a39'], [0.23, '#ffe4a6'], [0.31, '#95521e'],
@@ -14,7 +14,7 @@ function metal(c: Context, w: number, h: number) {
   return g;
 }
 
-function cut(w: number, h: number, d: number, corner: number) {
+export function cut(w: number, h: number, d: number, corner: number) {
   const p = new Path2D();
   const r = w - d, b = h - d;
   p.moveTo(d + corner, d);
@@ -50,7 +50,7 @@ function bevel(c: Context, w: number, h: number, small = false) {
 }
 
 // A gold fern pressed in two facets, with the tip following the sweep of the stem.
-function fern(c: Context, length: number) {
+export function fern(c: Context, length: number) {
   c.strokeStyle = metal(c, length, 0);
   c.lineWidth = 1;
   c.beginPath();

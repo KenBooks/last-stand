@@ -77,7 +77,7 @@ declare global {
     /** a finger's touch sent by the browser as a touch screen's (`tools/lab/node/side.mjs`) */
     __labTouch?: (type: TouchType, points: Finger[]) => Promise<void>;
     /** the mouse sent by the browser as a mouse's (`tools/lab/node/side.mjs`), at css px (its wheel `deltaY` px) */
-    __labMouse?: (type: MouseType, x: number, y: number, deltaY?: number, button?: MouseButton, buttons?: number) =>
+    __labMouse?: (type: MouseType, x: number, y: number, deltaY?: number, button?: MouseButton, buttons?: number, ctrl?: boolean) =>
       Promise<void>;
     /** the input's events told to the lab before the page's own listeners (`tools/lab/node/inputScripts.mjs`) */
     __labHeardFirst?: Set<(event: Event) => void>;
@@ -1256,8 +1256,8 @@ export class Lab {
   }
 
   /** The mouse's wheel turned `deltaY` px down (up when less than 0) with the mouse at `at`. No frame runs. */
-  async wheel(at: PagePoint, deltaY: number): Promise<void> {
-    await this.sendMouse('mouseWheel', at, deltaY);
+  async wheel(at: PagePoint, deltaY: number, ctrl = false): Promise<void> {
+    await this.sendMouse('mouseWheel', at, deltaY, 'left', ctrl);
   }
 
   /**
@@ -1390,13 +1390,13 @@ export class Lab {
     await window.__labClock.realFrame();
   }
 
-  private async sendMouse(type: MouseType, at: PagePoint, deltaY = 0, button: MouseButton = 'left'): Promise<void> {
+  private async sendMouse(type: MouseType, at: PagePoint, deltaY = 0, button: MouseButton = 'left', ctrl = false): Promise<void> {
     if (!window.__labMouse) throw new Error('lab: click: this page has no mouse (opened by an older lab)');
     const ours = (event: Event) => event instanceof WheelEvent || (event as PointerEvent).pointerType === 'mouse';
     // (where it went said: a point off the window is never sent on, and the error named nothing to find it by)
     const where = `click at ${Math.round(at.x)},${Math.round(at.y)} in ${innerWidth}x${innerHeight}${sentFrom()}`;
     const handled = inputHandled({ names: MOUSE_EVENTS[type], ours, what: where });
-    await sent(handled, window.__labMouse(type, at.x, at.y, deltaY, button, this.buttonsHeld));
+    await sent(handled, window.__labMouse(type, at.x, at.y, deltaY, button, this.buttonsHeld, ctrl));
     this.mouseAt = { x: at.x, y: at.y };
   }
 

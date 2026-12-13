@@ -213,12 +213,17 @@ export class SheetTree implements Forwarded {
     this.stop = onFrame(() => this.tick());
     this.forget = watchTree({
       element,
-      again: () => { this.dirty = this.whole = true; },
+      again: () => this.refresh(),
       on: () => { this.dirty = true; },
       changed: (target, childrenChanged) => this.changed(target, childrenChanged),
       passesBy: (attribute) => undrawn(attribute, this.named),
     });
     forwards(this);
+  }
+
+  /** A setting read by this sheet's layout rules changed outside its markup. */
+  refresh(): void {
+    this.dirty = this.whole = true;
   }
 
   /** `rules` laid over its own until the call it returns takes them out: a lab canary's fault, drawn by the engine

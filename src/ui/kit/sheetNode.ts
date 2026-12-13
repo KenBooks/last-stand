@@ -1,6 +1,7 @@
 // A sheet's node (`sheet.ts`: a panel standing for one element of the page's) and what it's dressed in apart from its
 // layout (#973): its ring, its corner brackets and a painted picture, made as a rule first asks for them; its marks
 // over its corners; an SVG drawn as a picture; and its text field's helpers.
+import type { PanelStyle } from '../../engine/ui';
 import { Panel } from './panel';
 import type { PressState } from './press';
 import type { RunLine } from './runs';
@@ -141,11 +142,14 @@ export function decorate(node: Node, style: Gathered): void {
   const [w, h] = style.paint ? paintedBox(node, style) : [0, 0];
   const painted = w > 0 ? style.paint?.(node.element, w, h) ?? null : null;
   if (painted && !node.painted) {
+    // A store cell's width can arrive after its SVG has been placed.
+    const first = node.panel.childSet.values().next().value;
     node.painted = new Panel(node.panel, { position: 'absolute', inset: 0 }, { radius: style.look.radius });
+    if (first) node.painted.moveBefore(first);
   }
   node.painted?.show(!!painted);
   const [pw, ph] = painted?.size ?? [w, h];
-  if (painted) node.painted!.picture(`painted ${painted.key} ${pw}x${ph}`, pw, ph, painted.paint);
+  if (painted) node.painted!.picture(`painted ${painted.key} ${pw}x${ph}`, pw, ph, painted.paint, painted.shared);
   const ring = style.ring;
   if (ring && !node.ring) node.ring = new Panel(node.panel, { position: 'absolute', inset: 0, border: 1 });
   if (node.ring) {
@@ -174,12 +178,16 @@ export function decorate(node: Node, style: Gathered): void {
 
 /** Its SVG (itself, or the one in it) drawn as its stylesheet paints it, at `size` (px) or its own box's, turned
  *  `turn` degrees. */
-export function drawPicture(node: Node, size: [number, number] | undefined, turn: number): void {
+export function drawPicture(node: Node, size: [number, number, 'stretch'?] | undefined, turn: number): void {
   const svg = node.element instanceof SVGSVGElement ? node.element : node.element.querySelector('svg');
   if (!svg) return;
   const [w, h] = size ?? [Number(svg.getAttribute('width')) || 16, Number(svg.getAttribute('height')) || 16];
-  node.picture ??= new Panel(node.panel, { width: w, height: h, shrink: 0 });
-  node.picture.style({ width: w, height: h });
+  // A zooming grid scales the existing picture with the cell. Rasterizing every
+  // intermediate size would fill the atlas and stall the next inventory open.
+  const style: PanelStyle = size?.[2] === 'stretch'
+    ? { position: 'absolute', inset: 0 } : { width: w, height: h, shrink: 0 };
+  node.picture ??= new Panel(node.panel, style);
+  node.picture.style(style);
   const { key, image } = svgArt(svg);
   if (!image) return;
   node.picture.picture(`sheet ${key} ${w}x${h} ${turn}`, w, h, (c) => {

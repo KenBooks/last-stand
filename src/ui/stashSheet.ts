@@ -4,6 +4,8 @@
 // lobby's scale. What the kit doesn't draw of it: the stash's fade where a row is cut, the glow's chasing arc and its
 // sheen (motion alone), an item's glow beyond its border, and a picture's filters (an item's hover brightness, the
 // filter's grey): its fill and border are lit in their place.
+import { CELL_GAP, columns, storeCell } from './storeZoom';
+import { brassButton, slotTrim, storeTitle } from './gearTrim';
 import { SHORT_OR_UPRIGHT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { SIDEWAYS, sidewaysRoom } from './lobbySheet';
@@ -20,15 +22,13 @@ const APART = { across: 14, down: 8 };
 const EQUIP = { w: SLOT * 3 + APART.across * 2, h: SLOT * 3 + APART.down * 2 };
 /** the silhouette: 16 px taller than the grid, as wide as its view box makes it */
 const DOLL_H = EQUIP.h + 16;
-const DOLL_W = (DOLL_H * 240) / 340;
+const DOLL_W = DOLL_H * 2 / 3;
 /** where each slot stands in the doll's grid: its row and column */
 const PLACES: Record<string, [number, number]> = {
-  amulet: [0, 0], head: [0, 1], ring: [0, 2], weapon: [1, 0], chest: [1, 1], offhand: [1, 2], hands: [2, 1],
+  head: [0, 0], amulet: [0, 2], weapon: [1, 0], offhand: [1, 2], hands: [2, 0], chest: [2, 1], ring: [2, 2],
 };
 /** the stash's padding (px), the gap between its items, and how many to a row */
 const STASH_PAD = 9;
-const STASH_GAP = 4;
-const perRow = (): number => (SHORT_OR_UPRIGHT() ? 10 : 5);
 /** what an item's share is held under its row's width by (px) */
 const ROUNDING = 0.01;
 /** a short screen's stash column (`minmax(360px, 600px)`), and the room the doll takes beside it */
@@ -38,14 +38,11 @@ const COLUMN = { least: 360, most: 600, doll: EQUIP.w + 18 };
 const colourOf = (element: Element, fallback = '#555'): string =>
   (element as HTMLElement).style.getPropertyValue('--c').trim() || fallback;
 
-/** A stash item's side: the stash's width shared out among a row's items (`repeat(5, 1fr)`). */
-const itemSide = (stash: Panel | null): number => sideIn(widthOf(stash));
-
 /** An item's side in a grid `width` px wide, its padding in it. */
-function sideIn(width: number): number {
+function sideIn(width: number, count: number): number {
   const room = width - STASH_PAD * 2;
   // (a hair under the share: a row that fills its width exactly wrapped its last item by a fraction of a px)
-  return Math.max(0, (room - STASH_GAP * (perRow() - 1)) / perRow() - ROUNDING);
+  return Math.max(0, (room - CELL_GAP * (count - 1)) / count - ROUNDING);
 }
 
 /** The stash's column on a phone held sideways: the room beside the doll, held to its least and most. */
@@ -59,14 +56,7 @@ function slotBox(element: Element, equip: Panel | null): PanelStyle {
   const [row, col] = PLACES[(element as HTMLElement).dataset.slot ?? ''] ?? [0, 0];
   const left = gridLeft(equip) + col * (SLOT + APART.across);
   return { position: 'absolute', inset: [row * (SLOT + APART.down), 'auto', 'auto', left],
-    width: SLOT, height: SLOT, border: 1, alignItems: 'center', justify: 'center' };
-}
-
-/** An equipment slot's look: its fill lit by its item's colour, the item's colour round it. */
-function slotLook(element: Element): PanelLook {
-  const empty = element.classList.contains('empty');
-  const inner = empty ? 'rgba(28,26,28,.6)' : mix(colourOf(element, '#666'), 0.18, '#1c1a1c', 0.55);
-  return { fill: [inner, 'rgba(10,9,10,.5)'], radial: { y: empty ? 0.5 : 0.42, stop: 1 }, border: '#000' };
+    width: SLOT, height: SLOT, border: 0, alignItems: 'center', justify: 'center' };
 }
 
 /** the slot focus's light (`.glow-steady`, `.glow-bright`): their rings, the bright one pulsing over the steady */
@@ -92,9 +82,6 @@ function yieldOf(element: Element): [number, number] {
  *  the pointer is would swap with moved into that cell (`data-yield`, `menus.ts`), eased there and back as the
  *  pointer goes from item to item; let go onto it, the two stand in their new cells at once (`.settled`). */
 const LIFT: Rule[] = [
-  { at: '.sitem.lifted', look: { fill: [mix('#555', 0.22, '#151315'), '#080708'] }, ring: '#555' },
-  { at: '.eslot.lifted', look: { fill: ['rgba(28,26,28,.6)', 'rgba(10,9,10,.5)'], radial: { y: 0.5, stop: 1 } },
-    ring: alpha(FRAME, 0.5) },
   { at: ':is(.sitem, .eslot).lifted > *', box: { display: 'none' } },
   { at: ':is(.sitem, .eslot)', ease: 0.08 },
   { at: ':is(.sitem, .eslot)[data-yield]', shift: yieldOf },
@@ -108,10 +95,10 @@ export const STASH: Sheet = [
   { at: ':is(#equip, .hs-equip) .doll', box: (_element, equip) => ({ position: 'absolute', width: DOLL_W, height: DOLL_H,
     inset: [-8, 'auto', 'auto', gridLeft(equip) + (EQUIP.w - DOLL_W) / 2] }),
     picture: [DOLL_W, DOLL_H] },
-  { at: '.eslot', flex: true, box: slotBox, look: slotLook,
-    ring: (element) => (element.classList.contains('empty') ? alpha(FRAME, 0.5) : colourOf(element, '#666')),
-    hover: { lit: 1.5 } },
-  { at: '.eslot .item-icon', picture: [46, 46] },
+  { at: '.eslot', flex: true, box: slotBox, paint: slotTrim,
+    hover: { ring: '#ffe5aa', look: { radius: 6 } } },
+  { at: '.eslot .item-icon', picture: [52, 52] },
+  { at: '.eslot .placeholder', picture: [46, 46] },
   // (a placeholder's faintness is its own opacity, which its picture takes from the page's style: `svgArt`)
   { at: '.eslot .slot-lock', box: { position: 'absolute', inset: ['50%', 'auto', 'auto', '50%'],
     margin: [-12, 0, 0, -12] }, picture: [24, 24] },
@@ -119,8 +106,11 @@ export const STASH: Sheet = [
   { at: '.eslot.over', look: { border: '#fff6d8' }, ring: '#fff6d8' },
   { at: '#menu.slot-focus .eslot:not(.match)', look: { opacity: 0.45 } },
   // the stash's head: its count, the chosen stats' chips, the filter's button
-  { at: '.stash-head', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8 } },
-  { at: '.stash-head > span:first-child', text: { whole: true } },
+  { at: '.stash-head', flex: true, box: { direction: 'row', alignItems: 'center', gap: 3, padding: [0, 0, 6, 17], height: 32, shrink: 0, border: 0 },
+    paint: storeTitle, text: { size: 15, color: '#ffde9c' } },
+  { at: '.stash-head > span:first-child', box: { shrink: 0 }, text: { whole: true } },
+  { at: ':is(#inventory-count, #stash-count)', text: { face: 'body', size: 13, color: '#f6dbab', whole: true } },
+  { at: '.stash-head.exchanging .store-scale', box: { display: 'none' } },
   { at: '#stash-chips', flex: true, box: { direction: 'row', gap: 4, grow: 1, minWidth: 0, overflow: 'hidden' } },
   {
     at: '.sf-chip',
@@ -134,11 +124,12 @@ export const STASH: Sheet = [
   { at: '.sf-chip .x', text: { size: 15, line: 1, color: INK_DIM } },
   { at: '.sf-chip:hover .x', text: { color: DANGER } },
   { at: '.sf-chip.more', box: { shrink: 0, padding: [1, 9] }, text: () => ({ color: accent() }) },
-  { at: '#stash-filter-btn', box: { width: 26, height: 26, padding: 3, border: 1, shrink: 0, alignSelf: 'start' },
-    look: { border: 'rgba(0,0,0,0)', radius: 3 }, text: { color: INK_DIM },
-    hover: { look: { border: alpha(FRAME, 0.5), fill: 'rgba(240,200,96,.06)' } } },
-  { at: '#stash-filter-btn[aria-expanded="true"]', look: { border: alpha(FRAME, 0.5), fill: 'rgba(240,200,96,.06)' } },
-  { at: '#stash-filter-btn svg', picture: [18, 18] },
+  { at: '.stash-head > button', paint: brassButton, flex: true,
+    box: { width: 26, height: 26, shrink: 0, padding: 4, border: 0, alignItems: 'center', justify: 'center' },
+    look: { fill: ['#38291d', '#100c09'], radius: 5 }, hover: { lit: 1.5 } },
+  { at: '.stash-head > button svg', picture: [18, 18] },
+  { at: '.store-scale:disabled', look: { opacity: 0.42 } },
+  { at: '#stash-filter-btn[aria-expanded="true"]', look: { fill: 'rgba(240,200,96,.12)' } },
   // the filter: over the doll, its groups' names heading their rows of options
   {
     at: '#stash-filter',
@@ -175,7 +166,7 @@ export const STASH: Sheet = [
     at: '#menu .store',
     flex: true,
     scrolls: 'bar',
-    box: { direction: 'row', wrap: true, gap: STASH_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
+    box: { direction: 'row', wrap: true, gap: CELL_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
       overflow: 'scroll', padding: STASH_PAD, margin: [-STASH_PAD, -STASH_PAD, 4, -STASH_PAD] },
   },
   // (at the chest, each its share of the room, which the stash's title shares out as it's dragged: the engine's
@@ -186,19 +177,25 @@ export const STASH: Sheet = [
   {
     at: '.sitem',
     flex: true,
-    box: (_element, round) => {
-      const side = itemSide(round);
-      return { width: side, height: side, padding: 3, border: 1, alignItems: 'center', justify: 'center' };
+    box: (el, grid) => {
+      const menu = el.closest('#menu .store');
+      const side = sideIn(widthOf(grid), menu ? columns() : SHORT_OR_UPRIGHT() ? 10 : 5);
+      return { padding: 3, alignItems: 'center', justify: 'center',
+        ...(menu ? storeCell(el, side) : { width: side, height: side, border: 1 }) };
     },
     look: (element) => ({ fill: [mix(colourOf(element), 0.22, '#151315'), '#080708'], radial: { y: 0.45, stop: 0.78 },
       border: '#000' }),
     ring: (element) => colourOf(element),
     hover: { lit: 1.35 },
   },
+  { at: '#menu .store .sitem', paint: slotTrim, ring: () => '',
+    look: { fill: '#0c0907', radius: 6 },
+    hover: { ring: '#ffe6b0' } },
   { at: '.sitem .item-icon', picture: (_element, round) => {
     const side = Math.max(1, widthOf(round) - 8);
     return [side, side];
   } },
+  { at: '#menu .store .sitem .item-icon', box: { position: 'absolute', inset: '8%' }, picture: [64, 64, 'stretch'] },
   { at: '.sitem.new:not(.lifted)', marks: [{ inset: [3, 3, 'auto', 'auto'], dot: { side: 6, fill: HIGHLIGHT } }] },
   { at: '.sitem.up:not(.lifted)', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
   // (picked by the touch sheet's Exchange, till an item of the other store is tapped: menus.ts `exchanging`)
@@ -215,7 +212,7 @@ export const STASH: Sheet = [
   ...GLOW,
   // the stash's title, as the inventory's without the filter, and the grip that shares the room between the two
   // (a rule along the rest of its row, lit as it's pointed at or dragged)
-  { at: '.store-head', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8 } },
+  { at: '.store-head', flex: true, text: { size: 15, color: '#ffde9c' }, box: { direction: 'row', alignItems: 'center', gap: 8 } },
   { at: '.store-head > span', text: { whole: true } },
   { at: '.store-grip', flex: true, box: { grow: 1, height: 3, minWidth: 24 },
     look: { fill: alpha(FRAME, 0.35), radius: 2 } },

@@ -1072,6 +1072,7 @@ export function renderMenu(recompute = true): void {
 function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
   const items = G.profile[store], size = RUN.stores[store];
   const asked = exchanging && storeOf(G.profile, exchanging.id) === otherStore(store) ? ' · tap to exchange' : '';
+  if (store === 'inventory') $('.stash-head').classList.toggle('exchanging', !!asked);
   setText($(`#${store}-count`), `(${items.length}/${size})${asked}`);
   const grid = $(`#${store}`);
   // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)

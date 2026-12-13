@@ -3,6 +3,7 @@
 // screen's rail and its one panel at a time, an upright tablet's), the rail, the inventory's frame and tabs, and the
 // attributes. The equipment and the stash are `stashSheet.ts`, the key bar and the spellbook `loadoutSheet.ts`. Sizes
 // are px of the lobby's scale (`#menu .panel`'s `zoom: var(--ui)`); `#menu`'s own gaps and padding are css px.
+import { brassButton } from './gearTrim';
 import { framed, mediaQuery, SHORT_OR_UPRIGHT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { safeInsets } from './kit/safeArea';
@@ -109,11 +110,13 @@ export const LOBBY: Sheet = [
   {
     at: '.menu-right',
     flex: true,
-    ...framed('rgba(8,7,9,.89)'),
+    ...framed(['rgba(21,14,10,.97)', 'rgba(9,7,7,.96)']),
     box: { direction: 'column', width: RIGHT.width, padding: [12, 14, 14, 14], border: 2 },
-    brackets: true,
   },
   ...TABS,
+  { at: '.menu-right .tabs', look: { border: '#6e4420' } },
+  { at: '.menu-right .tab', paint: brassButton, look: { fill: ['#201712', '#0f0c09'], border: '#160f09' } },
+  { at: '.menu-right .tab.active', look: { fill: ['#563619', '#1a1009'] }, text: { color: '#ffe0a2' } },
   { at: '.tab-page', flex: true, box: { direction: 'column', minHeight: 0, grow: 1 } },
   { at: '.tab-page.off', box: { display: 'none' } },
   { at: '.tab-page[data-page="attrs"]', scrolls: true, box: { overflow: 'scroll' } },

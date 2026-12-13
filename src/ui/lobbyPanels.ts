@@ -10,6 +10,7 @@ import { SheetTree, type Sheet } from './kit/sheet';
 import { CONTROLS } from './controlsSheet';
 import { LOBBY } from './lobbySheet';
 import { LOADOUT } from './loadoutSheet';
+import { initStoreZoom } from './storeZoom';
 import { STASH } from './stashSheet';
 import type { Panel } from './kit/panel';
 
@@ -26,6 +27,7 @@ export function drawLobbyPanels(): void {
   if (!menu || lobby) return;
   for (const selector of DRAWN) menu.querySelector(selector)?.classList.toggle('kit-mirror', true);
   lobby = new SheetTree(menu, SHEET, 'ui', layer(LAYERS.lobby));
+  initStoreZoom(() => lobby?.refresh());
 }
 
 /** The lobby's panel, once it's drawn (the lab reads it). */
