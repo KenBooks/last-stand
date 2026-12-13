@@ -48,7 +48,7 @@ import {
   advancedSetting, qualitySetting, qualityLevel, resolutionSetting, sceneShareNow, setAdvanced, setQuality,
   setResolution,
 } from '../core/quality';
-import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colourPicker';
+import { colourPickerHtml, bindColourPicker, closeColourWheel, refreshColourPickers } from './colourPicker';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
@@ -138,7 +138,11 @@ export function renderControlsHelp(): void {
     return;
   }
   // each copy (pause menu, How to play) gets its own SVG ids: a hidden copy's gradients don't paint
-  document.querySelectorAll('.controls-help').forEach((el, i) => { el.classList.add('diagrams'); el.innerHTML = keyboardDiagram() + mouseDiagram(`ms${i}`); });
+  document.querySelectorAll('.controls-help').forEach((el, i) => {
+    el.classList.add('diagrams');
+    const heading = (name: string) => el.closest('#pause') ? `<h3 class="pb-diagram">${name}</h3>` : '';
+    el.innerHTML = heading('Keyboard') + keyboardDiagram() + heading('Mouse') + mouseDiagram(`ms${i}`);
+  });
 }
 
 /** What a skill key does, for the diagrams: the skill's icon (an element, and its picture if it has one), name and whether it is held. */
@@ -211,7 +215,7 @@ function keyboardDiagram(): string {
     [{ k: 'tab', w: 1.5 }, ...keys('qwertyuiop')],
     [{ k: 'caps', w: 1.75 }, ...keys('asdfghjkl')],
     [{ k: 'shift', w: 2.25 }, ...keys('zxcvbnm,.')],
-    [{ k: 'ctrl', w: 1.25 }, { k: 'win', w: 1.25 }, { k: 'alt', w: 1.25 }, { k: 'space', w: 6 }],
+    [{ k: 'ctrl', w: 1.25 }, { k: 'win', w: 1.25 }, { k: 'alt', w: 1.25 }, { k: 'space', w: 6.25 }],
   ];
   const cap = (c: Cap): string => {
     const u = used[c.k];
@@ -245,7 +249,8 @@ function mouseDiagram(id: string): string {
       <path d="M185 67 L 275 67 M 230 12 L 230 67" stroke="#a07c46" stroke-width="1.5"/>
       <rect x="224" y="26" width="12" height="26" rx="6" fill="#e2c07e" stroke="#15100a" stroke-width="2"/>
       <path d="M226 33 h8 M226 39 h8 M226 45 h8" stroke="#6a4f2a" stroke-width="1.5"/>
-      <g fill="none" stroke="#a07c46" stroke-width="1" stroke-dasharray="3 3">
+      <g fill="none" stroke="#d8a856" stroke-width="1.2">
+        <path d="M230 137Q216 122 208 119M223 130l-3 -9m-2 5l-8 -1m7 -2l-2 -7M230 137Q244 122 252 119M237 130l3 -9m2 5l8 -1m-7 -2l2 -7"/>
         <path d="M204 42 L 150 42"/><path d="M256 42 L 310 42"/><path d="M236 50 L 262 100 L 310 100"/><path d="M200 130 L 150 130"/>
       </g>
       <g fill="#e2c07e"><circle cx="204" cy="42" r="3"/><circle cx="256" cy="42" r="3"/><circle cx="236" cy="50" r="3"/><circle cx="200" cy="130" r="3"/></g>
@@ -1901,7 +1906,7 @@ function paintRange(input: HTMLInputElement): void {
 function renderHdrOptions(): void {
   const s = hdrSettings(), status = hdrStatus();
   document.querySelectorAll<HTMLElement>('#opt-hdr button').forEach((b) => b.classList.toggle('active', b.dataset.hdr === s.mode));
-  $('#opt-hdr [data-hdr="auto"] small').textContent = s.mode === 'auto' ? HDR_NOTES[status] : '';
+  $('#opt-hdr [data-hdr="auto"] small').textContent = s.mode === 'auto' && HDR_NOTES[status] ? ` ${HDR_NOTES[status]}` : '';
   // the levels only matter while the frame is shown in HDR
   $('.hdr-levels').classList.toggle('hidden', status !== 'on');
   $<HTMLInputElement>('#opt-hdr-paper').value = String(s.paper);
@@ -1952,7 +1957,7 @@ function keptPauseTab(): PauseTab {
   return PAUSE_TABS.includes(kept) ? kept : 'controls';
 }
 
-/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls in developer mode: a page
+/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls when needed: a page
  *  shown scrolled as far as the last one was stood past its own top rows), and kept for the next time the menu opens,
  *  this visit or the next. */
 function choosePauseTab(tab: PauseTab): void {
@@ -1967,6 +1972,7 @@ function choosePauseTab(tab: PauseTab): void {
 
 /** The pause menu's page `tab` shown, the other hidden in the same cell (the box keeps its size). */
 export function pauseTab(tab: PauseTab): void {
+  if (tab !== 'settings') closeColourWheel();
   document.querySelectorAll<HTMLElement>('[data-pause-tab]').forEach((b) => {
     const on = b.dataset.pauseTab === tab;
     b.classList.toggle('active', on);
@@ -1993,6 +1999,7 @@ function renderHourOption(): void {
 }
 
 export function showPause(v: boolean): void {
+  if (!v) closeColourWheel();
   resetHold($('#btn-abandon'));
   if (v) {
     // (photo mode is the village's and the time between waves': its button says so during a fight)

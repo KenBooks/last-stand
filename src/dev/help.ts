@@ -18,5 +18,5 @@ export function initDevHelp(): void {
   help.innerHTML = `<h3>Developer controls</h3>${rows(general)}
     <h3>Free camera controls</h3><p>Free camera freezes the game on entry. While flying, its controls replace the hero’s.</p>${rows(camera)}
     <p>Touch: choose the Dev tab or edge tab to open the panel. Free camera has fly, Freeze and Leave buttons.</p>`;
-  document.querySelector('#pause [data-pause-page=controls]')!.prepend(help);
+  document.querySelector('#pause [data-pause-page=controls]')!.append(help);
 }

@@ -10,7 +10,7 @@ import type { Panel } from './panel';
 
 /** The bar's look (px of the reference layout): 4 wide, 2 from the right edge, 3 from the ends, its thumb at least 18
  *  long, caught 3 wider than drawn, a press on the track paging 0.9 of the panel, shown on hover, gliding 0.06 s. */
-const LOOK: BarLook = {
+export const SCROLL_BAR_LOOK: BarLook = {
   wide: 4,
   right: 2,
   ends: 3,
@@ -30,5 +30,5 @@ export const SCROLL_BARS = { asked: true };
 
 /** `panel`, which scrolls, drawn with a thin bar while the pointer's over it, its wheel gliding. */
 export function scrollBar(panel: Panel): void {
-  panel.look({ bar: SCROLL_BARS.asked ? LOOK : undefined });
+  panel.look({ bar: SCROLL_BARS.asked ? SCROLL_BAR_LOOK : undefined });
 }

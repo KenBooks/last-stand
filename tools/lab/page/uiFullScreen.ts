@@ -193,7 +193,7 @@ async function backKept(lab: Lab, spy: FullScreenSpy, canary: boolean, lines: st
 
 /** The page's full screen stood in for: what's full screen, how it's left, and the Keyboard Lock API, which a browser
  *  has (`lockable`) or not. Each change is announced as a browser announces it, after the call. */
-class FullStateSpy {
+export class FullStateSpy {
   full: Element | null = null;
   lockable = true;
   locks: string[][] = [];

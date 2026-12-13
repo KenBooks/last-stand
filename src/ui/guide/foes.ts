@@ -348,9 +348,11 @@ export function foePage(foe: Foe): string {
   const d = foe.def, note = foe.note;
   const hit = damage(d, foe.from);
   const you = againstHero(d, hit);
+  const place = BIOMES[foe.biome].title;
+  const subtitle = note.role.includes(place) ? note.role : note.role + ' · ' + place;
   let html = `<div class="gd-top">${pic(foe.id, 'gd-portrait')}`
     + `<div class="gd-title"><h2 style="${d.accent ? `color:${css(d.accent)}` : ''}">${d.name}</h2>`
-    + `<div class="gd-sub">${note.role} · ${BIOMES[foe.biome].title}</div>`
+    + `<div class="gd-sub">${subtitle}</div>`
     + `<p class="gd-p">${note.does}</p>`
     + `<p class="gd-ai">${AI_NOTES[d.ai] ?? ''}</p></div></div>`;
   html += `<div class="gd-glance">${glance(foe)}</div>`;

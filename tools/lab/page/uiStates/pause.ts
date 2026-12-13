@@ -10,9 +10,14 @@ const STATE: Steps = {
   inRun: true,
   open: () => {
     openPause('controls', asked.canary);
+    // Picture the same keyboard and mouse the layout check measures.
+    document.querySelector<HTMLElement>('#pause .dv-help')?.style.setProperty('display', 'none');
     if (asked.canary) plantKeyboardFitted();
   },
-  close: closePause,
+  close: () => {
+    document.querySelector<HTMLElement>('#pause .dv-help')?.style.removeProperty('display');
+    closePause();
+  },
   check: async (canary, lab) => {
     const shown = await pauseShown(lab, 'controls');
     const keyboard = keyboardWhole();

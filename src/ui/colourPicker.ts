@@ -59,6 +59,12 @@ function wheelHtml(): string {
 
 /** Picks a swatch as it's clicked or tapped; party changes wait for the host's allocation. */
 export function bindColourPicker(root: HTMLElement): void {
+  if (root.id === 'hero-colour-settings') {
+    const menu = root.closest('#pause')!;
+    menu.addEventListener('pointerdown', (event) => {
+      if (event.target instanceof Element && !event.target.closest('.cc-wheel, .cc-wheel-open')) closeColourWheel();
+    });
+  }
   for (const drop of root.querySelectorAll<HTMLDetailsElement>('details.colour-drop')) drop.ontoggle = () => { dropOpen = drop.open; };
   for (const b of root.querySelectorAll<HTMLButtonElement>('.cc-swatch')) {
     b.onclick = () => {
@@ -80,6 +86,12 @@ export function bindColourPicker(root: HTMLElement): void {
     };
   }
   for (const wheel of root.querySelectorAll<HTMLElement>('.cc-wheel')) bindWheel(wheel);
+  refreshColourPickers();
+}
+
+export function closeColourWheel(): void {
+  if (!wheelOpen) return;
+  wheelOpen = false;
   refreshColourPickers();
 }
 

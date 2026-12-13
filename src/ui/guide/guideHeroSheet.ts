@@ -7,7 +7,7 @@ import { accent } from '../diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from '../kit/theme';
 import type { TextStyle } from '../overlay/paint';
 import { BODY } from '../kit/sheetRules';
-import { NARROW, guideMeasure, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
+import { NARROW, guideMeasure, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
 import { RAISED } from './guidePageSheet';
 import { skillArt } from './guidePaint';
 import type { Panel } from '../kit/panel';
@@ -127,7 +127,7 @@ const KEYS: Sheet = [
 const WAYS: Sheet = [
   { at: '.gd-style, .gd-load', flex: true, box: { direction: 'column', margin: [12, 0], padding: [4, 0, 4, 14],
     border: [0, 0, 0, 2] }, look: (element) => ({ border: colourOf(element, alpha(FRAME, 0.6)) }) },
-  { at: '.gd-pros', flex: true, box: () => ({ direction: SKINNY() ? 'column' : 'row', gap: 18 }) },
+  { at: '.gd-pros', flex: true, box: () => ({ direction: NARROW_PAGE() ? 'column' : 'row', gap: 18 }) },
   { at: '.gd-pros > .gd-points', box: { grow: 1, basis: 0, minWidth: 0 } },
   { at: '.gd-held', flex: true, box: { direction: 'column', margin: [6, 0] } },
   { at: '.gd-bases', flex: true, box: { direction: 'row', wrap: true, gap: [12, 4], margin: [4, 0] } },

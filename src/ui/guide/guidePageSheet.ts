@@ -5,10 +5,10 @@
 // table across the page shares them), the traits and the drawings. Sizes are px of the lobby's scale.
 import { accent } from '../diagFrame';
 import { measure, type TextStyle } from '../overlay/paint';
-import { DANGER, FRAME, FRAME_DARK, HIGHLIGHT, INK, INK_DIM, WELL, alpha } from '../kit/theme';
-import { BODY, lit } from '../kit/sheetRules';
-import { NARROW, guideMeasure, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
-import { headRules, portrait } from './guidePaint';
+import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from '../kit/theme';
+import { BODY } from '../kit/sheetRules';
+import { NARROW, guideMeasure, SKINNY, autoFill, innerOf, pageWidth } from './guideRoom';
+import { gauge, headRules, portrait } from './guidePaint';
 import type { Panel } from '../kit/panel';
 import type { Sheet } from '../kit/sheet';
 import type { Mark } from '../kit/sheetRules';
@@ -23,7 +23,7 @@ const RULE = { lead: 40, gap: 12 };
 /** a heading's line height, a share of its size (the display face's normal line) */
 const HEAD_LINE = 1.45;
 /** the portrait's side, wide and narrow (its frame's 2 px in it) */
-const PORTRAIT = { wide: 160, narrow: 110 };
+const PORTRAIT = { wide: 180, narrow: 112 };
 
 /** A heading's style, at `size`, in the accent and its glow. */
 const headStyle = (size: number): TextStyle =>
@@ -44,23 +44,17 @@ function marker(element: Element): Mark[] {
   return [{ inset: [0, 'auto', 'auto', -measure(`${says} `, text).w], says, text }];
 }
 
-/** A bar's fill (`.gd-track b`): its share of the track (`--v`), lighter at its top, in its colour (`--c`). */
-function barFill(element: Element) {
-  const colour = colourOf(element, accent());
-  return { fill: [lit(colour, 1.25), colour] as [string, string], shadow: { blur: 8, color: colour } };
-}
-
 /** The widest of every `selector` in the bars round `element`, in `style` (a grid's `auto` column). */
 function columnOf(element: Element, selector: string, style: TextStyle): number {
   const bars = element.closest('.gd-bars');
   const all = bars ? [...bars.querySelectorAll(selector)] : [];
   return Math.max(0, ...all.map((cell) => guideMeasure(cell.textContent ?? '', style).w)) + 1;
 }
-const BAR_LABEL: TextStyle = { ...BODY, size: 12, spacing: 1.5, upper: true, color: INK_DIM };
+const BAR_LABEL: TextStyle = { ...BODY, size: 12, spacing: 1.2, upper: true, color: '#e2ccaa' };
 const BAR_VALUE: TextStyle = { ...BODY, face: 'display', weight: 700, size: 14, color: INK };
 
 /** a table's cell's padding at its right (px) */
-const CELL_GAP = 12;
+const cellGap = () => pageWidth() < 720 ? 6 : 12;
 
 /** The style a table's cell's words are in: its head's row, a row's name, a figure. */
 function cellStyle(cell: Element, row: number): TextStyle {
@@ -70,6 +64,7 @@ function cellStyle(cell: Element, row: number): TextStyle {
 
 /** Each column's least width (its longest word) and most (its widest cell whole), padding in. */
 function columnRange(table: Element): { least: number[]; most: number[] } {
+  const gap = cellGap();
   const least: number[] = [];
   const most: number[] = [];
   [...table.querySelectorAll('tr')].forEach((row, index) => {
@@ -77,8 +72,8 @@ function columnRange(table: Element): { least: number[]; most: number[] } {
       const style = cellStyle(cell, index);
       const words = (cell.textContent ?? '').split(/\s+/).filter(Boolean);
       const longest = Math.max(0, ...words.map((word) => guideMeasure(word, style).w));
-      least[at] = Math.max(least[at] ?? 0, longest + CELL_GAP + 1);
-      most[at] = Math.max(most[at] ?? 0, guideMeasure(cell.textContent ?? '', style).w + CELL_GAP + 1);
+      least[at] = Math.max(least[at] ?? 0, longest + gap + 1);
+      most[at] = Math.max(most[at] ?? 0, guideMeasure(cell.textContent ?? '', style).w + gap + 1);
     });
   });
   return { least, most };
@@ -92,7 +87,7 @@ function tableColumn(cell: Element): number {
   if (!table) return 0;
   const at = [...(cell.parentElement?.children ?? [])].indexOf(cell);
   const { least, most } = columnRange(table);
-  const room = pageWidth();
+  const room = pageWidth() - 2;
   const whole = most.reduce((sum, width) => sum + width, 0);
   if (room <= 0 || whole <= room) return most[at] ?? 0;
   const leastWhole = least.reduce((sum, width) => sum + width, 0);
@@ -111,17 +106,18 @@ const WORDS: Sheet = [
   { at: '#guide .gd-page b.red', text: { color: DANGER } },
   { at: '#guide .gd-page [style*="color"]', text: (element) => ({ color: (element as HTMLElement).style.color }) },
   { at: '.gd-top', flex: true, box: () => ({ direction: SKINNY() ? 'column' : 'row', gap: 18, alignItems: 'start' }) },
-  { at: '.gd-portrait', box: () => {
+  { at: '.gd-portrait', hits: true, box: () => {
     const side = NARROW() ? PORTRAIT.narrow : PORTRAIT.wide;
     return { width: side, height: side, shrink: 0, border: 2 };
-  }, look: { border: FRAME_DARK, shadow: { blur: 26, y: 10, color: 'rgba(0,0,0,.7)' } }, ring: FRAME, paint: portrait },
+  }, look: { border: 'transparent', radius: 14, shadow: { blur: 20, y: 6, color: '#0009' } }, paint: portrait },
   { at: '.gd-title', flex: true, box: { direction: 'column', grow: 1, basis: 0, minWidth: 0 } },
   { at: '.gd-title h2', box: { margin: 0 }, text: () => ({ face: 'display', weight: 900, size: NARROW() ? 22 : 28,
     spacing: 1, line: 1.2, color: accent(), shadows: [{ x: 0, y: 2, blur: 0, color: '#000' }] }) },
   { at: '.gd-title h2[style*="color"]', text: (element) => ({ color: (element as HTMLElement).style.color }) },
-  { at: '.gd-sub', text: { size: 13, spacing: 2, upper: true, color: INK_DIM } },
+  { at: '.gd-sub', box: { margin: [4, 0] }, text: { size: 12, spacing: 1.6, upper: true, color: '#e3ba77' } },
   { at: '.gd-p', box: { margin: [6, 0] } },
-  { at: '.gd-ai', box: { margin: [4, 0, 0, 0] }, text: { size: 14, color: INK_DIM } },
+  { at: '.gd-ai', box: { margin: [4, 0, 0, 0], padding: [2, 10], border: [0, 0, 0, 2] },
+    look: { border: '#9a6832' }, text: { size: 14, color: '#cbbba3' } },
   { at: '.gd-dim', text: { size: 14, color: INK_DIM } },
   { at: '.gd-note', box: { margin: [4, 0, 0, 0] }, text: { size: 12, color: INK_DIM } },
   { at: '#guide h4', box: { margin: [0, 0, 4, 0] }, text: () => ({ face: 'display', weight: 700, size: 16,
@@ -137,24 +133,24 @@ const WORDS: Sheet = [
 /** The figures: tiles, bars, traits, a list's points, the tables. */
 const FIGURES: Sheet = [
   { at: '.gd-tiles', flex: true, box: { direction: 'row', wrap: true, gap: 6, margin: [14, 0, 8, 0] } },
-  { at: '.gd-tile', flex: true, box: (element, round) => ({ direction: 'column', padding: [6, 10], border: 1,
-    ...autoFill(150, 6)(element, round) }), look: { fill: RAISED, border: alpha(FRAME, 0.3) } },
-  { at: '.gd-tl', text: { size: 11, spacing: 1.5, upper: true, color: INK_DIM } },
+  { at: '.gd-tile', flex: true, box: (element, round) => ({ direction: 'column', padding: [8, 10], border: 1,
+    ...autoFill(150, 6)(element, round) }), look: { fill: ['#281c11', '#110d09'], radius: 5, border: '#624422' } },
+  { at: '.gd-tl', text: { size: 11, spacing: 1.25, weight: 600, upper: true, color: '#eac181' } },
   { at: '.gd-tile b', text: { face: 'display', weight: 700, size: 18, color: INK } },
   { at: '.gd-tile small', text: { size: 12, line: 1.3, color: INK_DIM } },
-  { at: '.gd-glance', box: { maxWidth: 720 } },
+  { at: '.gd-glance', box: { maxWidth: 800 } },
   // bars: a name, the track filled to its share (and the hero's own mark along it), the figure
   { at: '.gd-bars', flex: true, box: { direction: 'column', gap: 9 } },
   { at: '.gd-bar', flex: true, box: { direction: 'row', alignItems: 'center', gap: 12 } },
   { at: '.gd-bl', box: (element) => ({ width: columnOf(element, '.gd-bl', BAR_LABEL), shrink: 0 }), text: BAR_LABEL },
   { at: '.gd-bv', box: (element) => ({ width: columnOf(element, '.gd-bv', BAR_VALUE), shrink: 0 }),
     text: { ...BAR_VALUE, whole: true } },
-  { at: '.gd-track', flex: true, box: { grow: 1, basis: 0, minWidth: 60, height: 10, border: 1 },
-    look: { fill: WELL, border: alpha(FRAME, 0.35) } },
+  { at: '.gd-track', flex: true, box: { grow: 1, basis: 0, minWidth: 60, height: 12, border: 1 },
+    look: { fill: ['#050302', '#2d2013'], radius: 3, border: '#754e26' } },
   { at: '.gd-track b', box: (element) => {
     const share = parseFloat((element as HTMLElement).style.getPropertyValue('--v')) || 0;
     return { position: 'absolute', inset: [0, 'auto', 0, 0], width: `${share}%` };
-  }, look: barFill },
+  }, marks: gauge },
   { at: '.gd-mark', flex: true, box: (element) => {
     const at = parseFloat((element as HTMLElement).style.getPropertyValue('--at')) || 0;
     return { position: 'absolute', inset: [-5, 'auto', -5, `${at}%`], width: 2, margin: [0, 0, 0, -1] };
@@ -184,7 +180,7 @@ const FIGURES: Sheet = [
   { at: '.gd-table', flex: true, box: { direction: 'column', margin: [6, 0], alignSelf: 'start' }, text: { size: 14 } },
   { at: '#guide :is(thead, tbody)', flex: true, box: { direction: 'column' } },
   { at: '#guide tr', flex: true, box: { direction: 'row', alignItems: 'center' } },
-  { at: '.gd-table :is(th, td)', box: (element) => ({ width: tableColumn(element), padding: [3, CELL_GAP, 3, 0],
+  { at: '.gd-table :is(th, td)', box: (element) => ({ width: tableColumn(element), padding: [3, cellGap(), 3, 0],
     shrink: 0 }), text: { align: 'start' } },
   { at: '.gd-table th', text: { weight: 700 } },
   { at: '.gd-table tr:first-child th', text: { ...TABLE_HEAD, weight: 400 } },

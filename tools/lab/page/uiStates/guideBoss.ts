@@ -4,11 +4,19 @@ import {
 } from '../uiGuidePages';
 import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
-import type { Lab } from '../lab';
+import { realWait, type Lab } from '../lab';
 
 const STATE: Steps = {
   order: 46,
-  open: (lab: Lab) => openBossPage(lab),
+  async open(lab) {
+    await openBossPage(lab);
+    // The index portraits are handed to the renderer over several frames.
+    // Capture the populated page, keeping a bound if a portrait cannot load.
+    for (let i = 0; i < 40 && document.querySelector('#guide .gd-pic.waiting'); i++) {
+      await realWait(6);
+      await lab.step(3);
+    }
+  },
   close: closeGuidePage,
   check: guidePageShown,
   pictures: (lab: Lab) => guidePagePictures(lab, ['.gd-bars', '.gd-timeline']),

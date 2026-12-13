@@ -65,7 +65,9 @@ function renderNav(list: Entry[]): void {
     if (e.group && e.group !== group) { group = e.group; html += `<div class="gd-group">${group}</div>`; }
     html += `<button class="gd-entry${e.id === entry ? ' active' : ''}" data-ge="${e.id}">${badge(e)}<span>${e.label}</span></button>`;
   }
-  $('#guide .gd-entries').innerHTML = html;
+  const index = $('#guide .gd-entries');
+  index.classList.toggle('long', list.length > 8);
+  index.innerHTML = html;
 }
 
 /** Every picture laid in the guide filled in: at once if it's made, else as it's made, its place showing it's on its

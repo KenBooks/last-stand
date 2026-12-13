@@ -11,8 +11,9 @@ import { four, type Length } from '../../engine/ui';
 import { measure, type TextStyle } from '../overlay/paint';
 import type { Panel } from '../kit/panel';
 
-/** a narrow or short window: the entries in a row over the page (`(max-width: 760px), (max-height: 520px)`) */
-export const NARROW = mediaQuery('(max-width: 760px), (max-height: 520px)');
+/** Move the index above the page on upright tablets too. A side index there
+ *  leaves too little room for a row of four loadout keys at the lobby scale. */
+export const NARROW = mediaQuery('(max-width: 760px), (max-height: 520px), (max-aspect-ratio: 4/5)');
 /** a window too narrow for things side by side (`(max-width: 520px)`) */
 export const SKINNY = mediaQuery('(max-width: 520px)');
 

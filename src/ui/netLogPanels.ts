@@ -122,7 +122,9 @@ function makeLog(column: Panel, page: HTMLElement): Log {
   const links = [...page.querySelectorAll<HTMLButtonElement>('.bl-head .link')].map((button) => new Link(head, button));
   const list = new Panel(root, { direction: 'column', minHeight: 0, margin: [4, 0, 0, 0] });
   scrolls(list);
-  const none = new Panel(list);
+  // A single label is painted across its box. Leave the spare width in the list.
+  const none = new Panel(list, { alignSelf: 'start' });
+  standIn(part(page, '.bl-none'), none);
   standIn(page, root);
   standIn(part(page, '.bl-head'), head);
   standIn(part(page, '.bl-head span'), title);

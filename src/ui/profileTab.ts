@@ -66,16 +66,23 @@ function note(text: string): void {
  *  nothing says so. */
 function partItem(part: PartCost): HTMLLIElement {
   const item = document.createElement('li');
+  item.dataset.share = costKnown(part) ? String(shareOf(part)) : '';
   const takes = part.on - part.off;
   const share = costKnown(part) ? `${Math.round(shareOf(part))}%` : 'too little to tell';
-  item.textContent = `${part.name.replace(/ \(\d+\)$/, '')}: ${takes.toFixed(1)} ms (${share})`;
+  const name = part.name.replace(/ \(\d+\)$/, '');
+  const reading = `${takes.toFixed(1)} ms (${share})`;
+  item.textContent = `${name}: ${reading}`;
+  if (costKnown(part)) Object.assign(item.dataset, { part: name, reading });
   return item;
 }
 
 /** A row of the frame's breakdown as a list item: what it takes and its share of the frame. */
 function rowItem(row: PartRow): HTMLLIElement {
   const item = document.createElement('li');
-  item.textContent = `${row.name}: ${row.ms.toFixed(1)} ms (${Math.round(row.share)}%)`;
+  item.dataset.share = String(row.share);
+  const reading = `${row.ms.toFixed(1)} ms (${Math.round(row.share)}%)`;
+  item.textContent = `${row.name}: ${reading}`;
+  Object.assign(item.dataset, { part: row.name, reading });
   return item;
 }
 
