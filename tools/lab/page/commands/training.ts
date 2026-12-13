@@ -2,7 +2,8 @@
 import type { Lab, Report } from '../lab';
 
 /** Training grounds: saved reached waves, harmless projections, no rewards, repeat and leave. */
-export async function training(lab: Lab, command: { canary: boolean }): Promise<Report> {
+export async function training(lab: Lab, command: { canary: boolean; preview: boolean }): Promise<Report> {
+  if (command.preview) return (await import('../customBattle')).checkTableSpawn(lab, command.canary);
   const { training: measure } = await import('../training');
   return measure(lab, command);
 }
