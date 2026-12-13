@@ -73,4 +73,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-12 1401 The Warrior has new armour, faces, skill effects and sounds',
   '2026-12-12 1402 The Ranger wears embroidered coats and has new skill effects and sounds',
   '2026-12-12 1405 The Mage has tailored outfits with different embroidery at each tier',
+  '2026-12-12 1406 Stars circle a floating crystal inside the Mage’s glass Orb',
 ];
