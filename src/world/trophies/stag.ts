@@ -1,16 +1,16 @@
 // The Stag of Ash's trophy (data/foes/stag.ts, a wall trophy): its head, mounted as a hunter mounts a stag's, still
 // burning. Everything of it is the boss's own (entities/models/stag.ts, entities/stag.ts) as a player meets it in the
 // fight: its hide wood burnt to char with the embers glowing through every crack (its fissure map, `veins`), its eyes
-// and nostrils coals, its antlers blackened `branches()` with three thin tongues of flame and a white-hot heart at
+// and nostrils coals, its antlers swept back with three thin tongues of flame and a white-hot heart at
 // every tine, and the smoke and embers its antlers shed, here with grey ash drifting down off them. The tongues are
 // one mesh whose points sway and stretch each frame, as the rooms' candles do (world/candleFlames.ts), kept out of the
 // room's merge (`moving`); the smoke, the embers and the ash are the particle pools' (fx/particles.ts), no light of its
 // own. A pale skull with antlers read as any deer's (from Kenneth: "not obvious from which boss it came from, where are
 // the ash/fire effects"). Nothing of the Stag's own chunk is loaded for it (entities/bosses/, the fight's alone).
-import { Attribute, Box3, Color, DynamicDrawUsage, Euler, Geometry, LitMaterial, Mat4, Material, Node, Quat, RepeatWrapping, Vec2, Vec3, mergeGeometries } from '../../engine/api/index.ts';
+import { Attribute, Color, DynamicDrawUsage, Euler, Geometry, LitMaterial, Mat4, Material, Node, Quat, RepeatWrapping, Vec2, Vec3, mergeGeometries } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { bark, pbrMaterialMaps, veins } from '../../core/textures';
-import { branches, organic, taperTube } from '../../entities/models/shapes';
+import { organic, taperTube } from '../../entities/models/shapes';
 import { col, particles } from '../../fx/particles';
 import { mulberry } from '../../util';
 import type { TrophyDef } from '../../data/houses';
@@ -18,13 +18,11 @@ import { glowOf, moving, part, type TrophyLife, type TrophyModel } from '../trop
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 /** where the antlers' roots stand on its crown (m, from the shield's middle) */
-const ROOT: [number, number, number] = [0, 0.17, 0.18];
+const ROOT: [number, number, number] = [0, 0.154, 0.18];
 /** how much larger than as modelled its head and neck are (the antlers are fitted on their own) */
 const HEAD = 1.2;
 /** half the gap between the two roots (m) */
-const APART = 0.055;
-/** the room the antlers may grow into beside and above their roots, and out from the shield (m): within its field */
-const REACH = { wide: 0.5, high: 0.4, nearest: 0.03, farthest: 0.4 };
+const APART = 0.064;
 /** a tine's flame: its tongues' count, width and height (m), and how far they stretch and lean as they waver (a share
  *  of their height, rad) at three rates (rad/s), as a candle's in the rooms: none a steady beat, none a flash */
 const FLAME = { tongues: 3, width: 0.017, tall: [0.05, 0.085] as const, stretch: 0.28, lean: 0.16, waves: [6.3, 11.1, 2.9] };
@@ -33,31 +31,24 @@ const FLAME_TILT = 0.14;
 /** what comes off the antlers (s between, at a random tine): smoke, an ember, a flake of ash */
 const SHED = { smoke: 0.22, ember: 0.3, ash: 0.45 };
 
-/** The pair grown at its roots as the boss's are: the beams sweeping up and out, forking three times into their
- *  tines (twice, a pair of thin sticks didn't hold the eye over the head), a brow tine low and forward over the
- *  face. */
-function growPair(rng: () => number): { pieces: Geometry[]; tips: Vec3[] } {
+/** Swept beams with a forward brow tine and three upright points. Each flame starts on its own tip. */
+function growPair(): { pieces: Geometry[]; tips: Vec3[] } {
   const pieces: Geometry[] = [], tips: Vec3[] = [];
   for (const s of [-1, 1]) {
-    branches(rng, V(s * APART, 0, 0), V(s * 0.65, 1, 0.15), 0.4, 0.07, 3, pieces, tips, 0.5, 6);
-    branches(rng, V(s * APART, 0.02, 0.01), V(s * 0.5, 0.6, 0.9), 0.15, 0.03, 0, pieces, tips, 0.5, 5);
+    const p = (x: number, y: number, z: number) => V(s * x, y + s * x * 0.039, z);
+    const beam = [p(APART, 0, 0), p(0.126, 0.077, 0.023), p(0.222, 0.116, 0.006),
+      p(0.315, 0.174, -0.038), p(0.379, 0.261, -0.044), p(0.39, 0.368, -0.016)];
+    const tine = (points: Vec3[], r: number) => {
+      pieces.push(taperTube(points, t => r * (1 - 0.91 * t) * (1 + 0.06 * Math.cos(36 * t)), points.length * 4, 7));
+      tips.push(points[points.length - 1]);
+    };
+    tine(beam, 0.036);
+    tine([beam[1], p(0.12, 0.138, 0.094), p(0.085, 0.212, 0.136)], 0.019);
+    tine([beam[2], p(0.185, 0.211, 0.005), p(0.193, 0.344, 0.034)], 0.023);
+    tine([beam[3], p(0.297, 0.263, -0.008), p(0.271, 0.384, 0.042)], 0.018);
+    tine([beam[3], p(0.414, 0.183, -0.016), p(0.469, 0.244, 0.026)], 0.015);
   }
   return { pieces, tips };
-}
-
-/** The scale that keeps the grown pair within `REACH` (across and up alike, so they keep their shape), and the squash
- *  of its depth that keeps it off the shield and within its room out. */
-function fitOf(pieces: Geometry[]): { k: number; kz: number } {
-  const box = new Box3();
-  for (const geo of pieces) {
-    geo.computeBoundingBox();
-    box.union(geo.boundingBox!);
-  }
-  const wide = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
-  const k = Math.min(1, REACH.wide / wide, REACH.high / Math.max(box.max.y, 1e-3));
-  const back = Math.max(-box.min.z, 1e-3), front = Math.max(box.max.z, 1e-3);
-  const kz = Math.min(k, (ROOT[2] - REACH.nearest) / back, (REACH.farthest - ROOT[2]) / front);
-  return { k, kz };
 }
 
 /** One tongue of flame: where its foot stands on its tine and its lean (no size: its height is scaled with its
@@ -184,24 +175,33 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
     [0.034, 0.028, 0.022]);
   // (its eyes and nostrils coals, as the boss's)
   for (const s of [-1, 1]) {
-    part(head, shapes.sphere(0.018, 10, 8), eye, [s * 0.078, 0.08, 0.225]).castShadow = false;
-    part(head, shapes.sphere(0.007, 6, 5), eye, [s * 0.013, -0.045, 0.36]).castShadow = false;
-    // (its ears, out to its sides, a little up and back)
-    part(head, organic(shapes.sphere(1, 10, 8), 0.1, 5, 11 + s), char, [s * 0.125, 0.12, 0.13],
-      [0, s * 0.35, s * 0.35], [0.07, 0.022, 0.034]);
+    part(head, shapes.sphere(1, 10, 6), coal, [s * 0.072, 0.076, 0.224], [0, s * 0.6, s * 0.28], [0.028, 0.019, 0.015]);
+    part(head, shapes.sphere(1, 10, 6), eye, [s * 0.077, 0.077, 0.234], [0, s * 0.55, s * 0.31],
+      [0.017, 0.009, 0.008]).castShadow = false;
+    part(head, shapes.sphere(0.004, 6, 5), eye, [s * 0.015, -0.04, 0.36]).castShadow = false;
+    part(head, taperTube([V(s * 0.025, 0.095, 0.253), V(s * 0.073, 0.102, 0.235),
+      V(s * 0.101, 0.087, 0.18)], t => 0.014 - 0.009 * t, 9, 6), char);
+    // Cupped ears, and the ragged edges of a burnt winter ruff.
+    for (const inner of [false, true]) {
+      part(head, shapes.sphere(1, 12, 7), inner ? coal : char, [s * 0.138, 0.103, inner ? 0.157 : 0.144],
+        [0, s * 0.21, s * 0.4], inner ? [0.062, 0.019, 0.012] : [0.084, 0.031, 0.021]);
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = 0.095 - i * 0.016, y = -0.008 - i * 0.032;
+      part(head, taperTube([V(s * x, y, 0.076), V(s * (x + 0.022), y - 0.044, 0.109),
+        V(s * (x + 0.049), y - 0.097, 0.091)], t => 0.034 * (1 - t), 7, 6), char);
+    }
   }
 
-  // its antlers, the boss's own grown small, fitted to the shield's room
-  const { pieces, tips } = growPair(rng);
-  const { k, kz } = fitOf(pieces);
-  for (const geo of pieces) part(g, geo.scale(k, k, kz).translate(...ROOT), antlerChar);
+  const { pieces, tips } = growPair();
+  for (const geo of pieces) part(g, geo.translate(...ROOT), antlerChar);
   // (a burr ring at each root, where antler meets skull)
   for (const s of [-1, 1]) {
     part(g, organic(shapes.torus(0.024, 0.011, 6, 14), 0.003, 90, 40 + s), antlerChar,
-      [ROOT[0] + s * APART * k, ROOT[1] + 0.006, ROOT[2]], [Math.PI / 2 - 0.2, 0, s * -0.4]);
+      [ROOT[0] + s * APART, ROOT[1] + 0.006, ROOT[2]], [Math.PI / 2 - 0.2, 0, s * -0.4]);
   }
   // (at every tine its white-hot heart, and its tongues of flame over it, alive)
-  const placed = tips.map((tip) => V(ROOT[0] + tip.x * k, ROOT[1] + tip.y * k, ROOT[2] + tip.z * kz));
+  const placed = tips.map(tip => tip.add(V(...ROOT)));
   for (const tip of placed) part(g, shapes.sphere(0.012, 6, 5), core, [tip.x, tip.y + 0.006, tip.z]).castShadow = false;
   const flames = flamesAt(g, placed, flame, rng);
   const shed = shedding(g, placed, mulberry(67));

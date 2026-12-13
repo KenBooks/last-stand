@@ -2,6 +2,8 @@
 
 The default check inspects every trophy place with empty and completed records and pictures the hall in both
 states. Its canary shows an unearned trophy and moves a different trophy off its place.
+The close-ups also show the writing desk beside the cabinet from the stool and at drawer height.
+The hero steps away from the cabinet for these views so the bow stays clear of the middle shelf.
 
 **Plaques** (`page/trophyLabels.ts`): with no boss beaten no place has a plaque; with every boss beaten each beaten
 boss's place has its plaque in the scene and shown, reading the boss's short name (`TrophyDef.plaque`). A plaque
@@ -29,6 +31,7 @@ stand still, which must be found.
 
 `npm run lab -- trophies --earned` spawns the Colossus in a solo Crypt run, waits for it to become targetable
 and deals a lethal hit. It leaves through the pause menu, loads the saved profile and opens the house of records.
+It pictures the Colossus in the Crypt and on the wall to compare its brow, tusks, horns and crown.
 The saved kill must count once. A ray through the Colossus display must hit the trophy, and the other trophies
 must stay hidden. `--earned --canary` removes that kill from the loaded in-memory record before opening the room.
 The ray must then meet the empty mount.

@@ -52,7 +52,7 @@ const PAIR_CANARY = 0.3;
 /** how far the canary sets a trophy off its place (m) */
 const PLANT_OFF = 0.05;
 /** the close-ups' distance from a wall trophy and a cabinet one, and the turn a three-quarters view is taken from */
-const CLOSE: Record<TrophyPlaceShown['kind'], number> = { wall: 3.0, cabinet: 1.9 };
+const CLOSE: Record<TrophyPlaceShown['kind'], number> = { wall: 3.85, cabinet: 1.9 };
 const THREE_QUARTERS = 0.65;
 /** where the hero stands in the Hall of Records (its own frame: x across, z from the back to the door) to see each:
  *  the side walls' shields, two facing two down its back half, from by the door looking to the back (π), and the
@@ -203,7 +203,9 @@ function closeUps(lab: Lab, places: TrophyPlaceShown[], moments: Pictured[], sta
   for (const place of places) {
     if (!place.boss && state === 'beaten') continue;
     const facing = Math.atan2(place.out.x, place.out.z);
-    const at = place.kind === 'cabinet' ? place.at.clone().add(new Vec3(0, 0.15, 0)) : place.at;
+    const at = place.kind === 'cabinet'
+      ? place.at.clone().add(new Vec3(0, 0.17, 0))
+      : place.at.clone().addScaledVector(place.out, 0.17);
     for (const [turn, label] of [[0, 'front'], [THREE_QUARTERS, 'three-quarters']] as const) {
       G.player.facing = facing + turn;
       const notes = [`${place.place}: ${place.boss ?? 'no boss yet'}, ${state}`];
@@ -227,6 +229,13 @@ async function earnedTrophy(lab: Lab, canary: boolean): Promise<Report> {
   const foe = lab.spawnFoe(boss, lab.player.pos.clone().add(new Vec3(-8, 0, 0)), { wave: 5 });
   await lab.until(() => !foe.invulnerable, 180, 'the Colossus never became targetable');
   const hero = lab.player;
+  const head = foe.model.joints?.head;
+  if (!head) throw new Error('lab: the Colossus has no head to compare with the trophy');
+  hero.facing = foe.facing;
+  const reference = lab.picture('colossus-in-the-crypt', ['front'], [], {
+    at: head.getWorldPosition(new Vec3()),
+    distance: 7.8,
+  });
   hitEnemy(foe, 1e9, { by: hero, skill: hero.cls.skills[0], unnumbered: true });
   if (foe.alive || !foe.boss) throw new Error('lab: the lethal hit did not kill the Colossus');
   const counted = chronicleOf(G.profile).bosses[boss] ?? 0;
@@ -260,7 +269,12 @@ async function earnedTrophy(lab: Lab, canary: boolean): Promise<Report> {
     `the hall ray meets the ${met}, ${otherTrophies} other trophies shown`,
   ];
   if (canary && met === 'mount') lines.push('canary: caught the mount left empty by the missing record');
-  return { text: lines.join('\n'), problems };
+  hero.facing = Math.atan2(place.out.x, place.out.z);
+  const mount = lab.picture('colossus-in-the-hall', ['front'], [], {
+    at: place.at.clone().addScaledVector(place.out, 0.19),
+    distance: CLOSE.wall,
+  });
+  return { text: lines.join('\n'), problems, moments: [reference, mount] };
 }
 
 /** `lab trophies`. */
@@ -331,6 +345,14 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
     problems.push(...labelled.problems);
   }
   const beaten = await roomPictures(lab, moments, 'beaten');
+  // Clear the camera path to the middle shelf. The Ranger's bow can cover one of the Twins.
+  await standIn(lab, [0, 0.55], Math.PI, 'top');
+  // Look down from the stool at the writing desk under the board of feats, beside the cabinet.
+  const desk = new Vec3(3.95, 0.74, roomAt('records'));
+  moments.push(lab.picture('records-desk', ['leftHigh'], [], { at: desk, distance: 1.48 }));
+  G.player.facing = Math.PI / 2 - 0.57;
+  const drawers = desk.clone().add(new Vec3(0, -0.17, 0));
+  moments.push(lab.picture('records-desk-front', ['above'], [], { at: drawers, distance: 4.25 }));
   if (read()) {
     closeUps(lab, read()!, moments, 'beaten');
     plaquePictures(lab, read()!, moments);

@@ -1,79 +1,58 @@
-// The Elder Thornheart's trophy (data/foes/thornheart.ts, a wall trophy): its crown, mounted. Its pieces are the boss's
-// own (entities/models/treant.ts, the Thornheart's variant) in its colours: a burl of heartwood split open over its
-// glowing heart in a cage of roots, the crown of branches in blossom rising from it, two great branching antlers
-// thorned along their limbs, a few leaves, and a beard of moss and hanging roots under it.
-import { Color, DoubleSide, Geometry, LitMaterial, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
+// Elder Thornheart's crown. A cage of thorny roots around the sap stone, with blossoms along its branches.
+import { DoubleSide, LitMaterial, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { bark, pbrMaterialMaps } from '../../core/textures';
-import { branches, leaf, organic, taperTube } from '../../entities/models/shapes';
-import { mulberry } from '../../util';
+import { leaf, organic, taperTube } from '../../entities/models/shapes';
 import type { TrophyDef } from '../../data/houses';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
-/** where the heart sits out from the shield (m) */
-const HEART: [number, number, number] = [0, -0.08, 0.2];
-
-/** A burl: a sphere of wood pushed in and out by noise, then scaled (the boss's own `burl`). */
-const burl = (sx: number, sy: number, sz: number, seed: number, amp = 0.14): Geometry =>
-  organic(shapes.icosahedron(1, 2), amp, 1.6, seed).scale(sx, sy, sz);
-
-/** The Thornheart's crown on its mount. */
+// A crown of blackthorn. Each tine grows from a knot on the main beam.
 export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   const maps = pbrMaterialMaps(bark(), 1, 1.8);
-  // (a shade lighter than the boss's own bark: on the shield's oak in the room's light its limbs were lost)
-  const skin = new LitMaterial({
-    color: new Color(def.colour).multiplyScalar(1.55), roughness: 0.9, map: maps.map, normalMap: maps.normalMap, normalScale: new Vec2(1.8, 1.8),
+  const barkMat = new LitMaterial({
+    color: def.colour, roughness: 0.92, normalMap: maps.normalMap, normalScale: new Vec2(2.3, 2.3),
   });
-  const wood = new LitMaterial({ color: 0x5a4632, roughness: 0.85, normalMap: maps.normalMap });
-  const moss = new LitMaterial({ color: 0x3a5a28, roughness: 1 });
-  const leafy = new LitMaterial({ color: 0x2a5a2e, roughness: 0.8, side: DoubleSide });
-  const dark = new LitMaterial({ color: 0x0a0806, roughness: 1 });
-  const heart = glowOf(def.trim, 1.2);
-  const blossom = glowOf(def.trim, 0.55);
-  const rng = mulberry(73);
-  // (the burl of heartwood against the shield, split open over the heart, the hollow dark behind it)
-  part(g, burl(0.22, 0.2, 0.1, 5), skin, [0, -0.06, 0.07]);
-  part(g, shapes.sphere(1, 14, 10), dark, [HEART[0], HEART[1], HEART[2] - 0.05], [0, 0, 0], [0.11, 0.12, 0.05]);
-  part(g, shapes.icosahedron(0.07, 2), heart, HEART).castShadow = false;
-  // (its cage of roots, closing over the heart from round it)
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3, c = Math.cos(a), s = Math.sin(a);
-    const pts = [V(c * 0.14, s * 0.15, -0.06), V(c * 0.13, s * 0.14, 0.02), V(c * 0.07, s * 0.08, 0.08), V(c * 0.01, s * 0.01, 0.1)];
-    part(g, taperTube(pts, (t) => 0.02 * (1 - t * 0.6), 10, 6), wood, HEART);
-  }
-  // (the crown: five boughs rising from the burl's top, blossom at their tips)
-  const boughs: Geometry[] = [], tips: Vec3[] = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 4 - 0.5) * 1.6;
-    branches(rng, V(Math.sin(a) * 0.09, 0.1, 0.08), V(Math.sin(a) * 0.8, 1, 0.15), 0.26, 0.038, 1, boughs, tips, 0.5);
-  }
-  // (two great antlers out to the sides, forking twice, thorns along them)
-  const antlers: Geometry[] = [], ends: Vec3[] = [];
-  for (const sx of [-1, 1]) {
-    branches(rng, V(sx * 0.16, 0.02, 0.07), V(sx * 1, 0.75, 0.12), 0.32, 0.05, 2, antlers, ends, 0.6, 7);
-  }
-  for (const geo of [...boughs, ...antlers]) part(g, geo, skin);
-  for (const [i, tip] of tips.entries()) {
-    part(g, organic(shapes.icosahedron(1, 1), 0.2, 6, i), blossom, [tip.x, tip.y, tip.z], [0, 0, 0], 0.03)
-      .castShadow = false;
-  }
-  for (const [i, end] of ends.entries()) {
-    // (a thorn at each antler's tip, and a leaf on every other)
-    const out = end.clone().normalize();
-    const thorn = part(g, shapes.cone(0.012, 0.07, 5), wood, [end.x, end.y, end.z]);
-    thorn.quaternion.setFromUnitVectors(V(0, 1, 0), out);
-    if (i % 2 === 0) {
-      const leafMesh = part(g, leaf(0.11, 0.05), leafy, [end.x, end.y - 0.02, end.z + 0.02], [0.4, 0, end.x > 0 ? -0.9 : 0.9]);
-      leafMesh.castShadow = false;
+  const wood = new LitMaterial({ color: 0x624132, roughness: 0.86, normalMap: maps.normalMap });
+  const leafy = new LitMaterial({ color: 0x448237, roughness: 0.8, side: DoubleSide });
+  const flower = new LitMaterial({ color: 0xfff3c0, roughness: 0.76, side: DoubleSide });
+  const heart = glowOf(def.trim, 1.1);
+  const sap = new LitMaterial({ color: 0x357328, emissive: def.trim, emissiveIntensity: 0.22, flatShading: true });
+  part(g, organic(shapes.icosahedron(1, 2), 0.12, 1.6, 5), wood, [0, -0.046, 0.071], [0, 0, 0], [0.182, 0.224, 0.092]);
+  part(g, shapes.octahedron(1), sap, [0, -0.043, 0.156], [0, 0, 0], [0.113, 0.164, 0.089]);
+  part(g, shapes.octahedron(1), heart, [0, -0.043, 0.208], [0, 0, 0], [0.054, 0.097, 0.062]).castShadow = false;
+  for (const s of [-1, 1]) {
+    const p = (x: number, y: number, z: number) => V(s * x, y, z);
+    const limb = (points: Vec3[], r: number, pale = false) => {
+      part(g, taperTube(points, t => r * (1 - t ** 1.35), points.length * 3, 7), pale ? barkMat : wood);
+    };
+    const beam = [p(0, -0.238, 0.087), p(0.136, -0.098, 0.146), p(0.148, 0.053, 0.129),
+      p(0.234, 0.155, 0.099), p(0.329, 0.245, 0.118), p(0.383, 0.395, 0.106)];
+    limb(beam, 0.053);
+    limb([beam[1], p(0.174, 0.012, 0.162), beam[3], p(0.38, 0.177, 0.143), p(0.472, 0.238, 0.147)], 0.029, true);
+    limb([beam[3], p(0.221, 0.268, 0.113), p(0.26, 0.369, 0.098), p(0.253, 0.465, 0.125)], 0.028);
+    limb([beam[2], p(0.075, 0.128, 0.152), p(0.083, 0.25, 0.132), p(0.148, 0.426, 0.096)], 0.037, true);
+    limb([beam[0], p(0.084, -0.149, 0.187), p(0.131, -0.051, 0.193), p(0.069, 0.049, 0.21),
+      p(0.009, 0.152, 0.177), p(0.038, 0.307, 0.132)], 0.032, true);
+    limb([beam[1], p(0.167, -0.176, 0.126), p(0.113, -0.283, 0.102), p(0.092, -0.37, 0.086)], 0.027);
+    limb([beam[1], p(0.086, -0.173, 0.176), p(0.035, -0.242, 0.149), p(0, -0.404, 0.109)], 0.033, true);
+    for (const [base, dx, dy] of [[beam[2], 0.155, -0.03], [beam[4], 0.097, 0.079],
+      [beam[3], 0.076, 0.122], [beam[1], 0.093, -0.107], [p(0.093, 0.274, 0.129), 0.083, 0.046]] as const) {
+      limb([base, base.clone().add(p(dx * 0.46, dy * 0.29, 0.034)), base.clone().add(p(dx, dy, 0.079))], 0.019);
+    }
+    // Five-petal blossoms break up the forks. Keep the outer spikes bare against the oak.
+    for (const at of [beam[3], beam[4], p(0.256, 0.36, 0.103), p(0.099, 0.292, 0.124), beam[1]]) {
+      for (let k = 0; k < 3; k++) {
+        part(g, leaf(0.105, 0.046, 0.52, 0.25, 4), leafy, [at.x, at.y, at.z],
+          [0.37, 0, s * (1.17 - k * 1.66)]).castShadow = false;
+      }
+      for (let k = 0; k < 5; k++) {
+        part(g, leaf(0.042, 0.032, 0.21, -0.21, 4), flower, [at.x, at.y, at.z + 0.023],
+          [0, 0, k * 1.257 + at.y * 7]).castShadow = false;
+      }
+      part(g, shapes.icosahedron(0.013), sap, [at.x, at.y, at.z + 0.027]).castShadow = false;
     }
   }
-  // (moss over the burl's brow, and a beard of moss and hanging roots under it)
-  part(g, burl(0.18, 0.06, 0.08, 9, 0.2), moss, [0, 0.07, 0.09]);
-  part(g, burl(0.14, 0.07, 0.07, 11, 0.2), moss, [0, -0.22, 0.08]);
-  for (let i = 0; i < 6; i++) {
-    const x = (i - 2.5) * 0.04, len = 0.16 + rng() * 0.12;
-    const pts = [V(0, 0, 0), V(x * 0.3, -len * 0.4, 0.02), V(x * 0.6, -len * 0.8, 0.01), V(x, -len, 0.03)];
-    part(g, taperTube(pts, (t) => 0.012 * (1 - t * 0.8), 8, 5), wood, [x, -0.24, 0.08]);
-  }
+  part(g, taperTube([V(0, 0.11, 0.093), V(0, 0.22, 0.102), V(-0.025, 0.345, 0.117),
+    V(0.008, 0.49, 0.085)], t => 0.034 * (1 - t), 14, 7), wood);
 };
