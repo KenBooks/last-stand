@@ -1,7 +1,8 @@
 // The guide's pictures as the kit paints them (#973, `guideSheet.ts`): a foe's or hero's portrait from its canvas
 // (and the spinner standing in its place till it's drawn), a skill's art framed as the hotbar frames it, a heading's
 // gilt rules either side of its words. Sizes are px of the art.
-import { cut, fern, metal } from '../bookArt';
+import { highlight } from '../pauseArt';
+import { cut, metal } from '../bookArt';
 import { lit, type Mark } from '../kit/sheetRules';
 import { colourOf } from './guideRoom';
 import { artLoaded } from '../slotFace';
@@ -64,14 +65,6 @@ function mount(c: CanvasRenderingContext2D, w: number, h: number): void {
     else c.fillRect(-.4, -69, .8, n % 3 ? 2 : 4);
     c.rotate(Math.PI / 24);
   }
-  for (const dir of [-1, 1]) {
-    c.save();
-    c.scale(dir, 1);
-    c.translate(38, 68);
-    c.rotate(-.58);
-    fern(c, 38);
-    c.restore();
-  }
   c.translate(-80, -80);
   c.strokeStyle = gilt;
   c.lineWidth = 1.2;
@@ -115,11 +108,13 @@ export function portrait(element: Element, w: number, h: number): Painted {
   const mini = element.classList.contains('gd-mini');
   const who = (element as HTMLElement).dataset.foe ?? '';
   // (turning on the page's clock while it waits; still under reduced motion, as `_guide.scss` has it)
+  const light = waiting || none ? 0 : highlight(element.closest('.gd-entry') ?? element);
+  const lift = reducedMotion() ? 0 : light;
   const turn = waiting ? spinTurn(1) : 0;
   if (waiting && !reducedMotion()) runsOnTheClock();
   return {
     key: `guide pic ${who} ${mini ? 'mini' : 'big'} ${waiting ? `waiting ${turn.toFixed(2)}` : none ? 'none' : 'drawn'} `
-      + `${w}x${h}`,
+      + `${w}x${h} light ${light.toFixed(3)} lift ${lift.toFixed(3)}`,
     paint: (c) => {
       if (mini) glow(c, w, h, 0.4, alpha(FRAME, 0.3), 'rgba(0,0,0,.5)', 0.7);
       else {
@@ -131,8 +126,20 @@ export function portrait(element: Element, w: number, h: number): Painted {
       }
       const made = waiting || none ? null : portraitMade(who as Who);
       if (made) {
-        const pad = mini ? 0 : w * .038;
-        c.drawImage(made, pad, pad, w - pad * 2, h - pad * 2);
+        c.save();
+        if (mini) {
+          c.beginPath();
+          c.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2);
+          c.clip();
+        } else c.clip(cut(w, h, 3, 11));
+        if (light) {
+          c.globalAlpha = light;
+          glow(c, w, h, .48, '#ffcc68cb', 'transparent', .78);
+          c.globalAlpha = 1;
+        }
+        const pad = w * (mini ? -.075 * lift : .038 - .042 * lift);
+        c.drawImage(made, pad, pad - h * .024 * lift, w - pad * 2, h - pad * 2);
+        c.restore();
       }
       if (waiting) spinner(c, w, h, mini ? SPIN.mini : SPIN.portrait, mini ? 2 : 3, turn);
     },

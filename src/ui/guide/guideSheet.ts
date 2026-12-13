@@ -46,7 +46,9 @@ const BOOK: Sheet = [
     text: () => ({ face: 'display', weight: 900, size: NARROW() ? 20 : 28, line: 1, color: accent() }) },
   { at: '.gd-sections', box: { grow: 1, margin: 0, minWidth: 0 } },
   { at: '.gd-sections .tab', box: () => ({ grow: 1, basis: 0, minWidth: 0, minHeight: TOUCH() ? finger(36) : 0 }) },
-  { at: '#btn-guide-close', paint: bevel, ring: () => '', box: () => ({ shrink: 0, minHeight: TOUCH() ? finger(36) : 0 }) },
+  { at: '#btn-guide-close', paint: bevel, ring: () => '',
+    look: { fill: 'transparent', border: 'transparent', radius: 0 },
+    box: () => ({ border: 0, shrink: 0, padding: [9, 15], minHeight: TOUCH() ? finger(36) : 0 }) },
   { at: '.gd-body', flex: true, box: () => ({ direction: NARROW() ? 'column' : 'row', gap: NARROW() ? 8 : 18,
     grow: 1, shrink: 1, basis: 0, minHeight: 0 }) },
 ];

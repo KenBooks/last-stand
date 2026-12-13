@@ -106,7 +106,7 @@ const WORDS: Sheet = [
   { at: '#guide .gd-page b.red', text: { color: DANGER } },
   { at: '#guide .gd-page [style*="color"]', text: (element) => ({ color: (element as HTMLElement).style.color }) },
   { at: '.gd-top', flex: true, box: () => ({ direction: SKINNY() ? 'column' : 'row', gap: 18, alignItems: 'start' }) },
-  { at: '.gd-portrait', box: () => {
+  { at: '.gd-portrait', hits: true, box: () => {
     const side = NARROW() ? PORTRAIT.narrow : PORTRAIT.wide;
     return { width: side, height: side, shrink: 0, border: 2 };
   }, look: { border: 'transparent', radius: 14, shadow: { blur: 20, y: 6, color: '#0009' } }, paint: portrait },

@@ -144,17 +144,18 @@ const DEVELOPER: Sheet = [
   // lab ui --states pausePerformanceTouch --screen 751x298@3.75)
   { at: '.dv-mode-label', when: SHORT, box: { display: 'none' } },
   { at: 'body:has(.dv-help) #pause .build-info', before: { says: 'DEV MODE · ', text: { color: HIGHLIGHT, weight: 700 } } },
-  { at: '.dv-help', flex: true, box: { direction: 'column', padding: [12, 14], margin: [12, 0, 4, 0], border: 1 },
-    look: { fill: ['#1e150e', '#0b0806'], border: '#654421', radius: 5 }, text: { size: 13 } },
-  { at: '.dv-help h3', box: { margin: [0, 0, 5, 0] }, text: () => ({ face: 'display', weight: 700, size: 14,
-    color: accent() }) },
-  { at: '.dv-help dl + h3', box: { margin: [12, 0, 5, 0] } },
-  { at: '.dv-help p', box: { margin: [4, 0, 8, 0] }, text: { color: INK_DIM } },
-  { at: '.dv-help dl', flex: true, box: { direction: 'row', wrap: true, gap: [16, 5] } },
-  { at: '.dv-help dl > div', flex: true, box: () => ({ direction: 'row', gap: 8, alignItems: 'center',
-    basis: NARROW() ? '100%' : '45%', grow: 1, minWidth: 0 }) },
-  { at: '.dv-help dt', box: { width: 112, shrink: 0, padding: [3, 5], border: 1 },
-    look: { fill: ['#352416', '#110b08'], border: '#654421', radius: 4 }, text: { color: HIGHLIGHT, align: 'center' } },
+  { at: '.dv-help', inSteps: true, flex: true, box: { direction: 'column', margin: [14, 0, 6, 0] }, text: { size: 14 } },
+  { at: '.dv-help h3', paint: statHeading, box: { padding: [6, 8, 6, 32], margin: [0, 0, 6, 0] },
+    text: { face: 'display', weight: 700, size: 15, spacing: .65, color: '#ffdc91' } },
+  { at: '.dv-help dl + h3', box: { margin: [14, 0, 4, 0] } },
+  { at: '.dv-help p', box: { margin: [5, 6, 9, 6] }, text: { color: '#cfbda1', size: 13 } },
+  { at: '.dv-help dl', flex: true, box: { direction: 'row', wrap: true, gap: [14, 3] } },
+  { at: '.dv-help dl > div', flex: true, box: () => ({ direction: 'row', gap: 10, alignItems: 'center',
+    padding: [3, 6], basis: NARROW() ? '100%' : '47%', grow: 1, minWidth: 0 }),
+    look: { fill: '#261d1388', radius: 3 } },
+  { at: '.dv-help dt', box: { width: 105, shrink: 0, padding: [6, 3] }, hits: true,
+    paint: bevel, marks: warmEdge, look: { fill: ['#382511', '#110a04'], radius: 6 },
+    text: { size: 13, weight: 700, color: '#ffe2a0', align: 'center' } },
   { at: '.dv-help dd', text: { size: 14 }, box: { grow: 1, basis: 0, minWidth: 0 } },
 ];
 
@@ -171,6 +172,7 @@ const SHEET: Sheet = [
   { at: '.pb-diagram', box: { alignSelf: 'stretch', padding: [1, 0, 2, 0] }, paint: diagramRule,
     text: { size: 16, face: 'display', weight: 600, spacing: 1, color: '#ffda91', align: 'start' } },
   { at: '.pb-diagram', when: SHORT, box: { display: 'none' } },
+  { at: '.kb-key', hits: true, marks: warmEdge },
   { at: '.kb-key.on:not(.art)', paint: bevel, look: { fill: ['#34220d', '#100a04'], border: '#69421c',
     shadow: { blur: 4, color: '#b65a102e' } } },
   { at: '.kb-key.on i', when: () => !SHORT(), box: { inset: [13, 0, 'auto', 0] } },
@@ -185,7 +187,7 @@ const SHEET: Sheet = [
   {
     at: '.pause-box',
     box: () => ({ position: 'relative', width: 910, padding: SHORT() ? [6, 18] : [16, 25],
-      gap: SHORT() ? 2 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
+      gap: SHORT() ? 2 : 10, maxWidth: windowShare(0.94).w, height: Math.min(windowShare(0.94).h, 826) }),
     look: { fill: ['#1d1109', '#0a0705'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 16 },
     ring: () => '', marks: bindingMarks,
   },
@@ -227,10 +229,11 @@ const SHEET: Sheet = [
     margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
   { at: '.pb-tabs .tab', box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
     text: () => ({ size: SHORT() || NARROW() || stacked() ? 13 : 15 }) },
-  // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
+  // Reserve the page cell on opening. Hidden pages can then be built
+  // incrementally without moving the title or footer as their rows arrive.
   // Only the page moves. A visible thumb advertises off-screen rows even without a pointer.
   { at: '.pb-pages', flex: true, scrolls: true,
-    box: { direction: 'row', alignItems: 'start', minHeight: 0, shrink: 1 },
+    box: { direction: 'row', alignItems: 'start', minHeight: 0, grow: 1, shrink: 1 },
     look: { bar: pageBar },
     text: { align: 'start' } },
   // (on a short screen no room over and under it: a phone held sideways scrolled every tab by 4 to 6 px)
@@ -238,7 +241,7 @@ const SHEET: Sheet = [
     padding: SHORT() ? [0, 12] : [2, 12] }) },
   { at: '.pb-page + .pb-page', box: { margin: [0, 0, 0, '-100%'] } },
   // (its texts kept painted: shown again it's whole from its first frame, `keepsTexts`)
-  { at: '.pb-page.off', hits: false, look: { opacity: 0, keepsTexts: true } },
+  { at: '.pb-page.off', inSteps: true, hits: false, look: { opacity: 0, keepsTexts: true } },
   // (but while the guide covers the menu, `covered`: kept, every hidden tab's texts held the label atlas with the
   // guide's pages, and the words the guide showed next found no room and weren't drawn)
   { at: '#pause.covered .pb-page.off', look: { opacity: 0, keepsTexts: false } },
@@ -305,7 +308,6 @@ const SHEET: Sheet = [
   { at: '.pb-opts .seg button', when: roomy, box: { padding: [6, 12] } },
   { at: '.pb-opts .seg button small:not(:empty)', text: { size: 12, weight: 400 } },
   { at: '.pb-opts .opt-row', when: roomy, box: { margin: [10, 0, 17, 0] } },
-  { at: '.pb-opts .seg-row .seg button', box: { padding: [2, 10] } },
   { at: '.pb-opts #hero-colour-settings', when: roomy, box: { margin: [6, 0, 23, 0] } },
   { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
   { at: '.pb-opts .opt-advanced summary', when: roomy, box: { padding: [6, 9] }, look: { fill: ['#342614', '#181009'] } },

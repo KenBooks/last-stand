@@ -34,8 +34,8 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
   // tablet could never paint a 640-unit side, holding every tab 8 frames.
   const length = vertical ? 112 : 640, depth = 14;
   return {
-    inset: edge === 'top' ? [0, 13, 'auto', 13] : edge === 'bottom' ? ['auto', 13, 0, 13]
-      : edge === 'left' ? [13, 'auto', 13, 0] : [13, 0, 13, 'auto'],
+    inset: edge === 'top' ? [0, 17, 'auto', 17] : edge === 'bottom' ? ['auto', 17, 0, 17]
+      : edge === 'left' ? [17, 'auto', 17, 0] : [17, 0, 17, 'auto'],
     picture: {
       key: 'binding-' + edge, shared: true, size: vertical ? [depth, length] : [length, depth],
       paint(c) {
@@ -65,13 +65,13 @@ function binding(edge: 'top' | 'bottom' | 'right' | 'left'): Mark {
 function mitre(right: boolean, bottom: boolean): Mark {
   return {
     inset: [bottom ? 'auto' : 0, right ? 0 : 'auto', bottom ? 0 : 'auto', right ? 'auto' : 0],
-    bar: { width: 15, height: 15, fill: 'transparent' },
-    picture: { key: 'mitre-' + right + bottom, shared: true, size: [15, 15], paint(c) {
+    bar: { width: 20, height: 20, fill: 'transparent' },
+    picture: { key: 'mitre-' + right + bottom, shared: true, size: [20, 20], paint(c) {
       c.save();
-      c.transform(right ? -1 : 1, 0, 0, bottom ? -1 : 1, right ? 15 : 0, bottom ? 15 : 0);
+      c.transform(right ? -1 : 1, 0, 0, bottom ? -1 : 1, right ? 20 : 0, bottom ? 20 : 0);
       // Continue the two rails at their own widths, with one light on
       // the corner instead of a second bevel crossing both ends.
-      const arc = new Path2D('M2 15A13 13 0 0 1 15 2');
+      const arc = new Path2D('M2 20V15A13 13 0 0 1 15 2H20');
       c.strokeStyle = '#482611';
       c.lineWidth = 3;
       c.stroke(arc);
@@ -84,7 +84,7 @@ function mitre(right: boolean, bottom: boolean): Mark {
       c.stroke(arc);
       c.lineWidth = .7;
       c.strokeStyle = '#9e6a3666';
-      c.stroke(new Path2D('M5 15A10 10 0 0 1 15 5'));
+      c.stroke(new Path2D('M5 20V15A10 10 0 0 1 15 5H20'));
       c.restore();
     } },
   };
@@ -186,7 +186,8 @@ export const boundTabs: Sheet = [
 // dark reveal around the selected brass key, including at either end.
 export function switchTrack(element: Element, w: number, h: number): Painted {
   const position = switchPosition(element);
-  return { key: 'switch-track-' + position, shared: position === null, paint(c) {
+  const held = position === null ? element.getAttribute('data-slide') : null;
+  return { key: 'switch-track-' + (held ?? position), shared: position === null && held === null, paint(c) {
     c.save();
     const shell = cut(w, h, 1, 4);
     const shade = c.createLinearGradient(0, 0, 0, h);
@@ -206,6 +207,16 @@ export function switchTrack(element: Element, w: number, h: number): Painted {
       const width = (w - 4) / 2;
       c.translate(2 + width * position, 2);
       brassKey(c, width, h - 4, true, false);
+    } else if (held !== null) {
+      const i = Math.floor(Number(held)), u = Number(held) - i;
+      const left = drawnAt(element.children[i]);
+      const right = drawnAt(element.children[i + 1] ?? element.children[i]);
+      const track = drawnAt(element);
+      if (left && right && track?.w) {
+        const scale = w / track.w;
+        c.translate((left.x - track.x + (right.x - left.x) * u) * scale, 2);
+        brassKey(c, (left.w + (right.w - left.w) * u) * scale, h - 4, true, false);
+      }
     }
     c.restore();
   } };
@@ -240,7 +251,7 @@ function brassKey(c: Brush, w: number, h: number, active: boolean, hot: boolean)
 export function switchKey(element: Element, w: number, h: number): Painted | null {
   const active = element.classList.contains('active');
   const hot = pointerOn(element);
-  if (element.hasAttribute('data-g')) return null;
+  if (element.hasAttribute('data-g') || element.parentElement?.hasAttribute('data-slide')) return null;
   const divided = !active && !!element.previousElementSibling;
   if (!active && !hot && !divided) return null;
   return { key: 'switch-key-' + active + hot + divided, shared: true, paint(c) {
@@ -257,7 +268,7 @@ export function switchKey(element: Element, w: number, h: number): Painted | nul
 // A glint travels across the existing surface. Neither the hit box nor
 // its contents move. Reversing a hover starts at the current intensity.
 const hovering = new WeakMap<Element, { at: number; from: number; to: number }>();
-function highlight(element: Element): number {
+export function highlight(element: Element): number {
   const to = pointerOn(element) && !element.matches(':disabled') ? 1 : 0;
   const slide = hovering.get(element);
   if (!slide && !to) return 0;
@@ -308,13 +319,23 @@ export function warmEdge(element: Element): Mark[] {
 export function bevel(element: Element, w: number, h: number): Painted {
   const lit = element.matches('.primary, .active, .kb-key.on');
   const dark = element.classList.contains('danger');
-  const icon = element.closest('.opt-buttons') ? element.id : '';
+  const icon = element.closest('.opt-buttons') || element.id === 'btn-guide-close' ? element.id : '';
   return {
     key: 'bevel-' + lit + dark + element.classList.contains('kb-key') + icon, shared: true,
     paint(c) {
       c.save();
       const key = element.classList.contains('kb-key');
       const shape = cut(w, h, 1, Math.min(key ? 3 : 5, h * .17));
+      if (icon === 'btn-guide-close') {
+        const gold = c.createLinearGradient(0, 0, 0, h);
+        gold.addColorStop(0, '#5b3d1d');
+        gold.addColorStop(.45, '#261709');
+        gold.addColorStop(1, '#120b05');
+        c.fillStyle = gold;
+        c.fill(shape);
+        c.strokeStyle = '#d09b5844';
+        c.stroke(cut(w, h, 3, 4));
+      }
       c.strokeStyle = metal(c, w, h);
       c.globalAlpha = lit ? 1 : dark ? .79 : .72;
       c.lineWidth = key ? .85 : lit ? 1.45 : 1;
@@ -327,7 +348,7 @@ export function bevel(element: Element, w: number, h: number): Painted {
       lens.addColorStop(1, '#0008');
       c.fillStyle = lens;
       c.fillRect(0, 0, w, h);
-      if (icon) {
+      if (icon && icon !== 'btn-guide-close') {
         c.save();
         c.translate(21, h / 2);
         c.strokeStyle = '#ffce78';

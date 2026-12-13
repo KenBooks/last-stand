@@ -1,4 +1,4 @@
-// The brass key travels under the two stationary labels. A drag previews
+// The brass key travels under the stationary labels. A drag previews
 // its position without changing the setting until the pointer is released.
 import { easeOut, now, reducedMotion } from './kit/motion';
 import { drawnAt } from './kit/press';
@@ -29,18 +29,25 @@ export function bindSwitches(menu: HTMLElement): void {
   let cancel: (() => void) | undefined;
   menu.addEventListener('pointerdown', (down) => {
     if (down.button || !(down.target instanceof Element)) return;
-    const start = down.target.closest<HTMLButtonElement>('button[data-g]');
+    const start = down.target.closest<HTMLButtonElement>('.pb-opts .seg button');
     const track = start?.parentElement;
     if (!start || !track || start.disabled) return;
-    const box = drawnAt(track);
-    if (!box?.w) return;
+    // Auto includes the current value. Its cap can be considerably
+    // wider than the neighbouring choices. Follow the visible key centres.
+    const buttons = Array.from(track.querySelectorAll('button'));
+    const boxes = buttons.map(button => drawnAt(button));
+    if (buttons.length < 2 || boxes.some(box => !box?.w)) return;
+    const centres = boxes.map(box => box!.x + box!.w / 2);
     cancel?.();
     // The kit forwards release to the original button even beyond the track.
     // A plain click stays entirely with the button's existing handler.
     const move = (event: PointerEvent) => {
       if (event.pointerId !== down.pointerId) return;
       if (Math.abs(event.clientX - down.clientX) < 3 && !track.hasAttribute('data-slide')) return;
-      track.setAttribute('data-slide', String(clamp((event.clientX - box.x) * 2 / box.w - .5)));
+      let i = 0;
+      while (i + 2 < centres.length && event.clientX > centres[i + 1]) i++;
+      const fraction = clamp((event.clientX - centres[i]) / Math.max(1, centres[i + 1] - centres[i]));
+      track.setAttribute('data-slide', String(i + fraction));
     };
     const stop = () => {
       window.removeEventListener('pointermove', move, true);
@@ -56,7 +63,7 @@ export function bindSwitches(menu: HTMLElement): void {
       const position = track.getAttribute('data-slide');
       stop();
       if (position === null) return;
-      const choice = Number(position) < .5 ? track.firstElementChild : track.lastElementChild;
+      const choice = buttons[Math.round(Number(position))];
       // A release on the original button gets its normal click after pointerup.
       if (choice instanceof HTMLButtonElement && choice !== start && !choice.classList.contains('active')) choice.click();
     };

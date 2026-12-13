@@ -165,7 +165,11 @@ const seals: Record<string, [string, string]> = {
 
 export function statHeading(element: Element, w: number, h: number): Painted {
   const title = element.textContent ?? '';
-  const seal = seals[title];
+  const seal = element.matches('.dv-help h3')
+    ? element.previousElementSibling
+      ? ['#955924', 'M-7 -5H-3L-2 -7H2L3 -5H7V5H-7ZM3 0A3 3 0 1 0 -3 0A3 3 0 1 0 3 0']
+      : ['#955924', 'M-6 -5L0 0L-6 5L-7 3L-3 0L-7 -3ZM0 3H7V5H0Z']
+    : seals[title];
   return {
     key: 'attribute-' + title, shared: true,
     paint(c) {
