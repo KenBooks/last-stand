@@ -40,7 +40,7 @@ export function* trailGear(j: Joints, left: Hand, kit: MaterialKit, leather: Mat
   yield;
   const coat = mount('chest', 'Trailcoat', j.chest);
   const pin = joint(coat);
-  pin.position.copy(tunicFront(-0.116, 0.227, 0.022)); pin.rotation.set(-0.43, -0.34, -0.26);
+  pin.position.copy(tunicFront(-0.098, 0.231, 0.04)); pin.rotation.set(-0.43, -0.34, -0.26);
   sprig(s, pin, gold, 0.044);
   // The pouch turns around the hip, inside the resting arm's sweep.
   const bag = mount('chest', 'Trailcoat', j.spine);

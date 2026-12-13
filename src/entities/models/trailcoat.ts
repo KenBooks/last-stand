@@ -80,11 +80,11 @@ export function needlework(cut: Cut): Texture {
 }
 
 /** The cut's two halves meet at the front and rear plackets. */
-export function bodyUV(g: Geometry) {
+export function bodyUV(g: Geometry, waist = false) {
   const { position: p, uv } = g.attributes;
   for (let i = 0; i < p.count; i++) {
     const a = Math.abs(Math.atan2(p.getX(i), p.getZ(i)));
-    uv.setXY(i, a / TAU, (p.getY(i) + 0.12) / 0.42);
+    uv.setXY(i, a / TAU, waist ? (p.getY(i) + 0.05) * 0.72 : (p.getY(i) + 0.12) / 0.42);
   }
   return g;
 }

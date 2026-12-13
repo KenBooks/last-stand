@@ -12,7 +12,7 @@ import { createKit } from '../../core/materials';
 import { leather, oiled, wool as woolMaps, felt as feltMaps, wood, bowWood as bowWoodMaps, pbrMaterialMaps } from '../../core/textures';
 import { SKIRT_TUCK, WRIST_INSIDE, floorUnder, freeHands, onFloor, restHands, satBy, sitPose, type RestTurn } from './sit';
 import { tunable } from '../../core/tuning';
-import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, groundFeet, disposeGeometries, ramp, updateJoints } from './rig';
+import { buildHumanoid, joint, part, resetPose, reachArm, walkCycle, idle, heroFall, groundFeet, disposeGeometries, ramp, updateJoints } from './rig';
 import { Sculpt, stripRig, limb, lathe } from './shapes';
 import { ovalTube, wristBent, wristOf } from './wrist';
 import { belt, buckle, strap, plate, edgeTube, taperTube, Skirt, SkirtLimbs, armOffThigh, lod, type JointPoint } from './armor';
@@ -450,10 +450,10 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   for (let k = 0; k < 2; k++) {
     const cover = (u: number, v: number, p: Vec3) => {
       const a = -0.42 - u * (Math.PI - 0.84);
-      const y = 0.296 - 0.027 * Math.sin(u * Math.PI) - (1 - v) * (0.059 + 0.046 * k);
+      const y = 0.296 - 0.027 * Math.sin(u * Math.PI) - (1 - v) * (0.059 + 0.032 * k);
       onTunic(a, y, k ? 0.012 : 0.019, p);
-      p.x -= 0.014 * Math.sin(u * Math.PI) * (1 - v);
-      p.y += 0.009 + 0.012 * v + (k ? 0 : 0.006);
+      p.x -= 0.038 * Math.sin(u * Math.PI) * (1 - v);
+      p.y += 0.007 + 0.004 * v + (k ? 0 : 0.006);
       return p;
     };
     S.skinChain(withArm(plate(cover, 16, 4, 0.003), -1), k ? hide : strapLeather, j.chest, chainOf(-1));
@@ -470,7 +470,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       q.setXYZ(i, x * k, y, z * k);
     }
     g.computeVertexNormals();
-    S.add(bodyUV(g), jacket, j.spine, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.9]);
+    S.add(bodyUV(g, true), jacket, j.spine, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.9]);
   }
   yield;
   // (hanging straight from the belt to mid-thigh as the sheet's does: flared like a bell, it stood out half as deep again)
@@ -502,7 +502,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   // outside face at the crest of the shoulder.
   for (const back of [true, false]) {
     const side = back ? -1 : 1;
-    const points = [V(-0.107, 0.299, -0.01), V(-0.11, 0.285, side * 0.063 - 0.01), ...run.map(t => cling(t, back))];
+    const points = [V(-0.113, 0.282, -0.01), V(-0.11, 0.277, side * 0.063 - 0.01), ...run.map(t => cling(t, back))];
     S.add(strap(points, 0.041, 0.006, false, (p, out) => out.set(p.x * 0.6, Math.max(0, p.y - 0.23) * 2, p.z + 0.01)), strapLeather, j.chest);
   }
   S.add(buckle(0.042, 0.05, 0.007), brass, j.chest, tunicFront(-0.052, 0.167, 0.027).toArray(), [-0.16, -0.22, -0.61]);
@@ -685,6 +685,37 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const limbTip = joint(bow.group);
   const flask = buildFlask(kit); flask.name = 'flask'; j.handR.add(flask);
   const legs = new LegIK(j), root = j.root;
+  // The moving gait keeps 2% of the leg in reserve for a landing. At rest,
+  // rise over the supporting foot with a soft knee. Keep both soles planted
+  // where the gait put them, including their yaw and pitch.
+  const restLegs = [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]].map(
+    ([thigh, knee, ankle]) => ({ thigh, knee, ankle, foot: new Vec3(), pole: new Vec3(), sole: new Quat() }));
+  const vertical = new Vec3(), inverse = new Quat();
+  function standTall(weight: number) {
+    if (weight < 0.001) return;
+    vertical.copy(UP).applyQuaternion(inverse.copy(j.body.quaternion).multiply(j.hips.quaternion).invert());
+    const reach = (j.P.thighL + j.P.shinL) * 0.998;
+    let lift = 0.024;
+    for (const { thigh, knee, ankle, foot, pole, sole } of restLegs) {
+      sole.copy(thigh.quaternion).multiply(knee.quaternion);
+      foot.copy(ankle.position).applyQuaternion(sole);
+      sole.multiply(ankle.quaternion);
+      pole.copy(knee.position).applyQuaternion(thigh.quaternion);
+      foot.add(pole);
+      const down = -foot.dot(vertical);
+      const room = Math.sqrt(Math.max(0, reach * reach - foot.lengthSq() + down * down)) - down;
+      lift = Math.min(lift, room);
+      pole.projectOnPlane(foot);
+    }
+    if (lift <= 0) return;
+    lift *= weight;
+    j.body.position.y += lift;
+    for (const { thigh, knee, ankle, foot, pole, sole } of restLegs) {
+      foot.add(thigh.position).addScaledVector(vertical, -lift);
+      reachArm(thigh, knee, j.P.thighL, j.P.shinL, foot, pole, -1);
+      ankle.quaternion.copy(thigh.quaternion).multiply(knee.quaternion).invert().multiply(sole);
+    }
+  }
   root.scale.setScalar(1.08);
   yield;
   // where the string sits in the hooked fingers (the hand's frame): between the index and the middle finger's last joints
@@ -1082,8 +1113,10 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       if (!fp) legs.captureArms();
       // (each foot on its own side of the pelvis's middle as the leg IK sees it: across it, it was moved back out and stepped again, over and over)
       if (aim > 0.4) { legs.stance(0, 0.07, 0.2, -1.1); legs.stance(1, -0.07, -0.22, -1.45); }
-      else { legs.stance(0, 0.13, 0.06, 0.2); legs.stance(1, -0.13, -0.04, -0.3); }
-      legs.update(dt, st.phase, st.dead, legW, fp ? 0 : 1); groundFeet(j, 0.07);
+      else { legs.stance(0, 0.134, 0.035, 0.13); legs.stance(1, -0.144, -0.069, -0.26); }
+      legs.update(dt, st.phase, st.dead, legW, fp ? 0 : 1);
+      if (!fp) standTall(smooth(clamp(1 - st.move * 2, 0, 1)) * (1 - aim) * legW);
+      groundFeet(j, 0.07);
       // (the hands' turn in the world let go as a mug of the tavern's ale comes to his lips: held, his body's walk turned
       // under it and the mug's rim went 1.9 cm off his lip, walking while he drinks, Kenneth's round 6, `lab tavern`)
       if (!fp) legs.holdArms(1 - (drinking && a?.ale ? drinkOut : 0));
