@@ -79,6 +79,7 @@ import {
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { chooseWarTable, choosingChallenge } from './game/warTable';
+import { returnToTable, stepTableReturn } from './ui/warTableReturn';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -926,6 +927,12 @@ function toMenu(keepSummary = false) {
   enterMenu(keepSummary);
 }
 
+/** Player-facing exits only. Developer resets and run setup need the lobby immediately. */
+function leaveBattle(keepSummary = false) {
+  if (fromTable) returnToTable(() => toMenu(keepSummary));
+  else toMenu(keepSummary);
+}
+
 /** The host's battleground, starting wave and War Table options, shown in the guests' lobbies. */
 function sendLobbyChoice() {
   if (!isGuest()) sendLobby(G.arena.biome, selectedWave(), trainingSelected(), selectedTrainingOpts());
@@ -956,9 +963,9 @@ function continueFall() {
 function summaryDone() {
   if (G.mode === 'menu') { hideSummary(); return; }
   // (a timed mode's end left, the host's or one alone: the party back to the war table together)
-  if (G.run?.trialEnd) { if (!fightGuest()) endRun(); toMenu(); return; }
+  if (G.run?.trialEnd) { if (!fightGuest()) endRun(); leaveBattle(); return; }
   if (G.run && G.run.phase !== 'over' && G.players.some((p) => !p.local && p.inRun)) { hideSummary(); return; }
-  toMenu();
+  leaveBattle();
 }
 
 /** The host left mid-run: the guest keeps its spoils. */
@@ -1073,7 +1080,7 @@ function abandon() {
   if (G.mode === 'run' && G.run?.duel) { quitDuel(); return; }
   // (the host out of the run, a guest playing on: his game runs their fight, and goes back with them at its end)
   if (runsOthersFight()) return;
-  if (!isCoop() || G.mode !== 'run' || !G.run || G.run.phase === 'over' || !G.player.inRun) { toMenu(); return; }
+  if (!isCoop() || G.mode !== 'run' || !G.run || G.run.phase === 'over' || !G.player.inRun) { leaveBattle(); return; }
   if (fightGuest()) sendFight({ t: 'abandon' });
   if (G.player.alive) G.player.die();
   playerOut(G.player, 'dead');
@@ -1437,7 +1444,7 @@ function checkRunOver() {
   if (r.watched) hideSummary();
   const keep = shown && !r.watched;
   if (!keep) banner('The run is over', 'Back to the sanctuary');
-  schedule(BACK_AFTER, () => { if (G.mode === 'run' && runOver && G.run === r) toMenu(keep); });
+  schedule(BACK_AFTER, () => { if (G.mode === 'run' && runOver && G.run === r) leaveBattle(keep); });
 }
 
 // perfLap() marks the end of each stage for the performance report's breakdown
@@ -1655,7 +1662,8 @@ function frame(timestamp: number): void {
   // (stepped by the frames' mean, not each one's own interval: a window on a 60 Hz monitor beside a faster one had its
   // frames timed on the other's ticks, 13.8 and 20.7 ms in turn, and the world juddered, #552; Auto reads the raw)
   const dt = Math.min(pacedStep(rawDt, revealed && !framesUncapped()), 1 / 20);
-  if (revealed) { updateTouch(dt); handleGlobalKeys(); syncView(); }
+  const leaving = stepTableReturn(dt);
+  if (revealed && !leaving) { updateTouch(dt); handleGlobalKeys(); syncView(); }
   framePart('input and view');
   joinWhenShown();
   // Photo mode, reports and returning to the village can bypass openPause.
@@ -1665,7 +1673,7 @@ function frame(timestamp: number): void {
   const t0 = perfClock.now();
   // (the developer mode's time: frozen, slowed, a step)
   const simDt = dev ? dev.simDt(dt) : dt;
-  if (!G.paused && revealed && simDt > 0) {
+  if (!leaving && !G.paused && revealed && simDt > 0) {
     // (the loading's frames aren't the device's: a warm-up, the loading bar, a program
     // compiled at a draw; Auto starts again a settle after them)
     const compiled = programsCompiledInGame();

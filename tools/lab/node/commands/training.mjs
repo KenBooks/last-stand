@@ -20,7 +20,8 @@ export default {
   help: 'Custom Battle: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
-    film: { kind: 'switch', help: 'with --glass or --map, capture the action at 20 fps' },
+    back: { kind: 'switch', help: 'check the return to the War Table after a win and after leaving a battle' },
+    film: { kind: 'switch', help: 'with --back, --glass or --map, capture the action at 20 fps' },
     glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
     gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
     map: { kind: 'switch', help: 'inspect the War Table and return, or with --coop check who puts gear away' },
@@ -34,6 +35,7 @@ export default {
   },
   async each(side, options) {
     if (options.coop || options.visits) return runTrainingCoop(side, options);
+    if (options.back) return side.command('training', { back: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.map) return side.command('training', { map: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.gift !== undefined) return side.command('training', { gift: options.gift, canary: Boolean(options.canary) });
