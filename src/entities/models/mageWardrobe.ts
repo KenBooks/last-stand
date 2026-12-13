@@ -15,6 +15,7 @@ import { tunicBack, tunicFront } from './tunic';
 
 interface Fabrics {
   orb: Node;
+  lantern: Node;
   gold: Material; brass: Material; silver: Material; stone: Material; bezel: Material;
   steel: Material; amber: Material; crimson: Material; paper: Material; brocade: Material; leather: Material; coat: Material; wood: Material;
 }
@@ -63,11 +64,32 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       s.add(shapes.torus(0.031, 0.003, 4, 16), gold, node, [0, -0.119, 0.031]);
       s.add(gem(0.015), stone, node, [0, -0.119, 0.034]);
     } else if (base === 'Lantern') {
-      s.add(lathe([[0.06, -0.202], [0.068, -0.185], [0.055, -0.175], [0.055, -0.083], [0.077, -0.079], [0.016, -0.032]], 6), steel, node, [0, 0, 0.028]);
-      s.add(lathe([[0.056, -0.174], [0.056, -0.084]], 6), stone, node, [0, 0, 0.028]);
+      // Open between the cap and the oil reservoir. The six rails follow
+      // the pane corners, leaving the flame visible from either side.
+      const cage = joint(node);
+      cage.position.z = 0.028;
+      cage.rotation.y = -0.14;
+      cage.add(m.lantern);
+      s.add(lathe([[0.001, -0.202], [0.052, -0.202], [0.066, -0.19],
+        [0.062, -0.178], [0.026, -0.174], [0.023, -0.17], [0.001, -0.17]], 6), steel, cage);
+      s.add(lathe([[0.001, -0.079], [0.064, -0.079], [0.067, -0.074],
+        [0.031, -0.048], [0.028, -0.037], [0.001, -0.037]], 6), steel, cage);
+      s.add(lathe([[0.021, -0.172], [0.015, -0.165], [0.008, -0.164], [0.007, -0.159]], 8), brass, cage);
+      s.add(shapes.cylinder(0.003, 0.003, 0.009, 6), steel, cage, [0, -0.161, 0]);
+      // Brass lips, vent cap and the seat of the bail.
+      s.add(lathe([[0.065, -0.188], [0.067, -0.184], [0.064, -0.179]], 6), brass, cage);
+      s.add(lathe([[0.066, -0.08], [0.069, -0.076], [0.067, -0.073]], 6), brass, cage);
+      s.add(lathe([[0.032, -0.049], [0.034, -0.045], [0.029, -0.043]], 6), brass, cage);
+      s.add(lathe([[0.029, -0.038], [0.03, -0.034], [0.013, -0.029], [0.001, -0.029]], 8), brass, cage);
       for (let i = 0; i < 6; i++) {
         const a = TAU * i / 6;
-        s.add(shapes.cylinder(0.005, 0.005, 0.108, 5), steel, node, [0.056 * Math.sin(a), -0.13, 0.028 + 0.056 * Math.cos(a)]);
+        const corner = (r: number, y: number) => new Vec3(r * Math.sin(a), y, r * Math.cos(a));
+        s.add(taperTube([corner(0.057, -0.18), corner(0.049, -0.078)], () => 0.004, 1, 5), steel, cage);
+        for (const y of [-0.173, -0.084]) {
+          s.add(shapes.octahedron(0.007), brass, cage, corner(y < -0.1 ? 0.057 : 0.049, y).toArray(),
+            [0, a, 0], [1, 1.9, 1]);
+        }
+        s.add(taperTube([corner(0.066, -0.075), corner(0.031, -0.047)], () => 0.0018, 1, 4), brass, cage);
       }
     } else if (base === 'Orb') {
       // A bail over the globe, with four talons rising from the cup.
