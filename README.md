@@ -6,7 +6,7 @@ A 3D wave-survival action RPG that runs in your browser, alone or with up to thr
 
 **[▶ Play in your browser](https://last-stand.cc/)**
 
-![A warrior fighting the Thornwood's creatures, seen over the shoulder](docs/screenshots/forest.jpg)
+![A Warrior using Steel Tempest against a pack of Mossbacks in the Thornwood](docs/screenshots/forest.jpg)
 
 | The Crypt, from above | Wave cleared: bank or continue? |
 | --- | --- |
@@ -16,7 +16,7 @@ A 3D wave-survival action RPG that runs in your browser, alone or with up to thr
 | --- | --- |
 | ![Four players, each in a colour of their own, fighting in the Crypt](docs/screenshots/party.jpg) | ![A downed partner being revived in the middle of a fight](docs/screenshots/down.jpg) |
 
-Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
+Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
 
 ## How to play
 
@@ -25,18 +25,20 @@ Nearly everything is made by code as the game runs: the models, their animation,
 - Start a run at any wave up to the best one you cleared **and banked** in that battleground; a run you died in doesn't count.
 - Survive each wave inside the arena. Every fifth wave, a boss arrives: the **Hollow Colossus** in the Crypt, the **Elder Thornheart** in the Thornwood.
 - After every wave, choose:
-  - **Bank** — leave the arena and move everything you found into your stash, or
+  - **Bank** — leave the arena and keep the best gear that fits in your inventory and stash, or
   - **Continue** — face a harder wave with better loot (you recover all your health and energy, and every skill is ready again).
 
   Each button says what it stakes in a small line under its name, and Continue names the boss when one is a wave or two away. Until you have banked three times the choice stays open; after that it folds down to its buttons on its own.
 - Loot goes straight into your bag, **unseen**: you only know how many items of each rarity you carry (1 Legendary, 2 Epic...). Banking reveals what they are, the best first.
 - Below half health the screen drains of colour and blood seeps in from its edges, more the closer you are to none.
 - If you die, **all unbanked spoils are lost**, never seen.
-- Equip what you find between runs. Items roll random affixes across six rarities, Common to **Ascendant**, and gear from Rare up glows in its rarity's colour on your hero.
+- Equip gear in the village or between waves. Items roll random affixes across seven rarities, Common to **Ultimate**, and gear from Rare up glows in its rarity's colour on your hero.
 
-| The hall of heroes | The stash |
+| The hall of heroes | Equipment, inventory and stash |
 | --- | --- |
-| ![The hero selection screen: the mage in focus, the warrior beside him](docs/screenshots/hall.jpg) | ![Equipment and a stash of items of every rarity](docs/screenshots/stash.jpg) |
+| ![The hero selection screen: the mage in focus, the warrior beside him](docs/screenshots/hall.jpg) | ![A Mage at the hall’s porch chest with equipped gear, inventory and stash open](docs/screenshots/stash.jpg) |
+
+You can open your stash in the Homestead or on the porch of the Hall of Heroes. Use **+** and **−** or hold **Ctrl** and scroll to resize the inventory and stash slots.
 
 ### The lobby
 

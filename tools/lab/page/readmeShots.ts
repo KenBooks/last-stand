@@ -26,7 +26,6 @@ import { groundHeight } from '../../../src/world/arena';
 import { foesAhead, pressing, skillNamed } from './cast';
 import type { Lab, Pictured, Report } from './lab';
 import { lookAlong, standIn } from './light';
-import { panelsBack, showPanels } from './lobbyPanels';
 import { closeDecision } from './uiDecision';
 import { closeHeroes, openHeroes } from './uiHeroes';
 
@@ -184,33 +183,41 @@ async function hall(lab: Lab): Promise<Pictured> {
   return pictured;
 }
 
-/** how many items the stash is shown with */
+/** Items split between the bag and the chest, each showing every rarity. */
 const STASH_ITEMS = 34;
 
 /** The chest's panels on the hall's porch: the hero's gear and a stash of every rarity. */
 async function stash(lab: Lab): Promise<Pictured> {
-  const kept = { stash: G.profile.inventory, equipped: G.profile.equipped };
+  const kept = { inventory: G.profile.inventory, stash: G.profile.stash, equipped: G.profile.equipped };
   const cls = G.player.cls;
-  const chest = VILLAGE_OBJECTS.find((object) => object.id === 'chest')!;
+  const chest = VILLAGE_OBJECTS.find((object) => object.id === 'hallchest');
+  if (!chest) throw new Error('readme stash: missing stash on the hall porch');
   holdHour(DUSK);
-  G.profile.equipped = gearOf(cls.id, 'epic') as never;
-  const slots = SLOTS.filter((slot) => !cls.excludeSlots?.includes(slot));
-  G.profile.inventory = Array.from({ length: STASH_ITEMS }, (_, index) => makeItem({
-    slot: slots[index % slots.length],
-    rarity: RARITIES[(index * 5 + 2) % RARITIES.length],
-    ilvl: ITEM_LEVEL,
-    cls,
-  }));
-  menus.renderMenu();
-  await standInVillage(lab, chest.stand, NORTH);
-  await showPanels(lab, 'chest');
-  await lab.step(SETTLE);
-  const pictured = await lab.screen('stash', ['the chest: equipment and a stash of every rarity']);
-  G.profile.inventory = kept.stash;
-  G.profile.equipped = kept.equipped;
-  menus.renderMenu();
-  panelsBack();
-  return pictured;
+  const before = menus.panelsOpen();
+  try {
+    G.profile.equipped = gearOf(cls.id, 'epic') as never;
+    const slots = SLOTS.filter((slot) => !cls.excludeSlots?.includes(slot));
+    const items = Array.from({ length: STASH_ITEMS }, (_, index) => makeItem({
+      slot: slots[index % slots.length],
+      rarity: RARITIES[(index * 5 + 2) % RARITIES.length],
+      ilvl: ITEM_LEVEL,
+      cls,
+    }));
+    G.profile.inventory = items.slice(0, 15);
+    G.profile.stash = items.slice(15);
+    menus.renderMenu();
+    // E marks this chest open and removes its prompt. Showing just the
+    // panels left the prompt across the hero in the screenshot.
+    await standInVillage(lab, chest.stand, NORTH, NORTH + .32);
+    await lab.press('KeyE');
+    await lab.step(SETTLE);
+    if (menus.panelsOpen() !== 'chest') throw new Error('readme stash: chest did not open');
+    return await lab.screen('stash', ['the hall chest: equipment and a stash of every rarity']);
+  } finally {
+    Object.assign(G.profile, kept);
+    menus.renderMenu();
+    menus.openPanels(before);
+  }
 }
 
 /** A fight's scene: where, how seen, the skill cast and how long after its press it's pictured. */
@@ -280,7 +287,7 @@ export const shownSkill = (): string => SHOWN_SKILL[G.player.cls.id] ?? G.player
 /** how each is cast for its picture: frames held, and frames from letting go to the picture (Starfall's crystals
  *  landing, the cleave's blow struck, the fan in flight) */
 const SHOWN_CAST: Record<string, { held: number; after: number }> = {
-  mage: { held: 30, after: 55 },
+  mage: { held: 30, after: 51 },
   warrior: { held: 20, after: 0 },
   ranger: { held: 45, after: 6 },
 };
@@ -288,7 +295,9 @@ export const shownCast = (): { held: number; after: number } => SHOWN_CAST[G.pla
 
 /** The Thornwood over the shoulder. */
 function forest(lab: Lab): Promise<Pictured> {
-  const cast = { skill: shownSkill(), ...shownCast() };
+  // Catch the Warrior side-on, mid-spin.
+  const cast = G.player.cls.id === 'warrior' ? { skill: 'Steel Tempest', held: 27, after: 0 }
+    : { skill: shownSkill(), ...shownCast() };
   return fought(lab, 'forest', { biome: 'forest', view: 'third', foes: 7, wave: 3, ...cast });
 }
 
