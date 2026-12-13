@@ -103,14 +103,15 @@ function roomNow(): Room {
   return { boxes: new MeshBoxes(rayChunks(roomMeshes())), caster: new Raycaster() };
 }
 
-/** Every step round the room's spots back to the first, then the close, each read; what each found. */
-async function roundRead(lab: Lab, f: Findings, reader: FilmReader): Promise<MoveRead[]> {
+/** Every step round the room's spots back to the first by `key` (D clockwise, A the other way: each pair flown the
+ *  other way round may take another way), then the close, each read; what each found. */
+async function roundRead(lab: Lab, f: Findings, reader: FilmReader, key = 'd'): Promise<MoveRead[]> {
   if (!await reader.opened(lab)) return [{ kicked: false, turned: false, met: [], problems: ['the card never opened'] }];
   const room = roomNow();
   const reads: MoveRead[] = [];
   for (let step = 0; step < ROUND_MOST; step++) {
     const from = curioSpotShown();
-    const frames = await reader.read(lab, () => {}, ['d']);
+    const frames = await reader.read(lab, () => {}, [key]);
     reads.push(moveRead(f, room, `the step from ${from} to ${curioSpotShown()}`, frames));
     await reader.settle(lab);
     if (curioSpotShown() === reader.spot) break;
@@ -168,6 +169,6 @@ export async function filmRead(lab: Lab, f: Findings, reader: FilmReader, canary
     await canaryRead(lab, f, reader);
     return;
   }
-  const reads = await roundRead(lab, f, reader);
+  const reads = [...await roundRead(lab, f, reader), ...await roundRead(lab, f, reader, 'a')];
   f.problems.push(...reads.flatMap((read) => read.problems));
 }

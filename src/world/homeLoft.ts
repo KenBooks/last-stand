@@ -68,7 +68,7 @@ const FLIGHT_UP = 0.15;
 /** What a staged camera's flight keeps off besides the room's walls (`Room.flight`, a wall drawn nowhere, in the room's
  *  frame as `b.g` places it): the loft's railing along its west edge (not its front's, over which the loft's spots'
  *  shots stand looking back in), the posts under its front beam and
- *  the stair's cheeks and rails (`loftSolids`), each a box. Met by nothing else: the boom passes the railings and a
+ *  the stair's cheeks and rails (`loftSolids`, its east ones), each a box. Met by nothing else: the boom passes the railings and a
  *  body is kept off them as a line. The flight from the reading shelf up to the loft's chest rose over the deck's west
  *  corner and through its railing (`lab decor --ease`). */
 function flightWall(b: Build): Wall {
@@ -77,6 +77,11 @@ function flightWall(b: Build): Wall {
   const solids: LoftSolid[] = [
     { name: 'west railing', x0: x0 + 0.04 - FLIGHT_OFF, x1: x0 + 0.04 + FLIGHT_OFF, z0: -hz, z1: front + FLIGHT_OFF,
       y0: top - FLIGHT_OFF, y1: top + high + FLIGHT_UP },
+    // (the stair's west cheek and rail too, which `loftSolids` leaves out: the step from the ledger stack up to the
+    // trophies' bookcase went through it)
+    { name: 'stair west cheek', x0, x1: x0 + 0.1, z0: front, z1: LOFT.stair.foot, y0: 0, y1: top + 0.08 },
+    { name: 'stair west rail', x0: x0 + 0.025 - 0.05, x1: x0 + 0.025 + 0.05, z0: front, z1: LOFT.stair.foot, y0: 0.85,
+      y1: top + 0.9 },
     ...loftSolids(),
   ];
   const holder = new Node();

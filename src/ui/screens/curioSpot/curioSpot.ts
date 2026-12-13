@@ -123,10 +123,23 @@ function flightTime(shot: Shot): number {
 function frame(id: DecorId | null, cut = false): void {
   if (!spot) return;
   const shot = spotShot(spot, id, G.camera.aspect, covered());
+  const straight = !!framed && sameRow(framed, spot);
   const flown = SPOT_EASE.plain
     ? { ease: 0.5, leave: 0.55 }
-    : { ease: flightTime(shot), arc: SPOT_EASE.arc, leave: SPOT_EASE.leave };
+    : { ease: flightTime(shot), arc: SPOT_EASE.arc, leave: SPOT_EASE.leave, straight };
   stageCamera({ ...shot, ...flown }, cut || snapped());
+  framed = spot;
+}
+/** the spot the camera was last framed on while the card shows (none as it opens) */
+let framed: SpotId | null = null;
+
+/** Whether spots `a` and `b` stand in one row of one piece of furniture (their ids' piece, `mantel-`, `shelf-`..., and
+ *  facing one way): the camera steps between them straight, as a dolly along it, its swing out into the room and in
+ *  again kept for a step to another piece (from the owner: "when moving between slots in a line, dont need to go back
+ *  and forth with camera", "only move back and forth when moving between locations"). */
+function sameRow(a: SpotId, b: SpotId): boolean {
+  const piece = (id: SpotId): string => id.replace(/-\d+$/, '');
+  return piece(a) === piece(b) && DISPLAY_SPOTS[a].turn === DISPLAY_SPOTS[b].turn;
 }
 
 /** Whether the dialog is up. */
@@ -350,6 +363,7 @@ function showSpot(at: SpotId | null, o: VillageObject | null = null): void {
     markSpots(null);
     // (back to the hero's view, the room as kept, the hero shown and let walk as he was)
     stageCamera(null, snapped());
+    framed = null;
     showHomeDecor(arrangementOf(G.profile), true, turnsOf(G.profile));
     // (shown as he is, where he stood, as the camera glides back to him: brought in by his dissolve, as a blink brings
     // him, he read as teleported back in; from Victor's review of #1321, "Lets not teleport them. Just show them

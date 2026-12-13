@@ -20,14 +20,16 @@ import type { PanelStyle } from '../../../engine/ui';
  *  should be smoooth like a movie"): each flight's time grows with its way (`least` s, `perMetre` more a metre, at
  *  most `most`: a neighbour on the mantel in some 0.9 s, across the room 1.4; and a turn no faster than `turnPerSecond`
  *  degrees a second on the whole, up to `turnMost` s: half round, 2.6 s, its fastest 2.2 degrees a frame), on a quintic, gathering speed and
- *  settling with no kick (`core/flight.ts`), bowed back into the room and a little up at its middle (`arc`: a dolly
- *  out and in, where a straight line slid the camera along the wall); the glide back to the hero takes `leave` s, a
+ *  settling with no kick (`core/flight.ts`), to another piece of furniture pulled back into the room and a little up
+ *  at its middle and in again (`arc`: half a metre out a metre flown, up to 1.8; from the owner, "when moving from
+ *  bookcase to near bed, zoom out and in on the new location, dragging cam against the wall does not look good"),
+ *  along one piece's row straight (`Shot.straight`); the glide back to the hero takes `leave` s, a
  *  crane's move back off the spot and up over the room. Before it, 0.5 s on a cubic in a straight line and 0.55 s back
  *  (Victor's review of #1321: "cancelling out of curio placement view is abrupt and not pleasant. Same with moving
  *  between curios"). `cardOut`: how long the card fades out as it closes (the kit's ease on it). */
 export const SPOT_EASE = {
   flight: { least: 0.8, perMetre: 0.15, most: 1.4, turnPerSecond: 70, turnMost: 2.6 },
-  arc: { out: 0.25, outMost: 0.7, up: 0.08, upMost: 0.3 },
+  arc: { out: 0.5, outMost: 1.8, up: 0.12, upMost: 0.5 },
   leave: 1.05,
   cardOut: 0.25,
   /** for a harness's canary (tools/lab `decor --ease`): every flight as before it (0.5 s, straight, 0.55 s back) */

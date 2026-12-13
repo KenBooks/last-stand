@@ -765,10 +765,13 @@ export function settleCamera(focus: Vec3): void {
  *  fast it glides there (`damp`'s rate: `STAGE_GLIDE` if left out; a drag's, faster, to keep up with the finger), or
  *  how long it flies there easing in and out (`ease`, s: the curio spots', `Flight`). */
 export interface Shot { pos: Vec3; look: Vec3; fov: number; glide?: number; ease?: number; arc?: ShotArc;
-  leave?: number }
+  leave?: number; straight?: boolean }
 /** How a flown shot's flights bow out of their straight line (`Shot.arc`): back off the walls it looks at, `out` m
  *  a metre flown up to `outMost`, and up, `up` m a metre up to `upMost` (the curio spots': a film's dolly out
- *  and in, where a straight line slid the camera along the wall). `Shot.leave` is its glide back's time (s). */
+ *  and in, where a straight line slid the camera along the wall). `Shot.leave` is its glide back's time (s).
+ *  `Shot.straight`: flown to without its bow, where a way without one is clear (a step along a row of one piece of
+ *  furniture: from the owner, "when moving between slots in a line, dont need to go back and forth with camera",
+ *  "only move back and forth when moving between locations"); left by its crane all the same. */
 export interface ShotArc { out: number; outMost: number; up: number; upMost: number }
 /** the shot asked for (null: the views have the camera), and the camera's glide to it */
 const stage = { shot: null as Shot | null, pos: new Vec3(), look: new Vec3(), fov: CAMERA.fov };
@@ -845,8 +848,11 @@ interface Way {
   travel?: Window;
   lift: number;
 }
-/** the bows out a flight tries, its own and wider (m) */
-const WIDER = [0, 1.4, 2.4, 3.5];
+/** the bows out a flight tries, its own and wider (m), and last none (`STRAIGHT`): between two spots in the gap behind
+ *  the loft's stair, by the west wall, every bow out into the room crossed the stair (the ledger stack to the trophies'
+ *  bookcase, `lab decor --ease`) */
+const STRAIGHT = -1;
+const WIDER = [0, 1.4, 2.4, 3.5, STRAIGHT];
 /** a rise's ways at each bow: rising first, in the middle, last; then a crane's, up and then across, over what stands
  *  on the floor above at its edge (from the reading shelf beside the loft, its railing: up first and across into the
  *  deck's corner, `lab decor --ease`), lifted more and more. A fall's are these the other way round. */
@@ -938,7 +944,7 @@ function flyTo(shot: Shot, time: number, dt: number): void {
 const _flyTo = new Float64Array(7);
 
 /** The flight aimed at `_flyTo` by the first of its ways (`waysOf`) that meets nothing the camera keeps off, else by
- *  its first. */
+ *  its straightest. */
 function aimClear(shot: Shot, time: number, rise: number): void {
   // (the room's own wall too, where the loft's deck is, and what its flights alone keep off: the camera's own holds
   // the ceiling it stays under alone)
@@ -950,7 +956,8 @@ function aimClear(shot: Shot, time: number, rise: number): void {
     aimBy(shot, way);
     if (wayClear(walls)) return;
   }
-  aimBy(shot, ways[0]!);
+  // (none clear: the straightest, the way that strays least from where the two shots stand)
+  aimBy(shot, ways.find((way) => way.wider === STRAIGHT) ?? ways[0]!);
 }
 
 /** The flight just aimed aimed again by `way`. */
@@ -985,13 +992,16 @@ function arcOf(shot: Shot, arc: ShotArc, wider = 0, lift = 0): Float64Array {
   const from = _flyFrom.copy(stage.pos);
   const fromLook = _flyLook.copy(stage.look);
   const back = backFrom(from, fromLook, _back).add(backFrom(shot.pos, shot.look, _backTo));
+  // (shots looking at walls facing each other cancel out: out toward the room's middle then, where the hero stands, from
+  // the way's middle)
+  if (back.length() < 0.5) back.set(rig.focus.x - (from.x + shot.pos.x) / 2, 0, rig.focus.z - (from.z + shot.pos.z) / 2);
   const length = back.length();
-  // (shots looking at walls facing each other cancel out: no way out of both, the bow is up alone)
-  back.multiplyScalar(length > 0.5 ? 1 / length : 0);
+  back.multiplyScalar(length > 1e-3 ? 1 / length : 0);
   const bow = bowOf(arc, back, from.distanceTo(shot.pos), _bow);
+  if (shot.straight || wider === STRAIGHT) bow.set(0, 0, 0);
   // (a wider way: out at least `wider` m, its rise as it was)
   if (wider > 0) bow.set(back.x * wider, bow.y, back.z * wider);
-  bow.y += lift;
+  if (wider !== STRAIGHT) bow.y += lift;
   _arc.fill(0);
   _arc.set([bow.x, bow.y, bow.z]);
   return _arc;

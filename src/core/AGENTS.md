@@ -94,10 +94,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   degrees a frame (desk to the door's bookcase); as a turn it turns at the pace its time sets, which grows with the
   turn (`SPOT_EASE.flight`: half round in 2.6 s). The shot's yaw is taken the short way round from where the flight
   is going, not from where it is: half round, the short way flipped as it turned and the flight was aimed again
-  midway. A flight bows out into the room (`ShotArc`: the mean of the two shots' ways back, by the way it flies) and
+  midway. A step along one piece's row flies straight (`Shot.straight`: from the owner, "only move back and forth
+  when moving between locations"); to another piece it bows out into the room (`ShotArc`: the mean of the two shots' ways back, by the way it flies) and
   up, and each number may move in a window of its time (`Window`). As it's aimed its way is tried against what
   the camera keeps off (`aimClear`: the camera's own wall, the room's with the loft's deck whole, and the room's
   `flight` wall, the loft's railing and stair; 16 points a way), and the first way clear taken: its bow, then wider,
+  then none (between two spots behind the loft's stair every bow crossed it; none clear, the straight one),
   and on a change of floor (2 m) its height first, in the middle or last, then a crane's, up and then across (from
   the reading shelf beside the loft to its chest, which went through its railing). A shot flown on an arc is left
   by a crane too (`rig.crane`, `leaveArc`: the quintic, bowed back off the spot and up, its time by its turn,
