@@ -3,16 +3,16 @@
 // soften the engraving at room distance and resolve it as the lens closes in.
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { mulberry } from '../util';
-import { CHART, COTTAGES, MOUNTAINS, ROADS } from './warTableChart';
+import { CHART, type ChartAt, COTTAGES, MOUNTAINS, ROADS, WELL } from './warTableChart';
 
 // Crofts along the village lane. Centre, width, depth and turn, in chart pixels and radians.
 const fields = [
   [308, 514, 19, 13, -0.19], [330, 504, 21, 17, -0.19], [352, 506, 17, 12, 0.21],
-  [422, 500, 23, 15, -0.22], [446, 492, 20, 17, -0.22], [471, 506, 19, 13, 0.26],
+  [420, 500, 23, 15, -0.22], [444, 492, 20, 17, -0.22], [477, 506, 19, 13, 0.26],
   [463, 570, 21, 12, -0.12], [488, 566, 24, 15, -0.12], [311, 570, 19, 11, 0.29],
 ];
 
-export function reliefInk() {
+export function reliefInk(trees: readonly ChartAt[]) {
   const paper = canvasOf(CHART.w * 2, CHART.h * 2), pen = ctx2d(paper), rand = mulberry(4129);
   pen.scale(2, 2);
   // Tile a small grain over the model without visiting every texel of the chart.
@@ -89,13 +89,15 @@ export function reliefInk() {
     pen.lineWidth = 1.8;
     pen.stroke();
   }
-  for (const [x, y, , size] of COTTAGES) {
-    const r = 14 * size;
+  function shadow([x, y]: ChartAt, r: number): void {
     const shade = pen.createRadialGradient(x, y, 0, x, y, r);
     shade.addColorStop(0, '#2c1708ef');
     shade.addColorStop(1, '#2c170800');
     pen.fillStyle = shade;
     pen.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  for (const [x, y, , size] of COTTAGES) shadow([x, y], 15 * size);
+  for (const tree of trees) shadow(tree, 9);
+  shadow(WELL, 8);
   return textureFromCanvas(paper, false);
 }

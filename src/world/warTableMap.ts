@@ -373,8 +373,8 @@ function riverGeometry(F: MapField, P: Placing): Geometry {
 /** The map's own materials, made once. */
 interface MapMats { relief: Material; sea: Material; river: Material }
 let mapMats: MapMats | undefined;
-const mapMatsOf = (): MapMats => (mapMats ??= {
-  relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92, map: reliefInk() }),
+const mapMatsOf = (trees: readonly ChartAt[]): MapMats => (mapMats ??= {
+  relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92, map: reliefInk(trees) }),
   sea: rustLook(new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }), warTableSea),
   river: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, envMapIntensity: 1.4 }),
 });
@@ -447,10 +447,7 @@ function buildWar(kit: Kit, P: Placing): void {
 
 /** The Known Lands built onto the war table `t` over `F`, its sea, its relief, its river and all on it. */
 export function buildKnownLands(t: Node, M: Mats, F: MapField): void {
-  const P = placingOf(F), O = modelMats(), mats = mapMatsOf(), kit = new Kit(t), rng = mulberry(995);
-  laid(t, reliefGeometry(F, P), mats.relief, F.sand, true);
-  laid(t, seaGeometry(F, P), mats.sea, F.sand, false);
-  laid(t, riverGeometry(F, P), mats.river, F.sand, false);
+  const P = placingOf(F), O = modelMats(), kit = new Kit(t), rng = mulberry(995);
   const on = (c: ChartAt): [number, number, number] => { const [x, z] = P.at(c); return [x, P.ground(x, z), z]; };
   // (Wardenhollow: its cottages, its well, its bridge at the river's height)
   for (const [cx, cy, turn, size] of COTTAGES) cottage(kit, O, rng, ...on([cx, cy]), turn, size);
@@ -460,8 +457,9 @@ export function buildKnownLands(t: Node, M: Mats, F: MapField): void {
     bridge(kit, O, x, F.sand + WATER + riverLevel(coast) - 0.001, z, BRIDGE.turn, 0.042);
   }
   // (the Thornwood's pines, set through its land where there's room, a few hundred; then the groves)
+  const placed: ChartAt[] = [];
   {
-    const [x0, y0, x1, y1] = [390, 95, 765, 425], placed: ChartAt[] = [], wood = rasterOf().wood;
+    const [x0, y0, x1, y1] = [390, 95, 765, 425], wood = rasterOf().wood;
     for (let tries = 0; tries < 9000 && placed.length < 330; tries++) {
       const cx = x0 + rng() * (x1 - x0), cy = y0 + rng() * (y1 - y0);
       if (sample(wood, cx, cy) < 0.55 || !treeRoom(cx, cy)) continue;
@@ -475,9 +473,14 @@ export function buildKnownLands(t: Node, M: Mats, F: MapField): void {
       const a = rng() * Math.PI * 2, r = k === 0 ? 0 : 6 + rng() * 6, cx = gx + Math.cos(a) * r, cy = gy + Math.sin(a) * r;
       if (!treeRoom(cx, cy)) continue;
       k++;
+      placed.push([cx, cy]);
       pine(kit, O, rng, ...on([cx, cy]), 0.9 + rng() * 0.35);
     }
   }
+  const mats = mapMatsOf(placed);
+  laid(t, reliefGeometry(F, P), mats.relief, F.sand, true);
+  laid(t, seaGeometry(F, P), mats.sea, F.sand, false);
+  laid(t, riverGeometry(F, P), mats.river, F.sand, false);
   // (the Crypt: its castle on its hill's levelled top, its dead trees, its graves)
   cryptCastle(kit, O, ...on([CASTLE_HILL.at[0] - 4, CASTLE_HILL.at[1] - 16]), 0);
   for (const c of DEAD_TREES) deadTree(kit, O, rng, ...on(c), 0.9 + rng() * 0.4);

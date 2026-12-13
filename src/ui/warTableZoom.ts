@@ -1,11 +1,13 @@
 // Zoom belongs to the relief. The roster, controls, badges and records keep
 // the pointer and wheel whenever they are in front of it.
+import { isDown } from '../core/input';
+import { G } from '../state';
 import { elementAt } from './kit/forward';
 import { now } from './kit/motion';
 import { onFrame } from './kit/panel';
 import { wantCursor } from './kit/press';
 import { hideTooltip, moveTooltip, showTooltipAt } from './tooltip';
-import { canPanTable, header, mapHeight, panTable, stacked, zoomTable } from './warTableMotion';
+import { canPanTable, header, mapHeight, orbitTable, panTable, stacked, zoomTable } from './warTableMotion';
 import { uiScales } from './scale';
 
 const lens = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'
@@ -29,6 +31,7 @@ export function bindTableZoom(refresh: () => void): void {
   let over: At | null = null, since = 0, showing = false, used = false;
   const fingers = new Map<number, At>();
   let dragging: PointerEvent | null = null;
+  let rotating = false;
   function drag(old: At, at: At): void {
     panTable(at.clientX - old.clientX, at.clientY - old.clientY);
     refresh();
@@ -55,20 +58,27 @@ export function bindTableZoom(refresh: () => void): void {
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
     zoom(Math.exp(-Math.max(-240, Math.min(240, pixels)) / 620), e);
   }, { capture: true, passive: false });
+  window.addEventListener('contextmenu', e => {
+    if (open() && card.contains(elementAt(e.clientX, e.clientY))) e.preventDefault();
+  }, true);
   window.addEventListener('pointerdown', e => {
     if (!e.isTrusted || !open()) return;
     leave();
     if (!onMap(e)) return;
     if (e.pointerType === 'touch') fingers.set(e.pointerId, e);
-    else if (e.button === 0 && canPanTable()) {
+    else if (e.button === 2 || (e.button === 0 && canPanTable())) {
+      rotating = e.button === 2;
       dragging = e;
       wantCursor('grabbing');
     }
   }, true);
   window.addEventListener('pointermove', e => {
     if (!e.isTrusted || !open()) return;
-    if (dragging?.pointerId === e.pointerId && (e.buttons & 1)) {
-      drag(dragging, e);
+    if (dragging?.pointerId === e.pointerId && (e.buttons & (rotating ? 2 : 1))) {
+      if (rotating) {
+        orbitTable(e.clientX - dragging.clientX, e.clientY - dragging.clientY);
+        refresh();
+      } else drag(dragging, e);
       dragging = e;
       wantCursor('grabbing');
     } else if (e.pointerType === 'touch') {
@@ -108,16 +118,30 @@ export function bindTableZoom(refresh: () => void): void {
   };
   window.addEventListener('blur', clear);
   document.documentElement.addEventListener('pointerleave', clear);
+  let lastFrame = 0;
   onFrame(() => {
     if (!open()) {
       if (over || fingers.size || dragging) clear();
       used = false;
-    } else if (over && !used && !showing && now() - since >= 2) {
+      lastFrame = 0;
+      return;
+    }
+    const time = now(), dt = Math.min(0.05, Math.max(0, time - lastFrame));
+    lastFrame = time;
+    if (canPanTable() && !G.menuOpen && !isDown('controlleft') && !isDown('controlright')) {
+      const dx = Number(isDown('a')) - Number(isDown('d')), dy = Number(isDown('w')) - Number(isDown('s'));
+      if (dx || dy) {
+        const step = 0.8 * Math.min(innerHeight, innerWidth) * dt / Math.hypot(dx, dy);
+        panTable(dx * step, dy * step);
+        refresh();
+      }
+    }
+    if (over && !used && !showing && time - since >= 2) {
       if (!onMap(over)) { leave(); return; }
       showing = true;
       showTooltipAt({ color: '#e6c37b', html: '<div class="tt-card" data-kit-keyed="" style="--c:#e6c37b">'
         + '<div class="tt-type">War Table</div><div class="tt-name">Inspect the map</div>'
-        + '<div class="tt-desc">Scroll up to zoom in or down to zoom out. When zoomed in, hold the left mouse button and drag to pan.</div></div>' }, over);
+        + '<div class="tt-desc">Scroll up to zoom in or down to zoom out. Right-drag to rotate and tilt. While zoomed in, pan with WASD or the left mouse button.</div></div>' }, over);
     }
   });
 }

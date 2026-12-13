@@ -3,7 +3,7 @@
 import { stageCamera } from '../core/renderer';
 import type { BiomeId } from '../data/biomes';
 import type { VillageObject } from '../data/village';
-import { Vec3 } from '../engine/api/index.ts';
+import { Maths, Vec3 } from '../engine/api/index.ts';
 import type { WarMode } from '../game/warTable';
 import { G } from '../state';
 import { tablePins } from '../world/warTablePins';
@@ -26,14 +26,15 @@ export function switchWarTab(card: HTMLElement, mode: WarMode): void {
   if (card.dataset.mode !== layout) card.dataset.mode = layout;
 }
 
-let framed: { hero: typeof G.player; idle: boolean; shown: boolean; w: number; h: number } | null = null;
+let framed: { hero: typeof G.player; idle: boolean; w: number; h: number } | null = null;
 const centre = new Vec3(), point = new Vec3(), eye = new Vec3();
 let zoom = 1, focusX = 0, focusZ = 0, targetFov = 0;
-let metresAcross = 0, metresDown = 0;
+let yaw = 0, elevation = 0;
+const overviewDistance = 1.72;
+let metresAcross = 0, metresDown = 0, overviewSpan = 0;
 export const canPanTable = (): boolean => !!framed && zoom > 1.001;
 
-// The board follows the hand. Reduce the available travel with magnification
-// so zooming back to the overview always lands at the original centre.
+// Let the hand reach the coasts, returning to the centre at overview scale.
 function focus(x: number, z: number): void {
   const reach = Math.max(0, 1 - 1 / zoom);
   const dx = 0.94 * reach, dz = 0.54 * reach;
@@ -43,23 +44,68 @@ function focus(x: number, z: number): void {
 
 export function panTable(dx: number, dy: number): void {
   if (!canPanTable()) return;
-  focus(focusX - dx * metresAcross, focusZ - dy * metresDown);
-  fitTable('pan');
+  const x = focusX, z = focusZ;
+  moveFocus(-dx * metresAcross, -dy * metresDown);
+  if (focusX !== x || focusZ !== z) fitTable('drag');
+}
+
+// Pan and zoom in the screen's axes even after the player turns the map.
+function moveFocus(across: number, down: number): void {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  focus(focusX + across * c + down * s, focusZ - across * s + down * c);
+}
+
+export function orbitTable(dx: number, dy: number): void {
+  if (!framed) return;
+  const { basePitch, minPitch, maxPitch } = lens(zoom);
+  yaw = Maths.clamp(yaw - Maths.degToRad(dx * 150 / innerWidth), -Math.PI / 3, Math.PI / 3);
+  elevation = Maths.clamp(elevation - dy * 100 / innerHeight, minPitch - basePitch, maxPitch - basePitch);
+  fitTable('drag');
+}
+
+// Lower the eye past the overview so the player sees the fronts of the cottages.
+// In portrait the lens looks below the island to place it above the two lists.
+function lens(magnification: number) {
+  const h = tall(), portrait = stacked();
+  const field = portrait ? mapHeight() : h - header() - footer();
+  const span = overviewSpan / magnification;
+  const close = Maths.smoothstep(magnification, 2.5, 8);
+  const distance = Maths.lerp(overviewDistance, 0.84, close);
+  const shift = Math.atan((0.5 - (header() + field / 2) / h) * span / distance);
+  const basePitch = Maths.lerp(portrait ? 48 : 63, 33, close);
+  const minPitch = Maths.lerp(45, 26, Maths.smoothstep(magnification, 1, 4));
+  const maxPitch = Math.min(76, 87 - Maths.radToDeg(shift));
+  const pitch = Maths.degToRad(Maths.clamp(basePitch + elevation, minPitch, maxPitch));
+  return { span, distance, pitch, tilt: pitch + shift, basePitch, minPitch, maxPitch };
+}
+
+// Intersect the pointer ray with the surface at each end of a zoom step.
+// The camera changes height and pitch as well as field of view.
+function underPointer(magnification: number, x: number, y: number) {
+  const { span, distance, pitch, tilt } = lens(magnification);
+  const v = (y / innerHeight - 0.5) * span;
+  const scale = distance * Math.sin(pitch) / (distance * Math.sin(tilt) + v * Math.cos(tilt));
+  return {
+    x: (x - innerWidth / 2) * span / innerHeight * scale,
+    z: distance * Math.cos(pitch) + (v * Math.sin(tilt) - distance * Math.cos(tilt)) * scale,
+  };
 }
 
 export function zoomTable(factor: number, x: number, y: number): void {
   if (!framed || !Number.isFinite(factor)) return;
-  const next = Math.max(0.78, Math.min(2.6, zoom * factor));
+  const next = Math.max(0.78, Math.min(10, zoom * factor));
   if (next === zoom) return;
-  // Bias the lens toward the piece under the pointer. Pull back to the original
-  // centre on the way out, so a trip out and back never drifts off the table.
-  const field = stacked() ? mapHeight() : tall() - header() - footer();
-  const v = ((y / uiScales.ui - header()) / field - 0.5) * 1.1;
-  const u = (x / innerWidth - 0.5) * (stacked() ? 1.68 : 2.3);
-  const delta = 1 / Math.max(zoom, 1) - 1 / Math.max(next, 1);
-  const keep = next >= zoom ? 1 : Math.max(0, 1 - 1 / next) / Math.max(0.0001, 1 - 1 / zoom);
+  const previous = zoom;
   zoom = next;
-  focus(focusX * keep + u * Math.max(delta, 0), focusZ * keep + v * Math.max(delta, 0));
+  if (next > previous && next > 1) {
+    const before = underPointer(Math.max(1, previous), x, y), after = underPointer(next, x, y);
+    moveFocus(before.x - after.x, before.z - after.z);
+  } else if (next < previous) {
+    const keep = next <= 1 ? 0 : (1 - 1 / next) / (1 - 1 / previous);
+    focus(focusX * keep, focusZ * keep);
+    yaw *= keep;
+    elevation *= keep;
+  }
   fitTable('zoom');
 }
 
@@ -68,56 +114,72 @@ export function frameTable(table: VillageObject | null): void {
     if (!framed) return;
     stageCamera(null, reducedMotion());
     framed.hero.idle = framed.idle;
-    framed.hero.show(framed.shown);
+    if (framed.hero === G.player) framed.hero.model.setGear?.(framed.hero.gear);
     framed = null;
     return;
   }
   if (framed) return;
   zoom = 1;
-  focusX = focusZ = 0;
+  focusX = focusZ = yaw = elevation = 0;
   const hero = G.player;
-  framed = { hero, idle: hero.idle, shown: hero.obj.visible, w: 0, h: 0 };
+  framed = { hero, idle: hero.idle, w: 0, h: 0 };
   hero.walkTo = null;
   hero.vel.set(0, 0, 0);
   hero.idle = true;
-  hero.show(false);
+  // As when studying a book, leave the hero in the room but clear the hands
+  // so carried gear cannot stand between the lens and the miniatures.
+  hero.model.setGear?.({ ...hero.gear, weapon: null, offWeapon: null, shield: false, twoHanded: false });
   centre.set(table.at[0], 0, table.at[1]);
   fitTable();
 }
 
-/** A portrait device puts the island above the two lists. Tilt the lens down to
- *  shift the island up, keeping the same north edge and both markers in shot. */
-export function fitTable(action?: 'pan' | 'zoom'): void {
+export function fitTable(action?: 'drag' | 'zoom'): void {
   if (!framed || (!action && framed.w === innerWidth && framed.h === innerHeight)) return;
   framed.w = innerWidth;
   framed.h = innerHeight;
-  const w = wide(), h = tall(), portrait = stacked();
-  const aperture = portrait ? w : w - 2 * rail();
-  const field = portrait ? mapHeight() : h - header() - footer();
-  const span = Math.max((portrait ? 1.68 : 1.36) * h / aperture, 1.02 * h / field) / zoom;
-  const distance = 1.72, pitch = (portrait ? 48 : 63) * Math.PI / 180;
-  const y = portrait ? header() + field / 2 : (h + header() - footer()) / 2;
-  const tilt = pitch + Math.atan((0.5 - y / h) * span / distance);
+  const aperture = stacked() ? wide() : wide() - 2 * rail();
+  const field = stacked() ? mapHeight() : tall() - header() - footer();
+  overviewSpan = Math.max((stacked() ? 1.68 : 1.36) * tall() / aperture, 1.02 * tall() / field);
+  const { span, distance, pitch, tilt } = lens(zoom);
   metresAcross = span * Math.cos(tilt - pitch) / innerHeight;
   metresDown = metresAcross * Math.cos(tilt - pitch) / Math.sin(pitch);
-  eye.copy(centre).add(new Vec3(focusX, 0.86 + distance * Math.sin(pitch), 0.04 + focusZ + distance * Math.cos(pitch)));
-  const look = eye.clone().add(new Vec3(0, -Math.sin(tilt), -Math.cos(tilt)).multiplyScalar(distance));
+  const s = Math.sin(yaw), c = Math.cos(yaw), reach = distance * Math.cos(pitch);
+  eye.set(centre.x + focusX + s * reach, 0.846 + distance * Math.sin(pitch), centre.z + 0.04 + focusZ + c * reach);
+  const look = new Vec3(-s * Math.cos(tilt), -Math.sin(tilt), -c * Math.cos(tilt)).multiplyScalar(distance).add(eye);
   targetFov = 360 / Math.PI * Math.atan(span / (2 * distance));
-  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: action === 'pan' ? 0.085 : action === 'zoom' ? 0.32 : 1.15,
-    straight: action === 'pan', leave: 0.95,
+  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: action === 'drag' ? 0.085 : action === 'zoom' ? 0.32 : 1.15,
+    straight: !!action, leave: 0.95,
     arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
 }
 
-/** The plaque covers the tiny paper label. Only follow the lens during flight. */
+/** Follow the paper banners, easing the plaques inward as their flags go offscreen. */
 export function bannerPosition(el: Element) {
   const id = el.getAttribute('data-b') as BiomeId;
-  const width = id === 'crypt' ? 132 : 182, height = Math.max(58, 42 / uiScales.ui);
   if (framed && (G.camera.position.distanceToSquared(eye) > 1e-10 || Math.abs(G.camera.fov - targetFov) > 0.001)) runsOnTheClock();
-  point.copy(tablePins[id]).add(centre).project(G.camera);
-  const x = (point.x + 1) * wide() / 2, y = (1 - point.y) * tall() / 2;
-  const edge = (stacked() ? 0 : rail() + 12) + width / 2;
-  const top = header() + height / 2;
-  const bottom = (stacked() ? header() + mapHeight() : tall() - footer()) - height / 2;
-  const fit = (n: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(n) ? n : a));
-  return { width, height, inset: [fit(y, top, bottom) - height / 2, 'auto', 'auto', fit(x, edge, wide() - edge) - width / 2] as [number, 'auto', 'auto', number] };
+  const margin = stacked() ? 0 : rail() + 12;
+  const field = stacked() ? mapHeight() : tall() - header() - footer();
+  const span = 2 * overviewDistance * Math.tan(Maths.degToRad(G.camera.fov / 2));
+  const close = Maths.smoothstep(overviewSpan / span, 1, 2.3);
+  const height = Math.max(58, 42 / uiScales.ui), gap = height + 8;
+  const inset = close * Math.max(0, field - height - gap) * 0.16;
+  const top = header() + height / 2 + inset, bottom = header() + field - height / 2 - inset;
+  function pin(which: BiomeId, width: number) {
+    point.copy(tablePins[which]).add(centre).applyMatrix4(G.camera.matrixWorldInverse);
+    point.z = Math.min(-0.01, point.z);
+    point.applyMatrix4(G.camera.projectionMatrix);
+    const edge = margin + width / 2 + close * Math.max(0, wide() - 2 * margin - width) * 0.12;
+    return {
+      width, x: Maths.clamp((point.x + 1) * wide() / 2, edge, wide() - edge),
+      y: Maths.clamp((1 - point.y) * tall() / 2, top, bottom),
+    };
+  }
+  // At a corner of a rotated map both flags may project onto the same edge.
+  const crypt = pin('crypt', 132), forest = pin('forest', 182);
+  if (Math.abs(forest.x - crypt.x) < (crypt.width + forest.width) / 2 + 8 && Math.abs(forest.y - crypt.y) < gap) {
+    const mid = Maths.clamp((forest.y + crypt.y) / 2, top + gap / 2, bottom - gap / 2);
+    crypt.y = mid - gap / 2;
+    forest.y = mid + gap / 2;
+  }
+  const { x, y, width } = id === 'crypt' ? crypt : forest;
+  return { width, height, inset: [y - height / 2, 'auto', 'auto', x - width / 2] as [number, 'auto', 'auto', number] };
 }

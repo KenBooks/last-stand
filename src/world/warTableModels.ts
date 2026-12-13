@@ -37,12 +37,12 @@ export class Kit {
 export interface ModelMats {
   leaf: Material; leafDeep: Material; bark: Material; dead: Material; plaster: Material; thatch: Material;
   tile: Material; beam: Material; lit: Material; stone: Material; crypt: Material; slate: Material; eerie: Material;
-  bone: Material; cloth: Material; sail: Material; hull: Material; gilt: Material; ours: Material; theirs: Material;
+  bone: Material; cloth: Material; sail: Material; hull: Material; gilt: Material; ours: Material; theirs: Material; water: Material;
 }
 let made: ModelMats | undefined;
 export const modelMats = (): ModelMats => (made ??= {
-  leaf: new LitMaterial({ color: 0x437342, roughness: 0.9 }),
-  leafDeep: new LitMaterial({ color: 0x24401f, roughness: 0.9 }),
+  leaf: new LitMaterial({ color: 0x467d51, roughness: 0.9, vertexColors: true }),
+  leafDeep: new LitMaterial({ color: 0x315f38, roughness: 0.9, vertexColors: true }),
   bark: new LitMaterial({ color: 0x4a3626, roughness: 0.9 }),
   dead: new LitMaterial({ color: 0x3a3230, roughness: 0.95 }),
   plaster: new LitMaterial({ color: 0xe8dcc0, roughness: 0.85 }),
@@ -60,6 +60,7 @@ export const modelMats = (): ModelMats => (made ??= {
   cloth: new LitMaterial({ color: 0xeee0bc, roughness: 0.85, side: DoubleSide }),
   sail: new LitMaterial({ color: 0xf2e8d0, roughness: 0.85, side: DoubleSide }),
   hull: new LitMaterial({ color: 0x5c3c24, roughness: 0.7 }),
+  water: new LitMaterial({ color: 0x328fb3, roughness: 0.19, emissive: 0x13678d, emissiveIntensity: 0.6 }),
   gilt: new LitMaterial({ color: 0xe8b84c, metalness: 0.9, roughness: 0.3 }),
   ours: new LitMaterial({ color: 0xb02428, roughness: 0.35, envMapIntensity: 1.2 }),
   theirs: new LitMaterial({ color: 0x24262c, roughness: 0.3, metalness: 0.2, envMapIntensity: 1.2 }),
@@ -82,6 +83,26 @@ class Model {
   }
 }
 
+// One carved tier. Alternate the long, low tips and the shaded folds between
+// them around the skirt. Reuse its facets on every pine.
+let boughs: Geometry | undefined;
+function pineTier(): Geometry {
+  if (boughs) return boughs;
+  const g = shapes.cone(1, 1, 12).toNonIndexed();
+  const p = g.getAttribute('position'), colours: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const tip = Math.cos(6 * Math.atan2(x, z)) > 0;
+    const radius = tip ? 1.08 : 0.73;
+    if (y < 0 && x * x + z * z > 0.5) p.setXYZ(i, x * radius, tip ? -0.57 : -0.37, z * radius);
+    const light = y > 0 ? 1.48 : tip ? 0.82 : 0.38;
+    colours.push(light, light, light);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color', floats(colours, 3));
+  return boughs = g;
+}
+
 /** A pine: its trunk, four tiers of boughs narrowing up it, a little askew; about 3 cm tall at `size` 1. */
 export function pine(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, z: number, size: number): void {
   const m = new Model(), deep = rng() < 0.5 ? O.leaf : O.leafDeep;
@@ -89,7 +110,9 @@ export function pine(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, z: 
   const tiers = [[0.0086, 0.013, 0.006], [0.0071, 0.012, 0.0115], [0.0054, 0.011, 0.017], [0.0034, 0.0095, 0.0225]];
   tiers.forEach(([r, h, foot], k) => {
     const lean = (rng() - 0.5) * 0.12;
-    m.put(k >= 2 ? O.leaf : deep, shapes.cone(r * (0.92 + rng() * 0.16), h, 8).rotateZ(lean).rotateY(k * 0.7 + rng()).translate(0, foot + h / 2, 0));
+    const radius = r * (0.92 + rng() * 0.16);
+    m.put(k >= 2 ? O.leaf : deep, pineTier().clone().scale(radius, h, radius)
+      .rotateZ(lean).rotateY(k * 0.7 + rng()).translate(0, foot + h / 2, 0));
   });
   m.into(kit, x, y - 0.0008, z, rng() * 6.3, size);
 }
@@ -154,6 +177,12 @@ export function cottage(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, 
   }
   // (the door, under a lintel, and the windows, lit, under their own: front and back, and one in each gable end)
   m.put(O.beam, block(0.0042, 0.0068, 0.0008, 0, 0.0012, D / 2 + 0.0003));
+  m.put(O.gilt, shapes.sphere(0.00032, 6, 4).translate(0.0011, 0.004, D / 2 + 0.0008));
+  for (const sx of [-1, 1]) {
+    const wx = sx * W * 0.33 + (sx < 0 ? 0.0003 : 0);
+    m.put(O.beam, block(0.00033, 0.003, 0.00035, wx, 0.00425, D / 2 + 0.00055));
+    m.put(O.beam, block(0.0035, 0.00033, 0.00035, wx, 0.0056, D / 2 + 0.00055));
+  }
   m.put(O.lit, block(0.0032, 0.0028, 0.0006, -W * 0.33 + 0.0003, 0.0012 + H * 0.3, D / 2 + 0.0002));
   m.put(O.lit, block(0.0032, 0.0028, 0.0006, W * 0.33 - 0.0003, 0.0012 + H * 0.3, D / 2 + 0.0002));
   m.put(O.lit, block(0.0032, 0.0028, 0.0006, 0, 0.0012 + H * 0.3, -D / 2 - 0.0002));
@@ -178,23 +207,37 @@ export function cottage(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, 
   const cx = (rng() < 0.5 ? -1 : 1) * W * 0.32;
   m.put(O.stone, block(0.0032, rise + 0.006, 0.0032, cx, eave + 0.001, -D * 0.18));
   m.put(O.stone, block(0.0042, 0.0009, 0.0042, cx, eave + rise + 0.007, -D * 0.18));
+  m.put(O.beam, block(0.0023, 0.0002, 0.0023, cx, eave + rise + 0.0079, -D * 0.18));
   m.into(kit, x, y, z, turn, size);
 }
 
 /** The well on Wardenhollow's green: a round stone curb, two posts, a little pitched roof, its windlass and bucket. */
 export function well(kit: Kit, O: ModelMats, x: number, y: number, z: number): void {
   const m = new Model();
-  m.put(O.stone, shapes.cylinder(0.0052, 0.0056, 0.0045, 14, 1, true).translate(0, 0.00225, 0));
-  m.put(O.stone, shapes.torus(0.0052, 0.0007, 5, 14).rotateX(Math.PI / 2).translate(0, 0.0045, 0));
-  m.put(O.beam, shapes.circle(0.005, 12).rotateX(-Math.PI / 2).translate(0, 0.001, 0));
-  for (const sx of [-1, 1]) m.put(O.beam, block(0.0009, 0.0115, 0.0009, sx * 0.0048, 0, 0));
-  m.put(O.beam, shapes.cylinder(0.0006, 0.0006, 0.011, 6).rotateZ(Math.PI / 2).translate(0, 0.0085, 0));
-  m.put(O.beam, shapes.cylinder(0.0012, 0.0009, 0.0018, 8).translate(0, 0.0055, 0));
-  for (const sz of [-1, 1]) m.put(O.tile, shapes.box(0.013, 0.0007, 0.0058).rotateX(sz * 0.6).translate(0, 0.0128, sz * 0.0024));
-  m.into(kit, x, y, z);
+  // Stagger the joints in the two courses of stone and leave the blue water visible between them.
+  m.put(O.dead, shapes.cylinder(0.0052, 0.0053, 0.004, 16, 1, true).translate(0, 0.002, 0));
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 14; i++) {
+    const turn = (2 * i + row) * Math.PI / 14;
+    m.put(O.stone, block(0.00222, 0.002, 0.00135, 0, 0.00214 * row, 0.00515).rotateY(turn));
+  }
+  m.put(O.water, shapes.circle(0.0049, 16).rotateX(-Math.PI / 2).translate(0, 0.0032, 0));
+  for (const sx of [-1, 1]) m.put(O.beam, block(0.0009, 0.0135, 0.0009, sx * 0.005, 0, 0));
+  m.put(O.beam, shapes.cylinder(0.00048, 0.00048, 0.012, 8).rotateZ(Math.PI / 2).translate(0, 0.0095, 0));
+  // Hang an open pail to one side, its handle meeting the line from the windlass.
+  const bx = 0.0023;
+  m.put(O.thatch, shapes.cylinder(0.00074, 0.00074, 0.0017, 8).rotateZ(Math.PI / 2).translate(bx, 0.0095, 0));
+  m.put(O.thatch, shapes.cylinder(0.00016, 0.00016, 0.0024, 6).translate(bx, 0.0081, 0));
+  m.put(O.thatch, shapes.cylinder(0.00135, 0.00105, 0.002, 10, 1, true).translate(bx, 0.005, 0));
+  m.put(O.beam, shapes.circle(0.00128, 10).rotateX(-Math.PI / 2).translate(bx, 0.0058, 0));
+  for (const [h, r] of [[0.0043, 0.0011], [0.0059, 0.00133]]) m.put(O.gilt, shapes.torus(r, 0.00016, 4, 10)
+    .rotateX(Math.PI / 2).translate(bx, h, 0));
+  m.put(O.gilt, shapes.torus(0.0012, 0.00013, 4, 8, Math.PI).translate(bx, 0.0059, 0));
+  for (const sz of [-1, 1]) m.put(O.tile, shapes.box(0.014, 0.0007, 0.0058).rotateX(sz * 0.6).translate(0, 0.0148, sz * 0.0024));
+  m.put(O.beam, block(0.0143, 0.0006, 0.0009, 0, 0.01645, 0));
+  m.into(kit, x, y, z, -0.34);
 }
 
-/** The stone bridge where Wardenhollow's lane crosses the river: a humped deck over one round arch, each face's arch
+/** The stone bridge on the Thornwood road: a humped deck over one round arch, each face's arch
  *  ringed with voussoirs, parapets with their coping, piers on each bank. Along x, `span` long, turned `turn`. */
 export function bridge(kit: Kit, O: ModelMats, x: number, y: number, z: number, turn: number, span: number): void {
   const m = new Model(), wide = 0.0085, r = 0.0095, hump = 0.0095, deck = 0.002;
