@@ -1,7 +1,7 @@
 // C3. The glass is exposed above two chased leaf cradles. Each outside stem forks
 // into two fern fronds. Sculpt once at the left, then mirror before lighting the right.
 import { leaf, METAL } from './barSculpt.ts';
-import { relief, round, twinBead, type Relief } from './sculpt/relief.ts';
+import { relief, round, stamp, twinBead, type Relief } from './sculpt/relief.ts';
 import { sweep, Trace } from './sculpt/sweep.ts';
 
 const gold = METAL.gold;
@@ -26,8 +26,37 @@ function frond(art: Relief, x: number, y: number, bx: number, by: number, count:
   }
 }
 
+/** A concave socket follows the glass on one side and tucks under the
+ *  rail on the other. Its two returns meet the top and bottom ridges
+ *  of the rail (76 high, hung 6 below the centre of the glass). */
+function socket(art: Relief, cx: number, cy: number): void {
+  stamp(art, { x0: cx + 30, y0: cy - 46, x1: cx + 73, y1: cy + 51 }, METAL.iron, (x, y, hit) => {
+    const dx = x - cx, dy = y - cy;
+    const u = Math.max(0, (70 - dx) / 35);
+    const outside = Math.max(-28 - 16 * u * u - dy, dy - 40 - 8 * u * u);
+    hit.d = Math.max(55.5 - Math.hypot(dx, dy), outside, dx - 72);
+    hit.z = 0.15 + Math.max(0, 1 + hit.d / 4) ** 2;
+  });
+  const fold = (line: Trace, half: number, base: number) => sweep(art, line.done(), {
+    ...stem, half: t => 0.25 + half * Math.sin(Math.PI * t) ** 0.65,
+    profile: twinBead(0.55), thick: half * 1.18, base,
+  });
+  // Rim follows the sphere, a slim highlight above a broader bronze return.
+  fold(new Trace().arc(cx, cy, 56.3, -0.9, 0.972), 2, 1.5);
+  for (const s of [-1, 1]) {
+    const y = (v: number) => cy + 6 + s * v;
+    const start = s < 0 ? 34 : 26;
+    const a = s < 0 ? 51 : 44;
+    const line = () => new Trace().to(cx + start, y(a));
+    fold(line().bend(cx + 51, y(34), cx + 73, y(34)), 1.45, 1.25);
+    fold(line().curve(cx + 50, y(36), cx + 56, y(26), cx + 70, y(34)), 1.6, 1.18);
+    fold(new Trace().to(cx + 48, y(33)).bend(cx + 59, y(17), cx + 61, y(5)), 1.3, 1);
+  }
+}
+
 export function fernFrame(w: number, h: number, k: number, cx: number, cy: number): Relief {
   const art = relief(w, h, k);
+  socket(art, cx, cy);
   // Dimensions in the HUD's own pixels, relative to a 112 px glass.
   frond(art, 36, 71, 25, 48, 12);
   frond(art, 36, 81, 16, 73, 10);
@@ -52,7 +81,7 @@ export function fernFrame(w: number, h: number, k: number, cx: number, cy: numbe
     const branch = new Trace().to(cx, cy + 58)
       .curve(x(16), cy + 51, x(29), cy + 57, x(44), cy + 42);
     if (s < 0) branch.bend(x(51), cy + 35, 54, 90);
-    else branch.bend(x(52), cy + 41, w, cy + 41);
+    else branch.bend(x(52), cy + 40, x(71), cy + 40);
     sweep(art, branch.done(), {
       ...stem, material: METAL.jewel, half: t => 1.28 - 0.5 * t,
       base: t => 3.2 + Math.min(1, Math.max(0, (t - 0.48) * 5)) * 3.7,

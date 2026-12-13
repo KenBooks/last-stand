@@ -5,6 +5,9 @@ moved out of [`AGENTS.md`](AGENTS.md) as it passed 60k characters. The rules the
 alphabetical place, never at the end. The bar itself is [`docs/agents/ui-bar.md`](../../../docs/agents/ui-bar.md).
 
 <!-- sorted -->
+- `barLiquid.ts` pictures Power Strike on the warrior with one hand empty. The growing and fading frames must use
+  `screenNow`, since finishing animations before the capture would lose the transition. With `--liquid --film`
+  the `vine` sequence runs at 30 fps and the separate `liquid` sequence at 60 fps.
 - `barShare.ts`: what the bottom bar adds to the frame it shows in (`lab barshow`'s last line): the bag opened and
   shut with the bar following and with its tick taken out, in turns, the middle of 9 each. The page's styles are
   brought up to date inside the time both ways (`stylesSettled`): the first to ask the page whether an element
@@ -25,6 +28,10 @@ alphabetical place, never at the end. The bar itself is [`docs/agents/ui-bar.md`
   (`perfClock` 2 ms a read), or a frame's paint budget never runs out. Each canary's plant is on over its own
   events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept. Its events and
   its canary's plants are `barShowEvents.ts`.
+- `barSlide.ts`: `lab barshow --film` samples the drawn row centre and the gap between 4 and Q in slot widths
+  through both directions and a reversal. It also checks the training steps against the minimap and compares
+  Q just before and after the end of the slide. Measuring just the gap missed a frame change without any
+  movement. The canary uses reduced motion to force a jump.
 - `barWork.ts`: the bar's own work in a frame, counted: the changes its tick sent the engine (`kitSent` round
   the tick, swapped in its own turn of the kit's ticks) and which of its own pictures were painted (a panel's
   refresh under the bar's root, `Label.paint` inside it, named by what the panel says). A frame's whole count of

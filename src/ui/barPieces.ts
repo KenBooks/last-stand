@@ -38,7 +38,7 @@ const FAN_UNDER = sized(16);
  *  inside it. */
 export const ORB_PIECE = { w: sized(200), h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The two fronds and cradle. The glass is drawn separately. */
-export const NECK_PIECE = { w: FAN_OUT + ORB, h: ORB, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
+export const NECK_PIECE = { w: FAN_OUT + ORB + 16, h: ORB, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The rails' rows in an orb's piece, from its top: the upper with its shadow on the glass under it, the lower with
  *  its shadow on the ground. A bar's rails are these rows of the piece's last column, drawn along it. */
 export const RAILS = {
@@ -53,10 +53,11 @@ export const BAR_TALL = sized(48);
 export const BAR_TUCKED = sized(31);
 /** The slots' frame: how tall it is (a slot alone has a square one), from one slot's start to the next's (a
  *  slot's 62 px and the one moulding, 7 px, between it and its neighbour), and the gap between two groups' frames,
- *  which a wire crosses (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
+ *  which a stud bridges (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
 export const SLOT_FRAME = 76;
 export const SLOT_PITCH = 69;
-export const SLOT_GAP = 10;
+export const SLOT_GAP = 16;
+export const BOOK_EXTRA = 40;
 /** the groups of slots a bar has but for a change of its keys (six skills, the potion): the frame asked for as the
  *  game loads */
 export const USUAL_SLOTS: readonly number[] = [6, 1];
@@ -67,16 +68,16 @@ export type Side = 'L' | 'R';
  *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
 export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'crown';
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
-export type SlotsName = `slots${string}`;
-/** A piece's name: a sided one's kind and side, or the slots' frame. */
+export type SlotsName = `slots${string}` | `book${string}`;
 export type PieceName = `${SidedKind}${Side}` | SlotsName;
 
-/** The name of the frame of `groups` of slots. */
-export const slotsName = (groups: readonly number[]): SlotsName => `slots${groups.join('-')}`;
+/** Inventory and combat each use one picture spanning both frames. */
+export const slotsName = (groups: readonly number[], book = false): SlotsName =>
+  book ? `book${groups.join('-')}` : `slots${groups.join('-')}`;
 
-/** The groups of slots the frame `name` is for, or none where it's a sided piece. */
 function slotsOf(name: PieceName): number[] | null {
-  return name.startsWith('slots') ? name.slice('slots'.length).split('-').map(Number) : null;
+  if (name.startsWith('book')) return name.slice(4).split('-').map(Number);
+  return name.startsWith('slots') ? name.slice(5).split('-').map(Number) : null;
 }
 
 /** How wide the frame of `groups` of slots is (px of the HUD). */
@@ -87,7 +88,9 @@ export function slotsWide(groups: readonly number[]): number {
 }
 
 /** The slots' frame's box for `groups` of them (px of the HUD). */
-const slotsBox = (groups: readonly number[]): Size => ({ w: slotsWide(groups), h: SLOT_FRAME });
+const slotsBox = (groups: readonly number[], book: boolean): Size => ({
+  w: slotsWide(groups) + (book ? BOOK_EXTRA * (groups.length - 1) : 0), h: SLOT_FRAME,
+});
 
 /** A piece made: its pixels (red, green, blue, alpha; not multiplied), `w` by `h`. */
 export interface Piece {
@@ -108,6 +111,12 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
   }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
 };
 
+const STRIP_LOOKS = {
+  ...METAL_LOOKS,
+  [METAL.jewel]: { ...GOLD, key: 1.45, room: 0.2, bounce: 0.8, gloss: 1.45 },
+  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.08, room: 0.10, bounce: 0.31, gloss: 0.58, shine: 56 },
+};
+
 /** The low seat is burnished bronze. Give the fronds a brighter alloy so
  *  the leaflets still catch light at a single screen pixel. */
 const FERN_LOOKS = {
@@ -126,7 +135,37 @@ function metal(box: Size, ratio: number, side: Side, forms: Forms, sculpt = SCUL
   // (a relief of exactly the picture's samples: its size in px of the art, a hair under)
   const sculpted = forms((w * FINE - 0.5) / k, (h * FINE - 0.5) / k, k);
   const turned = side === 'L' ? sculpted : mirrored(sculpted);
-  return { w, h, pixels: shrunk(lit(turned, looks), turned.w, turned.h, FINE) };
+  const pixels = lit(turned, looks);
+  if (looks === STRIP_LOOKS) reflectRail(turned, pixels);
+  return { w, h, pixels: shrunk(pixels, turned.w, turned.h, FINE) };
+}
+
+/** A long rounded rail mirrors bright windows separated by dark gaps.
+ *  Keep this in the worker, before subpixel samples are averaged. */
+function reflectRail(form: Relief, pixels: Uint8ClampedArray): void {
+  const { material, w, h, k } = form;
+  for (let j = 0; j < h; j++) {
+    const edge = Math.min(j, h - 1 - j) / k;
+    for (let i = 0; i < w; i++) {
+      const at = j * w + i;
+      if (material[at] !== METAL.gold) continue;
+      const x = (i + j * 0.47) / k;
+      const along = Math.min(i, w - 1 - i) / k;
+      const sky = 0.5 + 0.27 * Math.sin(x * 0.117) + 0.23 * Math.sin(x * 0.049 + 2);
+      // The sculpted join and full-height rails stand higher than
+      // the fine internal dividers. Keep their highlights at full strength.
+      const internal = edge >= 8 && along >= 9;
+      const ridge = form.height[at] / k;
+      const glint = internal ? (ridge > 1.48 ? 1.06 : 0.45) : 0.45 + sky * 0.8 + 0.31 * Math.pow(sky, 6);
+      const gain = glint * (0.96 + 0.04 * Math.sin(x * 2.7));
+      // A narrow secondary reflection traces the lip through the shadowed
+      // side of each bend. It dies in the grooves and on the partitions.
+      const returnLight = internal ? Math.min(1, Math.max(0, (ridge - 3.45) * 1.2)) * (0.35 + sky * 0.65) : 0;
+      pixels[at * 4] = pixels[at * 4] * gain + 96 * returnLight;
+      pixels[at * 4 + 1] = pixels[at * 4 + 1] * gain + 54 * returnLight;
+      pixels[at * 4 + 2] *= gain * 0.91;
+    }
+  }
 }
 
 /** An orb's metalwork in `box`, for `side`; `bare`, with no drop. */
@@ -176,7 +215,7 @@ function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
   const part = sided(name);
-  if (!part) return slotsBox(slotsOf(name) ?? [1]);
+  if (!part) return slotsBox(slotsOf(name) ?? [1], name.startsWith('book'));
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
@@ -188,8 +227,11 @@ export function sculptPiece(name: PieceName, ratio: number): Piece {
   const part = sided(name);
   if (!part) {
     const groups = slotsOf(name) ?? [1];
-    const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
-    return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT);
+    const book = name.startsWith('book');
+    const plan = (tall: number): StripPlan => ({
+      pitch: SLOT_PITCH / SLOT_SCULPT, gap: (SLOT_GAP + (book ? BOOK_EXTRA : 0)) / SLOT_SCULPT, tall, book,
+    });
+    return metal(slotsBox(groups, book), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT, STRIP_LOOKS);
   }
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') {

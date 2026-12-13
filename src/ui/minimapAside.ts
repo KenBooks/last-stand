@@ -36,8 +36,8 @@ function share(): number {
 
 /** Whether a column `width` css px across (its margin from the window's edge in it) has room beside the bag's open
  *  panel: none where the panel spans the window (a short screen's one panel at a time) or leaves too little. */
-export function roomBesideBag(width: number): boolean {
-  return besideBag() && !MINIMAP_ASIDE.under && roomNow(true) >= width + GAP;
+export function roomBesideBag(width: number, beside = besideBag()): boolean {
+  return beside && !MINIMAP_ASIDE.under && roomNow(true) >= width + GAP;
 }
 
 /** How far further in from the window's right edge than its own margin the column of `width` css px stands now

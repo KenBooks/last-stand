@@ -95,6 +95,19 @@ const STATE: Steps = {
     await frames(lab);
     played = barLayout() ? await play(lab) : null;
   },
+  async pictures(lab) {
+    if (!played) return [];
+    const button = element('#bb-toggle');
+    button.click();
+    try {
+      await frames(lab);
+      if (seenOf(element('#lo-book'))) throw new Error('bagBar: the chevron did not shut the book');
+      return [await lab.screen('bagBarClosed', ['the clasp with available skills collapsed'])];
+    } finally {
+      button.click();
+      await frames(lab);
+    }
+  },
   async close(lab) {
     if (played) element('#bb-toggle').click();
     const hero = G.player;
@@ -132,6 +145,11 @@ const STATE: Steps = {
     const frenzy = boxOf('#frenzy');
     const book = boxOf('#lo-book');
     const keys = boxOf('#hotbar');
+    const keyBox = (key: SkillKey) => drawnBoxOf(element('#hotbar').children[SKILL_KEYS.indexOf(key)]);
+    const last = keyBox('4'), potion = keyBox('q'), toggle = boxOf('#bb-toggle');
+    if (!toggle.width || !last.width || !potion.width || toggle.left < last.right || toggle.right > potion.left) {
+      say('the clasp must sit between 4 and Q with both slots clear');
+    }
     if (!seenOf(element('#lo-book'))) say('the chevron opened no book');
     if (book.bottom > keys.top + 0.5) say('the book lies over the keys');
     const under = frenzy.bottom - book.top;

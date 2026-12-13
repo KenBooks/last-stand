@@ -98,7 +98,7 @@ function cachedInset(scale: number, nomana: boolean, round: boolean, radius: num
   oc.fill('evenodd');
   oc.restore();
   oc.lineWidth = 1;
-  oc.strokeStyle = nomana ? NOMANA_LINE : round ? FRAME_LINE : 'transparent';
+  oc.strokeStyle = round ? (nomana ? NOMANA_LINE : FRAME_LINE) : 'transparent';
   roundedPath(oc, 0.5, 0.5, size - 1, size - 1, radius - 0.5);
   oc.stroke();
   insetCache.set(key, canvas);

@@ -211,7 +211,7 @@ export function renderLoadoutEditor(): void {
   // (on desktop `barLayout`, `#lo-book` is hidden until opened and `#loadout-bar` is hidden by `#hud.bag`: skip
   // rebuilding hidden DOM on weapon-style swaps so `#menu`'s and `bagBook`'s SheetTrees stay settled)
   if (!desktopBar || open) {
-    const styleText = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]} ·` : '';
+    const styleText = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]}${desktopBar ? '' : ' ·'}` : '';
     const styleEl = document.querySelector('#lo-book .lo-style-name')!;
     if (styleEl.textContent !== styleText) styleEl.textContent = styleText;
 

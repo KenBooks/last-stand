@@ -27,7 +27,7 @@ export function piecesAhead(touch: boolean): void {
   const pixels = G.renderer?.getPixelRatio() ?? 0;
   const whole = BAR_SCREEN.said ?? screen;
   const foreseen = pixels * scalesFor(whole.width, whole.height).hud;
-  const drawnAt = pixels * ((touch ? uiScales.touch : uiScales.bar) || 1);
+  const drawnAt = pixels * ((touch ? uiScales.touch : uiScales.hud) || 1);
   if (!touch && (document.fullscreenElement || FULL_MODE.matches)) fullSeenAt = drawnAt;
   barDrawnAt(drawnAt, touch ? 0 : fullSeenAt || foreseen, !touch);
 }

@@ -2,24 +2,28 @@
 // (`bottomBar.ts`): a row of slots in one sculpted frame, a single moulding between each two (no tray round them:
 // from the owner, "remove double border, like skill border and container border, and just have one, skills"; and no
 // frame a slot with a gap between: "join them together, ensure no double border between skills"), the potion's slot
-// apart in a frame of its own, tied to the skills' by a wire ("connect these two with a wire, in same style"), each
+// apart in a frame of its own, joined to the skills by a stud or the inventory clasp, each
 // its skill's face (`slotFace.ts`), its cooldown's shade swept round from the top and the seconds left, its key. It
 // was `#hotbar`'s `.slot`s, styled by `_hud.scss`, in px of the HUD's reference layout. The page's `#hotbar` stays,
 // out of sight (`.kit-mirror`): `hud.ts` builds and writes it as before (`buildHotbar`, `updateHud`), and each
 // slot here follows its slot there each frame (its classes, its cooldown's `--p`, its words). A slot takes no press
 // (one there is the world's, core/input.ts's TIP_ONLY); the mouse over it is its page slot's, which opens its
 // skill's tooltip (`tips` in kit/press.ts).
+import type { PanelStyle } from '../engine/ui';
 import { G } from '../state';
+import { on } from '../events';
 import { Panel } from './kit/panel';
+import { now, reducedMotion } from './kit/motion';
 import { warmPooledLabel } from './kit/labelPool';
 import { noStandIn, standIn, tips, untipped } from './kit/press';
 import type { TextStyle } from './overlay/paint';
 import { uiScales } from './scale';
+import { makeJoin } from './barJoin';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
-import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
-import { castTrim } from './fernTrim';
+import { BOOK_EXTRA, ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsWide } from './barPieces.ts';
+import { castLight, skillTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
 /** the slot's side (its face and a 1 px black border), the frame's moulding between two slots and round a group
@@ -27,7 +31,7 @@ import { SculptedPictures } from './barSculptArt';
  *  potion's) stands past the gap of a moulding: its group's frame starts a gap after the last one's end */
 const SLOT = 62;
 const MOULDING = SLOT_PITCH - SLOT;
-const APART = SLOT_GAP + MOULDING;
+
 /** the slots' frame's height */
 const BEVEL = SLOT_FRAME;
 /** the black ground under a group's frame: how far in from the frame's edges it starts (under the moulding's
@@ -37,14 +41,14 @@ const BEVEL = SLOT_FRAME;
 if (BEVEL !== SLOT + MOULDING * 2) throw new Error(`a slot of ${SLOT} px doesn't fill its frame of ${BEVEL}`);
 /** Lower the strip a little to meet the swept branches at the base of each orb. */
 const HANG = (ORB - BEVEL) / 2 + 6;
-const GROUND = { inset: 3.5, radius: 5, fill: '#050405' };
+const GROUND = { inset: 3.5, cut: 8.2, fill: '#050405' };
 const COOLDOWN = 'rgba(0,0,0,.78)';
 const SECONDS: TextStyle = {
   face: 'display', size: 20, weight: 700, color: '#fff', shadows: [{ x: 0, y: 0, blur: 4, color: '#000' }],
 };
 const KEY: TextStyle = {
-  face: 'display', size: 13, weight: 700, color: '#fff1cd',
-  shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' }],
+  face: 'display', size: 12.5, weight: 700, color: '#fff1cd',
+  shadows: [{ x: 0, y: 2, blur: 1, color: '#000' }, { x: 0, y: 1, blur: 4, color: '#000' }],
 };
 
 /** A slot drawn: its panels, the page's slot it follows, and cached DOM refs to avoid 28 `querySelector`s a frame. */
@@ -54,9 +58,15 @@ interface DrawnSlot {
   cell: Panel;
   root: Panel;
   face: Panel;
+  grey: Panel;
+  fade: { from: number; to: number; value: number; at: number };
   cooldown: Panel;
   seconds: Panel;
   cast: Panel;
+  flare: Panel;
+  started: number;
+  released: number;
+  skill?: string;
   key: Panel;
   cdEl: HTMLElement | null;
   cdtEl: HTMLElement | null;
@@ -79,7 +89,8 @@ interface DrawnSlot {
 export interface Hotbar {
   root: Panel;
   tray: Panel;
-  frame: Panel | null;
+  groups: Panel[];
+  frames: { layer: Panel; join: (clasp: number) => void; clasp: number } | null;
   grounds: Panel[];
   /** the grounds hidden (the lab's canary: `groundsShown`) */
   bare: boolean;
@@ -92,12 +103,10 @@ export function makeHotbar(parent: Panel): Hotbar {
   const root = new Panel(parent, {});
   // (as much room over the frame as the keys' tabs hang under it: the frame on the row's middle, the bars'; the
   // slots a moulding apart and a moulding in from the frame's ends)
-  const tray = new Panel(root, {
-    position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING, padding: [HANG, MOULDING, ORB - HANG - BEVEL, MOULDING],
-  });
+  const tray = new Panel(root, { direction: 'row', alignItems: 'center' });
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
-  return { root, tray, frame: null, grounds: [], bare: false, slots: [], slotArt: new SculptedPictures() };
+  return { root, tray, groups: [], frames: null, grounds: [], bare: false, slots: [], slotArt: new SculptedPictures() };
 }
 
 /** The page's `slots` as groups: how many in each, a new one starting at each separator (`.slot.sep`). */
@@ -110,16 +119,34 @@ function groupsOf(slots: readonly Element[]): number[] {
   return groups;
 }
 
-/** The grounds of `groups` of slots made in `tray`, under their frame: one a group, black. */
-function makeGrounds(tray: Panel, groups: readonly number[]): Panel[] {
-  let left = 0;
-  return groups.map((count) => {
-    const wide = slotsWide([count]);
-    const inset: [number, 'auto', 'auto', number] = [HANG + GROUND.inset, 'auto', 'auto', left + GROUND.inset];
-    const size = { width: wide - GROUND.inset * 2, height: BEVEL - GROUND.inset * 2 };
-    left += wide + SLOT_GAP;
-    return new Panel(tray, { position: 'absolute', inset, ...size }, { fill: GROUND.fill, radius: GROUND.radius });
+/** The shadow follows the eight edges as well. A rectangular backing or
+ *  box shadow leaves dark pixels outside the metal at the corners. */
+function makeGround(parent: Panel, count: number): Panel {
+  const w = slotsWide([count]), h = BEVEL;
+  const d = GROUND.cut, a = GROUND.inset, b = w - a, f = h - a;
+  const ground = new Panel(parent, {
+    position: 'absolute', inset: [HANG - 4, 'auto', 'auto', -4], width: w + 8, height: h + 13,
   });
+  return ground.picture(`slot-ground-${count}`, w + 8, h + 13, (c, scale) => {
+    c.save();
+    c.translate(4, 4);
+    c.fillStyle = GROUND.fill;
+    c.shadowColor = 'rgba(0,0,0,.88)';
+    c.shadowOffsetY = 4 * scale;
+    c.shadowBlur = 6 * scale;
+    c.beginPath();
+    c.moveTo(a + d, a);
+    c.lineTo(b - d, a);
+    c.lineTo(b, a + d);
+    c.lineTo(b, f - d);
+    c.lineTo(b - d, f);
+    c.lineTo(a + d, f);
+    c.lineTo(a, f - d);
+    c.lineTo(a, a + d);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }, true);
 }
 
 /** The grounds under the frame shown, or hidden (the lab's canary: every slot is bare then). */
@@ -146,36 +173,30 @@ export function slotsOnGround(bar: Hotbar): { slots: number; bare: number } {
   return { slots: bar.slots.length, bare };
 }
 
-/** The frame of `groups` of slots made in `tray`, under them: one picture, as large as its pixels. */
-function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures): Panel {
-  const frame = new Panel(tray, { position: 'absolute', inset: [HANG, 'auto', 'auto', 0] });
-  art.show(frame, slotsName(groups));
-  return frame;
-}
-
-/** A slot made at the tray's end for the page's slot `page`; `first`, the row's first (apart from nothing). */
-function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
-  // (a column: the slot in its opening of the frame, its key's tab under it)
-  const apart = !first && page.classList.contains('sep');
-  const cell = new Panel(tray, { direction: 'column', alignItems: 'center', margin: [0, 0, 0, apart ? APART : 0] });
+/** A slot in one continuous group. */
+function makeSlot(tray: Panel, page: HTMLElement) {
+  const cell = new Panel(tray, { direction: 'column', alignItems: 'center' });
   const bevel = new Panel(cell, { width: SLOT, height: BEVEL, alignItems: 'center', justify: 'center' });
   const root = new Panel(bevel, { width: SLOT, height: SLOT, border: 1, overflow: 'hidden' }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
-  const face = new Panel(root, { position: 'absolute', inset: [-3, 'auto', 'auto', -1], width: FACE + 2, height: FACE - 3 }, { radius: 2 });
+  const iconBox: PanelStyle = { position: 'absolute', inset: [-4, 'auto', 'auto', 4], width: 52, height: 52 };
+  const face = new Panel(root, iconBox, { radius: 2 });
+  const grey = new Panel(root, iconBox, { radius: 2, fill: '#030203', opacity: 0 });
   // (the bevel's shadow on the face, so it sits in its frame)
   new Panel(root, { ...inner, width: FACE, height: FACE }).picture('slotShade', FACE, FACE, paintSlotShade(FACE), true);
   const cooldown = new Panel(root, inner, { fill: COOLDOWN, radius: 2, sweep: 0 });
   const middle = new Panel(root, { ...inner, alignItems: 'center', justify: 'center' });
   const seconds = new Panel(middle, {});
-  const cast = new Panel(cell, { position: 'absolute', inset: [3.5, -3, 3.5, -3] }, { opacity: 0 });
-  cast.picture('fernCast', 68, 69, castTrim, true);
+  const cast = new Panel(cell, { position: 'absolute', inset: [0, -3, 0, -3] });
   const tab = new Panel(cell, {
-    position: 'absolute', inset: ['auto', 0, 4, 0], height: 15, alignItems: 'center', justify: 'center',
-  }, { fill: ['rgba(4,3,6,0)', '#040306'] });
+    position: 'absolute', inset: ['auto', 0, 7, 0], height: 15, alignItems: 'center', justify: 'center',
+  });
   const key = new Panel(tab, {});
   tips(root, page);
   return {
-    page, cell, root, face, cooldown, seconds, key, cast,
+    page, cell, root, face, grey, cooldown, seconds, key, cast,
+    fade: { from: 0, to: 0, value: 0, at: -Infinity },
+    started: -Infinity, released: -Infinity,
     cdEl: page.querySelector<HTMLElement>('.cd'),
     cdtEl: page.querySelector<HTMLElement>('.cdt'),
     keyEl: page.querySelector<HTMLElement>('.key'),
@@ -190,6 +211,14 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
     lastCdt: '',
     lastKey: '',
   };
+}
+
+/** Only the light from the cast comes forward over the edge. */
+function withLight(frame: Panel, slot: ReturnType<typeof makeSlot>): DrawnSlot {
+  const flare = new Panel(frame, {
+    position: 'absolute', inset: [0, 'auto', 'auto', 0], width: 68, height: BEVEL,
+  }, { opacity: 0 });
+  return { ...slot, flare };
 }
 
 /** A slot taken away with its page slot. */
@@ -227,6 +256,17 @@ export function faceOf(page: HTMLElement): SlotFace {
   };
 }
 
+// Where the painted icon differs from its fallback glyph, match its light.
+const REFLECTIONS: Record<string, string> = {
+  bullRush: '#ff7818', cleave: '#ffaf19', ironBellow: '#ffb411', potion: '#ff2514',
+  powerStrike: '#ff1308', tempest: '#a4dbff',
+};
+
+/** The skill's reflected light in the rail and spellbook. */
+export function skillAccent(impl?: string): string {
+  return (impl && (REFLECTIONS[impl] ?? G.player?.cls.skills.find(s => s.impl === impl)?.icon.color)) || '#efb45e';
+}
+
 const NOTHING = (): void => undefined;
 
 let warmKey = '';
@@ -238,7 +278,7 @@ function warmOneSkillFace(): void {
   const player = G.player;
   const cls = player?.cls;
   if (!cls || !G.renderer) return;
-  const paintRatio = G.renderer.getPixelRatio() * uiScales.bar;
+  const paintRatio = G.renderer.getPixelRatio() * uiScales.hud;
   if (paintRatio <= 0) return;
   const k = `${cls.id}@${paintRatio}`;
   if (k !== warmKey) {
@@ -265,6 +305,44 @@ function warmOneSkillFace(): void {
   }
 }
 
+// Instant skills fire without entering the casting state. Keep the same
+// brief opening beat for them as for the start of a channel.
+const usedAt = new Map<string, number>();
+on('skillUsed', impl => usedAt.set(impl, G.time));
+
+/** Hold the edge light through the cast, then let it decay. */
+function followCast(slot: DrawnSlot, casting: boolean): void {
+  const time = G.time;
+  if (casting && slot.released !== Infinity) {
+    slot.flare.look({ opacity: 1 });
+    slot.started = time;
+    slot.released = Infinity;
+  } else if (!casting && slot.released === Infinity) {
+    slot.released = Math.max(time, slot.started + 0.24);
+  }
+  if (slot.started === -Infinity) return;
+  const still = reducedMotion();
+  const fade = still && !casting ? 1 : Math.max(0, (time - slot.released) / 0.32);
+  if (fade >= 1 || time < slot.started) {
+    slot.started = slot.released = -Infinity;
+    slot.flare.look({ opacity: 0 });
+    return;
+  }
+  if (casting) return;
+  slot.flare.look({ opacity: 1 - fade * fade * (3 - 2 * fade) });
+}
+
+/** Crossfade the cached pictures, including the reflected colour. A change
+ *  of direction starts at the last displayed opacity, even on short casts. */
+function followColour(slot: DrawnSlot): void {
+  const fade = slot.fade;
+  if (fade.value === fade.to) return;
+  const t = reducedMotion() ? 1 : Math.min(1, (now() - fade.at) / 0.25);
+  fade.value = t === 1 ? fade.to : fade.from + (fade.to - fade.from) * t * t * (3 - 2 * t);
+  slot.grey.look({ opacity: fade.value });
+  slot.cast.look({ opacity: 1 - 0.78 * fade.value });
+}
+
 /** A slot brought up to its page slot: its face, its cooldown, its words, its glow as it's cast. */
 function followSlot(slot: DrawnSlot): void {
   const icon = iconOf(slot.page);
@@ -283,8 +361,24 @@ function followSlot(slot: DrawnSlot): void {
     const face = faceOf(slot.page);
     // (loaded, it's painted at the next frame's follow)
     const image = face.art ? artLoaded(face.art, NOTHING) : null;
-    slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale), true);
-    slot.cast.look({ opacity: face.active ? 1 : 0 });
+    const impl = slot.page.dataset.impl;
+    const colour = { ...face, nomana: false, busy: false };
+    slot.face.picture(faceKey(colour, !!image), FACE, FACE, (c, scale) => paintFace(c, colour, image, scale), true);
+    const dim = face.nomana || face.busy;
+    if (dim) {
+      slot.grey.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale), true);
+    }
+    const fade = slot.fade;
+    if (fade.to !== Number(dim) || slot.skill !== impl) {
+      fade.from = fade.value;
+      fade.to = Number(dim);
+      fade.at = slot.skill !== impl ? -Infinity : now();
+    }
+    const empty = !face.art && !face.glyph;
+    const light = skillAccent(impl);
+    const hue = empty ? '#78542a' : light;
+    slot.cast.picture(`skill-trim-${hue}-${face.active}-${empty}`, 68, BEVEL, skillTrim(hue, face.active, empty), true);
+    slot.flare.picture(`cast-light-${light}`, 68, BEVEL, castLight(light), true);
     slot.lastIconEl = icon;
     slot.lastIconClass = iconClass;
     slot.lastIconBg = iconBg;
@@ -293,6 +387,15 @@ function followSlot(slot: DrawnSlot): void {
     slot.lastPageClass = pageClass;
     slot.lastArtReady = !face.art || !!image;
   }
+  followColour(slot);
+  const skill = slot.page.dataset.impl;
+  if (slot.skill !== skill) {
+    slot.started = slot.released = -Infinity;
+    slot.skill = skill;
+    slot.flare.look({ opacity: 0 });
+  }
+  const elapsed = G.time - (skill ? usedAt.get(skill) ?? -Infinity : -Infinity);
+  followCast(slot, slot.page.classList.contains('active') || (elapsed >= 0 && elapsed < 0.32));
   if (cdP !== slot.lastCdP) {
     slot.lastCdP = cdP;
     const share = parseFloat(cdP) || 0;
@@ -309,7 +412,7 @@ function followSlot(slot: DrawnSlot): void {
 }
 
 /** The skill bar brought up to the page's `#hotbar`: its slots made again where the page's were, each followed. */
-export function followHotbar(bar: Hotbar, page: HTMLElement): void {
+export function followHotbar(bar: Hotbar, page: HTMLElement, clasp: number): void {
   const kids = page.children;
   let count = 0;
   let same = true;
@@ -322,16 +425,45 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   if (count !== bar.slots.length) same = false;
   if (!same) {
     for (const slot of bar.slots) dropSlot(slot);
-    bar.frame?.remove();
-    for (const ground of bar.grounds) ground.remove();
+    for (const group of bar.groups) group.remove();
+    bar.frames?.layer.remove();
+    bar.frames = null;
+    bar.groups = [];
+    bar.grounds = [];
+    bar.slots = [];
+    bar.bare = false;
     bar.slotArt.clear();
     const pages = [...kids].filter((child) => child.classList.contains('slot')) as HTMLElement[];
     const groups = groupsOf(pages);
-    bar.grounds = makeGrounds(bar.tray, groups);
-    bar.bare = false;
-    const next = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
-    bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
-    bar.slots = next;
+    const cells = [];
+    let start = 0;
+    for (const n of groups) {
+      const group = new Panel(bar.tray, {
+        position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING,
+        padding: [HANG, MOULDING, ORB - HANG - BEVEL, MOULDING],
+      });
+      bar.groups.push(group);
+      bar.grounds.push(makeGround(group, n));
+      for (let i = 0; i < n; i++) cells.push(makeSlot(group, pages[start++]));
+    }
+    if (groups.length) {
+      const layer = new Panel(bar.tray, { position: 'absolute', inset: [HANG, 0, 'auto', 0], height: BEVEL });
+      bar.frames = { layer, join: makeJoin(layer, groups, bar.slotArt), clasp: -1 };
+      bar.slots = cells.map(cell => withLight(layer, cell));
+    }
+  }
+  const frames = bar.frames;
+  if (frames && frames.clasp !== clasp) {
+    frames.clasp = clasp;
+    frames.join(clasp);
+    const gap = SLOT_GAP + BOOK_EXTRA * clasp;
+    bar.tray.style({ gap });
+    let center = BEVEL / 2;
+    for (const slot of bar.slots) {
+      if (slot.page.classList.contains('sep')) center += MOULDING + gap;
+      slot.flare.style({ inset: [0, 'auto', 'auto', center - 34] });
+      center += SLOT_PITCH;
+    }
   }
   for (const slot of bar.slots) followSlot(slot);
   bar.slotArt.follow();

@@ -4,7 +4,7 @@
 
 Use the reference with two gold fern sprays outside **each** glass, open glass at the top,
 a forked gold cradle below, one straight thin frame around all six skills, and the
-draught on its own linked by a gold stud. `fernFrame.ts` sculpts one side. Mirror
+draught joined by curved gold edges around a small diamond. `fernFrame.ts` sculpts one side. Mirror
 the relief before lighting the other. Keep the ground, keys and faces at the same
 offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
 including beside the bag. Touch keeps its two compact meters.
@@ -29,9 +29,43 @@ CPU tick and paint times with reduced motion on and off. These exclude GPU
 time and sending the atlas. The pure tests in `orbMotion.test.mjs` check
 the rendered lip and its bounds as well as the spring state.
 
-`fernTrim.ts` supplies the inventory book's edging, its diamond catch (keep
-the whole rectangular hit area), and the full-height active slot light. A
-second outline painted into the icon ends above the binding and cuts across it.
+Low and Very Low (including Auto) take the still path before reading motion.
+The glass tracks the current value. No live surface or spring survives the switch.
+`barshow --liquid` tests both levels between High and Medium, and records
+the warrior's Power Strike or the mage's channel. The orbs show current values
+at the same size. Keep the touch meters independent.
+
+`slotSculpt.ts` sculpts the iron seat, mitred gold ridge and both fittings.
+Draw the metal after the socket floor and before the cast light. The floor's
+shadow used to cover the diagonal corners. Make each strip as one relief,
+including the potion frame, and keep both widths in the atlas. Separate
+pictures threw shadows on each other where the metal should be continuous.
+The raised lips and the web underneath follow the same quarter ellipse.
+`barSlide.ts` follows the inventory's 350 ms ease. Keep the same two
+windows on the combat frame at rest and in motion (`barJoin.ts`). Swapping
+in the book's full frame when the glide ended changed the Q bevel even though
+the slot's box stayed put. Only the fitting between them stretches.
+The layout scale follows the glide. The atlas and worker stay at HUD resolution
+so a second set of pictures cannot arrive after the bar has settled. Check both directions and an interruption with `lab barshow --film`.
+In the inventory, `bookArt.ts` paints the binding and skill wells. Only the trim
+belongs in the outer picture. Its dimensions arrive after the child panels, so
+an opaque background there covers the icons. The backing goes on the panel.
+Check both at 1.28× with `npm run bar-art -- pieces=slots1-1,book1-1 ratio=1.28`.
+Keep the binding clear during a cast. The edge light stays on through the cast
+and fades for 320 ms after release. Instant skills use `skillUsed`.
+Reduced motion skips the fade. The fern leaves belong only on the orbs.
+Busy and out-of-energy icons keep a colour picture underneath the grey one.
+Ease its opacity and the reflected light for 250 ms from the last shown mix,
+so a short cast reverses smoothly without repainting the picture every frame.
+The inventory clasp replaces the narrow fluted stud between 4 and Q.
+Its shoulders extend past the button. Keep the hit box clear of both slots.
+The socket on each glass runs under the rail. Reserve only the glass and fern
+in the row (`ORB_ROOM`), since reserving the whole sculpture shifts the
+energy glass away from its rim. The village signpost's square foot sometimes
+lies behind the cut corner of 4 in `bagBarClosed`. Check the alpha in
+`barOrnaments.test.mjs` and compare `skillBar` on the crypt floor.
+`lab ui --states bagBar --class warrior` exercises both directions
+and pictures both states of the clasp.
 
 ## Earlier rail and emblem design
 

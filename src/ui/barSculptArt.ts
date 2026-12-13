@@ -30,10 +30,11 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
 /** Every piece a desktop's bar shows is wanted at `ratio` pixels a px of the HUD. */
 function wantAll(ratio: number): void {
   for (const side of ['L', 'R'] as const) {
-    const kinds = ['neck', 'empty', 'plain', 'crown', 'shine'] as const;
+    const kinds = ['neck', 'empty', 'plain', 'crown', 'surface', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
   want(slotsName(USUAL_SLOTS), ratio);
+  want(slotsName(USUAL_SLOTS, true), ratio);
 }
 
 /** what the bar's tick last said of the scale drawn */
@@ -99,6 +100,19 @@ export class SculptedPictures {
     };
     this.shown.push({ piece, key: show(), show });
     if (!this.ahead) paintWhole();
+  }
+
+  /** A narrow crop of a finished rail for the moving clasp. Only its box stretches. */
+  clasp(panel: Panel, piece: PieceName, x: number, width: number): void {
+    const show = (): string => {
+      const key = pieceKey(piece);
+      panel.picture(key + '-clasp' + x, width, pieceSize(piece).h, (c, scale) => {
+        c.translate(-x, 0);
+        paintPiece(piece)(c, scale);
+      }, true);
+      return key;
+    };
+    this.shown.push({ piece, key: show(), show });
   }
 
   /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved

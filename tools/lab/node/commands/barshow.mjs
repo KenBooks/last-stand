@@ -21,10 +21,12 @@ export default {
     + 'of sight, at both widths it stands at (the bag opened in the yard in full screen too, where the two '
     + 'widths differ and the bag changes which bars show; in the reported window, short and wide, they are one '
     + 'width). Last, the same frame timed with the bar following and with it '
-    + 'frozen, in turns, the middle of 9: what the bar adds to it (a reading for a quiet machine, never held)',
+    + 'frozen, in turns, the middle of 9: what the bar adds to it (a reading for a quiet machine, never held). '
+    + 'With --film alone, measure and record the inventory slide and the clasp opening and closing in the yard '
+    + '(--canary uses reduced motion for an instant switch).',
   options: {
     liquid: { kind: 'switch', help: 'reverse direction and stop with both orbs part full, time motion and the still bar' },
-    film: { kind: 'switch', help: 'with --liquid, capture the turn and settling at 60 fps' },
+    film: { kind: 'switch', help: 'record and check the inventory slide, or with --liquid capture the turn and settling at 60 fps' },
     canary: {
       kind: 'switch',
       help: 'the paints held to a few a frame, the bar made only as it shows and at one width alone, the room of '
@@ -35,7 +37,7 @@ export default {
   },
   each(side, options) {
     if (options.liquid) return side.command('barLiquid', { film: !!options.film, canary: !!options.canary });
-    return side.command('barShow', { canary: Boolean(options.canary) });
+    return side.command('barShow', { film: !!options.film, canary: Boolean(options.canary) });
   },
   finish(results, options, session) {
     return textWithPictureFiles(results, session.outFor(options.liquid ? 'barliquid' : 'barshow'));

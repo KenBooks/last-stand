@@ -1,6 +1,6 @@
 // The training's tracker (game/training.ts): a small card in the lobby's corner listing the first visit's steps, each
 // ticked as it's done, and a button to skip them; finished, it says the portals are open, and goes a moment later.
-// It shows while the village takes the hero's input (no panel, map or screen over it). The village's tutorial
+// It stays with the minimap as that column glides beside the inventory. The village's tutorial
 // (game/tutorial.ts) shows in it too, in the first visit's place while a station is under way: the station's steps,
 // the one to take now with how it's done (by the keys, or on touch) and the rule behind it, and a button to leave;
 // with the bag or the stash open too, as its steps about items are taken there.
@@ -134,7 +134,10 @@ export function updateTrainingTracker(dt: number, visible: boolean, up = visible
     if (afloat) placeAfloat();
     placeRing(touring && up ? markedNow() : null);
   }
-  const show = touring ? up : visible && (trainingPending() || finishing > 0);
+  // The checklist already belongs to the animated minimap column. Keep it there for
+  // the whole glide, including the first frame before the inventory has settled.
+  const beside = bag && up && !G.arena.room && minimapBesideBag();
+  const show = touring ? up : (visible || beside) && (trainingPending() || finishing > 0);
   if (show === shown) return;
   shown = show;
   root.classList.toggle('hidden', !show);

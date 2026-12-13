@@ -785,7 +785,8 @@ export class Panel {
         markPoolSeen(text.pool);
         this.poolSeen = true;
       }
-      const paint = ratio * k;
+      // Fit the bar by scaling its boxes. Repainting at the inventory scale can replace its art after it settles.
+      const paint = ratio * (this.scaled === 'bar' ? uiScales.hud : k);
       const label = text.label;
       // (one painted at another ratio is drawn stretched till it's painted again, in its own count of a frame: a
       // window dragged by its edge is a new ratio every frame, and each was every text of the UI painted, #1236)
