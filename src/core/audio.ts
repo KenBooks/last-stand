@@ -1,5 +1,6 @@
 // Procedural sound effects with WebAudio (no audio files; the music is `music.ts`), and the volumes the settings set.
 import { draughtBuffer } from './sounds/draught';
+import { descending, featherSong, lanceTail, strawCall } from './sounds/ranger';
 import { breath, bronze, drawSteel, leap, pulseRush } from './sounds/warrior';
 import { stormGather, stormLand, stormLeap } from './sounds/stormcall';
 import { readCookie, writeCookie } from './cookies';
@@ -1658,6 +1659,7 @@ function nockArrow(delay: number, n: number): void {
 function nockLoose(pull: number): void {
   const v = voice(0, 0.12);
   const k = 0.93 + Math.random() * 0.14, size = 0.5 + 0.5 * pull, side = Math.random() * 0.5 - 0.25;
+  featherSong(v, pull, false);
   stringLoose(v, 0, size, k, v.lane(1, side * 0.4));
   arrowAway(v, 0.004, 0.42 * size, k * (0.8 + 0.2 * pull), side * 0.3, side * 1.6, 0.2 + 0.14 * pull);
   v.start(); v.stopAt(v.t + 0.9);
@@ -1668,6 +1670,7 @@ function nockLoose(pull: number): void {
 function fanLoose(pull: number): void {
   const v = voice(0, 0.15);
   const k = 0.9 + Math.random() * 0.1, size = 0.6 + 0.6 * pull;
+  featherSong(v, pull, true);
   stringLoose(v, 0, size, k * 0.9);
   for (let i = 0; i < 5; i++) {
     const side = (i - 2) / 2;
@@ -1683,6 +1686,7 @@ function lanceLoose(pull: number, full: boolean): void {
   const v = voice(0, full ? 0.3 : 0.18);
   const k = 0.78 + Math.random() * 0.08, size = (0.6 + 0.55 * pull) * (full ? 1.25 : 1);
   stringLoose(v, 0, size, k);
+  lanceTail(v, full);
   if (full) whump(v, 0, 0.34, 0.3);
   // the shaft tearing away
   const long = full ? 0.6 : 0.4, way = crossing(v, 0, Math.random() < 0.5 ? -0.5 : 0.5, 0, long);
@@ -1709,6 +1713,7 @@ function volleyLoose(): void {
  *  (its arrows' landings and strikes are their own sounds). */
 function rainSplit(fall: number): void {
   const v = voice(0, 0.4);
+  descending(v, fall);
   crack(v, 0, 0.14, v.out, 2000);
   knock(v, 0, 1150, 0.3, 0.06);
   grit(v, 9, 0.005, 0.14, 1400, 5200, 0.14);
@@ -1836,6 +1841,7 @@ function flap(v: Voice, at: number, peak: number, to: AudioNode = v.out): void {
  *  as it comes, its coat's cloth flapping, and the pole knocking and creaking as it rocks to a stand. */
 function strawRise(rise: number): void {
   const v = voice(0, 0.3);
+  strawCall(v, rise, true);
   whump(v, 0, 0.4, 0.32);
   thump(v, 0, 800, 150, 0.26, 0.35, v.out, 3.5);
   grit(v, 9, 0, 0.26, 300, 1600, 0.26);
@@ -1862,6 +1868,7 @@ function strawHit(): void {
  *  the earth closing over it. */
 function strawSink(sink: number): void {
   const v = voice(0, 0.3);
+  strawCall(v, sink, false);
   rustle(v, 0, sink * 0.4, 0.5, sink);
   flap(v, sink * 0.3, 0.2);
   grit(v, 6, sink * 0.5, sink * 0.7, 300, 1400, 0.18);

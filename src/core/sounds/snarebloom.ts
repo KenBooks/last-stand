@@ -1,11 +1,13 @@
 // The ranger's Snarebloom Arrow's sounds (combat/skills/snarebloom.ts), made of core/audio.ts's voices: a skill's own
 // sounds go in a file of their own here, so a PR adding one touches no shared file.
+import { sprout } from './ranger';
 import { crack, glide, grit, guard, rumble, swellAt, throttle, voice, whump } from '../audio';
 
 /** The seed head bursting where the arrow lands: a wet pop, earth thrown up, then the vines tearing up out of the
  *  ground in a rush of creaking wood and rustling leaves. */
 function bloom(): void {
   const v = voice(0, 0.4);
+  sprout(v);
   whump(v, 0, 0.5, 0.25);
   crack(v, 0, 0.18, v.out, 1600);
   grit(v, 14, 0.02, 0.35, 700, 2600, 0.07);

@@ -14,6 +14,7 @@ import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { evades } from '../../entities/evade';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
+import { scatter } from '../../fx/rangerWind';
 import { addEffect, shockwave } from '../../fx/effects';
 import { burst, debris } from '../../fx/particles';
 import { additive } from '../../core/materials';
@@ -152,6 +153,7 @@ function spotIn(c: Vec3, R: number): Vec3 {
 /** It splits into its shower: from the split, each arrow to a spot anywhere in the area as it is now, all of them leaving
  *  within SPREAD. */
 function split(s: RainState, at: Vec3): void {
+  scatter('strike', at, 0xb2fbe9, 2.25);
   burst(at, { count: 26, color: s.colour, speed: 4, up: 0, life: 0.4, size: 0.1, gravity: 1, drag: 3 });
   burst(at, { count: 8, color: 0xf3f0d0, speed: 1.5, up: 0, life: 0.25, size: 0.16, gravity: 0, drag: 4 });
   // (heard whistling down until it lands: its fall from the split, and half its arrows' spread)

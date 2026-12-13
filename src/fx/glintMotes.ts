@@ -123,7 +123,8 @@ class Motes {
   }
 
   /** Shown this frame on `on` (the arrowhead). */
-  want(on: Node): void {
+  want(on: Node, color: number): void {
+    (this.mesh.material.uniforms.uColor.value as Color).setHex(color);
     if (this.mesh.parent !== on) on.add(this.mesh);
     this.wanted = true;
   }
@@ -151,7 +152,7 @@ class Motes {
 const motes = new WeakMap<Player, Motes>();
 
 /** `player`'s motes shown this frame on its arrowhead (none for a model without one). */
-export function glintMotes(player: Player): void {
+export function glintMotes(player: Player, color = COLOR): void {
   const head = player.model.arrowHead;
   if (!head) return;
   let shown = motes.get(player);
@@ -168,7 +169,7 @@ export function glintMotes(player: Player): void {
     });
     shown = made;
   }
-  shown.want(head);
+  shown.want(head, color);
 }
 
 /** How strongly `player`'s motes show this frame (0 to 1, 0 with none): what a measure reads (tools/lab `draw`). */
