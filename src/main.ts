@@ -79,7 +79,7 @@ import {
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { chooseWarTable, choosingChallenge } from './game/warTable';
-import { returnToTable, stepTableReturn } from './ui/warTableReturn';
+import { revealingBattle, stepTableTransition, tableTransition } from './ui/warTableTransition';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -745,18 +745,30 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
   };
 }
 
+const tableBattle = (training: boolean, opts: TrainingOpts) => training && !!(opts.trial || opts.knobs);
+
 /** The lobby's start: solo, or the host (whose guests come along). A guest waits for the host. */
 function start() {
   if (isGuest() || (isHost() && partnerInRun()) || (trainingSelected() && choosingChallenge())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
+  const training = trainingSelected(), topts = selectedTrainingOpts();
+  const wave = training && topts.trial ? 1 : selectedWave();
+  // Keep the party start, seed and local scene switch together, after the table is covered.
+  if (tableBattle(training, topts)) {
+    const biome = G.arena.biome;
+    tableTransition(() => {
+      if (!isGuest() && !partnerInRun() && G.arena.biome === biome) launch(wave, training, topts);
+    });
+  } else launch(wave, training, topts);
+}
+
+function launch(wave: number, training: boolean, topts: TrainingOpts) {
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
-  // (a timed mode of the war table's begins at its first wave, whatever wave the card holds)
-  const topts = selectedTrainingOpts(), wave = trainingSelected() && topts.trial ? 1 : selectedWave();
-  sendStart(G.arena.biome, wave, seed, trainingSelected(), topts);
-  beginRun(wave, seed, trainingSelected(), null, false, topts);
+  sendStart(G.arena.biome, wave, seed, training, topts);
+  beginRun(wave, seed, training, null, false, topts);
   // (a fight on our server waits for the host's game too, as for every guest's: net/fightServer.ts)
   if (fightGuest()) sendInRun();
 }
@@ -843,6 +855,9 @@ function joinWhenShown() {
   joinAsked = null;
   watchAsked = null;
   if (watch) watchStart(watch);
+  else if (tableBattle(training, topts)) tableTransition(() => {
+    if (isGuest() && isJoining()) guestStart(biome, wave, seed, training, topts);
+  });
   else guestStart(biome, wave, seed, training, topts);
 }
 
@@ -873,7 +888,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   clearGround();   // what's left on the lobby floor is lost
   fromDuel = !!duel;
   // (a battle begun at the Homestead's war table, a timed mode's or a custom one: left, back to the table)
-  fromTable = training && !!(topts.trial || topts.knobs);
+  fromTable = tableBattle(training, topts);
   cameThrough = G.arena.biome;
   showVillageCard(null);
   closedFrom();
@@ -929,7 +944,7 @@ function toMenu(keepSummary = false) {
 
 /** Player-facing exits only. Developer resets and run setup need the lobby immediately. */
 function leaveBattle(keepSummary = false) {
-  if (fromTable) returnToTable(() => toMenu(keepSummary));
+  if (fromTable) tableTransition(() => toMenu(keepSummary));
   else toMenu(keepSummary);
 }
 
@@ -1519,7 +1534,11 @@ function update(dt: number): void {
   perfLap('ground');
   updateProjectiles(dt); updateBurns(dt); perfLap('projectiles');
   // enemies in the arena, training dummies in the lobby
-  if (G.mode === 'run') { updateRun(dt); checkRunOver(); }
+  if (G.mode === 'run') {
+    // Hold the first countdown while the arena and HUD settle. Guests follow the host's clock.
+    updateRun(G.run?.phase === 'countdown' && revealingBattle() ? 0 : dt);
+    checkRunOver();
+  }
   updateEnemies(dt);
   separateEnemies(!simulates());
   placeMist();
@@ -1662,7 +1681,7 @@ function frame(timestamp: number): void {
   // (stepped by the frames' mean, not each one's own interval: a window on a 60 Hz monitor beside a faster one had its
   // frames timed on the other's ticks, 13.8 and 20.7 ms in turn, and the world juddered, #552; Auto reads the raw)
   const dt = Math.min(pacedStep(rawDt, revealed && !framesUncapped()), 1 / 20);
-  const leaving = stepTableReturn(dt);
+  const leaving = stepTableTransition(dt);
   if (revealed && !leaving) { updateTouch(dt); handleGlobalKeys(); syncView(); }
   framePart('input and view');
   joinWhenShown();

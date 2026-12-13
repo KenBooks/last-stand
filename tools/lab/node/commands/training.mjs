@@ -20,7 +20,7 @@ export default {
   help: 'Custom Battle: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
-    back: { kind: 'switch', help: 'check the return to the War Table after a win and after leaving a battle' },
+    back: { kind: 'switch', help: 'check both War Table fades, the battle countdown and reduced motion' },
     film: { kind: 'switch', help: 'with --back, --glass or --map, capture the action at 20 fps' },
     glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
     gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
