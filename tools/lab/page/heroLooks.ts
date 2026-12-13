@@ -36,6 +36,7 @@ export interface HeroLooksOptions {
   switches?: boolean;
   headwear?: boolean;
   brims?: boolean;
+  regalia?: boolean;
   wardrobe?: boolean;
   jewelry?: boolean;
   /** plant the faults the measure is for: each must be caught */
@@ -466,11 +467,14 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
 
 /** Render the same mounts from the same angles on both sides of an A/B.
  * Walk every base, going through inventory data even for jewellery. */
-async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
+async function wardrobe(lab: Lab, jewelry: boolean, regalia = false): Promise<Report> {
   const scene = studio(true), player = lab.player;
   const id = player.cls.id, cls = CLASSES[id];
   const ranger = id === 'ranger' && !jewelry;
-  const coats = ['Runed Trailcoat', 'Fleet Trailcoat', 'Savage Trailcoat', 'Keen Trailcoat of Devastation',
+  if (regalia && id !== 'mage') throw new Error('regalia needs --class mage');
+  const tiered = regalia || ranger;
+  const coats = regalia ? ['Runed Robes', 'Scholarly Vestments', 'Warded Mantle', 'Keen Raiment of Devastation',
+    'Starfall Covenant', 'Lastlight Robes', 'Raiment of the Crimson Eclipse'] : ['Runed Trailcoat', 'Fleet Trailcoat', 'Savage Trailcoat', 'Keen Trailcoat of Devastation',
     'Starfall Covenant', 'Lastlight Trailcoat', 'Trailcoat of the Crimson Eclipse'];
   const tiers = ['common', 'magic', 'rare', 'epic', 'legendary', 'ascendant', 'ultimate'] as const;
   const glow = ITEM_GLOW.strength;
@@ -478,26 +482,26 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
   const rarities = ['legendary', 'ascendant', 'ultimate', 'epic', 'rare', 'magic'] as const;
-  const sets = ranger ? coats.length : jewelry ? rarities.length : Math.max(...slots.map(slot => basesFor(slot, cls).length));
+  const sets = tiered ? coats.length : jewelry ? rarities.length : Math.max(...slots.map(slot => basesFor(slot, cls).length));
   const frame = (joint: Node, x: number, y: number, z: number, size: number) => {
     const centre = joint.getWorldPosition(new Vec3()).add(new Vec3(x, y, z));
     const half = new Vec3(size, size, size);
     return new Box3(centre.clone().sub(half), centre.clone().add(half));
   };
   try {
-    if (ranger) ITEM_GLOW.strength = 0;
+    if (tiered) ITEM_GLOW.strength = 0;
     for (let i = 0; i < sets; i++) {
       const entries = slots.map(slot => {
         const bases = basesFor(slot, cls);
-        const base = jewelry && id === 'mage' && slot === 'chest' ? 'Robes' : jewelry && id === 'mage' && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
-        const rarity = ranger ? tiers[i] : jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
+        const base = regalia && i === 6 && slot === 'chest' ? 'Raiment' : jewelry && id === 'mage' && slot === 'chest' ? 'Robes' : jewelry && id === 'mage' && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
+        const rarity = tiered ? tiers[i] : jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
         return [slot, makeItem({ cls, slot, base, rarity, school: id === 'mage' && slot === 'weapon' ? 'arcane' : undefined })] as const;
       });
       const names = entries.map(([, item]) => item.base);
       const equipped = Object.fromEntries(entries);
-      if (ranger) {
+      if (tiered) {
         equipped.chest.name = names[3] = coats[i];
-        delete equipped.offhand;
+        if (ranger) delete equipped.offhand;
         names[1] = tiers[i];
       }
       if (id === 'warrior' && gearOf(cls, equipped).twoHanded) { delete equipped.offhand; names[1] = 'Two-handed'; }
@@ -511,7 +515,12 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
       const { triangles, meshes } = countsOf(root);
       const counts = `${triangles.toLocaleString('en')} triangles in ${meshes} meshes`;
       lines.push((jewelry ? [rarities[i], names[2], names[5], names[6]] : names).join(' / ') + ': ' + counts);
-      const { tiles, least } = await shoot(lab, scene, jewelry ? [
+      const { tiles, least } = await shoot(lab, scene, regalia ? [
+        { name: tiers[i], camera: cameraOn(figureBox(player).expandByScalar(0.09), [0.16, 0.04, 1]) },
+        { name: names[2], camera: cameraOn(frame(j.chest, 0, 0.18, 0.08, 0.34), [0.29, 0.06, 1]) },
+        { name: names[3], camera: cameraOn(frame(j.hips, 0, -0.29, 0, 0.41), [-0.22, 0.08, 1]) },
+        { name: 'Back', camera: cameraOn(figureBox(player), [-0.33, 0.08, -1]) },
+      ] : jewelry ? [
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.193, 0.13, 0.179), [0, 0, 1]) },
         { name: 'Collar', camera: cameraOn(frame(j.chest, 0, 0.198, 0.11, 0.184), [-0.86, 0.39, 0.68]) },
         { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.104, 0, 0.089), [1, -0.1, 0.18]) },
@@ -634,9 +643,9 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
   const jewelry = !!options.jewelry;
-  await lab.setup(options.brims || options.wardrobe || jewelry ? { view: 'third' } : {});
+  await lab.setup(options.brims || options.regalia || options.wardrobe || jewelry ? { view: 'third' } : {});
   if (options.brims) return brims(lab, !!options.canary);
-  if (options.wardrobe || jewelry) return wardrobe(lab, jewelry);
+  if (options.wardrobe || options.regalia || jewelry) return wardrobe(lab, jewelry, options.regalia);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);
   if (options.switches) return timeSwitches(lab, options.classes ?? [...CLASS_IDS]);
   const scene = studio(true);
