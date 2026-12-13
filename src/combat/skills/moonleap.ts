@@ -15,6 +15,7 @@ import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { aloftOf, setAloft, takeShotsAloft } from '../aloft';
 import { addEffect, shockwave } from '../../fx/effects';
+import { moonlight, moonlightSample } from '../../fx/moonlight';
 import { scorchMark } from '../../fx/marks';
 import { burst, col, debris, particles, smokePuff } from '../../fx/particles';
 import { additive, nearGlow } from '../../core/materials';
@@ -319,6 +320,7 @@ const skill: InstantSkill = {
   anim: 'moonleap',
   dashes: true,
   warm: (): Node[] => [
+    moonlightSample(),
     new Mesh(planeGeo, markMat()), new Mesh(streakGeo, moonStreakMat),
     new Mesh(ringGeo(), additive(MOON, 1.5, 0.85)), new Mesh(discGeo(), additive(MOON, 0.9, 0.16)),
   ],
@@ -367,9 +369,15 @@ const skill: InstantSkill = {
     });
     // (cut short, a run reset or a fall: down at once, the mark gone)
     const mine = player.dash;
+    const light = moonlight(player, dir, calm);
     addEffect({
-      update() { return player.dash === mine; },
+      update() {
+        if (!mine || player.dash !== mine) return false;
+        light.update(mine.t, mine.dur);
+        return true;
+      },
       dispose() {
+        light.dispose();
         stopFloat?.();
         if (aloftOf(player) === aloft) setAloft(player, null);
         if (player.local) hideMark();

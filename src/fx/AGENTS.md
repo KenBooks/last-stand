@@ -20,6 +20,10 @@ An effect's material is wrapped in `nearGlow()` and its light held to the budget
 
 ## Gotchas
 
+- `moonlight.ts` follows Moonleap's posed bow after `viewArms`, on its layer. The wake samples
+  the model root's real path at fixed time intervals. Keep it out of the eyes' view, where that
+  root moves with the camera. Both meshes belong to the cast and are removed on interruption.
+
 - **An instanced pool's new piece is placed as it's spawned** (`rubble.ts`): a slot's matrix is the pool's unset one until the next update sets it, the world's middle at full size, so a piece drawn first in between stood there for a frame (a broken prop's rubble, a pale rock a metre across on the dais beside the hero as Thunder Crescent broke the props ahead of him). Find such a pop with `lab cast`'s blinks and `--what`.
 - **An effect whose update sizes it is posed as it's made** (`placed` in `effects.ts`: its update run at 0 s): a mesh
   added mid-frame is drawn before the next update, at its geometry's own size, so Starfall's light pillar stood for a

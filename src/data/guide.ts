@@ -241,7 +241,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       fanShot: 'Up close, every arrow of the fan can hit the same big foe.',
       piercingShot: 'Line foes up: it goes through all of them.',
       arrowRain: 'Arrows fall at random across the area: best on a packed group. It never comes down close by, so it is no help against the foes at your side: shoot those, or step away first.',
-      moonleap: 'A leap out of trouble and a volley of sure crits in one. Choose where to land first, then spend the float shooting: hover the aim over a foe until the moon mark shows over its head, and loose. Quick taps fire more arrows, full draws hit harder.',
+      moonleap: 'Choose where to land. Your bow glows blue and a trail of moonlight follows your leap. Aim until a crescent appears over a foe, then fire a Nockshot to seek its head. Quick taps fire more arrows. Full draws hit harder.',
       quarryMark: 'Mark the one you are about to kill to get your cooldowns back.',
       snarebloom: 'Loose it at the pack\'s feet, not just at a foe: it blooms wherever it lands. Drawn to full, the vines hold longest.',
       strawman: 'Place it between you and the pack. Elites and bosses ignore it.',

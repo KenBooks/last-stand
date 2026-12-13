@@ -64,6 +64,9 @@ interface Leap {
   landing: Vec3;
   aimed: Vec3;
   marked: number;
+  bowLit: boolean;
+  wake: boolean;
+  lightLeft: boolean;
   loosed: number;
   plain: number;
   heads: number;
@@ -242,6 +245,7 @@ async function followLeap(lab: Lab, options: MoonleapOptions, fault: Fault, foll
     times.heads.push(G.time);
   });
   const result: Leap = {
+    bowLit: false, wake: false, lightLeft: false,
     airtime: 0, top: 0, landing: hero.pos.clone(), aimed, marked: 0, loosed: 0, plain: 0, heads: 0, hits: 0,
     strike: -1, bolt: -1, moments: [], missing, tap, times,
   };
@@ -255,7 +259,9 @@ async function followLeap(lab: Lab, options: MoonleapOptions, fault: Fault, foll
     for (let frame = 0; frame < FOLLOW_FRAMES; frame++) {
       if (fault === 'aloft') setAloft(hero, null);
       const foe = nearestFoe(pack);
-      await lab.step(1, () => shooting(frame, foe, close), () => holdPack(pack));
+      // Aim back at the landing after the last moon arrow. A queued ordinary shot can
+      // also hit a head, but has no Moonleap impact clip to match its timestamp.
+      await lab.step(1, () => owed ? shooting(frame, foe, close) : { aim: aimed }, () => holdPack(pack));
       noteMoments();
       marks.read();
       const airborne = !!hero.dash && result.airtime < duration;
@@ -274,14 +280,17 @@ async function followLeap(lab: Lab, options: MoonleapOptions, fault: Fault, foll
       owed = left;
       const share = result.airtime / duration;
       if (result.strike < 0 && share >= BLOWS_AT) {
+        result.bowLit = !!G.scene.getObjectByName('moonleap-bow')?.visible;
+        result.wake = !!G.scene.getObjectByName('moonleap-trail')?.visible;
         result.strike = blowTaken(foe, 'strike');
         result.bolt = blowTaken(foe, 'bolt');
       }
       if (options.pictures && !fault && strip.length && share >= strip[0]) {
         const at = strip.shift()!;
-        result.moments.push(lab.picture(`leap at ${Math.round(at * 100)}%`, ['top', 'third']));
+        result.moments.push(lab.picture(`leap at ${Math.round(at * 100)}%`, hero.eyes ? ['eyes'] : ['top', 'third']));
         // (the float's middle as the player sees it, in the run's view and the page's UI over it: the mark)
         if (at === BLOWS_AT) {
+          if (!hero.eyes) result.moments.push(lab.picture('moonlit bow', ['leftHigh', 'rightHigh'], [], { focus: 'hips', distance: 6 }));
           result.moments.push(await lab.screen('the float on screen'));
           result.moments.push(await lab.screen('the skill bar in the float', [], barMiddle()));
         }
@@ -296,11 +305,12 @@ async function followLeap(lab: Lab, options: MoonleapOptions, fault: Fault, foll
     setLogSink(null);
   }
   result.landing = hero.pos.clone();
+  result.lightLeft = !!(G.scene.getObjectByName('moonleap-bow') || G.scene.getObjectByName('moonleap-trail'));
   result.heads = heads.length;
   result.hits = heads.filter((hit) => hit.dealt && hit.skill.impl === 'nockShot').length;
   times.loosed = result.loosed;
   times.marks = marks.settled;
-  if (options.pictures && !fault) result.moments.push(lab.picture('landed', ['top', 'third']));
+  if (options.pictures && !fault) result.moments.push(lab.picture('landed', hero.eyes ? ['eyes'] : ['top', 'third']));
   return result;
 }
 
@@ -318,6 +328,9 @@ function leapProblems(found: Leap, options: MoonleapOptions, range: number, dura
   const reach = found.landing.distanceTo(new Vec3(SPOT[0], found.landing.y, SPOT[1]));
   if (reach > range + 0.5) problems.push(`she landed ${reach.toFixed(1)} m off, past her ${range} m`);
   if (found.marked === 0) problems.push('the headshot mark never showed over a husk while she floated');
+  if (!found.bowLit) problems.push('the bow was dark at the top of the leap');
+  if (found.wake !== (options.fixture.view !== 'first')) problems.push('wrong visibility of the trail for this view');
+  if (found.lightLeft) problems.push('Moonleap light remained after landing');
   if (found.plain > 0) problems.push(`${found.plain} shots aloft flew as plain arrows, not moon arrows`);
   if (found.heads === 0) problems.push('no moon arrow struck a head');
   if (found.strike !== 0) problems.push(`a husk's strike landed on her aloft (${found.strike.toFixed(0)})`);
@@ -347,6 +360,7 @@ export async function moonleap(lab: Lab, options: MoonleapOptions): Promise<Repo
     `landed ${landedOff.toFixed(2)} m from where she aimed, ${found.landing.distanceTo(
       new Vec3(SPOT[0], found.landing.y, SPOT[1])).toFixed(1)} m from where she sprang (her reach ${range} m)`,
     `the mark over a husk ${found.marked} frames of the float`,
+    `bow lit ${found.bowLit}, trail visible ${found.wake}, light remaining after landing ${found.lightLeft}`,
     `moon arrows loosed ${found.loosed}, plain arrows while moon arrows were owed ${found.plain}, headshots ${found.heads}`,
     `halfway: a husk's strike took ${found.strike.toFixed(0)}, a bolt ${found.bolt.toFixed(0)}`,
     soundsLine(found.tap, found.times),
@@ -357,5 +371,5 @@ export async function moonleap(lab: Lab, options: MoonleapOptions): Promise<Repo
   const aloft = caughtBy(judged(await leap(lab, options, 'aloft')), ['strike landed', 'mark never showed', 'plain arrows'], 'her aloft state taken');
   const sounds = caughtBy(judged(await leap(lab, options, 'sounds')), SOUND_FAULTS, 'the sounds\' faults');
   text.push(aloft.line, sounds.line);
-  return { text: text.join('\n'), problems: [...aloft.problems, ...sounds.problems], moments: found.moments };
+  return { text: text.join('\n'), problems: [...missed, ...aloft.problems, ...sounds.problems], moments: found.moments };
 }
