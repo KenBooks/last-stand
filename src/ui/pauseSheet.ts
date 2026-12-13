@@ -219,7 +219,7 @@ const SHEET: Sheet = [
   { at: '.pb-rule i', box: { display: 'none' } },
   { at: '.pb-tabs', box: () => ({ width: '100%', maxWidth: '100%', alignSelf: 'center',
     margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
-  { at: '.pb-tabs .tab', text: { weight: 600, spacing: .7 }, box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
+  { at: '.pb-tabs .tab', box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
     text: () => ({ size: SHORT() || NARROW() ? 13 : 15 }) },
   // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
   // Only the page moves. A visible thumb advertises off-screen rows even without a pointer.
