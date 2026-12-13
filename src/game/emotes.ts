@@ -9,6 +9,8 @@
 // '' as it ends), and each poses its copy of him; the sit is the sit's own (its state, net/session.ts's `sw`...).
 // What a partner who joins later never hears of: an emote begun before he came.
 import { G } from '../state';
+import { smooth } from '../util';
+import type { Vec3 } from '../engine/api/index.ts';
 import { EMOTE, emoteOf, type EmoteId } from '../data/emotes';
 import { heroEmote } from '../entities/heroEmote';
 import { heroReading } from '../entities/heroReading';
@@ -19,9 +21,14 @@ import { onMessages } from '../net/messages';
 import { sendTavern } from '../net/session';
 import type { Player } from '../entities/player';
 
-/** A hero's emote under way: which, how long it has played (s), how far his arms are in it (0 to 1), whether it's
- *  going (his arms easing back out), and whether his weapon was put away for it. */
-interface Playing { id: EmoteId; t: number; w: number; ending: boolean; putAway: boolean; next?: EmoteId }
+/** The hands start down first. The equipment unfolds from the grips as the fingers close around them. */
+const LOWER = 0.46, DRAW = 0.32, STOW = 0.17;
+interface Playing {
+  id: EmoteId; t: number; w: number; ending: boolean; next?: EmoteId;
+  /** Fraction of the draw remaining, independent of the arms so a repeat keeps both hands empty. */
+  hidden: number;
+  scales: Vec3[];
+}
 
 /** every hero playing an emote on this game: its own and its partners' copies */
 const playing = new Map<Player, Playing>();
@@ -78,7 +85,7 @@ function begin(p: Player, id: EmoteId): void {
     was.ending = false;
     return;
   }
-  playing.set(p, { id, t: 0, w: 0, ending: false, putAway: putWeaponAway(p) });
+  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, scales: p.model.carried?.map(n => n.scale.clone()) ?? [] });
 }
 
 /** Hero `p`'s emote ended: eased out, or at once (`now`: his weapon back with no wait); `tell`: his own, the party told. */
@@ -88,21 +95,13 @@ function endEmote(p: Player, tell: boolean, now = false): void {
   if (tell && p.local && !e.ending) sendTavern({ t: 'emote', e: '' });
   e.ending = true;
   e.next = undefined;
-  if (now) done(p, e);
+  if (now) { restore(p, e); playing.delete(p); }
 }
 
-/** His emote done: his weapon back on his model, as his gear has it now. */
-function done(p: Player, e: Playing): void {
-  playing.delete(p);
-  if (e.putAway) p.model.setGear?.({ ...p.gear });
-}
-
-/** his weapon, its off hand's and his shield put away on his model alone (his gear unchanged); whether any was out */
-function putWeaponAway(p: Player): boolean {
-  const g = p.gear;
-  if (!g.weapon && !g.offWeapon && !g.shield) return false;
-  p.model.setGear?.({ ...g, weapon: null, offWeapon: null, shield: false, twoHanded: false });
-  return true;
+/** Start each solve with the original signed scales (the other fist is mirrored). Equipment and the
+ *  pose underneath stay live, including changes made while dancing. */
+function restore(p: Player, e: Playing): void {
+  p.model.carried?.forEach((n, i) => n.scale.copy(e.scales[i]));
 }
 
 /** Whether the local hero does something that ends an emote: walks (a key, the stick, a click's walk), casts or
@@ -128,23 +127,34 @@ function step(p: Player, e: Playing, dt: number): void {
   if (sits || (p.local && !emotesHere())) { endEmote(p, true, true); return; }
   const lasts = emoteOf(e.id)?.lasts;
   if (!e.ending && ((!e.next && lasts && e.t >= lasts) || (p.local ? endsLocal(p, e) : endsPartner(p, e)))) endEmote(p, true);
-  e.w = Math.max(0, Math.min(1, e.w + (e.ending || e.next ? -dt : dt) / EMOTE.ease));
+  e.w = Math.max(0, Math.min(1, e.w + (e.ending ? -dt / LOWER : (e.next ? -dt : dt) / EMOTE.ease)));
+  if (!e.ending) e.hidden = Math.min(1, e.hidden + dt / STOW);
+  else if (e.w < 0.55) e.hidden = Math.max(0, e.hidden - dt / DRAW);
   if (e.next && e.w === 0) {
     e.id = e.next;
     e.next = undefined;
     e.t = 0;
   }
-  if (e.ending && e.w <= 0) done(p, e);
+  if (e.ending && !e.w && !e.hidden) playing.delete(p);
 }
 
 heroEmote.over = (p, dt, under) => {
   const e = playing.get(p);
   if (!e) return under;
+  restore(p, e);
   step(p, e, dt);
   const j = p.model.joints;
   if (under || !j || !playing.has(p)) return under;
   const { id, t, w } = e, hands = p.model.hands, still = p.local && p.eyes;
-  return () => emotePose(j, hands, id, t, w, still);
+  return () => {
+    emotePose(j, hands, id, t, w, still);
+    // Keep transforms invertible even when the whole item fits inside the fist.
+    const scale = Math.max(0.001, smooth(1 - e.hidden));
+    p.model.carried?.forEach((n, i) => {
+      e.scales[i].copy(n.scale);
+      n.scale.multiplyScalar(scale);
+    });
+  };
 };
 
 /** Heroes no longer in the game let go of (a partner gone, the local hero built again for another class): their

@@ -212,4 +212,3 @@ function paint(): void {
   if (hubName) hubName.textContent = name;
   if (hubHint) hubHint.textContent = hint;
 }
-

@@ -772,6 +772,8 @@ export interface Model {
   reset?(): void;
   /** show the equipped weapon / shield */
   setGear?(gear: Gear): void;
+  /** Hand-held groups, each rooted at its grip. Emotes can tuck these away without changing the equipped pose. */
+  carried?: readonly Node[];
   /** direction of the current melee swing: +1 sweeps right to left, -1 left to right */
   readonly swing?: number;
   /** the weapons a strike is swinging this frame (none between strikes): what the swing's trail follows

@@ -1,18 +1,18 @@
 // A hero's emote (#993, game/emotes.ts) laid over the pose his model has just made (`AnimState.over`: after his arms and
 // hands, before his wrists and sleeves follow them): a wave of his right hand up beside his head, both fists raised in
-// a cheer, a clap before his chest, a dance's sway of his back with his fists rolling before him. His legs are his own
-// (each over the stand his model gave him, his feet where they stand). Each arm goes by the IK within a body's ranges
+// a cheer, a clap before his chest, a dance's alternating steps with his fists rolling before him.
+// Each arm goes by the IK within a body's ranges
 // (`solveArm`), its wrist to a point in his own frame from his shoulder, in lengths of his arm, its elbow towards a
 // side as a person's goes, and its hand turned by where its fingers point and its palm faces; then the whole is eased
 // in from his own pose by the emote's weight (`w`, 0 to 1). The sit isn't posed here: it's a sit on the floor
 // (`entities/sitting.ts`, `models/sit.ts`).
 import { Mat4, Quat, Vec3, type Node } from '../../engine/api/index.ts';
 import { solveArm } from './armIK';
-import { bodyShape, type BodyShape } from './anatomy';
+import { bodyShape, wristAngles, wristTurn, type BodyShape } from './anatomy';
 import { poseHand, type Hand } from './hands';
-import type { Joints } from './rig';
+import { reachArm, type Joints } from './rig';
 import type { EmoteId } from '../../data/emotes';
-import { smooth } from '../../util';
+import { lerp, smooth } from '../../util';
 import { tunable } from '../../core/tuning';
 
 /** Where each emote puts his hands, in lengths of his arm from his shoulder (`side` out to his side, `up`, `ahead`),
@@ -25,12 +25,50 @@ export const EMOTE_POSE = tunable('emote', {
   /** the hands before his chest (from between his shoulders), apart as far as `open` and together, `rate` claps a
    *  second; and how far each wrist stands from the middle as the palms meet (the rig's units: a hand's half depth,
    *  and a little air, so the palms meet and don't pass into each other) */
-  clap: [0, -0.15, 0.46], clapOpen: 0.3, clapRate: 2.3, clapShut: 0.02, clapHand: [0.1, 0.05],
+  clap: [0, -0.15, 0.46], clapOpen: 0.3, clapRate: 2.5, clapShut: 0.02, clapHand: [0.1, 0.05],
   /** a dance: beats a second, his back's sway side to side (rad: bent, twisted), his chest against it, his head's nod,
    *  his fists before him (from each shoulder), rolled up and down each in turn (`roll`) and swung with his back */
   danceBeat: 2, danceBend: 0.14, danceTwist: 0.22, danceChest: 0.05, danceNod: 0.07,
-  dance: [0.24, 0.02, 0.36], danceRoll: 0.3, danceSwing: 0.1, danceHand: [0.9, 0.05],
+  /** weight over the planted boot, the free boot up, out and forward (rig units) */
+  shift: 0.105, dip: 0.055, hipTurn: 0.13, lift: 0.125, out: 0.075, step: 0.14,
+  dance: [0.24, 0.02, 0.43], danceRoll: 0.28, danceSwing: 0.09, danceHand: [0.9, 0.05],
 });
+
+const feet = [1, -1].map(side => ({ side, at: new Vec3(), turn: new Quat(), pole: new Vec3() }));
+const shin = new Quat(), pitch = new Quat(), across = new Vec3(1, 0, 0);
+
+/** Keep the gait's actual floor contacts, including on steps. Sink on the beat and transfer the weight
+ *  before the other foot comes up. Solve in the new pelvis frame, then give each boot its heading back. */
+function danceSteps(j: Joints, sway: number, k: number): void {
+  const P = EMOTE_POSE;
+  j.root.updateMatrixWorld(true);
+  for (const f of feet) {
+    const left = f.side > 0, ankle = left ? j.ankleL : j.ankleR;
+    ankle.getWorldPosition(f.at);
+    ankle.getWorldQuaternion(f.turn);
+    // The thigh's forward direction keeps the original knee plane as the dance blends out.
+    f.pole.set(0, 0, 1).applyQuaternion((left ? j.thighL : j.thighR).quaternion);
+  }
+  j.body.position.x += P.shift * sway * k;
+  j.body.position.y -= P.dip * (1.35 - 0.65 * sway * sway) * k;
+  j.hips.rotation.y -= P.hipTurn * sway * k;
+  j.hips.rotation.z += 0.055 * sway * k;
+  j.hips.updateWorldMatrix(true, false);
+  for (const f of feet) {
+    const left = f.side > 0, thigh = left ? j.thighL : j.thighR;
+    const knee = left ? j.kneeL : j.kneeR, ankle = left ? j.ankleL : j.ankleR;
+    const lift = Math.max(0, -sway * f.side) ** 2 * k;
+    j.root.worldToLocal(f.at);
+    f.at.x += f.side * P.out * lift;
+    f.at.y += P.lift * lift;
+    f.at.z += P.step * lift;
+    j.hips.worldToLocal(j.root.localToWorld(f.at));
+    f.pole.lerp(_pole.set(0.25 * f.side, 0, 1), k);
+    reachArm(thigh, knee, j.P.thighL, j.P.shinL, f.at, f.pole, -1);
+    knee.getWorldQuaternion(shin);
+    ankle.quaternion.copy(shin.invert()).multiply(f.turn).multiply(pitch.setFromAxisAngle(across, 0.22 * lift));
+  }
+}
 
 /** each joint the emote turns, and its turn as his model left it (to ease from) */
 const JOINTS = ['spine', 'chest', 'neck', 'head', 'shoulderL', 'elbowL', 'handL', 'shoulderR', 'elbowR', 'handR'] as const;
@@ -108,9 +146,11 @@ function nodesOf(h: Hand): { nodes: Node[]; was: Quat[] } {
 function fingers(h: Hand | undefined, curl: number, spread: number, k: number): void {
   if (!h) return;
   const { nodes, was } = nodesOf(h);
+  const offset = _mid.copy(h.vis.position);
   nodes.forEach((node, at) => was[at].copy(node.quaternion));
   poseHand(h, curl, spread);
   if (k >= 1) return;
+  h.vis.position.lerp(offset, 1 - k);
   nodes.forEach((node, at) => {
     _q.copy(node.quaternion);
     node.quaternion.copy(was[at]).slerp(_q, k);
@@ -133,6 +173,7 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       j.neck.rotation.x -= P.cheerLook;
     } else if (id === 'dance') {
       const beat = t * P.danceBeat, sway = Math.sin(Math.PI * beat);
+      danceSteps(j, sway, k);
       j.spine.rotation.z += P.danceBend * sway;
       j.spine.rotation.y += P.danceTwist * sway;
       j.chest.rotation.z -= P.danceChest * sway;
@@ -191,7 +232,13 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
     for (const sh of [j.shoulderL, j.shoulderR]) sh.position.lerp(sh.userData.rest, 1 - k);
     for (const name of JOINTS) {
       _q.copy(j[name].quaternion);
-      j[name].quaternion.copy(posed.get(name)!).slerp(_q, k);
+      const base = posed.get(name)!;
+      if (name === 'handL' || name === 'handR') {
+        // The shortest quaternion arc to a grip can roll the forearm through the back of its range.
+        const left = name === 'handL', a = wristAngles(base, left), b = wristAngles(_q, left);
+        wristTurn(lerp(a.pronation, b.pronation, k), lerp(a.flexion, b.flexion, k),
+          lerp(a.radial, b.radial, k), left, j[name].quaternion);
+      } else j[name].quaternion.copy(base).slerp(_q, k);
     }
   }
   j.root.updateMatrixWorld(true);

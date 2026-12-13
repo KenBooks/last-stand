@@ -36,8 +36,9 @@ const TURN_MOST = 14;
 /** the joints judged for ranges and turns */
 const JUDGED = /shoulder|elbow|wrist|forearm|spine|neck/;
 const ARM_JOINTS = ['shoulderL', 'elbowL', 'shoulderR', 'elbowR', 'spine', 'chest', 'neck', 'head'] as const;
+const DANCE_JOINTS = [...ARM_JOINTS, 'hips', 'thighL', 'kneeL', 'ankleL', 'thighR', 'kneeR', 'ankleR'] as const;
 const PICTURE_VIEWS: ViewName[] = ['front', 'right', 'third'];
-const PICTURE_AT = [0.6, 1.4];
+const PICTURE_AT = { wave: [0.6, 1.4], cheer: [0.6, 1.4], clap: [0.55, 0.8, 3.2, 3.3, 3.4, 3.55], dance: [0.75, 1.25], sit: [] };
 
 const _a = new Vec3(), _b = new Vec3(), _c = new Vec3();
 
@@ -92,32 +93,69 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
     for (const e of wanted) {
       stopEmote();
       await lab.step(40);
+      const gear = (lab.model.carried ?? []).map(node => ({ node, full: node.scale.length(), last: 1, min: 1, jump: 0 }));
       if (!playEmote(e.id)) { problems.push(`${e.id}: never began`); continue; }
       const worst = { range: 0, name: '', overlap: 0, limb: '', turn: 0, joint: '' };
       const was = new Map<string, Quat>();
       let reachedWhy: string | null = 'never read';
-      const frames = Math.round(FOLLOW * FPS);
+      const duration = e.lasts ?? FOLLOW, frames = Math.round((duration + 0.65) * FPS);
+      let claps = 0, together = false, low = Infinity, high = -Infinity, both = 0;
+      const feet = [lab.joints.ankleL, lab.joints.ankleR].map(node => ({ node, floor: node.getWorldPosition(new Vec3()), top: 0 }));
       for (let frame = 0; frame < frames; frame++) {
+        if (!e.lasts && frame === Math.round(duration * FPS)) stopEmote();
         await lab.step(1);
         const j = lab.joints;
         j.root.updateMatrixWorld(true);
-        for (const name of ARM_JOINTS) {
+        for (const name of e.id === 'dance' ? DANCE_JOINTS : ARM_JOINTS) {
           const turn = was.has(name) ? between(was.get(name)!, j[name].quaternion) : 0;
           if (turn > worst.turn) Object.assign(worst, { turn, joint: name });
           was.set(name, new Quat().copy(j[name].quaternion));
         }
         const hands = lab.model.hands ? { L: lab.model.hands.L.vis, R: lab.model.hands.R.vis } : undefined;
         for (const b of breaches(measureBody(j, hands), RANGE_SLACK)) {
-          if (JUDGED.test(b.name) && b.by > worst.range) Object.assign(worst, { range: b.by, name: b.name });
+          if ((e.id === 'dance' || JUDGED.test(b.name)) && b.by > worst.range) Object.assign(worst, { range: b.by, name: b.name });
         }
         for (const o of overlaps(bodyShape(j, hands), 0)) {
           if (o.depth > worst.overlap) Object.assign(worst, { overlap: o.depth, limb: `${o.limb}/${o.solid}` });
         }
         const at = (frame + 1) / FPS;
-        if (at > 1.2 && at < 1.3) reachedWhy = reached(lab, e.id);
-        if (options.pictures && PICTURE_AT.some((t) => Math.abs(at - t) < 0.5 / FPS)) {
-          moments.push(lab.picture(`${e.id} ${at.toFixed(1)}s`, PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
+        for (const g of gear) {
+          const ratio = g.node.scale.length() / g.full;
+          g.jump = Math.max(g.jump, Math.abs(ratio - g.last));
+          g.min = Math.min(g.min, ratio);
+          g.last = ratio;
         }
+        if (at >= 0.4 && at < duration && e.id === 'clap') {
+          const gap = j.handL.getWorldPosition(_a).distanceTo(j.handR.getWorldPosition(_b));
+          if (!together && gap < 0.1) { claps++; together = true; }
+          if (gap > 0.22) together = false;
+        }
+        if (at >= 0.4 && at < duration && e.id === 'dance') {
+          const x = j.root.worldToLocal(j.hips.getWorldPosition(_a)).x;
+          low = Math.min(low, x); high = Math.max(high, x);
+          let planted = Infinity;
+          for (const f of feet) {
+            f.node.getWorldPosition(_a);
+            f.top = Math.max(f.top, _a.y - f.floor.y);
+            planted = Math.min(planted, _a.distanceTo(f.floor));
+          }
+          both = Math.max(both, planted);
+        }
+        if (at > 1.2 && at < 1.3) reachedWhy = reached(lab, e.id);
+        if (options.pictures && PICTURE_AT[e.id].some((t) => Math.abs(at - t) < 0.5 / FPS)) {
+          const full = e.id === 'dance' || at > duration;
+          moments.push(lab.picture(`${e.id} ${at.toFixed(2)}s`, PICTURE_VIEWS, [], { focus: full ? 'hips' : 'chest', distance: full ? 5.2 : 4.6 }));
+        }
+      }
+      if (!gear.length || gear.some(g => !(g.min < 0.01 && g.jump < 0.18 && Math.abs(g.last - 1) < 0.01)))
+        problems.push(`${e.id}: gear failed to stow or return smoothly ${gear.map(g => [g.min, g.jump, g.last].map(n => n.toFixed(3)))}`);
+      if (e.id === 'clap') {
+        lines.push(`clap: ${claps} contacts after the hands rise`);
+        if (claps !== 7) problems.push('clap: expected seven distinct contacts after entry');
+      }
+      if (e.id === 'dance') {
+        lines.push(`dance: hip travel ${(high - low).toFixed(2)}, lifts ${feet.map(f => f.top.toFixed(2))} m, support drift ${both.toFixed(3)} m`);
+        if (high - low < 0.15 || feet.some(f => f.top < 0.08) || both > 0.02) problems.push('dance: missed weight shift, lift or plant');
       }
       lines.push(`${e.id}: range ${worst.range.toFixed(1)} deg past${worst.name ? ` (${worst.name})` : ''}, `
         + `overlap ${(worst.overlap * 100).toFixed(1)} cm${worst.limb ? ` (${worst.limb})` : ''}, `
@@ -125,8 +163,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       if (worst.range > 0) problems.push(`${e.id}: ${worst.name} ${worst.range.toFixed(0)} degrees past its range`);
       if (worst.overlap > OVERLAP_MOST) problems.push(`${e.id}: ${worst.limb} ${(worst.overlap * 100).toFixed(1)} cm in`);
       if (worst.turn > TURN_MOST) problems.push(`${e.id}: ${worst.joint} turned ${worst.turn.toFixed(0)} degrees in a frame`);
-      if (reachedWhy && reachedWhy !== 'never read') problems.push(`${e.id}: ${reachedWhy}`);
-      if (e.lasts === undefined) stopEmote();
+      if (reachedWhy) problems.push(`${e.id}: ${reachedWhy}`);
     }
     if (wanted.some((e) => e.id === 'cheer')) {
       stopEmote();

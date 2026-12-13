@@ -3,21 +3,22 @@
 One command of the lab in full, moved here from [`COMMANDS.md`](../COMMANDS.md) (which lists every command, and the
 options every command takes).
 
-`emotes`: the village emotes (#993) played by the hero as set up (`--class`), each for 2.4 s a frame (`page/emotes.ts`;
+`emotes`: the village emotes (#993) played by the hero as set up (`--class`) through recovery (`page/emotes.ts`,
 `game/emotes.ts`, `entities/models/emotePose.ts`). Held to, on each frame of each emote:
 
 - every joint of his arms and back within the body's ranges, with 5 degrees of slack (`ROM` and `breaches`,
   `models/anatomy.ts`): the first poses bent an elbow and turned a shoulder past them, which read as a dislocated
   shoulder (Victor's review of #1374, on the mage);
 - his parts out of each other, 2 cm at most (`overlaps`): a clap's forearms through his chest, a cheer's fist in his head;
-- no snap: the fastest turn of any joint from one frame to the next at most 14 degrees (the dance's is the greatest, 10
-  to 12 on the three heroes);
-- the state each names reached: a wave's hand by his head's height, a cheer's two fists over his head, a clap's palms
-  within 0.45 m of each other.
+- shoulders, elbows, trunk and head turn at most 14 degrees per frame. Dance also checks the hips, knees and ankles.
+- Wave reaches head height and Cheer raises both fists overhead. Clap makes seven separate contacts after entry.
+- Dance shifts the hips at least 0.15 rig units and raises each boot at least 8 cm, keeping one within 2 cm of its plant.
+- Each carried group shrinks below 1% and returns to full size without a jump of 18% or more in one frame at 60 fps.
 
 `--emotes wave,cheer` runs some alone. Cheer is also repeated while playing, checking the hands lower and rise
 again. Sit uses the game's own floor sit and checks that walking gets the hero back up.
-`--pictures` shows two moments (0.6 s and 1.4 s) from the front, right and game camera, plus the settled sit.
+`--pictures` shows two moments from the front, right and game camera, plus four frames of gear returning after Clap
+and the settled sit. Dance and the recovery use a full-body view.
 The camera stands 4.6 m away to keep raised hands in frame. Look at it as the player sees it before reading any number, a
 pose is decided as a person would hold it and only then measured. `--canary` plants three faults one after another (an
 elbow bent past its range, a forearm through the chest, a snap of a shoulder) and each must be caught.
