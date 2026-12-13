@@ -1195,11 +1195,12 @@ export class Lab {
    * `element` clicked at its middle as a mouse clicks it (`click`), scrolled to first as the player scrolls to it (a
    * phone's pause menu has its Abandon below the screen's edge) and once the page's transitions are over: the lab's
    * frames outrun the browser's clock, which they run on, and a lobby's panel was still sliding back in from the
-   * stowed lobby, its tab 31 px off. Throws if its middle is off the screen even so. No frame runs, but for an
+   * stowed lobby, its tab 31 px off. By `button`, the left by default.
+   * Throws if its middle is off the screen even so. No frame runs, but for an
    * element the kit draws in its place (`.kit-mirror`): it's laid out on the kit's frames, so a few run first (opened
    * and clicked in one frame, the lobby's slot had no panel yet and the click went to the world).
    */
-  async clickOn(element: Element): Promise<void> {
+  async clickOn(element: Element, button: MouseButton = 'left'): Promise<void> {
     if (element.closest('.kit-mirror')) {
       // (scrolled into view where the kit draws it: the page's scroll moves nothing there, and Odo's stash's pieces
       // lay below its fold)
@@ -1216,7 +1217,12 @@ export class Lab {
       const name = element.id ? `#${element.id}` : element.tagName.toLowerCase();
       throw new Error(`lab: clickOn: ${name} lies off the screen, at ${Math.round(at.x)}, ${Math.round(at.y)}`);
     }
-    await this.click(at);
+    if (button === 'left') {
+      await this.click(at);
+      return;
+    }
+    await this.mouseTo(at);
+    await this.clickWith(at, button);
   }
 
   /**

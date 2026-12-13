@@ -13,6 +13,8 @@ import { overPanels } from '../../core/input';
 import { uiHit } from '../../engine/ui';
 import { Panel, LAYERS, layer } from './panel';
 import { uiScales } from '../scale';
+import { svgArt } from './svgArt';
+import { drawnAt } from './press';
 import { beginAltRange, dragAltRange, endAltRange, openAltSelect, outsideAltSelect } from '../altForms';
 
 /** A screen whose elements take the pointer's events: the element drawn under a point, if any takes the pointer. */
@@ -34,7 +36,10 @@ const screens: Forwarded[] = [];
 let listening = false;
 let over: Element | null = null;
 let pressed: { element: Element; x: number; y: number; button: number } | null = null;
-let drag: { source: Element; data: DataTransfer; over: Element | null; accepted: boolean; ghost: Panel } | null = null;
+/** a drag held: what it began on, its data, where it is and whether that takes it, its picture (`side` px of the
+ *  touch controls) and whether the item's art is on it yet */
+let drag: { source: Element; data: DataTransfer; over: Element | null; accepted: boolean; ghost: Panel;
+  side: number; drawn: boolean } | null = null;
 /** whether this press's click was told already, so the browser's own after it is none of the page's: a tap on a
  *  stash item opened its sheet, and the browser's click of the same tap, coming after, landed on the sheet's backdrop
  *  and shut it */
@@ -149,9 +154,47 @@ function startDrag(source: Element, e: PointerEvent): void {
   const start = new DragEvent('dragstart', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY,
     dataTransfer: data });
   if (!source.dispatchEvent(start)) return;
-  const ghost = new Panel(layer(LAYERS.drag), { position: 'absolute', width: GHOST, height: GHOST }, GHOST_LOOK,
+  // (an item's as large as its cell is drawn, from the owner: "when I grab an item... animate the item in my mouse
+  // hold"; a plain box it showed no rarity)
+  const cell = itemIconOf(source) ? drawnAt(source) : null;
+  const side = cell ? cell.w / uiScales.touch : GHOST;
+  const ghost = new Panel(layer(LAYERS.drag), { position: 'absolute', width: side, height: side }, GHOST_LOOK,
     'touch');
-  drag = { source, data, over: null, accepted: false, ghost };
+  drag = { source, data, over: null, accepted: false, ghost, side, drawn: false };
+  drag.drawn = ghostArt(drag.ghost, source, side);
+}
+
+/** A picture of the item `source` shows as large as its cell, on the drag's layer over every panel (`dragLift.ts`:
+ *  an item moved across panels, which each grid's scrolling cuts off at its edge), placed by its caller in the
+ *  touch scale's px; none where `source` shows no item. */
+export function itemPicture(source: Element): { panel: Panel; side: number } | null {
+  const cell = itemIconOf(source) ? drawnAt(source) : null;
+  if (!cell) return null;
+  const side = cell.w / uiScales.touch;
+  const panel = new Panel(layer(LAYERS.drag), { position: 'absolute', width: side, height: side }, GHOST_LOOK,
+    'touch');
+  ghostArt(panel, source, side);
+  return { panel, side };
+}
+
+/** the icon of the item `source` shows, if any (a stored item's, a worn one's; an empty slot's placeholder not) */
+const itemIconOf = (source: Element): SVGSVGElement | null =>
+  source.querySelector<SVGSVGElement>('svg.item-icon:not(.hidden):not(.placeholder)');
+
+/** The item `source` shows drawn on the drag's picture, `side` px: its icon in its rarity's colour (`--c`) over a
+ *  dark cell. Whether it's drawn (none to draw, or drawn): an icon's picture not loaded yet is asked again. */
+function ghostArt(ghost: Panel, source: Element, side: number): boolean {
+  const icon = itemIconOf(source);
+  if (!icon) return true;
+  const { key, image } = svgArt(icon);
+  if (!image) return false;
+  const colour = (source as HTMLElement).style.getPropertyValue('--c').trim() || GHOST_LOOK.border;
+  ghost.look({ fill: 'rgba(16,14,16,.88)', border: colour, radius: 3 });
+  ghost.style({ border: 2 });
+  const inner = Math.max(1, side - 8);
+  const art = new Panel(ghost, { position: 'absolute', inset: [2, 'auto', 'auto', 2], width: inner, height: inner });
+  art.picture(`drag ${key} ${inner}`, inner, inner, (c) => c.drawImage(image, 0, 0, inner, inner));
+  return true;
 }
 
 /** The drag event `type` at `e`'s place, told to `element` with the drag's `data`; whether the page cancelled
@@ -170,7 +213,8 @@ function moveDrag(e: PointerEvent): void {
   const now = drag!;
   // (its place in px of the touch controls' scale, which it's drawn at)
   const k = uiScales.touch;
-  now.ghost.style({ inset: [e.clientY / k - GHOST / 2, 'auto', 'auto', e.clientX / k - GHOST / 2] });
+  now.ghost.style({ inset: [e.clientY / k - now.side / 2, 'auto', 'auto', e.clientX / k - now.side / 2] });
+  if (!now.drawn) now.drawn = ghostArt(now.ghost, now.source, now.side);
   dragEvent('drag', now.source, e, now.data);
   // (off every kit panel over the game canvas, tell the canvas itself — `menus.ts` drops items onto the floor only when
   // `dragover`/`drop` targets `G.renderer.domElement`; falling back to `document.body` broke dragging items onto the floor)

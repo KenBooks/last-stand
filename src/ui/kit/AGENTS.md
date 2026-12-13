@@ -35,6 +35,11 @@ screen with no state of `lab ui`.
   and grid make their children boxes). A grid is ported as wrapping rows, its columns' widths given (the ledger's
   `boardWidth`). The shared controls are `ui/controlsSheet.ts`. Each frame's style is whole: a field no rule gives
   now is taken back (`whole`), or a card hidden once stayed hidden, as a style keeps the fields it isn't given.
+- **A transition's step after a rest counts a frame's time at most** (`STEP_MOST` in `sheetParts.ts`): an element is
+  stepped only while it moves, so the time since its last step is its rest's, and counted whole every change after
+  the first came at once (from play, a dragged item's slide: "animates first time only and then doesn't"). The lab
+  opens its pages with reduced motion, where every ease is at once: a measure of an ease turns motion on
+  (`lab.reduceMotion(false)`, as `lab draglift` does), or it reads every jump as eased.
 - **A class changed on an element may not reach rules naming it for what's inside**: the curios menu's tabs were
   `.cu-box.on-spots .cu-col-pieces`, and as `on-spots` changed the columns kept their look (on a phone the room's tab
   showed the cards still, #1251). Mark the element a rule is for itself (`.cu-col.tab-off`), or check the switch in

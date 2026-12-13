@@ -28,6 +28,7 @@ import type { Item, RarityId } from '../types';
 import { hallOpen } from './hall';
 import { emit } from '../events';
 import { autoPickup, floorAutoKeys } from './floorAuto';
+import { freeSlotFor } from '../loot/profile';
 
 /** A battleground's floor between waves: what's thrown there while the choice after a wave stands (the inventory
  *  opened then, game/gearBetweenWaves.ts) lies there and is taken back until the choice goes (the next wave's
@@ -1205,7 +1206,8 @@ function take(d: Drop, room: number): Taken {
   const p = G.player;
   if (!floorShown() || d.t < TOSS || G.time - d.asked < ASK_AGAIN) return 'wait';
   if (!usersOf(d.item).some((c) => c.id === p.cls.id)) return 'notFor';
-  if (room <= 0 && !FLOOR_PLANTS.roomIgnored) return 'full';
+  // (a full inventory still takes what goes on in an empty slot as it is: `wearInFreeSlot`)
+  if (room <= 0 && !FLOOR_PLANTS.roomIgnored && !freeSlotFor(G.profile, d.item)) return 'full';
   // a guest asks the host, who may have given it to someone else already
   if (net?.ask(d.id)) { d.asked = G.time; return 'asked'; }
   const g = removeDrop(d.id);

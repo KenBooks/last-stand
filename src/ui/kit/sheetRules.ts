@@ -101,7 +101,7 @@ export interface Rule {
   /** its opacity and its shift eased over this long (s: CSS's `transition: opacity, transform`) */
   ease?: number;
   /** moved this far across and down (px: CSS's `transform: translate()`), laid out where it was */
-  shift?: [number, number];
+  shift?: Dyn<[number, number]>;
   /** its opacity running from `from` to `to` and back, each way `period` s (an `infinite alternate` animation) */
   pulse?: { period: number; from: number; to: number };
   /** played once as it takes this rule or shows again (CSS's `animation: name time curve` whose keyframes' `from`

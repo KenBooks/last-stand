@@ -24,7 +24,8 @@ async function wentTo(lab: Lab, slot: Slot, panels: Panels, canary: boolean): Pr
   const item = G.profile.equipped[slot]!;
   const worn = document.querySelector<HTMLElement>(`.eslot[data-slot="${slot}"]`);
   if (!worn) throw new Error(`lab: village: no ${slot} slot on the page`);
-  await lab.clickOn(worn);
+  // (a right click: a left one takes nothing off)
+  await lab.clickOn(worn, 'right');
   if (canary) moveItem(G.profile, item.id, 'stash');
   const store = storeOf(G.profile, item.id);
   // (worn again behind the page's back: drawn again, or the slot shows empty and the next click takes nothing)
