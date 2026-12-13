@@ -10,7 +10,7 @@ import { SHORT, TOUCH, mediaQuery } from './controlsSheet';
 import { accent } from './diagFrame';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { ALLY, ALLY_TEXT, COOP_ROOM, HERO_COLUMN, SMALL, dotOf } from './coopRoomSheet';
-import { campsite } from './coopScenes';
+import { campsite, sceneLight } from './coopScenes';
 import { bevel, boundTabs, cabochon, warmEdge } from './pauseArt';
 import { PARTY_FRAME, fellowship, place, vacant } from './coopArt';
 import { HELP_TEXT } from './helpTextSheet';
@@ -346,7 +346,8 @@ const FINISH: Sheet = [
   { at: '.coop-list > .coop-card, .coop-room-row, .coop-friend', paint: place,
     box: { border: 0 }, look: { fill: 'transparent' } },
   { at: '.coop-card.empty .coop-card-face', paint: vacant },
-  { at: '.coop-camp', paint: campsite, box: () => ({ display: SHORT() ? 'none' : 'flex',
+  sceneLight,
+  { at: '.coop-camp', flex: true, paint: campsite, box: () => ({ display: SHORT() ? 'none' : 'flex',
     grow: 1, basis: 0, minHeight: 0, maxHeight: 116, margin: ['auto', 0, 0, 0] }) },
   { at: '.coop-card-host', box: { border: 0 }, look: { fill: 'transparent' }, text: { color: HIGHLIGHT } },
   { at: '.coop-hero', look: { radius: 8, fill: ['#271a10', '#100b07'], border: '#654728' } },

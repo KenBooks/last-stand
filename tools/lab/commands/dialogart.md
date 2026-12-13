@@ -1,0 +1,1 @@
+- `dialogart` opens the room setup and Homestead door on a desktop viewport. It checks that each illustration changes while the nearby controls keep their position, then checks that reduced motion holds the same picture. `--canary` freezes the illustration during the moving check. `--film` saves four seconds of each at 30 fps under `out/dialogart/frames`.

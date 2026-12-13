@@ -1,6 +1,8 @@
 // One ridge and treeline for the paths into co-op. Gather at the campfire
 // to open a room and follow the lights to the cottage to visit a friend.
-import type { Painted } from './kit/sheet';
+import { now, reducedMotion } from './kit/motion';
+import { runsOnTheClock } from './kit/sheetDirty';
+import type { Painted, Rule } from './kit/sheet';
 import { engraving } from './gearTrim';
 
 type Brush = CanvasRenderingContext2D;
@@ -70,30 +72,151 @@ function camp(c: Brush) {
     c.beginPath(); c.moveTo(70, 26); c.lineTo(71, 36); c.lineTo(17, 77); c.stroke();
     c.restore();
   }
-  light(c, 0, 67, 69, '#ff681477');
-  c.fillStyle = '#dd5e21';
-  c.fill(new Path2D('M-17 69Q-23 63 -10 42Q-12 52 -8 51Q3 37 -3 21Q13 30 9 53L16 42Q26 71 10 73Z'));
-  c.fillStyle = '#ffaf2e';
-  c.fill(new Path2D('M-13 69Q-17 62 -8 54L-6 60Q1 56 3 36Q9 46 7 64L14 53Q19 75 0 74Z'));
-  c.fillStyle = '#fff6ac';
-  c.fill(new Path2D('M-9 69Q-2 63 -1 51L2 60L5 57L9 71Z'));
+}
+
+// A short tongue curls as the tip lifts, then folds into the next one.
+// Keep the base planted on the logs while the tips catch the same breeze.
+function flame(c: Brush, x: number, width: number, height: number, bend: number, curl: number, ink: string) {
+  c.fillStyle = ink;
+  c.beginPath();
+  c.moveTo(x - width, 71);
+  c.bezierCurveTo(x - width * 1.55, 60, x + curl, 72 - height * .55, x + bend, 71 - height);
+  c.bezierCurveTo(x + bend + width, 71 - height * .69, x + width - curl * .4, 56, x + width, 71);
+  c.fill();
+}
+
+function fire(c: Brush, t: number) {
+  const wind = 6 * Math.sin(t * 2.1) + 3 * Math.sin(t * 4.2);
+  const lift = Math.sin(8 * t) + .55 * Math.sin(17 * t) + .28 * Math.sin(23 * t);
+  light(c, 0, 62, 85 + 9 * lift, '#ff681475');
+  light(c, 0, 65, 46 + 5 * lift, '#ffb32d94');
+  for (const side of [-1, 1]) {
+    const sway = Math.sin(10 * t + side * 2);
+    c.globalAlpha = .32 + .12 * lift + .08 * sway;
+    light(c, 49 * side, 63, 33, '#ff9e35');
+    c.globalAlpha = 1;
+    flame(c, 11 * side, 8, 26 + 8 * sway, wind * .6 + side * 6, -side * 8, '#d95017');
+  }
+  flame(c, 0, 14, 44 + 7 * lift, wind + Math.sin(8 * t) * 4, Math.cos(6 * t) * 15, '#f47417');
+  flame(c, -5, 10, 27 + 5 * Math.cos(12 * t), wind - 3, 8, '#ffae22');
+  flame(c, 6, 9, 32 + 6 * Math.sin(10 * t), wind + 5, -10, '#ffc236');
+  flame(c, 0, 9, 18 + 4 * lift, wind * .45, Math.sin(15 * t) * 6, '#fff9ba');
+
   for (const angle of [-.21, .24]) {
     c.save(); c.translate(0, 71); c.rotate(angle);
     c.fillStyle = '#25141b'; c.fillRect(-23, 0, 46, 6);
     c.fillStyle = '#f69444'; c.fillRect(-23, 0, 46, 1);
     c.restore();
   }
-  for (let i = 1; i <= 17; i++) {
-    c.fillStyle = i % 2 ? '#ffcc76' : '#f77326';
-    c.fillRect((i * 13) % 39 - 20 + 7 * Math.sin(i), 9 + (i * 17) % 47, 1.5, 2);
+
+  // Sparks rise fast out of the coals and drift as they cool. Each starts
+  // and fades independently, so there is no common reset at the loop seam.
+  for (let i = 0; i < 20; i++) {
+    const age = (i * .618 + t * (.53 + (i % 5) * .12)) % 1;
+    const y = 64 - (42 + i % 7 * 3) * age * (1.6 - .6 * age);
+    const x = 15 * Math.sin(i * 7) + age * (wind + 10 * Math.sin(i + 5 * t) + 9);
+    c.globalAlpha = Math.min(1, 5 * age, 3 * (1 - age));
+    c.fillStyle = i % 2 ? '#ffdf83' : '#ff8d36';
+    c.fillRect(x, y, 1.6 - age * .7, 2.8 - age * 1.6);
   }
+  c.globalAlpha = 1;
+}
+
+// A couple of wisps passing through the moonlight. Fade into the sky on
+// either side of the moon so each one loops out of sight.
+function moon(c: Brush, t: number) {
+  const haze = c.createRadialGradient(72, 27, 7, 72, 27, 26);
+  haze.addColorStop(0, '#46507379');
+  haze.addColorStop(.55, '#5f6b8a66');
+  haze.addColorStop(1, 'transparent');
+  c.fillStyle = haze;
+  for (let i = 0; i < 2; i++) {
+    const x = 72 + (t * (7 + 2 * i) + i * 58) % 112 - 56;
+    const y = 24 + 9 * i;
+    c.beginPath();
+    c.moveTo(x - 26, y);
+    c.quadraticCurveTo(x - 8, y - 1, x - 5, y - 3);
+    c.quadraticCurveTo(x + 2, y - 5, x + 8, y - 2);
+    c.lineTo(x + 24, y - 1);
+    c.quadraticCurveTo(x, y + 1.8, x - 26, y);
+    c.fill();
+  }
+}
+
+function night(c: Brush, t: number) {
+  // The chimney ends just below the skyline. The smoke curls to the right
+  // before it disappears into the upper edge of the illustration.
+  for (let i = 0; i < 14; i++) {
+    const age = (i / 14 + t * .34) % 1;
+    const x = 21.5 + age * age * 42 + 5 * age * Math.sin(3 * t - 8 * age);
+    const y = 11 - 6 * age + 4 * age * Math.cos(3 * t - 11 * age);
+    c.globalAlpha = .55 * (1 - age * age);
+    light(c, x, y, 3 + 9 * age, '#e5e2d9');
+  }
+  c.globalAlpha = 1;
+  for (const x of [-25, 0, 25]) {
+    const glow = .43 + .26 * Math.sin(2.1 * t + x * .1) + .14 * Math.sin(5.4 * t + x);
+    c.globalAlpha = glow;
+    light(c, x, 58, x ? 21 : 29, '#ffaf47');
+  }
+  // Fireflies around the fence, with a pinprick at the centre of each halo.
+  for (let i = 0; i < 12; i++) {
+    const x = (i % 2 ? 1 : -1) * (39 + (i * 19) % 53 + 9 * Math.sin(t * .81 + i));
+    const y = 57 + 12 * Math.sin(i * 1.7 + t * .96) + 4 * Math.cos(2.2 * t + i);
+    const glow = .5 + .5 * Math.sin(t * (1.7 + i * .09) + i * 2.4);
+    c.globalAlpha = glow * glow;
+    light(c, x, y, 7, '#ffd64bcb');
+    c.fillStyle = '#fffab1';
+    c.beginPath();
+    c.arc(x, y, .6 + glow * .65, 0, 2 * Math.PI);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+const fitsCamp = (w: number, h: number) => h >= 68 && w >= 320;
+const FPS = 30;
+
+// Keep the painted landscape in the shared atlas. Only the middle 40%
+// changes. Reuse one private tile per visible illustration at up to 30 Hz.
+export const sceneLight: Rule = {
+  at: '.scene-light', box: { position: 'absolute', inset: [0, '30%'] },
+  paint(element, w, h) {
+    const home = element.parentElement!.classList.contains('home-scene');
+    if (!home && !fitsCamp(w / .4, h)) return null;
+    const still = reducedMotion();
+    if (!still) runsOnTheClock();
+    const frame = still ? 0 : Math.floor(now() * FPS);
+    return { key: 'evening-light-' + home + '-' + frame, size: [224, 104], paint(c) {
+      c.save();
+      // The main illustration's origin is (278, 2), and this tile starts
+      // at 30% of its 560-unit width.
+      c.translate(110, 2);
+      moon(c, frame / FPS);
+      if (home) night(c, frame / FPS);
+      else fire(c, frame / FPS);
+      c.restore();
+      soften(c, 224);
+    } };
+  },
+};
+
+function soften(c: Brush, w: number) {
+  c.save();
+  c.globalCompositeOperation = 'destination-in';
+  const fade = c.createLinearGradient(0, 0, 0, 100);
+  fade.addColorStop(0, 'transparent'); fade.addColorStop(.2, '#fff');
+  fade.addColorStop(.66, '#fff'); fade.addColorStop(.95, 'transparent');
+  c.fillStyle = fade;
+  c.fillRect(0, 0, w, 104);
+  c.restore();
 }
 
 export const hearth = (): Painted => evening(true);
 
 // The field below the room controls takes spare height only.
 export function campsite(_: Element, w: number, h: number): Painted | null {
-  return h >= 68 && w >= 320 ? evening(false) : null;
+  return fitsCamp(w, h) ? evening(false) : null;
 }
 
 function evening(home: boolean): Painted {
@@ -156,12 +279,8 @@ function evening(home: boolean): Painted {
     veil.addColorStop(0, '#fff'); veil.addColorStop(.38, '#fff'); veil.addColorStop(1, 'transparent');
     c.fillStyle = veil;
     c.fillRect(0, 0, 560, 104);
-    const fade = c.createLinearGradient(0, 0, 0, 100);
-    fade.addColorStop(0, 'transparent'); fade.addColorStop(.2, '#fff');
-    fade.addColorStop(.66, '#fff'); fade.addColorStop(.95, 'transparent');
-    c.fillStyle = fade;
-    c.fillRect(0, 0, 560, 104);
     c.restore();
+    soften(c, 560);
     engraving(c, 560, 92);
   } };
 }
