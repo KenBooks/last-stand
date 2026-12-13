@@ -29,6 +29,45 @@ async function checkView(lab: Lab, found: Findings, canary: boolean): Promise<vo
   found.problems.push(...result.problems);
 }
 
+/** Check the lens and the actual piece with browser input. A pinch must not turn the piece. */
+async function inspectControls(lab: Lab, found: Findings, touch: boolean): Promise<void> {
+  const piece = shopDecor()!.holderAt(1).children.find(child => child.userData.curio)!;
+  const angle = piece.rotation.y;
+  const fov = G.camera.fov;
+  const at = { x: Math.round(innerWidth * 0.22), y: Math.round(innerHeight * 0.25) };
+  const to = { x: at.x + 120, y: at.y };
+  if (touch) {
+    await lab.touchDown(at);
+    await lab.touchMove(to);
+    await lab.touchUp();
+  } else {
+    await lab.mouseDown(at);
+    await lab.mouseTo(to);
+    await lab.mouseUp(to);
+  }
+  const turned = piece.rotation.y;
+  const mode = touch ? 'touch' : 'mouse';
+  if (Math.abs(turned - angle - Math.PI / 2) > 0.03) found.problems.push(`${mode} drag missed a quarter turn`);
+  if (touch) {
+    await lab.touchDown(at);
+    await lab.touchDown(to, 1);
+    await lab.touchMove({ ...to, x: to.x + 48 }, 1);
+    await lab.touchUp(1);
+    await lab.touchUp();
+  } else await lab.wheel(at, -120);
+  await lab.step(4);
+  if (G.camera.fov >= fov || piece.rotation.y !== turned) found.problems.push(`${mode} zoom failed or turned the piece`);
+  const near = G.camera.fov;
+  if (touch) {
+    const out = boxOf(document.querySelector('.dl-out')!);
+    await lab.tap({ x: out.left + out.width / 2, y: out.top + out.height / 2 });
+  } else await lab.wheel(at, 120);
+  await lab.step(4);
+  if (G.camera.fov <= near) found.problems.push(`${mode} zoom out failed`);
+  found.lines.push(`${mode} turn ${(turned - angle).toFixed(2)} rad, lens ${fov.toFixed(1)} → ${near.toFixed(1)}`
+    + ` → ${G.camera.fov.toFixed(1)}`);
+}
+
 /** Inspect at the east stand, then leave by Back and Escape. Neither should send the hero to the counter. */
 export async function inspectStand(lab: Lab, found: Findings, canary: boolean): Promise<void> {
   const stand = villageObject('shopDecor1')!;
@@ -37,6 +76,14 @@ export async function inspectStand(lab: Lab, found: Findings, canary: boolean): 
   const was = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
   goUse(stand);
   await lab.step(60);
+  const piece = shopDecor()!.holderAt(1).children.find(child => child.userData.curio)!;
+  const original = piece.rotation.y;
+  await inspectControls(lab, found, false);
+  const start = piece.rotation.y;
+  await lab.step(8, () => ({ keys: ['r'] }));
+  if (piece.rotation.y <= start) found.problems.push('R did not turn the curio');
+  await lab.step(8, () => ({ keys: ['shiftleft', 'r'] }));
+  if (Math.abs(piece.rotation.y - start) > 0.03) found.problems.push('Shift+R did not reverse the turn');
   for (const { screen, touch } of [
     { screen: { width: 628, height: 545, ratio: 1.25 }, touch: false },
     { screen: { width: 3840, height: 2160, ratio: 1 }, touch: false },
@@ -50,12 +97,14 @@ export async function inspectStand(lab: Lab, found: Findings, canary: boolean): 
     await lab.step(4);
     await checkView(lab, found, canary);
   }
+  await inspectControls(lab, found, true);
   const back = boxOf(document.querySelector('.dl-back')!);
   await lab.tap({ x: back.left + back.width / 2, y: back.top + back.height / 2 });
   await lab.step(SETTLE);
   const left = (): boolean => !cameraStaged() && G.player.obj.visible && !talkOpen() && !G.player.walkTo
     && before.distanceTo(G.player.pos) < 0.01;
   if (!left()) found.problems.push('Back did not return to the stand');
+  if (piece.rotation.y !== original) found.problems.push('Back left the piece turned');
   await lab.showOn(was);
   await mouseBack(lab);
   goUse(stand);

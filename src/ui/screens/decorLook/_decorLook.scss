@@ -1,9 +1,13 @@
 // Odo's stand stays in full light beside its card (decorLookSheet.ts).
 #decor-look { justify-content: flex-end; background: none; backdrop-filter: none; }
 .dl-box { width: min(420px, calc(44vw / var(--ui))); margin: 14px; display: flex; flex-direction: column;
-  gap: 16px; padding: 24px; text-align: left; }
+  gap: 14px; padding: 24px; text-align: left; }
 #dl-name { font-size: 27px; font-weight: 700; color: #ffe7b0; }
 #dl-story { font-size: 18px; line-height: 1.35; }
+.dl-view { display: flex; align-items: center; gap: 8px; color: var(--ink-dim); }
+.dl-view span:first-child { flex: 1; }
+.dl-view .btn { width: 40px; min-height: 36px; padding: 0; font-size: 22px; }
+body.touch .dl-view .btn { width: calc(44px / var(--ui)); min-height: calc(44px / var(--ui)); }
 .dl-price { display: flex; justify-content: space-between; align-items: center; padding: 10px 0;
   border-block: 1px solid rgba(200,168,110,.4); color: var(--ink-dim); }
 .dl-price .db-tag b { font-size: 17px; }
