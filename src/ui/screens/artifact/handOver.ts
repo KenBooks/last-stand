@@ -1,6 +1,6 @@
 // Hollis's hand-over of the Marshal's Medallion (from play, Kenneth's: "when ready you get the labels to go to hollis,
 // he hands you an artifact (that look very good), and done. Small cutseen as well for that"): his talk's
-// `challengeReward` act (ui/screens/talk) starts a scene of a few seconds. The camera eases in on him and the hero (a
+// `challengeReward` act (ui/screens/talk) starts a scene of a few seconds. The camera cuts to Hollis (a
 // staged shot, core/renderer.ts `stageCamera`, as the curios' spots fly to theirs), he holds the medallion out on his
 // palms (world/scholarRounds.ts `offer`, the gift the library's: world/houses/library.ts `scholarTalk.gives`), it rises
 // off them turning to face the hero, its stones glowing and a warm light on it, the camera closes on it, and the
@@ -16,39 +16,35 @@ import { stageCamera, type Shot } from '../../../core/renderer';
 import { flashFree, release, type LightSlot } from '../../../fx/lights';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { scholarTalk } from '../../../world/houses/library';
-import { glowMedallion, heldMedallionAt, liftMedallion, refreshMedallion } from '../../../world/trophies/medallion';
+import { glowMedallion, liftMedallion, raisedMedallion, refreshMedallion } from '../../../world/trophies/medallion';
 import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
 import { artifactOpen, openArtifact } from './artifact';
 
 /** the scene's beats (s from its start): the medallion rises off his palms from `rise` over `risen`, the warm light
- *  comes on it at `light`, the camera closes on it at `close`, and the card comes at `card`; a key skips it only after
+ *  comes on as the camera closes on it at `close`, and the card comes at `card`; a key skips it only after
  *  `guard` (the key that picked his reply never skips it) */
-const BEAT = { rise: 0.8, risen: 1.4, light: 1.5, close: 1.4, card: 3.4, guard: 0.3 };
-/** the first shot, on the two of them: how far back of the hero the camera stands and to his side (m), how high over
- *  the floor, how far its look leans from the hero toward Hollis (a share), and its lens (deg) */
-const TWO_SHOT = { back: 0.55, side: 0.9, high: 1.75, toward: 0.65, fov: 45 };
-/** the close shot, on the medallion in his hand: how far toward the hero the camera stands from it (m), to the side,
- *  up, its lens (deg), and how near the hero's middle it may come (m: it's moved aside, not through him) */
-const CLOSE = { back: 1.1, side: 0.45, up: 0.2, fov: 30, clear: 0.55 };
+const BEAT = { rise: 0.8, risen: 1.4, close: 1.4, card: 3.4, guard: 0.3 };
+/** The opening portrait from across the desk, then the raised medallion, in metres and degrees. */
+const PORTRAIT = { back: 1.85, side: 0.46, up: 0.52, fov: 38 };
+const CLOSE = { back: 0.48, side: 0.095, up: 0.27, fov: 31, ease: 1.1 };
 /** how far inside the library's walls and under its ceiling a shot's camera is kept (m) */
 const INSIDE = 0.45, UNDER = 0.25;
 /** Hollis's chest over his root as he sits (m), where the first shot looks while his medallion isn't up yet */
 const HIS_CHEST = 1.05;
 /** the warm light on the medallion as it rises: its colour, strength, reach (m), and how long it stays (s) */
-const GLOW_LIGHT = { color: 0xffd28a, intensity: 2.6, distance: 2.2, hold: 30, life: 0.8 };
+const GLOW_LIGHT = { color: 0xffedce, intensity: 0.32, distance: 1.35, hold: Infinity, life: 0.8 };
 
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const now = (): number => performance.now() / 1000;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
 /** the scene while it runs: when it began, its part (the scene or the card after), whether a skip was asked, the
- *  hero's stillness before it, the warm light, and the way from the hero to Hollis and its side (level, world) */
+ *  hero's visibility and stillness before it, the warm light and whether the close shot has begun */
 let scene: {
-  at: number; part: 'scene' | 'card'; skip: boolean; idle: boolean; light: LightSlot | null; closed: boolean;
-  toward: Vec3; side: Vec3;
+  at: number; part: 'scene' | 'card'; skip: boolean; idle: boolean; shown: boolean; light: LightSlot | null; closed: boolean;
 } | null = null;
-const _gift = new Vec3(), _him = new Vec3();
+const _him = new Vec3();
 
 /** Whether the hand-over runs (its scene or its card: a harness reads it). */
 export const handOverOn = (): boolean => !!scene;
@@ -72,22 +68,20 @@ function inside(pos: Vec3): Vec3 {
   return frame.localToWorld(local);
 }
 
-/** The first shot: from behind the hero's shoulder, the two of them in it, its look leaning toward Hollis. */
-function twoShot(him: Vec3, toward: Vec3, side: Vec3): Shot {
-  const hero = G.player.pos, floor = G.player.obj.position.y;
-  const look = new Vec3(hero.x, floor + 1.2, hero.z).lerp(new Vec3(him.x, him.y + HIS_CHEST, him.z), TWO_SHOT.toward);
-  const pos = new Vec3(hero.x, floor + TWO_SHOT.high, hero.z)
-    .addScaledVector(toward, -TWO_SHOT.back).addScaledVector(side, TWO_SHOT.side);
-  return { pos: inside(pos), look, fov: TWO_SHOT.fov };
+/** Look down at his hands from just above eye level. */
+function portrait(him: Vec3, toward: Vec3, side: Vec3): Shot {
+  const look = him.clone().setY(him.y + HIS_CHEST).addScaledVector(toward, -0.22);
+  const pos = look.clone().addScaledVector(toward, -PORTRAIT.back).addScaledVector(side, PORTRAIT.side);
+  pos.y += PORTRAIT.up;
+  return { pos: inside(pos), look, fov: PORTRAIT.fov };
 }
 
-/** The close shot: on the medallion in his hand, from the hero's side of it, moved aside of the hero himself. */
-function closeShot(gift: Vec3, toward: Vec3, side: Vec3): Shot {
-  const pos = gift.clone().addScaledVector(toward, -CLOSE.back).addScaledVector(side, CLOSE.side);
+/** Frame the face from the direction of Hollis's palms, regardless of where the hero approached his desk. */
+function closeShot(look: Vec3, front: Vec3): Shot {
+  const side = new Vec3(-front.z, 0, front.x);
+  const pos = look.clone().addScaledVector(front, CLOSE.back).addScaledVector(side, CLOSE.side);
   pos.y += CLOSE.up;
-  const hero = G.player.pos, off = Math.hypot(pos.x - hero.x, pos.z - hero.z);
-  if (off < CLOSE.clear) pos.addScaledVector(side, CLOSE.clear - off + 0.1);
-  return { pos: inside(pos), look: gift.clone(), fov: CLOSE.fov };
+  return { pos: inside(pos), look, fov: CLOSE.fov, ease: CLOSE.ease };
 }
 
 /** The hand-over begun (his talk's `challengeReward` act, the talk just closed): the scene where he can be seen giving
@@ -110,7 +104,10 @@ export function startHandOver(): void {
     const middle = frame.localToWorld(new Vec3());
     if (side.x * (middle.x - hero.x) + side.z * (middle.z - hero.z) < 0) side.multiplyScalar(-1);
   }
-  scene = { at: now(), part: 'scene', skip: false, idle: G.player.idle, light: null, closed: false, toward, side };
+  scene = { at: now(), part: 'scene', skip: false, idle: G.player.idle, shown: G.player.obj.visible, light: null, closed: false };
+  // The hero and their equipment can stand anywhere between either camera and the gift.
+  document.querySelector('.menu-crest')?.classList.add('hidden');
+  G.player.show(false);
   G.player.idle = true;
   // (he looks up from his book and holds the medallion out: world/scholarRounds.ts, as for the circlet)
   scholarTalk.gives = 'medallion';
@@ -118,7 +115,7 @@ export function startHandOver(): void {
   scholarTalk.offer = true;
   liftMedallion(0);
   glowMedallion(0);
-  stageCamera(twoShot(him, toward, side), reduced());
+  stageCamera(portrait(him, toward, side), true);
 }
 
 /** The scene over: the reward taken, its card shown (the camera stays on the medallion while it's up). */
@@ -133,7 +130,9 @@ function toCard(): void {
 /** The card put away: the camera back to the hero's view, Hollis back to his book, the hero let walk. */
 function end(): void {
   if (!scene) return;
-  stageCamera(null, reduced());
+  stageCamera(null, true);
+  document.querySelector('.menu-crest')?.classList.remove('hidden');
+  G.player.show(scene.shown);
   scholarTalk.offer = false;
   scholarTalk.talking = false;
   liftMedallion(0);
@@ -163,13 +162,15 @@ function frame(): void {
   const k = clamp01((t - BEAT.rise) / BEAT.risen);
   liftMedallion(k, t);
   glowMedallion(k);
-  const gift = heldMedallionAt(_gift);
-  if (t >= BEAT.light && !scene.light && gift) {
-    scene.light = flashFree({ ...GLOW_LIGHT, follow: () => heldMedallionAt(_gift) ?? _gift });
-  }
-  if (t >= BEAT.close && !scene.closed && gift) {
-    scene.closed = true;
-    stageCamera(closeShot(gift, scene.toward, scene.side), reduced());
+  if (t >= BEAT.close && !scene.closed) {
+    const look = new Vec3(), front = new Vec3();
+    if (raisedMedallion(look, front)) {
+      scene.closed = true;
+      stageCamera(closeShot(look, front), reduced());
+      // Rake across the raised details. A light inside the disc bleaches its face and his hands.
+      const pos = look.clone().addScaledVector(front, 0.32).add(new Vec3(-front.z * 0.32, 0.29, front.x * 0.32));
+      scene.light = flashFree({ ...GLOW_LIGHT, pos });
+    }
   }
   if (t >= BEAT.card || scene.skip) toCard();
 }

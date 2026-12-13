@@ -1,7 +1,7 @@
 // The Marshal's Medallion (from play, Kenneth's: "he hands you an artifact (that look very good)"): the war table's
 // challenges' reward (game/challengeReward.ts), given from Hollis's own hand and kept after in the Hall of Records,
 // hung on its velvet easel on the trophy cabinet's top shelf, between the trophies' stands. A commander's medallion as
-// a goldsmith would make one: a thick gold disc with a bevelled rim and a beaded wire round its face, its field
+// a goldsmith would make one: a thick gold disc with a bevelled rim and a beaded wire round its face, its midnight blue enamel
 // engine-turned in fine rays inside a band of engraved lettering, a laurel wreath in relief tied with a red ribbon at
 // its foot, two steel swords crossed behind a faceted silver war-star, a ruby in a gold collet at the star's heart ringed
 // in gold beads, a sapphire at each of the star's long points, a crowned bale at its top with its ring, and a pearl
@@ -128,10 +128,15 @@ function fieldPicture(): ReturnType<typeof textureFromCanvas> {
   base.addColorStop(0, '#f6dc8e'); base.addColorStop(0.6, '#dcae55'); base.addColorStop(1, '#b8873a');
   cx.fillStyle = base;
   cx.fillRect(0, 0, s, s);
+  // The silver star and gilt leaves read against deep blue enamel inside the inscription.
+  const enamel = cx.createRadialGradient(mid * 0.8, mid * 0.7, 0, mid, mid, mid * 0.87);
+  enamel.addColorStop(0, '#5184a3'); enamel.addColorStop(0.62, '#21436b'); enamel.addColorStop(1, '#0a1932');
+  cx.fillStyle = enamel;
+  cx.beginPath(); cx.arc(mid, mid, mid * 0.87, 0, Math.PI * 2); cx.fill();
   // (the rays: a cut every few degrees, alternately deeper, wavering a little as an engine-turned field's do)
   for (let k = 0; k < 180; k++) {
     const a = (k / 180) * Math.PI * 2;
-    cx.strokeStyle = k % 2 ? 'rgba(90,55,15,0.32)' : 'rgba(110,70,20,0.18)';
+    cx.strokeStyle = k % 2 ? 'rgba(150,210,240,0.36)' : 'rgba(5,12,40,0.5)';
     cx.lineWidth = k % 2 ? 1.4 : 0.9;
     cx.beginPath();
     for (let r = mid * 0.12; r <= mid * 0.86; r += 6) {
@@ -228,9 +233,9 @@ function kit(): Kit {
     link: shapes.torus(0.0017, 0.00048, 5, 12),
     gold: F.gold,
     satin: new LitMaterial({ color: 0xe8b85a, metalness: 0.95, roughness: 0.34, envMapIntensity: 1.6 }),
-    engraved: new LitMaterial({ color: 0xffffff, map: fieldPicture(), metalness: 0.9, roughness: 0.38, envMapIntensity: 1.5 }),
-    silver: new LitMaterial({ color: 0xe4e8ee, metalness: 1, roughness: 0.22, flatShading: true, envMapIntensity: 1.8 }),
-    steel: new LitMaterial({ color: 0xc4c9d2, metalness: 0.9, roughness: 0.28, flatShading: true, envMapIntensity: 1.7 }),
+    engraved: new LitMaterial({ color: 0xffffff, map: fieldPicture(), metalness: 0.52, roughness: 0.42, envMapIntensity: 1.2 }),
+    silver: new LitMaterial({ color: 0xe4e8ee, metalness: 0.68, roughness: 0.34, flatShading: true, envMapIntensity: 1.25 }),
+    steel: new LitMaterial({ color: 0xc4c9d2, metalness: 0.75, roughness: 0.35, flatShading: true, envMapIntensity: 1.35 }),
     enamel: new LitMaterial({ color: 0xa8141e, roughness: 0.2, metalness: 0.05, envMapIntensity: 1.4 }),
     rubyMat: stone(0xd0202c, GLOW.ruby),
     sapphireMat: stone(0x2050e0, GLOW.sapphire),
@@ -459,14 +464,24 @@ export function buildHeldMedallion(): Node {
   return root;
 }
 
+const RISE = { y: 0.085, z: 0.01 };
+
+/** Centre and outward direction of the raised medallion, independent of its gentle sway. */
+export function raisedMedallion(centre: Vec3, front: Vec3): boolean {
+  if (!held) return false;
+  held.root.localToWorld(centre.set(0, RISE.y, RISE.z));
+  front.set(0, 0, 1).transformDirection(held.root.matrixWorld);
+  return true;
+}
+
 /** The medallion in his hand as it rises off his palms (`k` 0 to 1): from lying face up on them to standing in the
  *  air over them, a hand's breadth up, its face turned to the hero, swaying a little with the time `t` (s). */
 export function liftMedallion(k: number, t = 0): void {
   if (!held) return;
   const e = k * k * (3 - 2 * k);
   // (lying face up, its back on his palms; risen, its face toward the hero, tipped back a little to the camera)
-  held.pivot.rotation.set(-Math.PI / 2 + e * (Math.PI / 2 - 0.32), Math.sin(t * 1.7) * 0.08 * e, 0);
-  held.pivot.position.set(0, DISC.thick * 0.5 * (1 - e) + e * (0.085 + Math.sin(t * 2.3) * 0.004), e * 0.01);
+  held.pivot.rotation.set(-Math.PI / 2 + e * (Math.PI / 2 - 0.47), Math.sin(t * 1.7) * 0.08 * e, 0);
+  held.pivot.position.set(0, DISC.thick * 0.5 * (1 - e) + e * (RISE.y + Math.sin(t * 2.3) * 0.004), e * RISE.z);
 }
 
 /** The medallion's middle in the world as Hollis holds it (null: not built), for the hand-over's camera and light. */

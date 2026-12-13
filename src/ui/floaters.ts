@@ -341,7 +341,7 @@ export function removeLabel(label: Label | null | undefined): void {
 }
 
 /** Every label where it shows now (run after the camera has moved), and the frame's draw of them laid out. */
-export function updateFloaters(dt: number): void {
+export function updateFloaters(dt: number, showAnchors = true): void {
   // (a float's rise and drift are px of the UI's reference layout, as its text is)
   const u = uiScales.hud;
   const winW = window.innerWidth, winH = window.innerHeight;
@@ -366,7 +366,7 @@ export function updateFloaters(dt: number): void {
     f.label.alpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
   }
   for (const a of anchored.values()) {
-    const w = a.at();
+    const w = showAnchors ? a.at() : null;
     if (!w) { a.label.shown = false; continue; }
     projectInto(w.x, w.y, w.z, _proj);
     a.label.shown = !_proj.behind && !(a.hides && behindProp(w));

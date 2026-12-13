@@ -33,6 +33,8 @@ export function medallionSvg(prefix: string, cls: string, charge: number, halo =
       + '<stop offset=".35" stop-color="#e2b45a"/><stop offset=".7" stop-color="#a87428"/><stop offset="1" stop-color="#6e4614"/></linearGradient>',
     `<radialGradient id="${id('field')}" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#f8dc8c"/>`
       + '<stop offset=".6" stop-color="#d7a64e"/><stop offset="1" stop-color="#a87a30"/></radialGradient>',
+    `<radialGradient id="${id('enamel')}" cx=".4" cy=".35" r=".6"><stop stop-color="#5184a3"/>`
+      + '<stop offset=".62" stop-color="#21436b"/><stop offset="1" stop-color="#0a1932"/></radialGradient>',
     `<linearGradient id="${id('steel')}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8e96a4"/>`
       + '<stop offset=".5" stop-color="#f2f5fa"/><stop offset="1" stop-color="#9aa2b0"/></linearGradient>',
     `<radialGradient id="${id('ruby')}" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ffc4c8"/>`
@@ -66,14 +68,15 @@ export function medallionSvg(prefix: string, cls: string, charge: number, halo =
   // (the disc: its rim's shadow, the rim, the field and its rope)
   parts.push(`<circle cx="${cx + 1}" cy="${cy + 1.6}" r="${R}" fill="#4a2e0c" opacity=".55"/>`,
     `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${url('rim')}" stroke="#6b4512" stroke-width=".8"/>`,
-    `<circle cx="${cx}" cy="${cy}" r="36" fill="${url('field')}" stroke="#7a5418" stroke-width=".8"/>`);
+    `<circle cx="${cx}" cy="${cy}" r="36" fill="${url('field')}" stroke="#7a5418" stroke-width=".8"/>`,
+    `<circle cx="${cx}" cy="${cy}" r="31.2" fill="${url('enamel')}"/>`);
   // (the field's rays, engine-turned)
   const rays: string[] = [];
   for (let k = 0; k < 72; k++) {
     const a = (k / 72) * Math.PI * 2, [x0, y0] = at(cx, cy, 7, a), [x1, y1] = at(cx, cy, 30.5, a);
     rays.push(`M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`);
   }
-  parts.push(`<path d="${rays.join('')}" stroke="#7a4e14" stroke-width=".45" opacity=".35"/>`);
+  parts.push(`<path d="${rays.join('')}" stroke="#96d2f0" stroke-width=".4" opacity=".35"/>`);
   // (the band of lettering between two cut lines)
   parts.push(`<circle cx="${cx}" cy="${cy}" r="31.2" fill="none" stroke="#6b4512" stroke-width=".6"/>`,
     `<circle cx="${cx}" cy="${cy}" r="33.4" fill="none" stroke="#6b4512" stroke-width="1.6" stroke-dasharray=".5 .9 .5 1.6 .5 .7 .5 2.4"/>`,

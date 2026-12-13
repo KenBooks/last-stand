@@ -55,6 +55,7 @@ import { curiosWaiting } from './ui/curioPicture';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, selectedTrainingOpts, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
+import { handOverOn } from './ui/screens/artifact/handOver';
 import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
 import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
@@ -626,7 +627,7 @@ function spawnDummies() {
 // --- the village ------------------------------------------------------------------
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
-  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen()
+  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn()
   && G.arena.place === 'village';
 
 /** A village object used (game/village.ts): what it opens (game/villageUses.ts, each kind registered by its owner). */
@@ -1546,7 +1547,7 @@ function update(dt: number): void {
   updateLights(dt); perfLap('lights');
   particles.update(dt); perfLap('particles');
   updateTimers(dt); perfLap('timers');
-  updateFloaters(dt); perfLap('floaters');
+  updateFloaters(dt, !handOverOn()); perfLap('floaters');
   // the crosshair bold while a drawn shot is held at full draw, swelling into it once (its arrowhead glints then too)
   crosshair.classList.toggle('full', G.player.drawnFull);
   updateChargeMark();

@@ -34,8 +34,8 @@ const WORDS: Record<ArtifactKind, { name: string; does: string; where: string; q
   },
   medallion: {
     name: CHALLENGE_REWARD.rewardItem,
-    does: CHALLENGE_REWARD.rewardShort,
-    where: 'Not for wearing: it hangs on its easel in the trophy cabinet, or set it out on any display spot in your house as a curio. It works wherever it stands.',
+    does: `Each lit stone grants every hero +${CHALLENGE_REWARD.energyPerClear}% max energy.`,
+    where: 'Display it at home or keep it in the trophy cabinet.',
     quest: 'War table challenges',
   },
 };
