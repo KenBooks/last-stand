@@ -1,10 +1,11 @@
 // A focused co-op regression using the permanent lab's paired clocks and delayed transport.
-import { Pair, callPage } from './coop.mjs';
+import { Pair, PARTY_TAGS, callPage } from './coop.mjs';
 
 /** Play Training grounds as host and guest with deliberately different unlocks. */
 export async function runTrainingCoop(side, options) {
-  const guest = await side.openPartner(side.heroClass);
-  const pages = [side.page, guest];
+  const party = options.party ?? 2;
+  if (party !== 2 && !(options.visits && party === 4)) throw new Error('Use --visits --party 4 for a full house.');
+  const pages = [side.page];
   const problems = [];
   const lines = [];
   const checkPages = async (step) => {
@@ -12,18 +13,41 @@ export async function runTrainingCoop(side, options) {
       callPage(page, 'coopTraining', { step, host: index === 0 })
     )));
     reports.forEach((report, index) => {
-      problems.push(...report.problems.map((problem) => `${index === 0 ? 'host' : 'guest'}: ${problem}`));
+      problems.push(...report.problems.map((problem) => `${PARTY_TAGS[index]}: ${problem}`));
     });
   };
   try {
+    while (pages.length < party) pages.push(await side.openPartner(side.heroClass));
     const frameMs = await side.page.evaluate(() => window.__labClock.frame);
     const link = { ping: 100, jitter: 20 };
     const pair = new Pair({ pages, frameMs, ...link });
     await checkPages('prepare');
     const code = await callPage(side.page, 'coopOpen', { role: 'host', ...link });
-    await callPage(guest, 'coopOpen', { role: 'guest', code, ...link });
-    await pair.until((host, other) => host.partners === 1 && other.status === 'joined', 600, 'training room');
+    for (let i = 1; i < party; i++) {
+      await callPage(pages[i], 'coopOpen', { role: 'guest', code, tag: PARTY_TAGS[i], extra: i > 1 ? i - 2 : null, ...link });
+      // Every new member starts their link clock at zero.
+      if (i > 1) await pair.resync();
+      await pair.until((_, __, states) => states[i].status === 'joined' &&
+        states.slice(0, i + 1).every(s => s.partners === i), 600, 'training room');
+    }
     await pair.run(30);
+    if (party === 4) {
+      for (const phase of ['start', 'all', 'menu', 'third', 'return', 'menu', 'fourth', 'party', 'left']) {
+        await checkPages('visit-' + phase);
+        await pair.run(24);
+        if (phase === 'menu' || phase === 'fourth') await pair.picture('visit-' + phase);
+      }
+      return { text: 'Homestead: four owners, three invitations each, visiting a guest and owner disconnect.', problems };
+    }
+    if (options.visits) {
+      for (const phase of ['start', 'roster', 'guests', 'invite', 'door', 'own', 'back', 'again', 'other', 'together',
+        'plan', 'restore', 'revoke', 'ended']) {
+        await checkPages('visit-' + phase);
+        await pair.run(phase === 'plan' ? 165 : 30);
+        if (['roster', 'guests', 'door', 'other'].includes(phase)) await pair.picture('visit-' + phase);
+      }
+      return { text: 'Homestead: invitations, E, own and shared homes, records, displays, War Table and revocation.', problems };
+    }
     if (options.map) {
       for (const phase of ['home', 'host-plan', 'guest-plan', 'host-close', 'guest-close', 'restored']) {
         await checkPages(phase);

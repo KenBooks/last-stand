@@ -11,6 +11,7 @@ import { on } from '../events';
 import { parchmentShown, questCount, questDone, questFound, questNeed, questStarted } from '../game/hollisQuest';
 import { refreshParchments } from '../world/parchments';
 import { refreshCirclet } from '../world/trophies/circlet';
+import { visitedHome } from '../game/home';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
 import { G } from '../state';
 import { initQuestPanel } from './questPanel';
@@ -32,7 +33,7 @@ const wanted = (): boolean =>
 
 function render(): void {
   refreshParchments(parchmentShown);
-  refreshCirclet(questDone());
+  refreshCirclet(visitedHome()?.circlet ?? questDone());
   if (!wanted()) { setShown(false); return; }
   setShown(true);
   const n = questCount(), need = questNeed(), found = questFound();
@@ -89,7 +90,7 @@ export function initQuestTracker(): void {
  *  column, hud.ts `updateVillageMinimap`) */
 export function updateQuestTracker(_visible: boolean): void {
   refreshParchments(parchmentShown);
-  refreshCirclet(questDone());
+  refreshCirclet(visitedHome()?.circlet ?? questDone());
   if (wanted() === shown) return;
   render();
 }

@@ -26,6 +26,7 @@ import { clearProjectiles } from '../combat/projectiles';
 import { clearFloaters } from '../ui/floaters';
 import { rand } from '../util';
 import { chronicleForDisplay, favouriteSkill } from './chronicle';
+import { invitations, visitHome, visitedHome } from './home';
 import { arrangementOf, turnsOf } from '../loot/decor';
 import { showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
@@ -184,8 +185,9 @@ function goIntoRoom(id: RoomId, slot = 0): void {
   const rooms = roomsOfScene(id);
   if (rooms.includes('records')) {
     writeRecords();
-    circletOnShow([...arrangementOf(G.profile).values()].includes('circlet'));
-    medallionOnShow([...arrangementOf(G.profile).values()].includes('medallion'));
+    const displayed = [...(visitedHome()?.pieces ?? arrangementOf(G.profile)).values()];
+    circletOnShow(displayed.includes('circlet'));
+    medallionOnShow(displayed.includes('medallion'));
   }
   if (rooms.includes('home')) writeHome();
   // (his zoom reset as he comes into a house, each view's: from above the village's own, held to the room's range)
@@ -228,9 +230,13 @@ function leaveTheVillageBehind(): void {
 }
 
 /** The hero into house `id`'s room (its programs warmed first, under the loading bar if they aren't yet). */
-export const enterRoom = whenWarm(['rooms'], (id: RoomId): void => {
+export const enterRoom = whenWarm<[RoomId, string?]>(['rooms'], (id, owner = ''): void => {
   pendingJoin = null;
-  withFolk(id, () => goIntoRoom(id));
+  withFolk(id, () => {
+    if (owner && (id !== 'records' || !invitations.has(owner) || roomHere() || G.mode !== 'menu')) return;
+    if (!roomHere()) visitHome(owner);
+    goIntoRoom(id, owner ? invitations.get(owner)!.entry : 0);
+  });
 }, (id: RoomId) => `Opening ${HOUSES[id].name}`);
 
 /** where a party stands at the war table, slot by slot, either side of its middle (m apart) */
@@ -299,6 +305,7 @@ export function enterPendingRoom(): void {
 export function leaveRoom(quiet = false, giveBackZoom = !quiet): void {
   const id = roomHere();
   if (!id) return;
+  visitHome('');
   G.arena.showRoom(null);
   showFoes(true);
   // (his own zoom given back as it was, but as a run takes him out: it sets its own)
@@ -362,6 +369,10 @@ function skillName(classId: string, impl: string): string {
 
 /** What the house of records shows for the save slot in play and the hero played. */
 export function recordsShown(): RecordsShown {
+  return visitedHome()?.records ?? ownRecords();
+}
+
+export function ownRecords(): RecordsShown {
   const heroes = heroesOfSlot(), p = G.profile, r = p.records, c = chronicleForDisplay(p);
   const name = CLASSES[p.classId].name;
   const bests: Board = {
@@ -429,5 +440,6 @@ export function writeRecords(): void {
 
 /** The player's house shown as the save slot has it: its curios as arranged (world/homeDecor.ts). */
 export function writeHome(): void {
-  showHomeDecor(arrangementOf(G.profile), true, turnsOf(G.profile));
+  const owner = visitedHome();
+  showHomeDecor(owner?.pieces ?? arrangementOf(G.profile), true, owner?.turns ?? turnsOf(G.profile));
 }

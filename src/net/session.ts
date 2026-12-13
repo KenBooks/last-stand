@@ -25,7 +25,8 @@ import { handedOn, handoverNote, runHandedOn } from './hostHandover';
 import { reportMachine } from './machinePower';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
-import { followedInto, inOwnHouse } from '../game/home';
+import { atTable, followedInto, inOwnHouse, sharesHome, showCarriedGear, visiting } from '../game/home';
+import { homePeerLeft } from './homeVisits';
 import { hostSync, stopSync, onWorld, onGuestControl, sendWorld, playWorld, onGuestHits, takeHits, foesAsked, foesTold, setToHost, type HitReport, type SpawnEvent, type WorldMessage } from './sync';
 import { Playout, Smoother, Timeline, Track, type Pose } from './timeline';
 import { portraitOf, receivePortrait } from './portraits';
@@ -110,6 +111,9 @@ interface Peer {
   id: string; slot: number; player: Player | null; look: Look | null; inRun: boolean;
   /** the village's house it stands in (its room's index in `ROOM_IDS` + 1), 0 the village itself */
   room: number;
+  visiting?: string;
+  planning?: boolean;
+  emptyHands?: Player;
   /** its player's name tag (net/nameTag) */
   tag: string;
   /** the colour its hero wears (net/heroColour: the host gave it) */
@@ -446,6 +450,7 @@ export function leaveRoom(): void {
   clearChat();
   for (const peer of session.peers.values()) dropPlayer(peer);
   session.peers.clear();
+  homePeerLeft();
   roomColours.clear();
   pendingColour = null;
   syncReadying();
@@ -928,6 +933,7 @@ function onLook(from: string, look: Look): void {
   // (a look not made here yet keeps the copy he has, in the look it's built in, till it's made: `restyleWhenMade`)
   if (peer.player && peer.player.cls.id === look.cls && peer.player.heroLook.preset === buildableLook(look.cls, hl).preset) {
     peer.player.recomputeStats(look.eq);
+    if (peer.emptyHands === peer.player) showCarriedGear(peer.player, false);
     receivePortrait(peer.player, look.av ?? null);
     if (peer.player.heroLook.hair !== hl.hair) peer.player.setHair(hl.hair);
     if (peer.player.heroLook.preset !== hl.preset) restyleWhenMade(peer, hl);
@@ -961,6 +967,9 @@ function reportedVelocity(p: Player): [number, number] {
  *  the slot of the partner it raises (`rs`, none: raising nobody), its energy's share and its life, and how far it's sat on a seat (`entities/sitting.ts`: its
  *  share, its hips' height and its feet's way ahead, m). */
 interface StateMsg {
+  /** Only visitors name the owner. */
+  home?: string;
+  table?: 1;
   t: number; x: number; z: number; vx: number; vz: number; f: number; ax: number; az: number; run: 0 | 1; rs?: number;
   e: number; l: number; av?: string | null; rm?: number; sw: number; sh: number; sf: number; sb: number; sa: number;
   /** the warrior's Frenzy stacks (combat/frenzy.ts), for its look on the partners' screens; none: 0 */
@@ -991,11 +1000,18 @@ function onState(from: string, m: StateMsg, at: number): void {
   readingHeard(peer.player, m.rd);
   // (gone into a house or out of one: its place in the other frame, never a slide across from the last)
   const room = m.rm ?? 0;
-  if (room !== peer.room) {
+  const home = inOwnHouse(room) && typeof m.home === 'string' ? m.home : undefined;
+  const planning = inOwnHouse(room) && m.table === 1;
+  if (room !== peer.room || home !== peer.visiting) {
+    peer.visiting = home;
     peer.room = room;
     peer.track = new Track();
     peer.smooth = new Smoother();
     syncAway();
+  }
+  if (planning !== peer.planning) {
+    peer.planning = planning;
+    syncTable(peer, peer.player);
   }
   peer.track.add(m.t, { x: m.x, z: m.z, vx: m.vx, vz: m.vz, f: m.f }, m);
   const inRun = m.run === 1;
@@ -1169,6 +1185,7 @@ function peerLeft(id: string, heir = ''): void {
   tradePeerLeft(id);
   dropPlayer(peer);
   session.peers.delete(id);
+  homePeerLeft(id);
   if (role.current === 'host') {
     G.arena.rooms?.tavern.tavern?.()?.guestLeft(id);
     publishColours();
@@ -1265,6 +1282,13 @@ export function holdPlacesIgnored(on: boolean): void {
   syncAway();
 }
 
+function syncTable(peer: Peer, p: Player): void {
+  const planning = !p.away && peer.planning && G.mode === 'menu';
+  if (!!planning === (peer.emptyHands === p)) return;
+  showCarriedGear(p, !planning);
+  peer.emptyHands = planning ? p : undefined;
+}
+
 /** A partner in the other place (the lobby while we're in a run, or the other way round) isn't shown, and nothing he
  *  does there is played here (`playSession`: his actions are passed over while he's away, a cast begun, held and
  *  ended among them; what was going as he went away is let go by `game/rooms.ts`'s walk-in). */
@@ -1272,10 +1296,14 @@ export function syncAway(): void {
   for (const peer of session.peers.values()) {
     const p = peer.player;
     if (!p) continue;
-    // (and in the lobby, one in another of the village's places: a house's room or the village outside it; or in his
-    // own house, a copy of his own however alike: game/home.ts)
+    // The hall and living room share a scene, but only within one owner's house.
+    const here = roomIndex();
+    const together = inOwnHouse(peer.room)
+      ? inOwnHouse(here) && sharesHome(selfId(), peer.id, peer.visiting ?? '')
+      : peer.room === here;
     p.away = peer.inRun !== (G.mode === 'run')
-      || (G.mode !== 'run' && (peer.room !== roomIndex() || inOwnHouse(peer.room)) && !placesIgnored);
+      || (G.mode !== 'run' && !together && !placesIgnored);
+    syncTable(peer, p);
     p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed && !heldHidden(p));
   }
 }
@@ -1427,6 +1455,8 @@ export function updateSession(dt: number, raising: number): void {
       sw: r2(sat?.w ?? 0), sh: r2(sat?.hip ?? 0), sf: r2(sat?.foot ?? 0), sb: r2(sat?.before ?? 0), sa: r2(sat?.after ?? 0),
       ...(p.frenzy ? { fz: p.frenzy } : {}),
       ...(awayToSay() ? { afk: 1 as const } : {}),
+      ...(visiting ? { home: visiting } : {}),
+      ...(atTable(p) ? { table: 1 as const } : {}),
       ...readingSaid(),
       ...(p.lift > 0.01 ? { hl: r2(p.lift) } : {}),
       ...(watchingRun() ? { wt: 1 as const } : {}),

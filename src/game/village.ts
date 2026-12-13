@@ -36,6 +36,7 @@ import { showStanding, standHeroes } from './hall';
 import { dropNameAt } from './groundItems';
 import { leaveSeatsTo, useWhileSatBy } from '../entities/sitting';
 import { clickTaken, keyTaken, objectsAimedBy, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
+import { invitations, visiting } from './home';
 import { aimScore, type Upright } from './useAim';
 import type { Seat } from '../world/seats';
 import { isWarm } from './warm';
@@ -92,7 +93,8 @@ const OBJECTS: readonly VillageObject[] = [...VILLAGE_OBJECTS, ...HOUSE_OBJECTS,
 const DOORS = HOUSE_OBJECTS.filter((o) => o.use === 'enter' || o.use === 'leave');
 /** Whether `o` stands where the hero is: in the room he's in (or the other room of its house, one scene with it,
  *  seen through the doorway), or in the village with him. */
-const here = (o: VillageObject): boolean => sameScene(o.room ?? null, G.arena?.room ?? null) && !o.away?.();
+const here = (o: VillageObject): boolean => sameScene(o.room ?? null, G.arena?.room ?? null) && !o.away?.()
+  && !(visiting && (o.use === 'curioSpot' || o.use === 'curios' || o.use === 'stash' || o.use === 'chronicle'));
 /** the object the hero is near (the one E uses), the pointer's (top view), the one he's walking to use, and the one
  *  whose panel or card is open */
 let near: VillageObject | null = null, pointed: VillageObject | null = null, going: VillageObject | null = null;
@@ -113,7 +115,10 @@ export function setHoldToUse(seconds: number): void {
 /** the steps the prompt's fill is painted in (painted again only as it passes one: ui/overlay) */
 const HOLD_STEPS = 24;
 /** Whether `o` is used by holding (a house's door, in or out), not a press. */
-export const usedByHolding = (o: VillageObject): boolean => o.use === 'enter' || o.use === 'leave';
+export const usedByHolding = (o: VillageObject): boolean =>
+  (o.use === 'enter' && !offersHomes(o)) || o.use === 'leave';
+export const offersHomes = (o: VillageObject): boolean =>
+  o.use === 'enter' && o.into === 'records' && invitations.size > 0;
 /** the door being held (E or the touch Use button) and for how long (s); whether the touch Use button is held */
 let heldOn: VillageObject | null = null, held = 0, touchHeld = false;
 /** the door a click or a tap is held on (pressed on it and not let go yet), and that press's pointer: held within
@@ -200,6 +205,9 @@ export function initVillage(h: VillageHooks): void {
   });
   objectsAimedBy(() => {
     const o = hooks.active() ? nearest() : null;
+    // Heroes can be standing together on the threshold. Keep E / touch Use
+    // on the chooser there, even if Inspect was previously aimed at a partner.
+    if (o && offersHomes(o)) return -Infinity;
     return o ? aimScore(columnOf(o)) : Infinity;
   });
   for (const o of OBJECTS) {

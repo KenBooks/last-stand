@@ -16,11 +16,12 @@ import { backToWarTable } from '../../../src/game/rooms';
 import { useOf } from '../../../src/game/villageUses';
 import { showVillageCard, villageCardOf } from '../../../src/ui/villageCard';
 import { carriedParts } from './tableFlight';
+import { visitStep, type VisitStep } from './homeVisits';
 
 /** Steps driven together by the lab's existing co-op link. */
 export interface TrainingStep {
   step: 'prepare' | 'lobby' | 'fight' | 'spawn' | 'repeat' | 'leave' | 'finished' | 'canary'
-    | 'choose' | 'finish' | 'result' | 'retry' | 'again'
+    | 'choose' | 'finish' | 'result' | 'retry' | 'again' | VisitStep
     | 'home' | 'host-plan' | 'guest-plan' | 'host-close' | 'guest-close' | 'restored';
   host?: boolean;
 }
@@ -31,6 +32,7 @@ const element = (selector: string): HTMLElement => document.querySelector<HTMLEl
 
 /** Inspect real lobby controls and each peer's damage/reward path, without replacing the transport. */
 export async function trainingCoop(lab: Lab, command: TrainingStep): Promise<Report> {
+  if (command.step.startsWith('visit-')) return visitStep(lab, command.step as VisitStep, !!command.host);
   const problems: string[] = [];
   const check = (condition: boolean, message: string): void => {
     if (!condition) problems.push(message);

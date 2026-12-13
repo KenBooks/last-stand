@@ -26,6 +26,7 @@ export const COOP_ROOM_CANARY = {
 
 let saved: {
   status: typeof session.status;
+  hostId: string;
   code: string;
   tag: string;
   slot: number;
@@ -41,6 +42,8 @@ function mockPartner(slot: number, tag: string, clsId: string, colour: string, b
     cls,
     colour,
     portrait: null,
+    // Changing a Homestead invitation refreshes each partner's visibility.
+    show() {},
   } as unknown as Player;
   const id = `lab-peer-${slot}`;
   return {
@@ -68,6 +71,7 @@ export async function openCoopRoom(lab: Lab, touch = false): Promise<void> {
   }
   saved = {
     status: session.status,
+    hostId: session.hostId,
     code: session.code,
     tag: session.tag,
     slot: G.player.slot,
@@ -80,6 +84,7 @@ export async function openCoopRoom(lab: Lab, touch = false): Promise<void> {
   G.player.slot = 1;
   session.peers.clear();
   const host = mockPartner(0, 'Neolisk', 'mage', 'purple', 12);
+  session.hostId = host.id;
   const third = mockPartner(2, 'LongPartnerTag16', 'warrior', 'gold', 24);
   (session.peers as Map<string, unknown>).set(host.id, host.peer);
   (session.peers as Map<string, unknown>).set(third.id, third.peer);
@@ -92,6 +97,7 @@ export function closeCoopRoom(): void {
   session.peers.clear();
   if (saved) {
     session.status = saved.status;
+    session.hostId = saved.hostId;
     session.code = saved.code;
     session.tag = saved.tag;
     session.max = saved.max;
@@ -99,6 +105,7 @@ export function closeCoopRoom(): void {
     saved = null;
   }
   openCoop(false);
+  renderCoop(); // Restore the lobby's room bar as well as the dialog.
 }
 
 function overlaps(a: DOMRect, b: DOMRect, slop = 0.5): boolean {
@@ -133,6 +140,10 @@ function measureRoom(state: string, touch: boolean): Found {
     const mark = card.querySelector<HTMLElement>('.coop-card-mark');
     const host = drawnBox(card.querySelector<HTMLElement>('.coop-card-host'));
     const trade = drawnBox(card.querySelector<HTMLElement>('.coop-trade'));
+    const guests = drawnBox(card.querySelector<HTMLElement>('.coop-guests'));
+    if (card.classList.contains('own') && (!guests || guests.width <= 0 || guests.height < (touch ? MIN_TOUCH_PX : 1))) {
+      problems.push(`${state}: Guests is missing or too small`);
+    }
     if (stats && stats.width > 0) statBoxes.push(stats);
     const cols: [string, DOMRect][] = [];
     if (face) cols.push(['face', face]);

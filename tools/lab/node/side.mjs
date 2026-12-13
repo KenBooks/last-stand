@@ -432,15 +432,17 @@ async function composeOf(page, text) {
   await devtools.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
 }
 
-/** The DevTools protocol's fields for the key whose code is `code`: a letter's (`KeyW`), or a named key's. */
+/** DevTools fields for a letter, a top-row digit or a named key. */
 function keyFields(code) {
   const letter = /^Key([A-Z])$/.exec(code);
   if (letter) {
     const upper = letter[1];
     return { code, key: upper.toLowerCase(), windowsVirtualKeyCode: upper.charCodeAt(0) };
   }
+  const digit = /^Digit([0-9])$/.exec(code);
+  if (digit) return { code, key: digit[1], windowsVirtualKeyCode: digit[1].charCodeAt(0) };
   const named = NAMED_KEYS[code];
-  if (!named) throw new Error(`lab: press: no key ${code} (a letter's code, KeyW, or ${Object.keys(NAMED_KEYS)})`);
+  if (!named) throw new Error(`lab: press: no key ${code} (KeyW, Digit1 or ${Object.keys(NAMED_KEYS)})`);
   return { code, ...named };
 }
 

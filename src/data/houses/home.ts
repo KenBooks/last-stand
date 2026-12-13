@@ -2,8 +2,8 @@
 // in a wing behind the house of records, one room with the records room, open wall to wall (`within`: from
 // Kenneth, "House of records should now be personal house instead, keep trophies there, everything, stats, do the
 // loft thing too", "maybe have a separate room for records... same building, expand it a bit"; the cottage across
-// from the tavern it stood in before is empty again). Every hero of the slot shares it; each player who goes in is in
-// a copy of his own, alone, a partner's never shown (game/home.ts). Read by data/houses.ts with every other house's
+// from the tavern it stood in before is empty again). Every hero of the slot shares it. In co-op only invited
+// visitors share the owner's scene (game/home.ts). Read by data/houses.ts with every other house's
 // file in this folder.
 import type { House } from '../houses';
 import { arrangeObject, displaySpotObjects, HOME_LOFT } from '../decor';

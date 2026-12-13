@@ -68,7 +68,8 @@ import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to re
 import { HOME_CHEST } from './data/houses/home';
 import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { inOwnHouseRoom } from './game/home';
-import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
+import { closeHomestead, homesteadOpen, showHomestead } from './ui/screens/homestead/homestead';
+import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, offersHomes, holdUse, holdShare } from './game/village';
 import { updateChallengeVeil } from './ui/challengeVeil';
 import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
@@ -628,6 +629,7 @@ function spawnDummies() {
 // --- the village ------------------------------------------------------------------
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
+  !homesteadOpen() &&
   revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass()
   && G.arena.place === 'village';
 
@@ -678,7 +680,14 @@ villageUse('coop', { use() { openCoop(true); }, leave() { openCoop(false); }, sh
 villageUse('chronicle', cardUse((o) => { openPanels(null); showVillageCard(o); }));
 villageUse('pvp', cardUse((o) => { openPanels(null); showVillageCard(o); }));
 villageUse('help', { use() { showHelp(true); completeStep('notice'); }, leave() { hideHelp(); }, shows: () => helpOpen() });
-villageUse('enter', { use(o) { clearForUse(); if (o.into) enterRoom(o.into); }, shows: () => false });
+villageUse('enter', {
+  use(o) {
+    clearForUse();
+    if (offersHomes(o)) showHomestead('door');
+    else if (o.into) enterRoom(o.into);
+  },
+  shows: () => false,
+});
 villageUse('leave', { use() { clearForUse(); leaveRoom(); }, shows: () => false });
 villageUse('records', cardUse((o) => { openPanels(null); writeRecords(); showVillageCard(o); }));
 villageUse('guide', { use() { clearForUse(); showGuide(); }, shows: () => guideOpen() });
@@ -1330,6 +1339,11 @@ function handleGlobalKeys() {
   if (savesOpen()) { if (wasPressed('escape')) savesBack(); return; }
   // (the guide takes the keys while it's up: Esc or G puts it away, over the pause menu it came over)
   if (guideOpen()) { if (wasPressed('escape') || wasPressed('g')) closeGuide(); return; }
+  if (homesteadOpen()) {
+    if (wasPressed('escape')) closeHomestead();
+    else dialogKeys();
+    return;
+  }
   // (G opens it anywhere but over the hero selection screen, and a run's end, whose summary has no pause)
   if (wasPressed('g') && !heroSelectOpen() && !(G.mode === 'run' && G.run && !G.player.inRun)) { showGuide(); return; }
   // Escape reaches Settings before a first hero is chosen too; pause keeps the hall and its selection underneath.

@@ -16,6 +16,7 @@ import { READYING } from './readying';
 import { listRooms, serverUp, SERVER_DOWN, type RoomListing } from '../net/transport';
 import { BIOMES, BIOME_IDS, type BiomeId } from '../data/biomes';
 import { CLASSES } from '../data/classes/index';
+import { showHomestead } from './screens/homestead/homestead';
 import { isCoop } from '../net/role';
 import { cleanTag, sameTag, savedTag, tagProblem, TAG_MAX } from '../net/nameTag';
 import { anchorLabel, removeLabel, onLayout, onScreenOrEdge } from './floaters';
@@ -32,7 +33,8 @@ import { sfx } from '../core/audio';
 import { lookFacing, viewSettled } from '../core/renderer';
 import { reportLinks, bindReportLinks } from './netHud';
 import { bindColourPicker, colourPickerHtml } from './colourPicker';
-import { portraitPickerHtml, bindPortraitPicker, portraitHtml, syncPortrait } from './portraitPicker';
+import { portraitPickerHtml, bindPortraitPicker, syncPortrait } from './portraitPicker';
+import { faceHtml, steelTitle } from './coopArt';
 import { heroColour } from '../data/heroColours';
 import type { Player } from '../entities/player';
 import { pointedDowned, raisedBy, raises } from '../game/revive';
@@ -404,7 +406,8 @@ export const typingWouldBeLost = (): boolean => {
 };
 
 /** The dialog's title and, beside it, its tabs or its room (one row: the owner's "more compact... a single line"). */
-const headHtml = (beside: string): string => `<div class="coop-head"><h2 class="coop-title">Play together</h2>${beside}</div>`;
+const headHtml = (beside: string): string => `<div class="coop-head"><h2 class="coop-title" aria-label="Play together">
+  <span class="coop-crest" aria-hidden="true"></span>${steelTitle('Play together')}</h2>${beside}</div>`;
 /** The dialog's foot in one row: its own controls first, the network log's line, then `after` and Close. */
 const footHtml = (first: string, after = '', cls = '', attrs = ''): string =>
   `<div class="coop-foot coop-choice${cls}"${attrs}>${first}${reportLinks()}${after}<span class="coop-close-slot"></span></div>`;
@@ -442,11 +445,13 @@ function partyCardHtml(p: Player | null): string {
   const look = lookOf(p);
   const best = bestOf(look);
   const host = hostsRoom(p) ? '<span class="coop-card-host" title="Host">Host</span>' : '';
-  return `<li class="coop-card${p.local ? ' own' : ''}"><span class="coop-card-face">${portraitHtml(p)}</span>
+  const home = p.local && session.peers.size && G.mode === 'menu'
+    ? '<button class="btn primary coop-guests" title="Invite players to your Homestead">Guests</button>' : '';
+  return `<li class="coop-card${p.local ? ' own' : ''}">${faceHtml(p, true)}
     <span class="coop-card-who"><b><span class="coop-dot"${dotColour(p)}></span><span class="coop-card-name">${esc(nameOf(p))}</span></b>
       <small${accent ? ` style="color:${accent}"` : ''}>${esc(p.cls.name)}</small></span>
     <span class="coop-card-stats">${statHtml(String(gearLevel(look)), 'Gear level', 'Gear')}${statHtml(best === null ? '–' : String(best), 'Best wave', 'Best')}</span>
-    <span class="coop-card-mark">${host}${tradeButton(p)}</span></li>`;
+    <span class="coop-card-mark">${host}${home}${tradeButton(p)}</span></li>`;
 }
 
 function renderBody(body: HTMLElement): void {
@@ -479,6 +484,7 @@ function renderBody(body: HTMLElement): void {
           <ul class="coop-list">${players.map(partyCardHtml).join('')}</ul>
           <p class="coop-intro">${s === 'hosting' ? 'You pick the battleground and start the run; your friends come along.' : 'The host picks the battleground and starts the run.'}
             After each wave everyone decides: bank and leave, or continue together.</p>
+          <div class="coop-camp" aria-hidden="true"></div>
         </section>
         <aside class="coop-pane coop-hero">${colourPickerHtml(true)}${portraitPickerHtml()}${roomFriendsHtml()}</aside>
       </div>
@@ -494,6 +500,8 @@ function renderBody(body: HTMLElement): void {
   bindReportLinks(body);
   bindFriends(body);
   $('#btn-coop-leave', body).onclick = () => { sfx.click(); leaveRoom(); };
+  const home = body.querySelector<HTMLButtonElement>('.coop-guests');
+  if (home) home.onclick = () => { sfx.click(); openCoop(false); showHomestead('guests'); };
   body.querySelectorAll<HTMLButtonElement>('.coop-trade').forEach((b) => {
     b.onclick = () => {
       const id = b.dataset.peer!;
@@ -600,16 +608,16 @@ function fireSliderHtml(id: string, name: string, means: string, range: { least:
 
 /** The create page: what kind of room, its name, its password, how many it holds, and Open the room. */
 function createHtml(open: boolean, tag: string): string {
-  const kinds = KINDS.map((k) => `<button class="coop-kind${form.kind === k.kind ? ' on' : ''}" data-kind="${k.kind}" role="radio" aria-checked="${form.kind === k.kind}">
+  const kinds = KINDS.map((k) => `<button class="tab coop-kind${form.kind === k.kind ? ' on active' : ''}" data-kind="${k.kind}" role="radio" aria-checked="${form.kind === k.kind}">
       <b>${k.label}</b><small>${k.says}</small></button>`).join('');
-  const sizes = [2, 3, 4].map((n) => `<button class="coop-size${form.max === n ? ' on' : ''}" data-max="${n}" role="radio" aria-checked="${form.max === n}">${n}</button>`).join('');
-  return `<div class="coop-kinds" role="radiogroup" aria-label="Kind of room">${kinds}</div>
+  const sizes = [2, 3, 4].map((n) => `<button class="tab coop-size${form.max === n ? ' on active' : ''}" data-max="${n}" role="radio" aria-checked="${form.max === n}">${n}</button>`).join('');
+  return `<div class="coop-kinds tabs" role="radiogroup" aria-label="Kind of room">${kinds}</div>
     <label class="coop-field"><span>Room name</span>
       <input id="coop-room-name" maxlength="${ROOM_NAME_MAX}" placeholder="${esc(tag ? `${tag}'s room` : 'Your room')}" value="${esc(form.name)}" autocomplete="off" spellcheck="false"${open ? '' : ' disabled'}></label>
     ${form.kind === 'password' ? `<label class="coop-field"><span>Password</span>
       <input id="coop-room-password" type="password" maxlength="64" placeholder="What your friends type to join" value="${esc(form.password)}" autocomplete="new-password"${open ? '' : ' disabled'}></label>
       <p class="coop-pass-note hidden" role="alert"></p>` : ''}
-    <div class="coop-sizes-row"><span>Players</span><div class="coop-sizes" role="radiogroup" aria-label="Players">${sizes}</div>
+    <div class="coop-sizes-row"><span>Players</span><div class="coop-sizes tabs" role="radiogroup" aria-label="Players">${sizes}</div>
       <span class="coop-checks"><label class="coop-check"><input type="checkbox" id="coop-room-friends"${form.friends ? ' checked' : ''}${open ? '' : ' disabled'}> Friends can see and join it</label>
       <label class="coop-check"><input type="checkbox" id="coop-room-server"${form.server ? ' checked' : ''}${open ? '' : ' disabled'}> Dedicated server</label></span></div>
     <div class="coop-fires">
@@ -621,7 +629,8 @@ function createHtml(open: boolean, tag: string): string {
       : 'Listed for anyone, but only those with the password can join.'}
       <span class="coop-server-why${form.server ? '' : ' off'}">Its fights run on our server, so one slow game slows no one
       else; if it's busy, your game runs them.</span></p>
-    <button class="btn primary${pressed === 'host' ? ' pressed' : ''}" id="btn-coop-host"${open ? '' : ' disabled'}>${pressed === 'host' ? 'Opening a room…' : 'Open the room'}</button>`;
+    <button class="btn primary${pressed === 'host' ? ' pressed' : ''}" id="btn-coop-host"${open ? '' : ' disabled'}>${pressed === 'host' ? 'Opening a room…' : 'Open the room'}</button>
+    <div class="coop-camp" aria-hidden="true"></div>`;
 }
 
 /** The dialog's status line over its pages: the server's state, the press waiting, or what went wrong (a password
