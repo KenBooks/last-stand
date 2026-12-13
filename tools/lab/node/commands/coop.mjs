@@ -29,7 +29,7 @@ export default {
       choices: [
         'walk', 'foes', 'shoot', 'evade', 'dodge', 'down', 'down-host', 'blink', 'staffs', 'rush', 'strike', 'throws', 'wave', 'ping',
         'down-touch',
-        'chat', 'chat-keys', 'afk', 'colours', 'floor-pick', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats',
+        'chat', 'chat-keys', 'afk', 'colours', 'floor-pick', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'outline', 'seats',
         'duel-spawns',
         'trade', 'looks', 'wall',
         'inspect',
@@ -46,10 +46,11 @@ export default {
         'hitches', 'slow',
         'watch-join',
         'wave-down',
-        'swarm',
+        'swarm', 'outline-battle',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
+        + 'outline-battle alone (the partner through a swarm, with the outline on and off), '
         + 'down, down-host (the host down, the guest raising it), '
         + 'down-touch (the host raising the guest on a touch screen, a finger held on the drawn revive button; its '
         + 'canary the button let go before every frame), blink (a mage), rush and strike (a warrior), throws, rootmother (her branches and vines at the '

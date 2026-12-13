@@ -15,6 +15,7 @@ import { stagCanaryLines } from './coopStag.mjs';
 import { touchReviveCanaryLines } from './coopTouchRevive.mjs';
 import { firstRunsEnd, floorInHall, lobbyTurns, watchedRun } from './coopEnd.mjs';
 import { partnerInHouse } from './coopHouses.mjs';
+import { partnerInBattle, partnerOutlined } from './coopOutline.mjs';
 import { choirTogether } from './coopChoir.mjs';
 import { partnerOnSeat } from './coopSeats.mjs';
 import { partnerThroughWall } from './coopWallTouch.mjs';
@@ -836,8 +837,8 @@ const SLOW_GUEST_CANARY = 'the host\'s wave came while the guest readied the run
 export async function runCoop(side, options) {
   const { scenarios, ping = DEFAULT_PING, jitter = DEFAULT_JITTER, pictures = false, party = 2, canary } = options;
   const hiddenHost = scenarios?.includes('hidden-host');
-  const swarm = scenarios?.includes('swarm');
-  if (swarm && (scenarios.length !== 1 || party !== 2)) throw labError('coop: swarm runs alone, on a pair');
+  const swarm = scenarios?.find((name) => name === 'swarm' || name === 'outline-battle');
+  if (swarm && (scenarios.length !== 1 || party !== 2)) throw labError(`coop: ${swarm} runs alone, on a pair`);
   const duelDamage = scenarios?.includes('duel-damage');
   if (scenarios?.includes('colours') && scenarios.length !== 1) {
     throw labError('coop: colours runs alone, without combat');
@@ -846,6 +847,7 @@ export async function runCoop(side, options) {
   if (duelDamage && (scenarios.length !== 1 || party !== 2)) {
     throw labError('coop: duel-damage runs alone, on a pair');
   }
+  if (scenarios?.includes('outline') && scenarios.length !== 1) throw labError('coop: outline runs alone');
   if (scenarios?.includes('houses') && scenarios.length !== 1) throw labError('coop: houses runs alone');
   if (scenarios?.includes('seats') && scenarios.length !== 1) throw labError('coop: seats runs alone');
   if (scenarios?.includes('inspect') && (scenarios.length !== 1 || party !== 2)) {
@@ -966,6 +968,12 @@ export async function runCoop(side, options) {
       problems.push(...await partnerInHouse(pair, callPage, lines, { tags: PARTY_TAGS, canary, pictures }));
       return { text: lines.join('\n'), problems };
     }
+    if (scenarios?.length === 1 && scenarios[0] === 'outline') {
+      // (in the village, no run: a partner hidden behind a prop is outlined, node/coopOutline.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await partnerOutlined(pair, callPage, lines, { canary, pictures }));
+      return { text: lines.join('\n'), problems };
+    }
     if (scenarios?.length === 1 && scenarios[0] === 'seats') {
       // (in the village, no run: a seat a partner sits on, node/coopSeats.mjs)
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
@@ -1001,7 +1009,8 @@ export async function runCoop(side, options) {
       await pair.until((host, guest) => host.mode === 'run' && guest.mode === 'run', START_FRAMES,
         'the swarm pair never entered the run');
       try {
-        problems.push(...await swarmTogether(pair, lines, { experimental: side.isRepo, canary, pictures }));
+        const fight = swarm === 'outline-battle' ? partnerInBattle : swarmTogether;
+        problems.push(...await fight(pair, lines, { experimental: side.isRepo, canary, pictures }));
       } finally {
         await Promise.all(pair.pages.map((page) => callPage(page, 'coopSwarmRestore')));
       }
