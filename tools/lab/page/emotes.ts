@@ -36,7 +36,7 @@ const TURN_MOST = 14;
 /** the joints judged for ranges and turns */
 const JUDGED = /shoulder|elbow|wrist|forearm|spine|neck/;
 const ARM_JOINTS = ['shoulderL', 'elbowL', 'shoulderR', 'elbowR', 'spine', 'chest', 'neck', 'head'] as const;
-const PICTURE_VIEWS: ViewName[] = ['front', 'third'];
+const PICTURE_VIEWS: ViewName[] = ['front', 'right', 'third'];
 const PICTURE_AT = [0.6, 1.4];
 
 const _a = new Vec3(), _b = new Vec3(), _c = new Vec3();
@@ -55,7 +55,8 @@ function plant(lab: Lab, kind: 'elbow' | 'chest' | 'snap'): () => void {
   else if (kind === 'snap') joint.rotateZ(1.2);
   else {
     // (the arm swung forward and across: its forearm driven in through his chest)
-    joint.rotateX(1.5);
+    const centre = new Vec3(0, j.P.torsoL * 0.12, 0);
+    joint.quaternion.setFromUnitVectors(new Vec3(0, -1, 0), centre.sub(joint.position).normalize());
   }
   j.root.updateMatrixWorld(true);
   return () => {
@@ -115,7 +116,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
         const at = (frame + 1) / FPS;
         if (at > 1.2 && at < 1.3) reachedWhy = reached(lab, e.id);
         if (options.pictures && PICTURE_AT.some((t) => Math.abs(at - t) < 0.5 / FPS)) {
-          moments.push(lab.picture(`${e.id} ${at.toFixed(1)}s`, PICTURE_VIEWS, [], { focus: 'chest', distance: 3.4 }));
+          moments.push(lab.picture(`${e.id} ${at.toFixed(1)}s`, PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
         }
       }
       lines.push(`${e.id}: range ${worst.range.toFixed(1)} deg past${worst.name ? ` (${worst.name})` : ''}, `
@@ -127,7 +128,38 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       if (reachedWhy && reachedWhy !== 'never read') problems.push(`${e.id}: ${reachedWhy}`);
       if (e.lasts === undefined) stopEmote();
     }
+    if (wanted.some((e) => e.id === 'cheer')) {
+      stopEmote();
+      await lab.step(40);
+      playEmote('cheer');
+      await lab.step(60);
+      const raised = () => reached(lab, 'cheer') === null;
+      const first = raised();
+      playEmote('cheer');
+      await lab.step(21);
+      const lowered = !raised();
+      await lab.step(60);
+      if (!first || !lowered || !raised()) problems.push('cheer: the second cheer did not lower and raise the hands again');
+      else lines.push('cheer repeated: hands up, down and up again');
+    }
     if (options.canary) problems.push(...await canary(lab));
+    if (!options.emotes || options.emotes.includes('sit')) {
+      stopEmote();
+      await lab.step(40);
+      const sit = lab.player.sitting;
+      lab.player.sits = true;
+      const began = playEmote('sit');
+      await lab.step(160);
+      if (!began || !sit.placed || sit.staged) problems.push('sit: never settled on the floor');
+      else {
+        lines.push('sit: settled on the floor');
+        if (options.pictures) moments.push(lab.picture('sit', PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
+      }
+      await lab.step(1, () => ({ keys: ['w'] }));
+      await lab.step(160);
+      if (sit.under) problems.push('sit: still seated after moving');
+      lab.player.sits = false;
+    }
   } finally {
     stopEmote();
     G.mode = mode;

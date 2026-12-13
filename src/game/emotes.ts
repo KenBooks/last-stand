@@ -21,7 +21,7 @@ import type { Player } from '../entities/player';
 
 /** A hero's emote under way: which, how long it has played (s), how far his arms are in it (0 to 1), whether it's
  *  going (his arms easing back out), and whether his weapon was put away for it. */
-interface Playing { id: EmoteId; t: number; w: number; ending: boolean; putAway: boolean }
+interface Playing { id: EmoteId; t: number; w: number; ending: boolean; putAway: boolean; next?: EmoteId }
 
 /** every hero playing an emote on this game: its own and its partners' copies */
 const playing = new Map<Player, Playing>();
@@ -40,7 +40,7 @@ export const emoteFree = (_id: EmoteId): boolean => emotesHere() && !G.player.si
 /** Hero `p's emote now (a partner's copy too), if one plays and isn't easing out. */
 export function emotePlayingOf(p: Player): EmoteId | null {
   const e = playing.get(p);
-  return e && !e.ending ? e.id : null;
+  return e && !e.ending ? e.next ?? e.id : null;
 }
 
 /** Hero `p's emote ended at once, nobody told (a harness's: a partner's copy let go as if its word never came). */
@@ -48,8 +48,7 @@ export const dropEmoteOf = (p: Player): void => endEmote(p, false, true);
 
 /** The local hero's emote now, if one plays (not one easing out). */
 export function emotePlaying(): EmoteId | null {
-  const e = G.player ? playing.get(G.player) : undefined;
-  return e && !e.ending ? e.id : null;
+  return G.player ? emotePlayingOf(G.player) : null;
 }
 
 /** The local hero plays emote `id` (the list's pick): told to the party. Returns whether it began. */
@@ -70,11 +69,16 @@ export function stopEmote(): void {
   if (G.player) endEmote(G.player, true);
 }
 
-/** Hero `p` begins emote `id` (one he plays already gives way to it at once). */
+/** Lower the arms before the next gesture, even for a repeat. Resetting the clock at full weight
+ *  left Cheer looking unchanged and snapped between different gestures. Keep the gear stowed. */
 function begin(p: Player, id: EmoteId): void {
   const was = playing.get(p);
-  const putAway = was?.putAway ?? putWeaponAway(p);
-  playing.set(p, { id, t: 0, w: was ? was.w : 0, ending: false, putAway });
+  if (was) {
+    was.next = id;
+    was.ending = false;
+    return;
+  }
+  playing.set(p, { id, t: 0, w: 0, ending: false, putAway: putWeaponAway(p) });
 }
 
 /** Hero `p`'s emote ended: eased out, or at once (`now`: his weapon back with no wait); `tell`: his own, the party told. */
@@ -83,6 +87,7 @@ function endEmote(p: Player, tell: boolean, now = false): void {
   if (!e) return;
   if (tell && p.local && !e.ending) sendTavern({ t: 'emote', e: '' });
   e.ending = true;
+  e.next = undefined;
   if (now) done(p, e);
 }
 
@@ -122,8 +127,13 @@ function step(p: Player, e: Playing, dt: number): void {
   const sits = p.local ? p.sitting.under : p.remote.sit.w > 0 || p.remote.sit.before > 0;
   if (sits || (p.local && !emotesHere())) { endEmote(p, true, true); return; }
   const lasts = emoteOf(e.id)?.lasts;
-  if (!e.ending && ((lasts && e.t >= lasts) || (p.local ? endsLocal(p, e) : endsPartner(p, e)))) endEmote(p, true);
-  e.w = Math.max(0, Math.min(1, e.w + (e.ending ? -dt : dt) / EMOTE.ease));
+  if (!e.ending && ((!e.next && lasts && e.t >= lasts) || (p.local ? endsLocal(p, e) : endsPartner(p, e)))) endEmote(p, true);
+  e.w = Math.max(0, Math.min(1, e.w + (e.ending || e.next ? -dt : dt) / EMOTE.ease));
+  if (e.next && e.w === 0) {
+    e.id = e.next;
+    e.next = undefined;
+    e.t = 0;
+  }
   if (e.ending && e.w <= 0) done(p, e);
 }
 

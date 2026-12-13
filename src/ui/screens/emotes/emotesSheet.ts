@@ -1,13 +1,6 @@
-// The emotes drawn by the engine (ui/kit's sheet; #973), rule for rule from `_emotes.scss`: the wheel held X opens, a
-// dimmed screen under a ring of five round slices (a figure in the emote's pose and its word, its number over it) round
-// a hub that names the one aimed at; the one aimed at lit, the one playing ringed in the accent, one not to be played
-// now faded and taking no press. And on touch the round button that opens it, in the corner's column down the left
-// edge, under the chat's button where that shows and in its place where it doesn't. Both are `emotes.ts`'s markup,
-// written and listened to there. The wheel's sizes are px of the lobby's scale, shrunk to fit a short screen; the round
-// button's are the touch controls' (the chat's, `chatPanels.ts`).
-import { EMOTES } from '../../../data/emotes';
+// The wheel and its touch opener, drawn by the engine. The brass dial is a cached kit picture.
 import { accent } from '../../diagFrame';
-import { ACCENT, FRAME, alpha } from '../../kit/theme';
+import { HUB_SHARE, sliceAngle, wheelArt } from './wheelArt';
 import { easeOut } from '../../kit/motion';
 import { Panel, layer } from '../../kit/panel';
 import { SheetTree, type Sheet } from '../../kit/sheet';
@@ -17,7 +10,7 @@ import { uiScales } from '../../scale';
 const EMOTES_LAYER = 39;
 const GOLD = '#ffe7b0';
 /** the wheel's side (px), at most, and the share of the shorter side of the screen it takes at most */
-const WHEEL = 340;
+const WHEEL = 412;
 const SCREEN_SHARE = 0.86;
 /** the round button: its side, and the chat button's top and its own gap under it (px of the touch controls), and
  *  its left (css px): the chat's, `chatPanels.ts` */
@@ -30,20 +23,19 @@ const LEFT_CSS = 10;
 export const wheelSide = (): number =>
   Math.min(WHEEL, (SCREEN_SHARE * Math.min(innerWidth, innerHeight)) / (uiScales.ui || 1));
 
-/** The slice at `index` as the wheel's ring has it: its middle's angle (rad, the first at the top, clockwise). */
-export const sliceAngle = (index: number): number => (index / EMOTES.length) * Math.PI * 2 - Math.PI / 2;
+/** Pointer distances in CSS pixels, including the lobby's UI scale. */
+export const wheelRadius = (): number => wheelSide() * (uiScales.ui || 1) / 2;
 
-/** A slice's box: round, on the ring at its angle (a share of the wheel's side its size and its distance). */
-function sliceBox(element: Element) {
-  const side = wheelSide(), size = side * 0.27, radius = side * 0.355;
-  const angle = sliceAngle(Number((element as HTMLElement).dataset.i) || 0);
-  return {
-    position: 'absolute' as const,
-    inset: [side / 2 + radius * Math.sin(angle) - size / 2, 'auto', 'auto', side / 2 + radius * Math.cos(angle) - size / 2] as [number, 'auto', 'auto', number],
-    width: size, height: size, direction: 'column' as const, alignItems: 'center' as const, justify: 'center' as const,
-    gap: 1, border: 1,
-  };
+function centred(size: number, i: number, radius: number) {
+  const side = wheelSide(), angle = sliceAngle(i);
+  const x = side / 2 + radius * Math.cos(angle) - size / 2;
+  const y = side / 2 + radius * Math.sin(angle) - size / 2;
+  return { position: 'absolute' as const, inset: [y, 'auto', 'auto', x] as [number, 'auto', 'auto', number],
+    width: size, height: size, direction: 'column' as const, alignItems: 'center' as const, justify: 'center' as const };
 }
+
+const index = (e: Element) => Number((e as HTMLElement).dataset.i);
+const icon = (): number => Math.min(46, wheelSide() * 0.115);
 
 /** The wheel: a dimmed screen, the ring, five slices and the hub, centred over the screen. */
 const WHEEL_SHEET: Sheet = [
@@ -55,38 +47,22 @@ const WHEEL_SHEET: Sheet = [
     inset: [(innerHeight / (uiScales.ui || 1) - wheelSide()) / 2, 'auto', 'auto', (innerWidth / (uiScales.ui || 1) - wheelSide()) / 2],
     width: wheelSide(), height: wheelSide() }),
     enters: { time: 0.16, opacity: 0, shift: [0, 10], curve: easeOut } },
-  { at: '.em-ring', picture: () => [wheelSide(), wheelSide()],
+  { at: '.em-ring', paint: wheelArt,
     box: () => ({ position: 'absolute', inset: 0, width: wheelSide(), height: wheelSide() }) },
-  {
-    at: '.em-slice',
-    flex: true,
-    hits: true,
-    box: sliceBox,
-    look: { fill: 'rgba(18,12,8,.9)', border: alpha(FRAME, 0.7), radius: 80, shadow: { blur: 10, color: 'rgba(0,0,0,.7)' } },
-    text: { face: 'display', weight: 700, size: 13, spacing: 0.4, color: GOLD, align: 'center', whole: true },
-    hover: { look: { fill: 'rgba(52,36,18,.95)', border: ACCENT } },
-  },
-  { at: '.em-slice.pick', look: () => ({ fill: 'rgba(52,36,18,.95)', border: accent(), radius: 80,
-    shadow: { blur: 16, color: 'rgba(240,190,90,.5)' } }) },
-  { at: '.em-slice.on', look: () => ({ fill: 'rgba(18,12,8,.9)', border: accent(), radius: 80 }) },
-  { at: '.em-slice.on.pick', look: () => ({ fill: 'rgba(52,36,18,.95)', border: accent(), radius: 80,
-    shadow: { blur: 16, color: 'rgba(240,190,90,.5)' } }) },
+  { at: '.em-slice', flex: true, hits: true,
+    box: (el) => centred(wheelSide() * 0.22, index(el), wheelSide() * 0.308),
+    text: () => ({ face: 'display', weight: 700, size: Math.min(16, wheelSide() * 0.041), spacing: 0.5,
+      color: GOLD, align: 'center', whole: true }) },
+  { at: '.em-slice.pick', text: { color: '#fffbee' } },
   { at: '.em-slice.off', hits: false, look: { opacity: 0.4 } },
-  { at: '.em-icon', picture: [34, 34], box: { width: 34, height: 34 } },
-  { at: '.em-key', text: { size: 10, color: '#9a8f7c', weight: 400, align: 'center', whole: true },
-    box: { position: 'absolute', inset: [4, 'auto', 'auto', 'auto'] } },
-  {
-    at: '.em-hub',
-    flex: true,
-    box: () => {
-      const side = wheelSide(), size = side * 0.29;
-      return { position: 'absolute', inset: [side / 2 - size / 2, 'auto', 'auto', side / 2 - size / 2], width: size,
-        height: size, direction: 'column', alignItems: 'center', justify: 'center', border: 1, padding: [0, 6] };
-    },
-    look: { fill: 'rgba(10,8,6,.92)', border: alpha(FRAME, 0.5), radius: 80 },
-  },
-  { at: '.em-hub-name', text: { face: 'display', weight: 700, size: 17, color: GOLD, align: 'center', whole: true } },
-  { at: '.em-hub-hint', text: { size: 10, color: '#9a8f7c', align: 'center' } },
+  { at: '.em-icon', picture: () => [icon(), icon()], box: () => ({ width: icon(), height: icon() }) },
+  { at: '.em-key', flex: true,
+    text: () => ({ size: wheelSide() * 0.034, color: GOLD, weight: 700, align: 'center', whole: true }),
+    box: (el) => centred(wheelSide() * 0.058, index(el), wheelSide() * 0.435) },
+  { at: '.em-hub', flex: true, box: () => centred(wheelSide() * HUB_SHARE * 2, 0, 0) },
+  { at: '.em-hub-name', text: () => ({ face: 'display', weight: 700, size: Math.min(22, wheelSide() * 0.055),
+    color: GOLD, align: 'center', whole: true }) },
+  { at: '.em-hub-hint', text: () => ({ size: Math.min(13, wheelSide() * 0.033), color: '#dcc6a0', align: 'center' }) },
 ];
 
 /** Where the round button stands (px of the touch controls): under the chat's while that shows, else in its place. */

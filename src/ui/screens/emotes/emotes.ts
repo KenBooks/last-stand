@@ -4,7 +4,7 @@
 // aimed at to put it away. A tap of X, or the round button on touch, leaves it open: a click or a tap on a slice plays it,
 // a click beside it, X again or Esc puts it away. The number keys (1 to 5) aim at a slice too, and play it as the key
 // is let go (a key held through an emote would end it: `endsLocal`). It's a dialog (ui/dialogs.ts): Esc puts it away
-// before it pauses. The one playing is ringed; with the hero sat, every slice is faded (any key gets him up first).
+// before it pauses. The playing gesture has a different tint. While seated every slice is faded.
 // Shown only where emotes are played (`emotesHere`), never while another dialog or the chat has the keys.
 import { EMOTE, EMOTES, emoteOf } from '../../../data/emotes';
 import { dropGoneEmotes, emoteFree, emotePlaying, emotesHere, playEmote } from '../../../game/emotes';
@@ -14,11 +14,13 @@ import { G } from '../../../state';
 import { dialog, dialogOpen } from '../../dialogs';
 import { screen } from '../../screenKit';
 import { TOUCH } from '../../controlsSheet';
-import { drawEmotes, sliceAngle } from './emotesSheet';
-import { emoteIcon, ringMarkup } from './emoteIcons';
+import { drawEmotes, wheelRadius } from './emotesSheet';
+import { HUB_SHARE, sliceAngle } from './wheelArt';
+import { emoteIcon } from './emoteIcons';
 
 let wheel: HTMLElement | null = null, opener: HTMLElement | null = null, hubName: HTMLElement | null = null,
   hubHint: HTMLElement | null = null;
+let ring: HTMLElement | null = null;
 let open = false, openerShown = false;
 /** the wheel was opened by holding X (it plays what's aimed at as X is let go), not by a tap (it stays open) */
 let held = false;
@@ -28,17 +30,14 @@ let openedAt = 0;
 let pick = -1, digitWait = '';
 /** the pointer's way from the wheel's middle (px) while the mouse is locked to look: the sum of its moves */
 const aim = { x: 0, y: 0 };
-/** where the cursor was as the wheel opened (px): a hold aims by how far it has moved from there, so X pressed with the
- *  cursor anywhere aims at nothing till it is flicked; a wheel left open by a tap aims from its middle, where its slices are */
-const origin = { x: 0, y: 0 };
+/** Ignore a stationary cursor outside the wheel until the player moves it. */
+let moved = false;
 const slices: HTMLElement[] = [];
 /** each slice's state as last shown (`pick` aimed at, `on` playing, `off` not to be played now), so a class is changed
  *  only as it changes */
 const shown = new Map<HTMLElement, string>();
 let hubShown = '';
 
-/** where the pointer must be from the middle to aim at a slice (px of the page) */
-const DEAD_ZONE = 34;
 /** the farthest the locked pointer's sum is let go (px): past it the aim turns at once, where it points */
 const AIM_REACH = 120;
 /** a hold shorter than this (ms) is a tap */
@@ -59,8 +58,7 @@ function setOpen(on: boolean, byHold = false): void {
   pick = -1;
   digitWait = '';
   aim.x = aim.y = 0;
-  origin.x = input.mouse.x;
-  origin.y = input.mouse.y;
+  moved = false;
   wheel.classList.toggle('hidden', !on);
   opener?.classList.toggle('on', on && !byHold);
 }
@@ -68,8 +66,8 @@ function setOpen(on: boolean, byHold = false): void {
 dialog({ open: () => open, close: () => setOpen(false) });
 
 /** The slice a pointer's way from the wheel's middle (dx, dy, px) aims at, -1 inside its dead zone. */
-function sliceAt(dx: number, dy: number): number {
-  if (Math.hypot(dx, dy) < DEAD_ZONE) return -1;
+function sliceAt(dx: number, dy: number, radius: number): number {
+  if (Math.hypot(dx, dy) <= radius * HUB_SHARE * 2) return -1;
   const turn = (Math.atan2(dy, dx) - sliceAngle(0)) / (Math.PI * 2);
   const count = EMOTES.length;
   return ((Math.round(turn * count) % count) + count) % count;
@@ -78,9 +76,10 @@ function sliceAt(dx: number, dy: number): number {
 /** The slice the pointer aims at now: where the cursor is from the screen's middle, or the locked pointer's sum. */
 function aimedAt(): number {
   if (input.touchMode) return -1;
-  if (pointerLocked()) return sliceAt(aim.x, aim.y);
-  if (held) return sliceAt(input.mouse.x - origin.x, input.mouse.y - origin.y);
-  return sliceAt(input.mouse.x - innerWidth / 2, input.mouse.y - innerHeight / 2);
+  if (pointerLocked()) return sliceAt(aim.x, aim.y, AIM_REACH);
+  const x = input.mouse.x - innerWidth / 2, y = input.mouse.y - innerHeight / 2;
+  if ((!held || !moved) && Math.hypot(x, y) > wheelRadius()) return -1;
+  return sliceAt(x, y, wheelRadius());
 }
 
 /** Play slice `index`'s emote (if it can be played now) and put the wheel away. */
@@ -112,11 +111,13 @@ screen({
     wheel = document.getElementById('emotes');
     opener = document.getElementById('emote-btn');
     if (!wheel) return;
-    wheel.innerHTML = '<div class="em-scrim"></div><div class="em-wheel">' + ringMarkup(EMOTES.length)
+    wheel.innerHTML = '<div class="em-scrim"></div><div class="em-wheel"><div class="em-ring" data-pick="-1"></div>'
       + EMOTES.map((e, i) =>
-        `<button class="em-slice" type="button" data-emote="${e.id}" data-i="${i}" role="menuitem">`
-        + `<span class="em-key" aria-hidden="true">${i + 1}</span>${emoteIcon(e.id)}${e.name}</button>`).join('')
+        `<span class="em-key" data-i="${i}" aria-hidden="true">${i + 1}</span>`
+        + `<button class="em-slice" type="button" data-emote="${e.id}" data-i="${i}" role="menuitem">`
+        + `${emoteIcon(e.id)}${e.name}</button>`).join('')
       + '<div class="em-hub"><span class="em-hub-name">Emotes</span><span class="em-hub-hint"></span></div></div>';
+    ring = wheel.querySelector('.em-ring');
     hubName = wheel.querySelector('.em-hub-name');
     hubHint = wheel.querySelector('.em-hub-hint');
     slices.push(...wheel.querySelectorAll<HTMLElement>('.em-slice'));
@@ -129,15 +130,21 @@ screen({
       // (a press on a slice is the slice's, never the game's beneath it)
       button.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
-    wheel.querySelector('.em-scrim')?.addEventListener('click', (e) => {
+    wheel.querySelector<HTMLElement>('.em-scrim')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      setOpen(false);
+      // The whole wedge is clickable, including the space between its icon and the rim.
+      const x = e.clientX - innerWidth / 2, y = e.clientY - innerHeight / 2;
+      if (pointerLocked()) choose(aimedAt());
+      else if (Math.hypot(x, y) <= wheelRadius()) choose(sliceAt(x, y, wheelRadius()));
+      else setOpen(false);
     });
     wheel.querySelector('.em-scrim')?.addEventListener('pointerdown', (e) => e.stopPropagation());
     // (with the mouse locked to look, its moves are the wheel's aim and the camera is left where it is: this listens
     // after the input's own, whose sum of the frame's moves it clears)
     window.addEventListener('mousemove', (e) => {
-      if (!open || !pointerLocked()) return;
+      if (!open) return;
+      moved = true;
+      if (!pointerLocked()) return;
       aim.x += e.movementX;
       aim.y += e.movementY;
       const size = Math.hypot(aim.x, aim.y);
@@ -172,8 +179,8 @@ screen({
     // (X let go: a hold plays what's aimed at, a tap leaves the wheel open for a click)
     if (held && !isDown(EMOTE.key)) {
       if (performance.now() - openedAt < TAP_MS) { held = false; opener?.classList.add('on'); }
-      else if (pick >= 0) { choose(pick); return; }
-      else { setOpen(false); return; }
+      else if (!digitWait) { choose(aimedAt()); return; }
+      else held = false;
     }
     digits();
     if (!open) return;
@@ -184,6 +191,7 @@ screen({
 
 /** The slices' classes and the hub's words as they stand now (changed only as they change). */
 function paint(): void {
+  if (ring && ring.dataset.pick !== String(pick)) ring.dataset.pick = String(pick);
   const now = emotePlaying();
   slices.forEach((button, i) => {
     const def = emoteOf(button.dataset.emote);

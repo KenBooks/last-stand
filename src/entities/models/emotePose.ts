@@ -19,9 +19,9 @@ import { tunable } from '../../core/tuning';
  *  how fast it goes (Hz) and how far it moves; his fingers (`curl`, `spread`: `poseHand`'s). */
 export const EMOTE_POSE = tunable('emote', {
   /** the right hand up beside his head, swung out and in (`swing`, at `rate`), the hand tipped with it (`tip`, rad) */
-  wave: [0.42, 0.3, 0.2], wavePole: [-0.3, -1, 0.2], waveSwing: 0.1, waveRate: 1.7, waveTip: 0.3, waveHand: [0.12, 0.5],
+  wave: [0.32, 0.32, 0.43], wavePole: [-0.4, -1, 0.25], waveSwing: 0.13, waveRate: 1.7, waveTip: 0.3, waveHand: [0.12, 0.5],
   /** both fists over his head, pumped down (`pump`, at `rate`); his back arched and his head up a little (rad) */
-  cheer: [0.5, 0.62, 0.1], cheerPole: [1, -0.1, -0.4], cheerPump: 0.12, cheerRate: 2, cheerArch: 0.05, cheerLook: 0.1, cheerHand: [1.4, 0],
+  cheer: [0.21, 0.65, 0.55], cheerPole: [0.12, -1, 0.25], cheerPump: 0.18, cheerRate: 1.6, cheerArch: 0.05, cheerLook: 0.1, cheerHand: [1.4, 0],
   /** the hands before his chest (from between his shoulders), apart as far as `open` and together, `rate` claps a
    *  second; and how far each wrist stands from the middle as the palms meet (the rig's units: a hand's half depth,
    *  and a little air, so the palms meet and don't pass into each other) */
@@ -85,10 +85,11 @@ let body: BodyShape | undefined;
  * shoulder girdle free to lift the shoulder as a raised arm's does (from review: the cheer and the wave "look like a
  * dislocated shoulder", the arm pinned at the shoulder's resting place and bent square at the elbow).
  */
-function reach(j: Joints, left: boolean, wrist: Vec3, fingers: Vec3, palm: Vec3, pole: Vec3): void {
+function reach(j: Joints, left: boolean, wrist: Vec3, fingers: Vec3, palm: Vec3, pole: Vec3,
+  girdleSet?: [number, number]): void {
   handTurn(fingers, palm, _hand);
   solveArm(j, left, { wrist: _wrist.copy(wrist), hand: _hand, pole: _pole.copy(pole), keep: 20, remember: false,
-    body, girdle: true });
+    body, girdle: true, girdleSet });
 }
 
 /** the nodes of a hand its fingers' pose turns (the hand as drawn and each finger's and the thumb's bones), made once */
@@ -149,7 +150,7 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       const swing = Math.sin(2 * Math.PI * P.waveRate * t), [side, up, ahead] = P.wave;
       from(_h, _sR, -(side + P.waveSwing * swing), up, ahead);
       way(_fingers, -P.waveTip * Math.sin(2 * Math.PI * P.waveRate * t + 0.6), 1, 0);
-      reach(j, false, _h, _fingers, way(_palm, 0, 0, 1), way(_e, ...(P.wavePole as [number, number, number])));
+      reach(j, false, _h, _fingers, way(_palm, 0, 0, 1), way(_e, ...(P.wavePole as [number, number, number])), [10, 9]);
       break;
     }
     case 'cheer': {
@@ -157,7 +158,8 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       const pump = P.cheerPump * (0.5 - 0.5 * Math.cos(2 * Math.PI * P.cheerRate * t)), [side, up, ahead] = P.cheer;
       for (const s of [1, -1]) {
         from(_h, s > 0 ? _sL : _sR, s * side, up - pump, ahead);
-        reach(j, s > 0, _h, way(_fingers, 0, 1, 0), way(_palm, -0.6 * s, 0, 0.6), way(_e, s * P.cheerPole[0], P.cheerPole[1], P.cheerPole[2]));
+        reach(j, s > 0, _h, way(_fingers, 0, 1, 0), way(_palm, -s, 0, 0.25),
+          way(_e, s * P.cheerPole[0], P.cheerPole[1], P.cheerPole[2]), [18 - pump * 30, 10]);
       }
       break;
     }
@@ -185,6 +187,8 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
   }
   // --- eased in from his own pose ---
   if (k < 1) {
+    // The clavicles must travel with the arms through the whole blend, including the return to idle.
+    for (const sh of [j.shoulderL, j.shoulderR]) sh.position.lerp(sh.userData.rest, 1 - k);
     for (const name of JOINTS) {
       _q.copy(j[name].quaternion);
       j[name].quaternion.copy(posed.get(name)!).slerp(_q, k);

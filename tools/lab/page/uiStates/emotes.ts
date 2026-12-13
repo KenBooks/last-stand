@@ -4,7 +4,10 @@
 import { SCREEN_CANARY, screenShown, type ScreenShown } from '../uiScreens';
 import { caught } from '../uiKit';
 import { EMOTE, EMOTES } from '../../../../src/data/emotes';
-import type { Lab } from '../lab';
+import { boxOf, type Lab } from '../lab';
+import { G } from '../../../../src/state';
+import { Vec3 } from '../sceneApi';
+import { emotePlaying, stopEmote } from '../../../../src/game/emotes';
 import type { Steps } from '../uiKit';
 
 /** the wheel: its box centred over the screen, its five slices round it */
@@ -24,18 +27,60 @@ async function pressKey(lab: Lab): Promise<void> {
   await lab.step(1);
 }
 
+/** Aim at the actual controls from an off-centre start. Release over Dance, then return to
+ *  the hub on the very frame X goes up. The old wheel reused the last frame's selection. */
+async function checkAim(lab: Lab, canary: boolean) {
+  const found = await screenShown('emotes', LIST, canary, lab);
+  if (canary || found.problems.length) return found;
+  const buttons = [...document.querySelectorAll<HTMLElement>(LIST.controls)];
+  const at = (x: number, y: number) => new Vec3(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight, 0.5).unproject(G.camera);
+  const point = (button: HTMLElement) => {
+    const b = boxOf(button);
+    return at(b.left + b.width / 2, b.top + b.height / 2);
+  };
+  const dance = buttons.find((el) => el.dataset.emote === 'dance')!;
+  await pressKey(lab);
+  const hold = (aim: Vec3, frames = 1) => lab.step(frames, () => ({ keys: [EMOTE.key], aim }));
+  await hold(at(1, 1), 22);
+  for (const button of buttons) {
+    await hold(point(button));
+    if (!button.classList.contains('pick') || document.querySelector('.em-hub-name')?.textContent !== emoteName(button)) {
+      found.problems.push(`emotes: hover missed ${button.dataset.emote}`);
+    }
+  }
+  await lab.step(1, () => ({ aim: point(dance) }));
+  if (shown() || emotePlaying() !== 'dance') found.problems.push('emotes: release over Dance did not play Dance');
+  stopEmote();
+  await hold(at(1, 1), 24);
+  await hold(point(dance));
+  await lab.step(1, () => ({ aim: at(innerWidth / 2, innerHeight / 2) }));
+  if (shown() || emotePlaying()) found.problems.push('emotes: releasing X in the hub did not cancel');
+  if (!found.problems.length) found.lines.push('  five hover targets, Dance on release and hub cancellation passed');
+  await pressKey(lab);
+  await lab.step(KIT_FRAMES);
+  return found;
+}
+
+const emoteName = (button: HTMLElement) => EMOTES[Number(button.dataset.i)].name;
+
+const previous = new Vec3();
 const STATE: Steps = {
   order: 249,
   async open(lab) {
     if (!shown()) await pressKey(lab);
     await lab.until(shown, SHOWN_FRAMES, `${LIST.named} never showed`);
     await lab.step(KIT_FRAMES);
+    previous.copy(lab.aim);
+    const b = boxOf(document.querySelector('[data-emote="dance"]')!);
+    lab.aim.set((b.left * 2 + b.width) / innerWidth - 1, 1 - (b.top * 2 + b.height) / innerHeight, 0.5).unproject(G.camera);
+    await lab.step(KIT_FRAMES);
   },
   async close(lab) {
+    lab.aim.copy(previous);
     if (shown()) await pressKey(lab);
     await lab.step(KIT_FRAMES);
   },
-  check: (canary, lab) => screenShown('emotes', LIST, canary, lab),
+  check: (canary, lab) => checkAim(lab, canary),
   canary: caught(SCREEN_CANARY),
 };
 export default STATE;

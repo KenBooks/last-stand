@@ -15,8 +15,10 @@ options every command takes).
 - the state each names reached: a wave's hand by his head's height, a cheer's two fists over his head, a clap's palms
   within 0.45 m of each other.
 
-`--emotes wave,cheer` runs some alone. `--pictures` makes a sheet of each, two moments (0.6 s and 1.4 s) from the front
-and the game's camera, near (`focus: 'chest'`, 3.4 m): look at it as the player sees it before reading any number, a
+`--emotes wave,cheer` runs some alone. Cheer is also repeated while playing, checking the hands lower and rise
+again. Sit uses the game's own floor sit and checks that walking gets the hero back up.
+`--pictures` shows two moments (0.6 s and 1.4 s) from the front, right and game camera, plus the settled sit.
+The camera stands 4.6 m away to keep raised hands in frame. Look at it as the player sees it before reading any number, a
 pose is decided as a person would hold it and only then measured. `--canary` plants three faults one after another (an
 elbow bent past its range, a forearm through the chest, a snap of a shoulder) and each must be caught.
 
