@@ -8,26 +8,18 @@ import { Panel, LAYERS, layer, onFrame } from './kit/panel';
 import { SheetTree, type Sheet } from './kit/sheet';
 import { shownOnPage } from './kit/shownOnPage';
 import { INK, INK_DIM } from './kit/theme';
+import { bevel } from './pauseArt';
 import { uiScales } from './scale';
-
-/** `$ally-text`, the room's code */
-const ALLY_TEXT = '#9ccfff';
-/** the bar's fill and border, and both brightened by its hover's `filter: brightness(1.25)` */
-const FILL: [string, string] = ['#141a22', '#0a0d12'];
-const FILL_LIT: [string, string] = ['#19202b', '#0c1017'];
-const BORDER = 'rgba(106,184,255,.45)';
-const BORDER_LIT = 'rgba(132,230,255,.5)';
 
 const hovered = (element: Element): boolean => element.matches(':hover');
 
 const BAR: Sheet = [
-  { at: '#coop-bar', flex: true, box: { direction: 'row', alignItems: 'baseline', justify: 'between', gap: 10,
-    width: '100%', height: '100%', padding: [6, 10], border: 1 },
-  look: (element) => ({ fill: hovered(element) ? FILL_LIT : FILL, border: hovered(element) ? BORDER_LIT : BORDER,
-    radius: 3 }), text: { size: 15, color: INK } },
-  { at: '#coop-bar .cb-room', box: { shrink: 0 }, text: { whole: true } },
-  { at: '#coop-bar .cb-room b', text: { face: 'display', spacing: 2, color: ALLY_TEXT } },
-  { at: '#coop-bar .cb-who', box: { minWidth: 0, overflow: 'hidden' }, text: { color: INK_DIM, whole: true } },
+  { at: '#coop-bar', flex: true, box: { direction: 'row', alignItems: 'center', justify: 'between', gap: 10,
+    width: '100%', height: '100%', padding: [6, 10], border: 1 }, paint: bevel,
+  look: (element) => ({ fill: hovered(element) ? ['#573414', '#1c0e05'] : ['#27190d', '#0e0906'], radius: 6 }), text: { size: 15, color: INK } },
+  { at: '#coop-bar .cb-room', flex: true, box: { direction: 'row', gap: 5, alignItems: 'center', shrink: 0 }, text: { whole: true } },
+  { at: '#coop-bar .cb-room b', text: { face: 'display', spacing: 2, color: '#ffda94' } },
+  { at: '#coop-bar .cb-who', box: { minWidth: 0, overflow: 'hidden' }, text: { color: INK_DIM, line: 1.1 } },
 ];
 
 /** The bar drawn by the engine from now on, where the page lays it out. */

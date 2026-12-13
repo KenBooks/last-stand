@@ -10,6 +10,9 @@ import { SHORT, TOUCH, mediaQuery } from './controlsSheet';
 import { accent } from './diagFrame';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { ALLY, ALLY_TEXT, COOP_ROOM, HERO_COLUMN, SMALL, dotOf } from './coopRoomSheet';
+import { campsite } from './coopScenes';
+import { bevel, boundTabs, cabochon, warmEdge } from './pauseArt';
+import { PARTY_FRAME, fellowship, place, vacant } from './coopArt';
 import { HELP_TEXT } from './helpTextSheet';
 import { drawModal, finger, windowShare } from './modalSheet';
 import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
@@ -70,17 +73,15 @@ const FRAMEWORK: Sheet = [
   { at: '#coop .sm-title', when: SHORTEST, text: { size: 20 } },
   { at: '.coop-body', flex: true },
   { at: '.coop-body', box: bodyOf },
-  { at: '.coop-head', flex: true, box: () => ({ direction: 'row', alignItems: 'end', gap: SMALL() || UNDER_1100()
-    ? 10 : 18, shrink: 0, minWidth: UNDER_1100() ? 0 : undefined, border: [0, 0, 1, 0] }),
+  { at: '.coop-head', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: SMALL() || UNDER_1100()
+    ? 10 : 18, shrink: 0, minWidth: UNDER_1100() ? 0 : undefined, padding: [0, 0, SHORT() ? 4 : 8, 0], border: [0, 0, 1, 0] }),
   look: { border: alpha(FRAME, 0.5) } },
   { at: '.coop-head .coop-room', flex: true, box: { direction: 'row', alignItems: 'baseline', gap: 8,
-    margin: [0, 0, 0, 'auto'], padding: [0, 0, 6, 0] } },
-  {
-    at: '.coop-title',
-    box: () => ({ margin: [0, 6, SMALL() ? 6 : 8, 0], display: SHORT() ? 'none' : 'flex' }),
-    text: () => ({ face: 'display', weight: 700, size: UNDER_1100() ? 21 : SMALL() ? 18 : 26, spacing: 2,
-      color: accent(), whole: true, shadows: [{ x: 0, y: 0, blur: 12, color: 'rgba(240,190,90,.3)' }] }),
-  },
+    margin: [0, 0, 0, 'auto'] } },
+  { at: '.coop-title', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 6, margin: 0,
+    display: innerWidth < 640 ? 'none' : 'flex' }) },
+  { at: '.coop-crest', paint: fellowship, box: () => ({ width: 58, height: 47, display: UNDER_1100() ? 'none' : 'flex' }) },
+  { at: '.coop-title svg', picture: () => SHORT() ? [190, 28] : UNDER_1100() ? [210, 31] : [275, 41] },
   // the tabs, to the right of the title
   { at: '.coop-tabs', flex: true, box: { direction: 'row', gap: 2, shrink: 0, border: [0, 0, 1, 0] },
     look: { border: alpha(FRAME, 0.5) } },
@@ -129,7 +130,7 @@ const LINES: Sheet = [
   { at: '.coop-room', text: { size: 16, color: INK_DIM } },
   { at: '.coop-code', text: () => ({ face: 'display', size: SHORT() ? 24 : 30, spacing: 5, color: ALLY_TEXT }) },
   // (the head's room code after the plain one's: the kit takes the later of two rules, never the more specific)
-  { at: '.coop-head .coop-room .coop-code', text: { size: 24, spacing: 4 } },
+  { at: '.coop-head .coop-room .coop-code', text: { size: 24, spacing: 4, color: HIGHLIGHT } },
   { at: '.coop-room-kind', box: { margin: [-4, 0, 0, 0] }, text: { size: 14, color: INK_DIM } },
   { at: '.coop-pass-ask', flex: true, box: { direction: 'row', gap: 6, alignSelf: 'center', width: 420,
     maxWidth: '100%' } },
@@ -291,7 +292,7 @@ const CREATE: Sheet = [
     text: { face: 'display', weight: 600, size: 16 } },
   { at: '.coop-size.on', text: () => ({ color: accent() }) },
   { at: '.coop-pass-note', box: { margin: [-4, 0, 0, 0] }, text: { size: 14, color: DANGER } },
-  { at: '.coop-create #btn-coop-host', box: { alignSelf: 'start', minWidth: 200, justify: 'center' } },
+  { at: '.coop-create #btn-coop-host', box: { alignSelf: 'center', minWidth: 260, justify: 'center' } },
   { at: '.coop-create .coop-intro', box: () => ({ display: SHORT() ? 'none' : 'flex' }), text: { size: 14 } },
   { at: '.coop-check', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', gap: 6 },
     text: { size: 14, color: INK_DIM } },
@@ -340,6 +341,25 @@ const FOOT: Sheet = [
   { at: '#btn-coop-copy', box: { minWidth: 8.2 * 15, justify: 'center' } },
 ];
 
+const FINISH: Sheet = [
+  ...PARTY_FRAME,
+  { at: '.coop-list > .coop-card, .coop-room-row, .coop-friend', paint: place,
+    box: { border: 0 }, look: { fill: 'transparent' } },
+  { at: '.coop-card.empty .coop-card-face', paint: vacant },
+  { at: '.coop-camp', paint: campsite, box: () => ({ display: SHORT() ? 'none' : 'flex',
+    grow: 1, basis: 0, minHeight: 0, maxHeight: 116, margin: ['auto', 0, 0, 0] }) },
+  { at: '.coop-card-host', box: { border: 0 }, look: { fill: 'transparent' }, text: { color: HIGHLIGHT } },
+  { at: '.coop-hero', look: { radius: 8, fill: ['#271a10', '#100b07'], border: '#654728' } },
+  ...boundTabs,
+  { at: '.coop-tabs', box: { gap: 4 } },
+  { at: '.coop-tab, .coop-chip', paint: bevel, marks: warmEdge, box: { border: 0 },
+    look: { radius: 6, fill: ['#281b10', '#110c07'] } },
+  { at: ':is(.coop-tab, .coop-chip).on', look: { fill: ['#834c15', '#361900'] },
+    text: { color: HIGHLIGHT } },
+  { at: '.coop-hero summary', marks: warmEdge, look: { fill: ['#362315', '#160e09'], radius: 5 } },
+  { at: '.cc-swatch:not(.cc-any, .cc-wheel-open)', paint: cabochon, marks: warmEdge },
+];
+
 /** the dialog's tree, once it's drawn by the engine */
 let tree: SheetTree | null = null;
 
@@ -350,5 +370,5 @@ export const plantInCoop = (rules: Sheet): (() => void) | null => tree?.plant(ru
 /** Play together drawn by the engine from now on, the page's out of sight. */
 export function drawCoop(): void {
   tree = drawModal('coop', [...FRAMEWORK, ...LINES, ...FIELDS, ...PAGES, ...BROWSE, ...CREATE, ...FOOT, ...COLOUR_PICKER,
-    ...COOP_ROOM]);
+    ...COOP_ROOM, ...FINISH]);
 }

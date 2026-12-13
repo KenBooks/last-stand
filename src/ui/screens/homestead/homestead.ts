@@ -10,6 +10,7 @@ import { G } from '../../../state';
 import { dialog } from '../../dialogs';
 import { screen } from '../../screenKit';
 import { drawModal } from '../../modalSheet';
+import { faceHtml, steelTitle } from '../../coopArt';
 import { HOME_SHEET } from './homesteadSheet';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -41,25 +42,36 @@ function pick(index: number): void {
   } else if (session.peers.has(id)) {
     sfx.click();
     inviteHome(id, !guests.has(id));
-    redraw();
+    updateRow(el('home-rows').children[index] as HTMLButtonElement, id);
   }
 }
 
-function redraw(): void {
+function updateRow(row: HTMLButtonElement, id: string): void {
   const door = mode === 'door';
+  const peer = session.peers.get(id);
+  const name = door ? invitations.get(id)?.name : peer?.tag;
+  const invited = !door && guests.has(id);
+  row.classList.toggle('invited', invited);
+  row.disabled = !!id && !name;
+  row.querySelector('.home-name')!.textContent = !id ? 'My Homestead' : name || 'Invitation ended';
+  const hero = id ? peer?.player : G.player;
+  const detail = hero?.cls.name || 'Homestead';
+  row.querySelector('.home-class')!.textContent = !id ? session.tag || detail : invited ? detail + ' · Invited' : detail;
+  row.querySelector('.home-action')!.textContent = row.disabled ? '—' : door ? (id ? 'Visit' : 'Enter') : invited ? 'Revoke' : 'Invite';
+}
+
+function redraw(): void {
   const list = el('home-rows');
   list.replaceChildren();
   entries.forEach((id, i) => {
-    const own = !id, invited = guests.has(id);
-    const name = door ? invitations.get(id)?.name : session.peers.get(id)?.tag;
     const row = document.createElement('button');
     row.type = 'button';
-    row.className = 'home-row' + (own ? ' mine' : '') + (!door && invited ? ' invited' : '');
-    row.disabled = !own && !name;
-    row.innerHTML = '<span class="home-key"></span><span class="home-name"></span><span class="home-action"></span>';
-    row.children[0].textContent = String(i + 1);
-    row.children[1].textContent = own ? 'My Homestead' : name || 'Invitation ended';
-    row.children[2].textContent = row.disabled ? '—' : door ? (own ? 'Enter' : 'Visit') : invited ? 'Revoke' : 'Invite';
+    row.className = id ? 'home-row' : 'home-row mine';
+    const hero = id ? session.peers.get(id)?.player : G.player;
+    row.innerHTML = `<span class="home-key kb-key">${i + 1}</span>${faceHtml(hero)}
+      <span class="home-who"><span class="home-name"></span><span class="home-class"></span></span>
+      <span class="home-action"></span>`;
+    updateRow(row, id);
     row.onclick = () => pick(i);
     list.append(row);
   });
@@ -81,10 +93,12 @@ export function showHomestead(which: Mode): void {
     waiting = G.player;
     waiting.idle = true;
   }
-  el('home-title').textContent = door ? 'Whose home will you enter?' : 'Invite guests';
+  const title = door ? 'Choose a home' : 'Invite guests';
+  el('home-title').setAttribute('aria-label', title);
+  el('home-title').innerHTML = steelTitle(title);
   el('home-help').textContent = door
     ? 'Press a number or choose a name.'
-    : 'Guests can see your records and displays until you revoke the invitation or either of you leaves the party.';
+    : 'Invitations expire if either of you leaves the party.';
   el('homestead').querySelector('button.home-close')!.textContent = door ? 'Cancel' : 'Done';
   last = entries.join('|');
   redraw();

@@ -12,6 +12,8 @@ import { uiScales } from './scale';
 import { WAR_TABLE_SHEET } from './warTableSheet';
 import { fitTable } from './warTableMotion';
 import { bindTableZoom } from './warTableZoom';
+import { bevel, ruleLine, sprigs, warmEdge } from './pauseArt';
+import { binding } from './coopArt';
 import { WAR_REWARD_SHEET } from './warRewardSheet';
 
 /** the card's foot over the screen's (px), and a short screen's */
@@ -26,11 +28,11 @@ const CREAM = '#ffe7b0';
 const NOTE = '#f0c88a';
 /** the ledger's boards: at least this wide (px), this far apart across, the card's padding and the book's, and how
  *  far under its share a board is held (a row filled exactly wrapped its last board by a fraction of a px) */
-const BOARD = { least: 210, apart: 16, around: 22 * 2 + 2 * 2 + 4, rounding: 0.01 };
+const BOARD = { least: 243, apart: 16, around: 22 * 2 + 2 * 2 + 4, rounding: 0.01 };
 /** the ledger card's width (px) */
-const LEDGER = 760;
+const LEDGER = 930;
 
-/** A board's width: the book's width shared by as many as fit (`repeat(auto-fit, minmax(210px, 1fr))`). */
+/** A board's width: the book's width shared by as many as fit (`repeat(auto-fit, minmax(243px, 1fr))`). */
 function boardWidth(): number {
   const book = Math.min(LEDGER, innerWidth / uiScales.ui - SIDES * 2) - BOARD.around;
   const columns = Math.max(1, Math.floor((book + BOARD.apart) / (BOARD.least + BOARD.apart)));
@@ -51,7 +53,7 @@ const CARD: Sheet = [
       shadow: { blur: 40, y: 10, color: 'rgba(0,0,0,.8)' } },
     text: { align: 'center' },
   },
-  { at: '#vcard:not([data-war="on"])', ring: FRAME, brackets: true },
+  { at: '#vcard:not([data-war="on"], [data-page="records"])', ring: FRAME, brackets: true },
   { at: '#vcard', when: SHORT_OR_UPRIGHT, box: { padding: [12, 18, 10, 18], gap: 8 } },
   { at: '.vc-title', text: { face: 'display', size: 24, color: CREAM,
     shadows: [{ x: 0, y: 0, blur: 10, color: alpha('#e2c07e', 0.3) }] } },
@@ -102,7 +104,14 @@ const CARD: Sheet = [
   { at: '.rec', when: SHORT_OR_UPRIGHT, box: { basis: '20%', padding: [6, 4] } },
   { at: '.rec-icon', when: SHORT_OR_UPRIGHT, box: { display: 'none' } },
   // the great ledger's pages: its boards side by side, as many as fit, scrolled where the screen is short
-  { at: '#vcard[data-page="records"]', box: () => ({ width: LEDGER, maxHeight: tall() - 40 }) },
+  { ...binding, at: '#vcard[data-page="records"]', box: () => ({ width: LEDGER, maxHeight: tall() - 40, gap: 8 }) },
+  { at: '#vcard[data-page="records"] .vc-title', flex: true, paint: (el, w, h) => SHORT() ? null : sprigs(el, w, h),
+    box: () => ({ direction: 'row', justify: 'center', alignItems: 'center', height: SHORT() ? 32 : 54 }) },
+  { at: '#vcard[data-page="records"] .vc-title svg', picture: () => SHORT() ? [205, 30] : [250, 37] },
+  { at: '#vcard[data-page="records"] .vc-sub', text: { size: 16, color: '#dec6a0' } },
+  { at: '#vcard[data-page="records"] .vc-close', paint: bevel, marks: warmEdge,
+    box: () => ({ width: 170, minHeight: TOUCH() ? FINGER / uiScales.ui : 36, justify: 'center' }),
+    look: { fill: ['#291b0d', '#0c0805'], radius: 6 }, text: { face: 'display', size: 16, weight: 700, color: INK, underline: false } },
   { at: '#vcard[data-page="records"] .vc-page[data-page="records"]', box: { minHeight: 0, grow: 1, shrink: 1 } },
   {
     at: '.rec-book',
@@ -112,14 +121,16 @@ const CARD: Sheet = [
       maxHeight: tall() - 190, padding: [0, 4, 0, 0] }),
     text: { align: 'start' },
   },
-  { at: '.rec-book section', flex: true, box: () => ({ direction: 'column', width: boardWidth(), shrink: 0,
-    padding: [8, 10], border: 1 }),
-    look: { fill: 'rgba(255,231,176,.05)', border: alpha(FRAME, 0.3) } },
-  { at: '.rec-book h3', box: { margin: [0, 0, 6, 0] }, text: { face: 'display', size: 15, color: CREAM, spacing: 0.5 } },
-  { at: '.rec-book dl', flex: true, box: { direction: 'row', wrap: true, gap: [10, 2] }, text: { size: 14 } },
+  { at: '.rec-book section', flex: true, box: () => ({ direction: 'column', width: boardWidth(), shrink: 0, grow: 1,
+    padding: [12, 14], border: 1 }),
+    look: { fill: ['#261a0e', '#120c08'], border: '#604326', radius: 8 } },
+  { at: '.rec-book h3', box: { margin: 0 }, text: { face: 'display', size: 17, color: CREAM, align: 'center' } },
+  { at: '.rec-book dl + h3', box: { margin: [12, 0, 0, 0] } },
+  { at: '.rec-line', paint: ruleLine, box: { height: 14 } },
+  { at: '.rec-book dl', flex: true, box: { direction: 'row', wrap: true, gap: [8, 4] }, text: { size: 15 } },
   // (a row a word and its figure, as the grid's `1fr auto`: the word at least 60% wide, so the next can't follow it)
-  { at: '.rec-book dt', box: { minWidth: '60%' }, text: { color: INK_DIM } },
-  { at: '.rec-book dd', box: { basis: 0, grow: 1 }, text: { color: INK, align: 'end' } },
+  { at: '.rec-book dt', box: { minWidth: '60%' }, text: { color: '#d9c6ac' } },
+  { at: '.rec-book dd', box: { basis: 0, grow: 1 }, text: { color: CREAM, weight: 700, align: 'end' } },
   // the duel's menu: its sides face to face, who watches under them
   { at: '.pvp-choices', flex: true, box: { direction: 'column', gap: 12 } },
   { at: '#pvp-sides', flex: true, box: { direction: 'row', wrap: true, gap: [10, 8], alignItems: 'start' } },

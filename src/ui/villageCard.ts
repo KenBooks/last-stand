@@ -17,6 +17,7 @@ import { renderPvp } from './pvpMenu';
 import { showWarTable } from './warTable';
 import { BANNER_ICONS } from './warTableIcons';
 import { frameTable } from './warTableMotion';
+import { steelTitle } from './coopArt';
 import { visitedHome } from '../game/home';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -64,27 +65,30 @@ export function showVillageCard(o: VillageObject | null): void {
   close.setAttribute('aria-label', o.use === 'warTable' ? 'Close War Table' : 'Leave');
   if (o.use !== 'warTable') delete card.dataset.mode;
   card.dataset.page = page;
+  const title = $('.vc-title', card);
+  title.removeAttribute('aria-label');
   card.querySelectorAll<HTMLElement>('.vc-page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== page));
   if (o.use === 'portal' && o.biome) {
-    $('.vc-title', card).textContent = BIOMES[o.biome].title;
+    title.textContent = BIOMES[o.biome].title;
     $('.vc-sub', card).textContent = 'Every wave, bank what you found or fight on for more.';
     renderLobbyOptions();
   } else if (o.use === 'warTable') {
-    $('.vc-title', card).textContent = 'War Table';
+    title.textContent = 'War Table';
     $('.vc-sub', card).textContent = 'Race the clock for a record, or set up a battle of your own.';
     showWarTable();
     renderLobbyOptions();
   } else if (o.use === 'pvp') {
-    $('.vc-title', card).textContent = 'A Duel';
+    title.textContent = 'A Duel';
     $('.vc-sub', card).textContent = 'Hero against hero, no foes between them.';
     renderPvp();
   } else if (o.use === 'records') {
-    $('.vc-title', card).textContent = o.name;
+    title.setAttribute('aria-label', o.name);
+    title.innerHTML = steelTitle('Great Ledger');
     const owner = visitedHome();
     $('.vc-sub', card).textContent = owner ? `${owner.name}’s Homestead` : `The deeds of save slot ${saveSlot()}`;
     renderBook($('.rec-book', card));
   } else {
-    $('.vc-title', card).textContent = o.name;
+    title.textContent = o.name;
     $('.vc-sub', card).textContent = `${CLASSES[G.profile.classId].name} of save slot ${saveSlot()}`;
   }
 }
@@ -93,8 +97,10 @@ export function showVillageCard(o: VillageObject | null): void {
 function renderBook(book: HTMLElement): void {
   const shown = recordsShown();
   const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
-  book.innerHTML = [shown.feats, shown.left, shown.right, shown.bests].map((b) => `<section><h3>${esc(b.title)}</h3><dl>${
-    b.rows.map(([words, figure]) => `<dt>${esc(words)}</dt><dd>${esc(figure)}</dd>`).join('')}</dl></section>`).join('');
+  book.innerHTML = [[shown.feats, shown.bests], [shown.left], [shown.right]].map(boards =>
+    '<section>' + boards.map(b => `<h3>${esc(b.title)}</h3><div class="rec-line"></div><dl>${
+      b.rows.map(([words, figure]) => `<dt>${esc(words)}</dt><dd>${esc(figure)}</dd>`).join('')}</dl>`).join('') + '</section>',
+  ).join('');
 }
 
 /** The object whose card is shown, if any. */

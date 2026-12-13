@@ -42,6 +42,8 @@ function mockPartner(slot: number, tag: string, clsId: string, colour: string, b
     cls,
     colour,
     portrait: null,
+    // Changing a Homestead invitation refreshes each partner's visibility.
+    show() {},
   } as unknown as Player;
   const id = `lab-peer-${slot}`;
   return {
@@ -103,6 +105,7 @@ export function closeCoopRoom(): void {
     saved = null;
   }
   openCoop(false);
+  renderCoop(); // Restore the lobby's room bar as well as the dialog.
 }
 
 function overlaps(a: DOMRect, b: DOMRect, slop = 0.5): boolean {

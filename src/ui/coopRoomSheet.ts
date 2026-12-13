@@ -143,27 +143,11 @@ const CARDS: Sheet = [
     box: () => {
       const tall = SHORT() ? (TOUCH() ? Math.max(46, finger(42)) : 46) : 72;
       const sides = SHORT() ? [8, 8] : narrow(420) ? [10, 8] : [16, 12];
-      return { direction: 'row', alignItems: 'center', gap: columnGap(), height: tall, border: 1,
+      return { direction: 'row', alignItems: 'center', gap: columnGap(), height: tall,
         padding: [0, sides[0], 0, sides[1]] };
     },
-    look: { fill: 'rgba(26,22,20,.94)', border: alpha(FRAME, 0.35), radius: 3 },
   },
-  { at: '.coop-list > .coop-card.own', marks: [{ inset: [0, 'auto', 0, 0], bar: { width: 3, fill: HIGHLIGHT } }] },
-  { at: '.coop-list > .coop-card.empty', look: { fill: 'rgba(0,0,0,.22)', dash: 3 }, text: { color: INK_DIM } },
-  {
-    at: '.coop-card-face',
-    flex: true,
-    box: () => {
-      const side = SHORT() ? 36 : narrow(420) ? 40 : 52;
-      return { width: side, height: side, shrink: 0, border: 1, overflow: 'hidden', alignItems: 'center',
-        justify: 'center' };
-    },
-    look: { fill: 'rgba(0,0,0,.35)', border: alpha(FRAME, 0.5), radius: 3 },
-  },
-  { at: '.coop-card.empty .coop-card-face', look: { fill: 'rgba(0,0,0,0)', border: alpha(FRAME, 0.25), dash: 3 } },
-  { at: '.coop-card-face > *', box: { width: '100%', height: '100%', border: 0 }, look: { radius: 0 } },
-  { at: '.coop-card-face > img', paint: covered },
-  { at: '.coop-card-face > svg', picture: () => (SHORT() ? [34, 34] : narrow(420) ? [38, 38] : [50, 50]) },
+  { at: '.coop-list > .coop-card.empty', text: { color: INK_DIM } },
   { at: '.coop-card-who', flex: true, box: { direction: 'column', gap: 3, grow: 1, basis: 0, minWidth: 0 } },
   { at: '.coop-card-who b', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
     text: () => ({ face: 'body', weight: 700, size: SHORT() ? 14 : narrow(420) ? 16 : 18, spacing: 0.3,
