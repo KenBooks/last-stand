@@ -16,6 +16,7 @@ export default {
   options: {
     classes: { kind: 'list', usage: 'a,b', help: 'the heroes (warrior, mage, ranger by default)' },
     jewelry: { kind: 'switch', help: 'compare the worn Mage necklaces and rings with their actual inventory icons' },
+    brims: { kind: 'switch', help: 'check the Ranger hat cuts at the fountain in sun, dusk and moonlight (--class ranger)' },
     wardrobe: { kind: 'switch', help: 'show equipment bases or all seven Ranger tiers without glow, with finger and chest close-ups' },
     headwear: { kind: 'switch', help: 'show the bare head and every head item on each preset' },
     switches: { kind: 'switch', help: 'time a first and second round through the Look page buttons' },
@@ -27,7 +28,7 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('herolooks', { classes: options.classes, jewelry: Boolean(options.jewelry), wardrobe: Boolean(options.wardrobe), headwear: Boolean(options.headwear), switches: Boolean(options.switches), canary: Boolean(options.canary) });
+    return side.command('herolooks', { classes: options.classes, brims: Boolean(options.brims), jewelry: Boolean(options.jewelry), wardrobe: Boolean(options.wardrobe), headwear: Boolean(options.headwear), switches: Boolean(options.switches), canary: Boolean(options.canary) });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('herolooks'), session.browser);

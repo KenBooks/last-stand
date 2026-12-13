@@ -9,6 +9,9 @@
 import { Box3, LitMaterial, Material, Mesh, Node, PerspectiveCamera, Vec3, World } from './sceneApi.ts';
 import { boxOf, type Lab, type Pictured, type Report, type Tile } from './lab';
 import { ITEM_GLOW } from '../../../src/core/materials';
+import { holdHour } from '../../../src/game/clock';
+import { START_SPOTS } from '../../../src/data/village';
+import { groundHeight } from '../../../src/world/ground';
 import { G } from '../../../src/state';
 import { CLASSES, CLASS_IDS } from '../../../src/data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook, type HeroLookDef } from '../../../src/data/heroLooks';
@@ -30,6 +33,7 @@ export interface HeroLooksOptions {
   classes?: string[];
   switches?: boolean;
   headwear?: boolean;
+  brims?: boolean;
   wardrobe?: boolean;
   jewelry?: boolean;
   /** plant the faults the measure is for: each must be caught */
@@ -538,10 +542,65 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
   return { text: lines.join('\n'), problems, moments };
 }
 
+/** At the fountain a grazing light used to put a hard jagged band through the cheeks.
+ *  Keep the world, including its shadows, in the pictures. The studio has no village sun. */
+async function brims(lab: Lab, canary: boolean): Promise<Report> {
+  if (lab.player.cls.id !== 'ranger') throw new Error('brims needs --class ranger');
+  await lab.abandonRun();
+  const player = lab.player, cls = CLASSES.ranger, original = player.gear;
+  const [x, z] = START_SPOTS[0].at;
+  const moments: Pictured[] = [], problems: string[] = [];
+  const root = player.model.root, hat = root.getObjectByName('cap');
+  if (!hat) throw new Error('missing Ranger cap');
+  try {
+    for (const rarity of ['common', 'rare', 'legendary', 'ultimate', null] as const) {
+      const head = rarity && makeItem({ cls, slot: 'head', base: basesFor('head', cls)[0], rarity });
+      player.gear = gearOf(cls, head ? { head } : {});
+      player.model.setGear?.(player.gear);
+      const tiles: Tile[] = [];
+      for (const [hour, facing] of [[12, 0], [18, -0.9], [0, 0]]) {
+        holdHour(hour);
+        player.place(new Vec3(x, groundHeight(x, z), z), facing);
+        await lab.step(24);
+        root.updateMatrixWorld(true);
+        const centre = player.model.joints!.head.getWorldPosition(new Vec3()).add(new Vec3(0, 0.1, 0));
+        const half = new Vec3(0.21, 0.21, 0.21);
+        const box = new Box3(centre.clone().sub(half), centre.clone().add(half));
+        const a = facing + 0.32;
+        const camera = cameraOn(box, [Math.sin(a), 0.04, Math.cos(a)]);
+        tiles.push(...(await shoot(lab, G.scene, [{ name: hour + 'h', camera }])).tiles);
+      }
+      // Check the original pieces, including casters normally merged by HeroAsOne.
+      player.heroAsOne.pause();
+      const face = root.getObjectByName('face') as Mesh;
+      const depth = (face.material as Material).userData.shade.value.x;
+      if ((head ? !(depth > 0) : depth !== 0) || !face.receiveShadow) problems.push('face shade for ' + rarity);
+      let pieces = 0;
+      hat.traverseVisible(o => {
+        if (!(o instanceof Mesh)) return;
+        pieces++;
+        if (canary && pieces === 1) o.castShadow = true;
+        if (o.castShadow) problems.push('brim casts on face for ' + rarity);
+      });
+      if (!!pieces !== !!head) problems.push('missing or stale hat pieces for ' + rarity);
+      player.heroAsOne.resume();
+      if (hat.visible !== !!head) problems.push('wrong hat state for ' + rarity);
+      moments.push({ label: rarity ?? 'Bare', tiles, notes: [] });
+    }
+  } finally {
+    player.heroAsOne.resume();
+    holdHour(null);
+    player.gear = original;
+    player.model.setGear?.(original);
+  }
+  return { text: 'Ranger at the fountain, noon / dusk / midnight', moments, problems };
+}
+
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
   const jewelry = !!options.jewelry;
-  await lab.setup(options.wardrobe || jewelry ? { view: 'third' } : {});
+  await lab.setup(options.brims || options.wardrobe || jewelry ? { view: 'third' } : {});
+  if (options.brims) return brims(lab, !!options.canary);
   if (options.wardrobe || jewelry) return wardrobe(lab, jewelry);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);
   if (options.switches) return timeSwitches(lab, options.classes ?? [...CLASS_IDS]);

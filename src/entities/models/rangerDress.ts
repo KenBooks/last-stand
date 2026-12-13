@@ -10,7 +10,7 @@ import { Sculpt } from './shapes';
 import { tunicFront } from './tunic';
 import type { Gear, MaterialKit, Slot } from '../../types';
 
-function sprig(s: Sculpt, node: Node, metal: Material, size: number) {
+export function sprig(s: Sculpt, node: Node, metal: Material, size: number) {
   for (const d of [-1, 0, 1]) {
     const leaf: SurfaceFn = (u, v, p) => p.set(
       size * (0.38 * d * v + (u - 0.5) * 0.34 * Math.sin(v * Math.PI)),

@@ -22,7 +22,7 @@ import { EYE } from './face';
 import { sameKitMaterial } from './kitTwin';
 import { RARITIES } from '../../data/items';
 import { finishOf, mantleLeather, needlework, bodyUV, tailUV } from './trailcoat';
-import { trailGear } from './rangerDress';
+import { sprig, trailGear } from './rangerDress';
 import { bare, buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
 import { LegIK } from './ik';
 import { fitArm, recall, remembered, solveArm, type ArmMemory } from './armIK';
@@ -336,7 +336,7 @@ function through(pts: Vec3[], ts: number[], t: number, out: Vec3): Vec3 {
 /** The felt hat on `cap` (the head group's frame): a crown rising from a leather band round the head, its sides near
  *  upright and its top a dome, and a wide leather brim turned down to a stitched edge. The hair stays on under it and shows
  *  below the band, as short hair does. */
-function buildHat(head: Head, cap: Node, felt: Material, leather: Material, edge: Material, gold: Material) {
+function buildHat(head: Head, cap: Node, felt: Material, green: Material, tooled: Material, leather: Material, edge: Material, gold: Material) {
   const N = 32, yB = toGroup(0, EYE.y + HAT.band[0], 0).y, mm = HEAD_MM;
   // the skull's section at the band's foot (each way round, the ray's elevation that meets it found by bisection)
   let x0 = 1, x1 = -1, z0 = 1, z1 = -1;
@@ -360,38 +360,61 @@ function buildHat(head: Head, cap: Node, felt: Material, leather: Material, edge
     out.y = yB + v * (HAT.band[1] - HAT.band[0]) * mm;
     return out;
   };
-  part(plate(band, N, 2, 0.003, undefined, inside), leather, cap);
-  const cuts = ['scout', 'bycocket', 'rider', 'tricorne'] as const;
+  const strap = part(plate(band, N, 2, 0.003, undefined, inside), leather, cap);
+  const cuts = ['scout', 'bycocket', 'rider', 'warden'] as const;
   const hats = cuts.map(cut => {
     const hat = joint(cap);
     const scout = cut === 'scout', peak = cut === 'bycocket', rider = cut === 'rider';
+    const warden = cut === 'warden';
     const dome = (u: number, v: number, p: Vec3) => {
       crown(u, v, p);
       const a = u * TAU + Math.PI;
       if (peak) {
         p.z -= 0.063 * v * v;
         p.y += 0.022 * v * v;
-      } else if (!scout) {
+      } else if (warden) {
+        // Soft felt pulled back from the band, with one fold sloping towards the clasp.
+        const tuck = Math.exp(-(((v - 0.32 - 0.065 * Math.sin(a)) / 0.081) ** 2));
+        const ease = 0.016 * Math.sin(Math.PI * v) - 0.014 * tuck;
+        p.z += ease * Math.cos(a) - 0.079 * v * v;
+        p.x += ease * Math.sin(a) + 0.022 * v * v;
+        p.y -= 0.015 * v + 0.023 * Math.sin(Math.PI * v) * Math.sin(a + 0.72);
+      } else if (rider) {
         const crease = Math.exp(-((Math.sin(a) * 3) ** 2) - ((v - 0.67) ** 2) * 16);
-        p.y += (rider ? 0.015 : 0.032) * v - 0.014 * crease;
+        p.y += 0.015 * v - 0.014 * crease * (1 - v * v);
       }
       return p;
     };
-    part(plate(dome, N, 10, 0, undefined, inside), felt, hat);
+    const cloth = warden ? green : felt;
+    part(plate(dome, N, 10, 0, undefined, inside), cloth, hat);
     const brim = (u: number, v: number, out: Vec3) => {
       const a = u * TAU + Math.PI, front = Math.cos(a), side = Math.sin(a);
-      const up = scout ? 0 : peak ? (1 - front) * 0.5 : rider ? side ** 4 : 0.5 - 0.5 * Math.cos(3 * a);
-      const arc = up * (peak ? 1.85 : rider ? 1.28 : 2.08);
+      const arc = peak ? (1 - front) * 0.68 : rider ? 0.43 * side ** 2 + 0.11 * side : 0;
       const reach = scout ? (front >= 0 ? lerp(HAT.brim[1], HAT.brim[0], front) : lerp(HAT.brim[1], HAT.brim[2], -front)) * mm
-        : peak ? 0.057 + 0.039 * Math.max(0, front) ** 6 : rider ? 0.092 : 0.109;
+        : peak ? 0.057 + 0.039 * Math.max(0, front) ** 6 : rider ? 0.084 : 0.012 + 0.039 * Math.max(front, 0) ** 2;
       const r = reach * v * Math.cos(arc * v * 0.73);
       foot(a, 1.02, out);
       out.x += side * r; out.z += front * r;
-      out.y += v * v * (reach * Math.sin(arc * 0.7) - 0.011);
+      out.y += warden ? (0.12 - 0.46 * front) * r : v * v * (reach * Math.sin(arc * 0.7) - 0.011);
       return out;
     };
-    part(plate(brim, N, 5, HAT.thick * mm, undefined, new Vec3(cx, yB + 0.2, cz)), scout ? leather : felt, hat);
+    part(plate(brim, N, 5, HAT.thick * mm, undefined, new Vec3(cx, yB + 0.2, cz)), scout ? leather : cloth, hat);
     part(edgeTube(brim, 'v1', 2.3 * mm, N), scout ? edge : gold, hat);
+    if (warden) {
+      const sash = (u: number, v: number, p: Vec3) => {
+        const a = u * TAU + Math.PI;
+        foot(a, 1.083 - 0.013 * v, p);
+        p.y += v * (0.039 - 0.008 * Math.sin(a));
+        return p;
+      };
+      part(plate(sash, N, 2, 0.001, (u, v) => [u * 2, v * 0.4], inside), tooled, hat);
+      part(edgeTube(sash, 'v1', 1.5 * mm, N), gold, hat);
+      const badge = joint(hat), leaves = new Sculpt();
+      foot(0.61, 1.105, badge.position).y += 0.004;
+      badge.rotation.set(-0.07, 0.69, -0.58);
+      sprig(leaves, badge, gold, 0.049);
+      leaves.build();
+    }
     return hat;
   });
   const pin = joint(cap);
@@ -403,7 +426,8 @@ function buildHat(head: Head, cap: Node, felt: Material, leather: Material, edge
     wing.scale.set(1, 0.32, 0.2); wing.rotation.set(0, 0.23 * side, 0.35 * side);
   }
   return (rank: number) => {
-    pin.visible = rank === 1 || rank === 3 || rank >= 5;
+    strap.visible = rank < 6;
+    pin.visible = rank === 1 || rank === 3 || rank === 5;
     wings.visible = rank >= 5;
     hats.forEach((hat, i) => { hat.visible = i === Math.floor(rank / 2); });
   };
@@ -641,8 +665,18 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const mouth = new Node(); mouth.name = 'mouth'; head.group.add(mouth); toGroup(0, 44, 112, mouth.position);
   const anchor = new Node(); anchor.name = 'anchor'; head.group.add(anchor); anchor.position.copy(ANCHOR);
   const cap = joint(head.group); cap.name = 'cap'; cap.visible = false;
-  const dressHat = buildHat(head, cap, felt, boot, strapLeather, brass);
+  const forest = kit.rim({ color: 0x244635, roughness: 1, ...pbrMaterialMaps(feltMaps(), 1) }, 0x71835a, 0.2);
+  const dressHat = buildHat(head, cap, felt, forest, tooled, boot, strapLeather, brass);
   const handL = buildHand(j.handL, 1, hide, skin), handR = buildHand(j.handR, -1, hide, skin);
+  // The village shadow texels are large beside a face. Use the same local
+  // falloff as the hood, leaving the wearer lit by the scene as usual.
+  const brimShade = 0.21;
+  cap.traverse(o => {
+    if (o instanceof Mesh) {
+      o.castShadow = false;
+      o.userData.hoodPart = true; // keep shared leather and metal out of Head.shade
+    }
+  });
   const worn = yield* trailGear(j, handL, kit, strapLeather, hide, brass);
   const body = bodyShape(j, { L: handL.vis, R: handR.vis });
   yield;
@@ -1554,8 +1588,9 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, weaponTip: limbTip, palm, arrowHead, height: 2,
     // (the coat, its hem and the hat's felt: his green)
-    dye: new Dye('green').cloth(coat, coatHem, felt).cloth(jacket, tails),
+    dye: new Dye('green').cloth(coat, coatHem, felt, forest).cloth(jacket, tails),
     ...heads,
+    setLook(spec) { heads.setLook(spec); head.shade(cap.visible ? brimShade : 0); },
     // (the left fist round the bow's grip: let go of on the floor by a fire, its fingers open)
     get fists(): Fist[] {
       return hasBow && !fp ? [{ hand: 'left', ...fistOn(handL, bowGrip, GRIP_R * sc()) }] : [];
@@ -1566,6 +1601,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     setGear(gear) {
       hasBow = !!gear.weapon;
       bow.group.visible = hasBow;
+      if (cap.visible !== gear.helm) head.shade(gear.helm ? brimShade : 0);
       cap.visible = gear.helm;
       for (const h of head.hair.slice(1)) h.visible = !gear.helm;
       const tier = (slot: 'weapon' | 'chest' | 'hands' | 'head') =>
