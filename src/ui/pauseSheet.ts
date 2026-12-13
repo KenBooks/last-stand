@@ -9,7 +9,8 @@ import { mediaQuery, SHORT, TOUCH } from './controlsSheet';
 import { CONTROLS_HELP } from './controlsHelpSheet';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { WHATS_NEW_SHEET } from './whatsNewSheet';
-import { bevel, bindingMarks, boundTabs, cabochon, costMeter, diagramRule, guideDoor, mouseInlay, ruleLine, spine, sprigs } from './pauseArt';
+import { bevel, bindingMarks, boundTabs, cabochon, costMeter, diagramRule, guideDoor, guideSeal,
+  mouseInlay, ruleLine, spine, sprigs, switchKey, switchTrack } from './pauseArt';
 import { engraving, statHeading } from './gearTrim';
 import { TABS } from './lobbySheet';
 import { accent } from './diagFrame';
@@ -168,7 +169,7 @@ const SHEET: Sheet = [
   { at: '.pb-diagram', when: SHORT, box: { display: 'none' } },
   { at: '.kb-key.on:not(.art)', paint: bevel, look: { fill: ['#34220d', '#100a04'], border: '#69421c',
     shadow: { blur: 4, color: '#b65a102e' } } },
-  { at: '.kb-key.on i', when: roomy, box: { inset: [6, 0, 'auto', 0] } },
+  { at: '.kb-key.on i', when: () => !SHORT(), box: { inset: [13, 0, 'auto', 0] } },
   { at: '.kb-key.on:not(.art) small', when: roomy, text: { size: 10, line: 1 } },
   { at: '.kb-key.on b', when: roomy, text: { size: 12 } },
   { at: '.ms svg', box: { display: 'none' } },
@@ -220,7 +221,7 @@ const SHEET: Sheet = [
   { at: '.pb-tabs', box: () => ({ width: '100%', maxWidth: '100%', alignSelf: 'center',
     margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
   { at: '.pb-tabs .tab', box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
-    text: () => ({ size: SHORT() || NARROW() ? 13 : 15 }) },
+    text: () => ({ size: SHORT() || NARROW() || stacked() ? 13 : 15 }) },
   // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
   // Only the page moves. A visible thumb advertises off-screen rows even without a pointer.
   { at: '.pb-pages', flex: true, scrolls: true,
@@ -271,9 +272,11 @@ const SHEET: Sheet = [
   { at: '.pb-opts .seg-row', box: { direction: 'row', alignItems: 'center', gap: 10 } },
   { at: '.pb-opts .seg-row .btn', box: { padding: [3, 10] }, text: { size: 13 } },
   { at: '.cc-swatch:not(.cc-any, .cc-wheel-open)', paint: cabochon },
-  { at: '.pb-opts .seg', look: { border: '#82623b', radius: 4 } },
-  { at: '.pb-opts .seg button.active', look: { fill: ['#664017', '#231405'] }, ring: () => '', paint: bevel },
-  { at: '.pb-opts .seg button', box: { padding: [5, 9] } },
+  { at: '.pb-opts .seg', box: { border: 0, padding: 2 }, paint: switchTrack },
+  { at: '.pb-opts .seg button', box: { border: 0, padding: [4, 9] }, look: { fill: 'transparent' },
+    text: { color: '#c6b59b', weight: 600 }, hover: { text: { color: '#fff4d7' } }, ring: () => '', paint: switchKey },
+  { at: '.pb-opts .seg button.active', text: { color: '#ffefc2' } },
+  { at: '.pb-opts .seg button[data-g]', box: () => ({ minWidth: SHORT() ? 42 : 57 }) },
   { at: '.pb-opts .pb-heading', paint: statHeading, box: { padding: [5, 8, 5, 31], alignSelf: 'stretch' },
     text: { face: 'display', size: 16, weight: 700, spacing: .5, color: '#ffde9c' } },
   { at: '.pb-opts .pb-heading', when: roomy,
@@ -282,10 +285,10 @@ const SHEET: Sheet = [
     text: { size: 13, spacing: 0 } },
   { at: 'div.pb-heading', when: SHORT, box: { display: 'none' } },
   { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : roomy() ? 16 : 12 }) },
-  { at: '.pb-opts .seg button', when: roomy, box: { padding: [7, 12] }, text: { size: 15 } },
-  { at: '.pb-opts .seg button small:not(:empty)', box: { margin: [0, 0, 0, 4] } },
+  { at: '.pb-opts .seg button', when: roomy, box: { padding: [6, 12] }, text: { size: 15 } },
+  { at: '.pb-opts .seg button small:not(:empty)', text: { size: 12, weight: 400 } },
   { at: '.pb-opts .opt-row', when: roomy, box: { margin: [10, 0, 17, 0] } },
-  { at: '.pb-opts .seg-row .seg button', box: { padding: [3, 10] } },
+  { at: '.pb-opts .seg-row .seg button', box: { padding: [2, 10] } },
   { at: '.pb-opts #hero-colour-settings', when: roomy, box: { margin: [6, 0, 23, 0] } },
   { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
   { at: '.pb-opts .opt-advanced summary', when: roomy, box: { padding: [6, 9] }, look: { fill: ['#342614', '#181009'] } },
@@ -355,15 +358,16 @@ const SHEET: Sheet = [
   { at: '.pbg-doors', flex: true, box: { direction: 'row', wrap: true, gap: 8 } },
   { at: '.pbg-door', flex: true, box: () => ({ direction: 'column', alignItems: 'start', gap: 2,
     padding: SHORT() ? [8, 24, 8, 64] : [19, 25, 19, 68], border: 1, basis: 0, grow: 1, minWidth: '40%' }),
-  paint: guideDoor,
-  look: { fill: WELL, border: alpha(FRAME, 0.45) }, text: { size: 14, color: INK, align: 'start' },
-  hover: { look: { fill: WELL_LIT, border: FRAME } } },
+  paint: (el, w, h) => guideDoor(el, w, h, roomy()), marks: (el) => guideSeal(el, roomy()),
+  look: { fill: WELL, border: 'transparent', radius: 8 }, text: { size: 14, color: INK, align: 'start' },
+  hover: { look: { fill: WELL_LIT } } },
   { at: '.pbg-door b', text: () => ({ face: 'display', weight: 700, size: SHORT() ? 15 : 17, color: accent() }) },
   { at: '.pbg-door span', text: { color: '#d6c5ac' } },
   { at: '.pbg-door', when: stacked, box: { minWidth: '100%', padding: [9, 24, 9, 64] } },
   { at: '.pbg-doors', when: roomy, box: { gap: 16 } },
   { at: '.pbg-door', when: roomy, box: { padding: [24, 32, 24, 115], minHeight: 150, justify: 'center', gap: 6 },
-    look: { border: 'transparent', fill: ['#241911', '#120e0a'], radius: 9 } },
+    look: { border: 'transparent', fill: ['#241911', '#120e0a'], radius: 9 },
+    hover: { look: { fill: ['#442a11', '#21160b'], shadow: { color: '#ea900036', blur: 10 } } } },
   { at: '.pbg-door b', when: roomy, text: { size: 21 } },
   { at: '.pbg-door span', when: roomy, text: { size: 16 } },
   // its foot: Install, the build and its status, and the way to report a bug

@@ -215,7 +215,7 @@ function keyboardDiagram(): string {
     [{ k: 'tab', w: 1.5 }, ...keys('qwertyuiop')],
     [{ k: 'caps', w: 1.75 }, ...keys('asdfghjkl')],
     [{ k: 'shift', w: 2.25 }, ...keys('zxcvbnm,.')],
-    [{ k: 'ctrl', w: 1.25 }, { k: 'win', w: 1.25 }, { k: 'alt', w: 1.25 }, { k: 'space', w: 6 }],
+    [{ k: 'ctrl', w: 1.25 }, { k: 'win', w: 1.25 }, { k: 'alt', w: 1.25 }, { k: 'space', w: 6.25 }],
   ];
   const cap = (c: Cap): string => {
     const u = used[c.k];
@@ -1904,7 +1904,7 @@ function paintRange(input: HTMLInputElement): void {
 function renderHdrOptions(): void {
   const s = hdrSettings(), status = hdrStatus();
   document.querySelectorAll<HTMLElement>('#opt-hdr button').forEach((b) => b.classList.toggle('active', b.dataset.hdr === s.mode));
-  $('#opt-hdr [data-hdr="auto"] small').textContent = s.mode === 'auto' ? HDR_NOTES[status] : '';
+  $('#opt-hdr [data-hdr="auto"] small').textContent = s.mode === 'auto' && HDR_NOTES[status] ? ` ${HDR_NOTES[status]}` : '';
   // the levels only matter while the frame is shown in HDR
   $('.hdr-levels').classList.toggle('hidden', status !== 'on');
   $<HTMLInputElement>('#opt-hdr-paper').value = String(s.paper);

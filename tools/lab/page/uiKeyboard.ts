@@ -40,6 +40,15 @@ export function keyboardWhole(): Found {
     // where it draws it, the page's box out of sight)
     const drawn = keyboard.closest('.kit-mirror');
     const scale = drawn ? uiScales.ui * diagramZoom(keyboard) : box.width / keyboard.offsetWidth;
+    if (keyboard.closest('#pause')) {
+      const keys = [...keyboard.querySelectorAll('.kb-key')].filter((key) =>
+        /^[A-Z0-9]$/.test(key.querySelector('b')?.textContent ?? ''));
+      const square = keys.every((key) => {
+        const cap = boxOf(key);
+        return cap.width > 0 && Math.abs(cap.width - cap.height) <= 1;
+      });
+      if (!keys.length || !square) problems.push('keyboard: number and letter caps must be square');
+    }
     const fadeFrom = box.right - FADE_PX * scale;
     const lit = [...keyboard.querySelectorAll<HTMLElement>('.kb-key.on')];
     let last = { name: '', end: -Infinity };

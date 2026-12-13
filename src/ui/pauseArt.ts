@@ -1,5 +1,9 @@
-// Pause and the field guide share a binding. The rail is painted a tab at
-// a time so a selection only exchanges two small cached pictures.
+// Pause and the field guide share the same gilt binding.
+import { pointerOn } from './kit/forward';
+import { easeOut, now, reducedMotion } from './kit/motion';
+import { drawnAt } from './kit/press';
+import { runsOnTheClock } from './kit/sheetDirty';
+import { uiScales } from './scale';
 import { cut, fern, metal } from './bookArt';
 import { engraving } from './gearTrim';
 import type { Painted, Sheet } from './kit/sheet';
@@ -83,66 +87,155 @@ export const bindingMarks = [
   mitre(false, false), mitre(false, true), mitre(true, false), mitre(true, true),
 ];
 
-function rail(element: Element): Painted {
+// One uninterrupted trough for the whole row. Only the two outer ends
+// have corners. Each tab paints its own light over the common brass lip.
+function rail(element: Element, w: number, h: number): Painted {
+  const count = element.childElementCount;
+  return { key: 'rail-' + count, shared: true, paint(c) {
+    c.save();
+    const frame = cut(w, h, 1, 6);
+    const bed = c.createLinearGradient(0, 0, 0, h);
+    bed.addColorStop(0, '#090503');
+    bed.addColorStop(.14, '#2a1b0f');
+    bed.addColorStop(.56, '#160f09');
+    bed.addColorStop(1, '#080503');
+    c.fillStyle = bed;
+    c.fill(frame);
+    c.lineWidth = 2;
+    c.strokeStyle = '#452812';
+    c.stroke(frame);
+    c.lineWidth = 1;
+    c.strokeStyle = metal(c, w, h);
+    c.globalAlpha = .76;
+    c.stroke(frame);
+    c.globalAlpha = 1;
+    const seam = c.createLinearGradient(0, 1, 0, h - 1);
+    seam.addColorStop(0, '#492a12');
+    seam.addColorStop(.5, '#bb8746');
+    seam.addColorStop(1, '#492a12');
+    for (let i = 1; i < count; i++) {
+      const x = Math.round(i * w / count);
+      c.fillStyle = '#050301';
+      c.fillRect(x - 1, 2, 2, h - 4);
+      c.fillStyle = seam;
+      c.fillRect(x, 2, 1, h - 4);
+      c.fill(new Path2D(`M${x - 4} 2h8l-4 5ZM${x - 4} ${h - 2}h8l-4 -5Z`));
+    }
+    c.restore();
+  } };
+}
+
+function tabLight(element: Element, w: number, h: number): Painted | null {
   const active = element.classList.contains('active');
+  const hot = pointerOn(element);
+  if (!active && !hot) return null;
   const first = !element.previousElementSibling, last = !element.nextElementSibling;
-  return {
-    key: 'rail-' + [active, first, last].join('-'), size: [160, 38], shared: true,
-    paint(c) {
-      c.save();
-      const g = c.createLinearGradient(0, 0, 0, 38);
-      g.addColorStop(0, active ? '#ae671a' : '#241a10');
-      g.addColorStop(.16, active ? '#432405' : '#17100a');
-      g.addColorStop(.58, active ? '#2d1907' : '#0f0b07');
-      g.addColorStop(1, active ? '#58330c' : '#090604');
-      c.fillStyle = g;
-      if (!active) {
-        const recess = cut(160, 38, 1, 6);
-        c.fill(recess);
-        c.globalAlpha = .48;
-        c.strokeStyle = metal(c, 160, 38);
-        c.stroke(recess);
-        c.globalAlpha = 1;
-      }
-      if (active) {
-        // The active page has no bottom border. Its raised rim turns out
-        // at the foot, continuing the rule under both adjacent pages.
-        const rim = new Path2D('M0 37L3 34V7L9 1H151L157 7V34L160 37');
-        c.fillStyle = g;
-        c.fill(rim);
-        c.fillRect(4, 34, 152, 4);
-        c.lineWidth = 1.6;
-        c.strokeStyle = metal(c, 160, 38);
-        c.shadowColor = '#ff8c00';
-        c.shadowBlur = 6;
-        c.stroke(rim);
-        c.shadowBlur = 0;
-        gleam(c, 72, 1.5, 78);
-        gleam(c, 80, 36, 44);
-        c.fillStyle = '#ffc769';
-        c.fill(new Path2D('M76 34L80 31L84 34L80 37Z'));
-      } else {
-        c.fillStyle = '#c08c46';
-        c.fillRect(0, 36, 160, 1);
-        const seam = c.createLinearGradient(0, 0, 0, 38);
-        seam.addColorStop(0, 'transparent');
-        seam.addColorStop(.5, '#936339');
-        seam.addColorStop(1, 'transparent');
-        c.fillStyle = seam;
-        if (!last) c.fillRect(159, 0, 1, 38);
-        if (first) c.fillRect(0, 0, 1, 38);
-      }
-      c.restore();
-    },
-  };
+  return { key: 'tab-light-' + active + hot + first + last, shared: true, paint(c) {
+    c.save();
+    const glass = c.createLinearGradient(0, 0, 0, h);
+    glass.addColorStop(0, '#d98828');
+    glass.addColorStop(.13, '#58300c');
+    glass.addColorStop(.58, hot ? '#512907' : '#341904');
+    glass.addColorStop(1, '#683c0b');
+    // Turn in at the ends of the rail and out at interior seams.
+    const rim = new Path2D();
+    rim.moveTo(first ? 7 : 0, h - 1);
+    rim.lineTo(1.5, h - (first ? 7 : 4));
+    rim.lineTo(1.5, 7);
+    rim.lineTo(7, 1);
+    rim.lineTo(w - 7, 1);
+    rim.lineTo(w - 1.5, 7);
+    rim.lineTo(w - 1.5, h - (last ? 7 : 4));
+    rim.lineTo(last ? w - 7 : w, h - 1);
+    c.globalAlpha = active ? 1 : .55;
+    c.fillStyle = glass;
+    c.fill(rim);
+    c.lineWidth = 1.6;
+    c.strokeStyle = metal(c, w, h);
+    c.shadowColor = '#ff8c00';
+    c.shadowBlur = 6;
+    c.stroke(rim);
+    c.shadowBlur = 0;
+    gleam(c, w / 2, 1.5, w * .5);
+    if (active) {
+      gleam(c, w / 2, h - 2, w * .4);
+      c.translate(w / 2, h - 4);
+      c.fillStyle = '#fff3ac';
+      c.fill(new Path2D('M-5 0L0 -3L5 0L0 3Z'));
+    }
+    c.restore();
+  } };
 }
 
 export const boundTabs: Sheet = [
-  { at: '.tabs', box: { gap: 0, border: 0 } },
-  { at: '.tabs .tab', box: { border: 0 }, paint: rail, text: { color: '#c6b59b' },
-    hover: { text: { color: '#fff1cc' } } },
-  { at: '.tabs .tab.active', look: { fill: 'transparent' }, text: { color: '#ffe9ae' }, hover: { text: { color: '#fff6cb' } } },
+  { at: '.tabs', box: { gap: 0, border: 0 }, paint: rail },
+  { at: '.tabs .tab', box: { border: 0 }, paint: tabLight, look: { fill: 'transparent' },
+    text: { color: '#d3bfa2' }, hover: { text: { color: '#fff1cc' } } },
+  { at: '.tabs .tab.active', text: { color: '#ffe9ae' }, hover: { text: { color: '#fff6cb' } } },
 ];
+
+// A recessed channel with a continuous rim behind the choices. Leave a
+// dark reveal around the selected brass key, including at either end.
+export function switchTrack(_: Element, w: number, h: number): Painted {
+  return { key: 'switch-track', shared: true, paint(c) {
+    c.save();
+    const shell = cut(w, h, 1, 4);
+    const shade = c.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, '#000');
+    shade.addColorStop(.58, '#100c08');
+    shade.addColorStop(1, '#2e1f12');
+    c.fillStyle = shade;
+    c.fill(shell);
+    c.strokeStyle = '#341e0d';
+    c.lineWidth = 2;
+    c.stroke(shell);
+    c.lineWidth = 1;
+    c.globalAlpha = .64;
+    c.strokeStyle = metal(c, w, h);
+    c.stroke(shell);
+    c.restore();
+  } };
+}
+
+export function switchKey(element: Element, w: number, h: number): Painted | null {
+  const active = element.classList.contains('active');
+  const hot = pointerOn(element);
+  const divided = !active && !!element.previousElementSibling;
+  if (!active && !hot && !divided) return null;
+  return { key: 'switch-key-' + active + hot + divided, shared: true, paint(c) {
+    c.save();
+    if (divided) {
+      c.fillStyle = '#73503099';
+      c.fillRect(0, 6, 1, h - 12);
+    }
+    if (active || hot) {
+      const rim = cut(w, h, 1.25, 3);
+      const key = c.createLinearGradient(0, 1, 0, h - 1);
+      key.addColorStop(0, '#ffa528');
+      key.addColorStop(.12, '#855019');
+      key.addColorStop(.5, hot ? '#713707' : '#492406');
+      key.addColorStop(.86, '#2d1303');
+      key.addColorStop(1, '#9a530b');
+      c.globalAlpha = active ? 1 : .45;
+      c.fillStyle = key;
+      c.fill(rim);
+      c.lineWidth = 1.35;
+      c.strokeStyle = metal(c, w, h);
+      c.stroke(rim);
+      gleam(c, w * .45, 1.5, w * .46);
+      if (active) {
+        c.lineWidth = .8;
+        c.strokeStyle = '#ffdc8642';
+        c.stroke(cut(w, h, 3, 2));
+        gleam(c, w / 2, h - 1.5, w * .32);
+        c.translate(w / 2, h - 3);
+        c.fillStyle = '#fff3ac';
+        c.fill(new Path2D('M-3 0L0 -2L3 0L0 2Z'));
+      }
+    }
+    c.restore();
+  } };
+}
 
 export function bevel(element: Element, w: number, h: number): Painted {
   const lit = element.matches('.primary, .active, .kb-key.on');
@@ -362,56 +455,133 @@ const emblems: Record<string, string> = {
   tips: 'M-14 -12Q-5 -13 0 -9Q5 -13 14 -12V10Q6 9 0 13Q-6 9 -14 10ZM-11 -9V7L-2 9V-7ZM11 -9V7L2 9V-7Z',
 };
 
-export function guideDoor(element: Element, w: number, h: number): Painted {
-  const name = element.getAttribute('data-guide-open') ?? '';
-  return { key: 'guide-door-' + name, shared: true, paint(c) {
+const guideLight: Record<string, string> = { foes: '#e36e28', bosses: '#ee3944', tips: '#8abc54', heroes: '#42adf4' };
+
+function litDoor(element: Element): boolean {
+  return pointerOn(element) || element.matches(':focus-visible');
+}
+
+export function guideDoor(element: Element, w: number, h: number, large: boolean): Painted {
+  const name = element.getAttribute('data-guide-open')!;
+  const hot = litDoor(element);
+  return { key: 'guide-door-' + name + large + hot, shared: true, paint(c) {
     c.save();
-    const large = h > 100;
     const x = large ? 58 : 34;
-    const glow = c.createRadialGradient(x, h / 2, 0, x, h / 2, large ? 140 : 65);
-    glow.addColorStop(0, ({ foes: '#c4563166', bosses: '#c4312a66', tips: '#6ca16a55',
-      heroes: '#427ea377' } as Record<string, string>)[name] ?? '#af681849');
+    const glow = c.createRadialGradient(x, h / 2, 0, x, h / 2, large ? 165 : 88);
+    glow.addColorStop(0, guideLight[name] + (hot ? 'bc' : '56'));
     glow.addColorStop(1, 'transparent');
     c.fillStyle = glow;
     c.fillRect(0, 0, w, h);
     c.strokeStyle = metal(c, w, h);
-    c.globalAlpha = .65;
+    c.globalAlpha = hot ? 1 : .65;
+    c.lineWidth = hot ? 2 : 1;
     c.stroke(cut(w, h, 1, 7));
     c.globalAlpha = 1;
-    c.translate(x, h / 2);
-    if (large) {
-      c.strokeStyle = '#ce985d68';
-      c.lineWidth = .8;
-      c.beginPath();
-      c.arc(0, 0, 37, 0, Math.PI * 2);
-      c.stroke();
-      for (let i = 0; i < 16; i++) {
-        c.rotate(Math.PI / 8);
-        c.fillStyle = i % 4 ? '#ac753b' : '#ffda83';
-        c.fillRect(-.8, 36, 1.6, i % 4 ? 3 : 7);
-      }
-      c.scale(1.46, 1.46);
+    if (hot) {
+      gleam(c, w * .36, 2, w * .35);
+      gleam(c, w * .68, h - 2, w * .28);
     }
-    c.strokeStyle = '#946332';
-    c.rotate(Math.PI / 4);
-    c.translate(-19, -19);
-    c.stroke(cut(38, 38, 0, 6));
-    c.restore();
-    c.save();
-    c.translate(x, h / 2);
-    c.save();
-    if (large) c.scale(1.5, 1.5);
-    const gold = c.createLinearGradient(0, -16, 0, 16);
-    gold.addColorStop(0, '#ffedb0');
-    gold.addColorStop(.55, '#cf8841');
-    gold.addColorStop(1, '#ffe291');
-    c.fillStyle = gold;
-    c.fill(new Path2D(emblems[name] ?? ''), 'evenodd');
-    c.restore();
-    c.translate(w - x - 16, 0);
-    c.strokeStyle = gold;
+    c.translate(w - (hot ? 12 : 17), h / 2);
+    c.strokeStyle = hot ? '#fff2bc' : '#db9d52';
     c.lineWidth = 1.7;
     c.stroke(new Path2D('M-3 -5L2 0L-3 5'));
     c.restore();
   } };
+}
+
+// Reverse where the pointer left off. Only the seal changes during the
+// transition, in a single small atlas slot. The panel sleeps at both ends.
+const seals = new WeakMap<Element, { from: number; to: number; at: number }>();
+function lift(element: Element): number {
+  const goal = litDoor(element) ? 1 : 0;
+  const motion = seals.get(element);
+  if (reducedMotion()) {
+    seals.delete(element);
+    return goal;
+  }
+  if (!motion && !goal) return 0;
+  const t = now();
+  const value = motion ? motion.from + (motion.to - motion.from)
+    * easeOut(Math.min(1, (t - motion.at) / (motion.to ? .32 : .21))) : 0;
+  if (motion?.to !== goal) seals.set(element, { from: value, to: goal, at: t });
+  if (value !== goal) runsOnTheClock();
+  else if (!goal) seals.delete(element);
+  return value;
+}
+
+export function guideSeal(element: Element, large: boolean): Mark[] {
+  const box = drawnAt(element);
+  if (!box || box.h < 4) return [];
+  const h = box.h / uiScales.ui;
+  const side = large ? 106 : Math.min(58, h - 2);
+  const x = large ? 58 : 34;
+  const name = element.getAttribute('data-guide-open')!;
+  const amount = lift(element);
+  const size = Math.round(side * (.89 + .11 * amount));
+  const top = (h - size) / 2 - 1 - amount * (large ? 4 : 1);
+  return [{
+    inset: [top, 'auto', 'auto', x - size / 2 - 1],
+    bar: { width: size, height: size, fill: 'transparent' },
+    picture: { key: 'seal-' + name + '-' + amount, size: [106, 106], paint(c) {
+      c.save();
+      c.translate(53, 53);
+      const gold = c.createLinearGradient(0, -42, 0, 42);
+      gold.addColorStop(0, '#ffefb6');
+      gold.addColorStop(.4, '#d49953');
+      gold.addColorStop(.63, '#a76222');
+      gold.addColorStop(1, '#ffdc83');
+      c.save();
+      c.rotate(-amount * Math.PI / 4);
+      c.strokeStyle = gold;
+      c.globalAlpha = .68 + amount * .32;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.arc(0, 0, 40, 0, Math.PI * 2);
+      c.stroke();
+      for (let i = 0; i < 24; i++) {
+        c.rotate(Math.PI / 12);
+        c.fillStyle = i % 6 ? gold : '#ffe6a1';
+        c.fillRect(-.9, 39, 1.8, i % 6 ? 4 : 9);
+      }
+      c.rotate(Math.PI / 4);
+      c.translate(-29, -29);
+      c.stroke(cut(58, 58, 0, 9));
+      c.restore();
+      const light = c.createRadialGradient(0, 0, 0, 0, 0, 38);
+      light.addColorStop(0, guideLight[name]);
+      light.addColorStop(1, 'transparent');
+      c.globalAlpha = amount * .85;
+      c.fillStyle = light;
+      c.fillRect(-38, -38, 76, 76);
+      c.globalAlpha = 1;
+      const scale = 1.46 + amount * .13;
+      c.scale(scale, scale);
+      const emblem = new Path2D(emblems[name]);
+      c.shadowColor = '#240902';
+      c.shadowBlur = 5;
+      c.shadowOffsetY = 3;
+      c.fillStyle = gold;
+      c.fill(emblem, 'evenodd');
+      c.shadowBlur = c.shadowOffsetY = 0;
+      c.strokeStyle = '#ffe2a1';
+      c.lineWidth = .58;
+      c.stroke(emblem);
+      c.globalAlpha = .55 * amount;
+      c.fillStyle = '#ffedab';
+      c.fill(emblem, 'evenodd');
+      // A passing reflection on the raised gold, clipped to the insignia.
+      if (amount > 0 && amount < 1) {
+        c.clip(emblem, 'evenodd');
+        const edge = amount * 64 - 32;
+        const shine = c.createLinearGradient(edge - 7, -3, edge + 7, 3);
+        shine.addColorStop(0, 'transparent');
+        shine.addColorStop(.5, '#fff7ce');
+        shine.addColorStop(1, 'transparent');
+        c.globalAlpha = .9;
+        c.fillStyle = shine;
+        c.fillRect(-18, -18, 36, 36);
+      }
+      c.restore();
+    } },
+  }];
 }

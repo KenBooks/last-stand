@@ -4,8 +4,7 @@
 // a skill's picture, its name under it); a mouse with callouts; on touch a list of the controls. Sizes are px of the
 // lobby's scale. Not drawn: the keyboard's faded right edge (CSS's mask; the rows end before it) and a key's
 // tooltip (its `title`).
-import { drawnAt } from './kit/press';
-import { kitFrame } from './kit/panel';
+import { drawnAt, drawnFor } from './kit/press';
 import { SHORT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { INK, INK_DIM, alpha } from './kit/theme';
@@ -20,38 +19,25 @@ const KEY_MOST = 46;
 const KEY_GAP = 4;
 const AFTER_ROWS = 84;
 const ROW_KEYS = 11.5;
-/** a key's height, the top row's */
-const KEY_H = 54;
+/** Square pause keys and the notice board's original key height. */
+const PAUSE_UNIT = 54;
+const BOARD_HEIGHT = 54;
 const TOP_KEY_H = 34;
 
 /** The diagrams' zoom: 0.6 in the pause menu on a short screen (`.pause-box .controls-help.diagrams { zoom: .6 }`). */
 const zoomOf = (element: Element): number => (SHORT() && element.closest('.pause-box') ? 0.6 : 1);
 
-/** each pause page's drawn box, read once a frame (read for each key, its search of every stand-in was a fifth of
- *  the pause menu's frame) */
-const pagesDrawn = new WeakMap<Element, { frame: number; drawn: ReturnType<typeof drawnAt> }>();
-
-/** `page`'s drawn box this frame. */
-function pageDrawn(page: Element): ReturnType<typeof drawnAt> {
-  const kept = pagesDrawn.get(page);
-  if (kept?.frame === kitFrame()) return kept.drawn;
-  const drawn = drawnAt(page);
-  pagesDrawn.set(page, { frame: kitFrame(), drawn });
-  return drawn;
-}
-
-/** The keyboard's column's width (CSS's `100cqw`: the pause page's inside, else the window's), px of its scale. */
+// Every cap must subscribe to the page width. Panel.width caches the
+// measurement for us while still waking each reader after the first layout.
 function columnOf(element: Element): number {
   const page = element.closest('.pb-page');
-  const drawn = page ? pageDrawn(page) : null;
-  const zoom = zoomOf(element);
-  if (!drawn) return innerWidth / uiScales.ui / zoom;
-  return (drawn.w / uiScales.ui - 24) / zoom;
+  const width = page && drawnFor(page)?.width();
+  return (width ? width / uiScales.ui - 24 : innerWidth / uiScales.ui) / zoomOf(element);
 }
 
 /** One key's width (CSS's `--u`): as wide as its column lets 11.5 keys and their gaps and the room after them be. */
 const keyUnit = (element: Element): number =>
-  Math.min(element.closest('#pause') ? 65 : KEY_MOST, (columnOf(element) - AFTER_ROWS) / ROW_KEYS);
+  Math.min(element.closest('#pause') ? PAUSE_UNIT : KEY_MOST, (columnOf(element) - AFTER_ROWS) / ROW_KEYS);
 
 /** The keyboard's widest row (px of one key's unit): its keys' spans and the gaps between them. */
 function widestRow(keyboard: Element): number {
@@ -179,8 +165,9 @@ export const CONTROLS_HELP: Sheet = [
       const zoom = zoomOf(element);
       const span = Number((element as HTMLElement).style.getPropertyValue('--w')) || 1;
       const top = element.parentElement?.matches('.kb-row:first-child');
-      return { position: 'relative', shrink: 0, width: (keyUnit(element) * span + KEY_GAP * (span - 1)) * zoom,
-        height: (top ? TOP_KEY_H : element.closest('#pause') ? 47 : KEY_H) * zoom, border: [zoom, zoom, 3 * zoom, zoom] };
+      const unit = keyUnit(element);
+      return { position: 'relative', shrink: 0, width: (unit * span + KEY_GAP * (span - 1)) * zoom,
+        height: (top ? TOP_KEY_H : element.closest('#pause') ? unit : BOARD_HEIGHT) * zoom, border: [zoom, zoom, 3 * zoom, zoom] };
     },
     look: (element) => ({ fill: ['#1c1814', '#0e0c0a'], border: '#2e261d', radius: 5 * zoomOf(element) }),
     text: { color: '#574b3c' },
@@ -214,7 +201,7 @@ export const CONTROLS_HELP: Sheet = [
   // pause menu's cell of pages was sized, and the cell held to the keyboard alone cut it off)
   { at: '.ms', flex: true, box: (element) => {
     const w = Math.min((element.closest('#pause') ? 710 : 460) * zoomOf(element), columnOf(element));
-    const height = element.closest('#pause') ? 162 * zoomOf(element) : (w * 170) / 460;
+    const height = element.closest('#pause') ? 135 * zoomOf(element) : (w * 170) / 460;
     return { position: 'relative', width: w, height, shrink: 0 };
   } },
   { at: '.ms svg', box: { position: 'absolute', inset: 0 }, picture: (element) => {
