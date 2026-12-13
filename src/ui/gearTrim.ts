@@ -40,7 +40,8 @@ export function engraving(c: Context, w: number, y: number, gem = true) {
 
 export function slotTrim(element: Element): Painted {
   const worn = element.classList.contains('eslot');
-  const empty = element.classList.contains('lifted') || (worn ? element.classList.contains('empty') : !element.hasAttribute('data-item'));
+  const empty = element.classList.contains('lifted') || (worn ? element.classList.contains('empty')
+    : !element.hasAttribute('data-item') && !element.classList.contains('tt-icon'));
   const colour = empty ? (worn ? '#b58a53' : '#845a35') : (element as HTMLElement).style.getPropertyValue('--c') || '#ded8cc';
   const side = 64;
   return {
@@ -112,6 +113,76 @@ export function storeTitle(_: Element, w: number, h: number): Painted {
       fern(c, 27);
       c.restore();
       engraving(c, w, h - 2);
+    },
+  };
+}
+
+// A shallow enamel inset. Drawn in a fixed box so the crest stays round
+// even where the stats column stretches across the whole screen.
+const seals: Record<string, [string, string]> = {
+  Vitals: ['#ba3e32', 'M0 6C-2 4 -9 -1 -5 -5Q-2 -7 0 -3Q2 -7 5 -5C9 -1 2 4 0 6Z'],
+  Offense: ['#db8028', 'M-6 4L-3 -1L-2 1L4 -6L6 -6L6 -4L-1 2L1 3L-4 6L-3 3Z'],
+  Defense: ['#3b91b9', 'M-5 -4L0 -6L5 -4Q5 3 0 6Q-5 3 -5 -4Z'],
+};
+
+export function statHeading(element: Element, w: number, h: number): Painted {
+  const title = element.textContent ?? '';
+  const seal = seals[title];
+  return {
+    key: 'attribute-' + title, shared: true,
+    paint(c) {
+      c.save();
+      const wash = c.createLinearGradient(0, 0, w, 0);
+      wash.addColorStop(0, '#4b3018');
+      wash.addColorStop(0.55, '#261b11');
+      wash.addColorStop(1, 'rgba(37,23,8,0)');
+      c.fillStyle = wash;
+      c.fill(cut(w, h, 0, 4));
+      const rim = c.createLinearGradient(0, 0, w, 0);
+      rim.addColorStop(0, '#6e4b29');
+      rim.addColorStop(0.23, '#d8a156');
+      rim.addColorStop(1, 'transparent');
+      c.fillStyle = rim;
+      c.fillRect(4, h - 1, w - 8, 1);
+      if (seal) {
+        c.translate(15, h / 2);
+        const light = c.createRadialGradient(-2, -3, 0, 0, 0, 10);
+        light.addColorStop(0, seal[0]);
+        light.addColorStop(1, '#110a08');
+        c.fillStyle = light;
+        c.strokeStyle = '#d4a361';
+        const bezel = new Path2D('M0 -10 L7 -7 L10 0 L7 7 L0 10 L-7 7 L-10 0 L-7 -7Z');
+        c.fill(bezel);
+        c.stroke(bezel);
+        c.shadowColor = '#100500';
+        c.shadowBlur = 2;
+        c.shadowOffsetY = 1;
+        c.fillStyle = '#ffebbc';
+        c.fill(new Path2D(seal[1]));
+      }
+      c.restore();
+    },
+  };
+}
+
+export function itemFrame(element: Element): Painted {
+  const colour = (element as HTMLElement).style.getPropertyValue('--c').trim() || '#ecd49b';
+  return {
+    key: 'gear-card-' + colour, shared: true, size: [280, 200],
+    paint(c) {
+      c.save();
+      const rim = c.createLinearGradient(0, 0, 280, 0);
+      for (const [x, tone] of [[0, '#80512a'], [0.08, '#efbe6b'], [0.28, colour],
+        [0.7, '#76411e'], [0.94, '#f3c777'], [1, '#744321']] as const) rim.addColorStop(x, tone);
+      c.strokeStyle = rim;
+      c.lineWidth = 1.5;
+      c.stroke(cut(280, 200, 1, 6));
+      c.strokeStyle = alpha(colour, 0.32);
+      c.lineWidth = 0.8;
+      c.stroke(cut(280, 200, 4, 5));
+      glint(c, 38, 2, 36, colour);
+      glint(c, 237, 198, 27, colour);
+      c.restore();
     },
   };
 }
