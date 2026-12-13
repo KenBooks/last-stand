@@ -28,6 +28,24 @@ export function switchWarTab(card: HTMLElement, mode: WarMode): void {
 
 let framed: { hero: typeof G.player; idle: boolean; shown: boolean; w: number; h: number } | null = null;
 const centre = new Vec3(), point = new Vec3(), eye = new Vec3();
+let zoom = 1, focusX = 0, focusZ = 0, targetFov = 0;
+
+export function zoomTable(factor: number, x: number, y: number): void {
+  if (!framed || !Number.isFinite(factor)) return;
+  const next = Math.max(0.78, Math.min(2.6, zoom * factor));
+  if (next === zoom) return;
+  // Bias the lens toward the piece under the pointer. Pull back to the original
+  // centre on the way out, so a trip out and back never drifts off the table.
+  const field = stacked() ? mapHeight() : tall() - header() - footer();
+  const v = ((y / uiScales.ui - header()) / field - 0.5) * 1.1;
+  const u = (x / innerWidth - 0.5) * (stacked() ? 1.68 : 2.3);
+  const delta = 1 / Math.max(zoom, 1) - 1 / Math.max(next, 1);
+  const keep = next >= zoom ? 1 : Math.max(0, 1 - 1 / next) / Math.max(0.0001, 1 - 1 / zoom);
+  focusX = Math.max(-0.52, Math.min(0.52, focusX * keep + u * Math.max(delta, 0)));
+  focusZ = Math.max(-0.28, Math.min(0.28, focusZ * keep + v * Math.max(delta, 0)));
+  zoom = next;
+  fitTable(true);
+}
 
 export function frameTable(table: VillageObject | null): void {
   if (!table) {
@@ -39,6 +57,8 @@ export function frameTable(table: VillageObject | null): void {
     return;
   }
   if (framed) return;
+  zoom = 1;
+  focusX = focusZ = 0;
   const hero = G.player;
   framed = { hero, idle: hero.idle, shown: hero.obj.visible, w: 0, h: 0 };
   hero.walkTo = null;
@@ -51,28 +71,29 @@ export function frameTable(table: VillageObject | null): void {
 
 /** A portrait device puts the island above the two lists. Tilt the lens down to
  *  shift the island up, keeping the same north edge and both markers in shot. */
-export function fitTable(): void {
-  if (!framed || (framed.w === innerWidth && framed.h === innerHeight)) return;
+export function fitTable(zooming = false): void {
+  if (!framed || (!zooming && framed.w === innerWidth && framed.h === innerHeight)) return;
   framed.w = innerWidth;
   framed.h = innerHeight;
   const w = wide(), h = tall(), portrait = stacked();
   const aperture = portrait ? w : w - 2 * rail();
   const field = portrait ? mapHeight() : h - header() - footer();
-  const span = Math.max((portrait ? 1.68 : 1.36) * h / aperture, 1.02 * h / field);
+  const span = Math.max((portrait ? 1.68 : 1.36) * h / aperture, 1.02 * h / field) / zoom;
   const distance = 1.72, pitch = (portrait ? 48 : 63) * Math.PI / 180;
   const y = portrait ? header() + field / 2 : (h + header() - footer()) / 2;
   const tilt = pitch + Math.atan((0.5 - y / h) * span / distance);
-  eye.copy(centre).add(new Vec3(0, 0.86 + distance * Math.sin(pitch), 0.04 + distance * Math.cos(pitch)));
+  eye.copy(centre).add(new Vec3(focusX, 0.86 + distance * Math.sin(pitch), 0.04 + focusZ + distance * Math.cos(pitch)));
   const look = eye.clone().add(new Vec3(0, -Math.sin(tilt), -Math.cos(tilt)).multiplyScalar(distance));
-  stageCamera({ pos: eye.clone(), look, fov: 360 / Math.PI * Math.atan(span / (2 * distance)),
-    ease: 1.15, leave: 0.95, arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
+  targetFov = 360 / Math.PI * Math.atan(span / (2 * distance));
+  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: zooming ? 0.32 : 1.15, leave: 0.95,
+    arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
 }
 
 /** The plaque covers the tiny paper label. Only follow the lens during flight. */
 export function bannerPosition(el: Element) {
   const id = el.getAttribute('data-b') as BiomeId;
   const width = id === 'crypt' ? 132 : 182, height = Math.max(58, 42 / uiScales.ui);
-  if (framed && G.camera.position.distanceToSquared(eye) > 1e-10) runsOnTheClock();
+  if (framed && (G.camera.position.distanceToSquared(eye) > 1e-10 || Math.abs(G.camera.fov - targetFov) > 0.001)) runsOnTheClock();
   point.copy(tablePins[id]).add(centre).project(G.camera);
   const x = (point.x + 1) * wide() / 2, y = (1 - point.y) * tall() / 2;
   const edge = (stacked() ? 0 : rail() + 12) + width / 2;

@@ -1,6 +1,8 @@
 // A real E press, camera arrival, a mouse crossing the badge and a return
 // to play. Use the same views and kit hit tests the player sees.
 import { G } from '../../../src/state';
+import { engineCanvas } from '../../../src/engine/index';
+import { tooltipBox } from '../../../src/ui/tooltip';
 import { cameraStaged } from '../../../src/core/renderer';
 import { backToWarTable } from '../../../src/game/rooms';
 import { setWarMode, warChallenge } from '../../../src/game/warTable';
@@ -49,9 +51,32 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   }
   const begin = document.querySelector<HTMLButtonElement>('#btn-start')!;
   if (!begin.disabled || warChallenge() || boxOf(document.querySelector('#war-chals')!).width) problems.push('Challenge picked or open on arrival');
-  await play(22);
+  const map = { x: innerWidth * 0.53, y: innerHeight * 0.48 };
+  const fov = G.camera.fov;
+  const initialForest = centre('#opt-biome [data-b="forest"]');
+  await lab.mouseTo(map);
+  await play(96);
+  if (!engineCanvas()?.style.cursor.includes('zoom-in')) problems.push('Missing magnifier over the map');
+  if (tooltipBox()) problems.push('Zoom hint appeared before two seconds');
+  await play(50);
+  if (!tooltipBox() || !document.getElementById('tooltip')?.textContent?.includes('Scroll up')) problems.push('No zoom hint after two seconds');
+  await lab.wheel(map, -180);
+  await play(28);
+  const close = G.camera.fov;
+  if (tooltipBox() || close >= fov - 1) problems.push('Wheel did not zoom in and dismiss the hint');
+  const forest = centre('#opt-biome [data-b="forest"]');
+  // The plaque stops horizontally at the controls. It should still track the forest down the map.
+  lines.push(`Thornwood y: ${initialForest.y.toFixed(1)} → ${forest.y.toFixed(1)}`);
+  if (forest.y < initialForest.y + 5 || forest.y >= innerHeight) problems.push('Thornwood did not track the lens');
+  await lab.wheel(map, 180);
+  await play(26);
+  lines.push(`Map FOV: ${fov.toFixed(1)} → ${close.toFixed(1)} → ${G.camera.fov.toFixed(1)}`);
+  if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Wheel did not restore the map');
   await lab.mouseTo(centre('#war-feature'));
   await play(24);
+  await lab.wheel(centre('#war-chals'), -100);
+  await play(6);
+  if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Scrolling choices zoomed the map');
   const chip = centre('.war-chal[data-c="glass"]');
   await lab.mouseTo(chip);
   await play(9);

@@ -18,6 +18,12 @@ function inspect(on: boolean): void {
 }
 
 function expand(badge: typeof badges[number], open: boolean, pin = false): void {
+  if (open && badge.open !== 'war-west') {
+    // The reward tip and the times share the same space on a short screen.
+    for (const other of badges) {
+      if (other !== badge && other.open !== 'war-west' && card().classList.contains(other.open)) expand(other, false);
+    }
+  }
   const button = document.querySelector(badge.button)!;
   card().classList.toggle(badge.open, open);
   button.classList.toggle('pinned', pin);
@@ -34,14 +40,16 @@ export function bindBadges(): void {
     const side = document.querySelector<HTMLElement>(badge.side)!;
     const button = document.querySelector<HTMLButtonElement>(badge.button)!;
     const pinned = () => button.classList.contains('pinned');
+    const enabled = () => card().dataset.mode !== 'custom'
+      && (badge.open !== 'war-west' || card().dataset.mode === 'challenge');
     button.onpointerenter = (e) => {
-      if (e.pointerType === 'mouse' && !pinned() && card().dataset.mode !== 'custom') expand(badge, true);
+      if (e.pointerType === 'mouse' && !pinned() && enabled()) expand(badge, true);
     };
     side.onpointerleave = (e) => {
       if (e.pointerType === 'mouse' && !pinned()) expand(badge, false);
     };
     button.onclick = () => {
-      if (card().dataset.mode === 'custom') return;
+      if (!enabled()) return;
       sfx.click();
       const pin = !pinned();
       expand(badge, pin, pin);

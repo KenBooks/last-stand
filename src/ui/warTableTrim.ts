@@ -1,48 +1,107 @@
 // Soft ink at the edges of the live map. Small shared textures stretch with
 // the screen, so resizing never paints a full-resolution copy of the scene.
-import { cut, fern, metal } from './bookArt';
+import { cut, metal } from './bookArt';
 import { engraving } from './gearTrim';
 import type { Painted } from './kit/sheet';
-import { footer, header, mapHeight, rail, stacked, tall, wide } from './warTableMotion';
+import { header, tall } from './warTableMotion';
+import { now, reducedMotion } from './kit/motion';
+import { runsOnTheClock } from './kit/sheetDirty';
 
 export function tableShade(card: Element): Painted | null {
   if (card.classList.contains('war-inspecting')) return null;
-  const custom = card.getAttribute('data-mode') === 'custom';
-  const left = custom || card.classList.contains('war-west');
-  const right = custom || card.classList.contains('war-east');
-  const side = stacked() ? 0 : Math.round((rail() + 16) / wide() * 320);
-  const top = Math.round(header() / tall() * 192), bottom = Math.round(footer() / tall() * 192);
-  const shelf = Math.round((header() + mapHeight()) / tall() * 192);
-  return { key: `war shade ${side} ${top} ${bottom} ${shelf} ${left} ${right}`, size: [320, 192], paint(c) {
-    function wash(x: number, y: number, dx: number, dy: number, strength: number) {
-      const g = c.createLinearGradient(x, y, x + dx, y + dy);
-      for (const [stop, a] of [[0, 1], [0.53, 0.94], [0.67, 0.82], [0.79, 0.47], [0.92, 0.08], [1, 0]]) {
-        g.addColorStop(stop, `rgba(12,8,5,${strength * a})`);
-      }
-      c.fillStyle = g;
-      c.fillRect(0, 0, 320, 192);
-    }
-    if (side) {
-      if (left) wash(0, 0, side * 1.39, 0, 0.99);
-      if (right) wash(320, 0, -side * 1.39, 0, 0.99);
-      wash(0, 192, 0, -bottom * 1.68, 0.97);
-    } else if (left || right) wash(0, shelf + 15, 0, -23, 0.94);
-    else wash(0, 192, 0, -bottom * 1.68, 0.97);
-    wash(0, 0, 0, top * 1.72, 0.96);
+  const top = Math.round(header() / tall() * 192);
+  return { key: 'war shade ' + top, size: [32, 192], paint(c) {
+    const g = c.createLinearGradient(0, 0, 0, top * 1.48);
+    g.addColorStop(0, 'rgba(12,8,5,.97)');
+    g.addColorStop(0.58, 'rgba(12,8,5,.82)');
+    g.addColorStop(1, 'transparent');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 32, 192);
   } };
 }
 
-/** The active mode has the faceted catch from the equipment headings. */
-export function giltTab(el: Element): Painted {
-  const on = el.classList.contains('on');
-  return { key: 'war tab ' + on, shared: true, size: [264, 76], paint(c) {
-    if (on) engraving(c, 264, 67);
-    else {
-      c.globalAlpha = 0.36;
-      engraving(c, 264, 67, false);
+/** Ink under the words only. Feather both axes so the paper shows through outside each group. */
+export function inkWash(): Painted {
+  return { key: 'war ink', shared: true, size: [192, 96], paint(c) {
+    for (const [x, y, edge] of [[192, 0, 0.13], [0, 96, 0.14]]) {
+      const g = c.createLinearGradient(0, 0, x, y);
+      for (const [stop, alpha] of [[0, 0], [edge / 2, 0.66], [edge, 0.96], [1 - edge, 0.96], [1 - edge / 2, 0.66], [1, 0]]) {
+        g.addColorStop(stop, `rgba(12,8,5,${alpha})`);
+      }
+      c.fillStyle = g;
+      if (y) c.globalCompositeOperation = 'destination-in';
+      c.fillRect(0, 0, 192, 96);
     }
   } };
 }
+
+const glints = new WeakMap<Element, number>();
+export function giltTab(el: Element): Painted {
+  const on = el.classList.contains('on'), lit = el.classList.contains('lit');
+  if (!lit) glints.delete(el);
+  else if (!glints.has(el)) glints.set(el, now());
+  const t = !lit || reducedMotion() ? 1 : Math.min(1, (now() - glints.get(el)!) / 0.42);
+  if (t < 1) runsOnTheClock();
+  return { key: `war tab ${on} ${lit} ${t}`, shared: t === 1, size: [264, 76], paint(c) {
+    if (lit) {
+      c.save();
+      c.translate(132, 68);
+      c.scale(1, 0.48);
+      const glow = c.createRadialGradient(0, 0, 0, 0, 0, 132);
+      glow.addColorStop(0, '#995a21');
+      glow.addColorStop(1, 'transparent');
+      c.fillStyle = glow;
+      c.fillRect(-132, -132, 264, 150);
+      c.restore();
+      if (t < 1) {
+        const x = t * 264;
+        const shine = c.createRadialGradient(x, 67, 0, x, 67, 24);
+        shine.addColorStop(0, '#fff4b2');
+        shine.addColorStop(1, 'transparent');
+        c.fillStyle = shine;
+        c.fillRect(x - 24, 60, 48, 14);
+      }
+    }
+    c.globalAlpha = on || lit ? 1 : 0.36;
+    engraving(c, 264, 67, on);
+  } };
+}
+
+/** A brass setting under the active word, also used for the wave dial. */
+export function gildedChoice(): Painted {
+  return { key: 'war choice', shared: true, size: [96, 48], paint(c) {
+    const glow = c.createRadialGradient(48, 39, 0, 48, 39, 42);
+    glow.addColorStop(0, '#985516');
+    glow.addColorStop(1, 'transparent');
+    c.fillStyle = glow;
+    c.fillRect(0, 0, 96, 42);
+    engraving(c, 96, 40);
+  } };
+}
+
+export function headingLine(): Painted {
+  return { key: 'war heading', shared: true, size: [280, 38], paint(c) {
+    engraving(c, 280, 32);
+  } };
+}
+
+/** A lit or empty socket for each kind of foe in the wave. */
+export function rosterStone(el: Element): Painted {
+  const on = el.parentElement!.classList.contains('on');
+  return { key: 'war stone ' + on, shared: true, size: [24, 24], paint(c) {
+    const socket = new Path2D('M12 1L22 12L12 23L2 12Z');
+    c.fillStyle = '#0e0907';
+    c.fill(socket);
+    c.strokeStyle = metal(c, 24, 24);
+    c.stroke(socket);
+    if (!on) return;
+    c.fillStyle = '#329796';
+    c.fill(new Path2D('M12 4L19 12L12 20L5 12Z'));
+    c.fillStyle = '#abf1de';
+    c.fill(new Path2D('M12 4V12H5Z M12 12H19L12 20Z'));
+  } };
+}
+
 
 export function selection(): Painted {
   return { key: 'war pick', shared: true, size: [256, 48], paint(c) {
@@ -85,12 +144,11 @@ export function standard(el: Element): Painted {
   } };
 }
 
-/** A pair of fern tips on the same gilded rule as the training tracker.
- *  The chevron has a separate gutter beyond the two lines of text. */
+/** The chevron has a separate gutter beyond the two lines of text. */
 export function badgeTrim(el: Element): Painted {
   const open = el.getAttribute('aria-expanded') === 'true';
-  const custom = el.closest('#vcard')?.getAttribute('data-mode') === 'custom';
-  return { key: `war badge ${open} ${custom}`, size: [310, 88], shared: true, paint(c) {
+  const fixed = el.id === 'war-feature' && el.closest('#vcard')?.getAttribute('data-mode') !== 'challenge';
+  return { key: `war badge ${open} ${fixed}`, size: [310, 88], shared: true, paint(c) {
     const g = c.createLinearGradient(0, 0, 0, 88);
     for (const [t, a] of [[0, 0], [0.17, 0.85], [0.52, 0.96], [0.86, 0.88], [1, 0]]) {
       g.addColorStop(t, `rgba(14,9,5,${a})`);
@@ -105,15 +163,7 @@ export function badgeTrim(el: Element): Painted {
     c.globalCompositeOperation = 'source-over';
     engraving(c, 310, 8, false);
     engraving(c, 310, 80);
-    for (const side of [-1, 1]) {
-      c.save();
-      c.translate(side < 0 ? 58 : 252, 80);
-      c.scale(side * 0.64, 0.64);
-      c.rotate(-0.27);
-      fern(c, 41);
-      c.restore();
-    }
-    if (custom) return;
+    if (fixed) return;
     c.save();
     c.translate(281, 44);
     if (open) c.scale(1, -1);

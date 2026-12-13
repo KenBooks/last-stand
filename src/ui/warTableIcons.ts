@@ -54,6 +54,13 @@ export const MODE_ICONS: Record<WarMode, string> = {
   custom: lines('M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5ZM9 4v13.5M15 6.5V20'),
 };
 
+export const RULE_ICONS = {
+  'opt-harm': SWORDS,
+  'opt-nocd': lines('M5 8a8 8 0 1 1 0 8M5 3v5h5M12 7v5l3 2'),
+  'opt-inf': lines('M12 12C3-2-2 26 12 12S26 26 12 12Z'),
+  'opt-ghost': lines('M5 20V10a7 7 0 1 1 14 0v10l-4-3-3 3-3-3ZM9 10v2m6-2v2'),
+};
+
 /** Each challenge's mark, what its rule takes or gives at a glance. */
 export const CHALLENGE_ICONS: Record<ChallengeId, string> = {
   // half a heart: the other half's outline faint

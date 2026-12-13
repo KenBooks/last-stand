@@ -17,7 +17,7 @@ import { sfx } from '../core/audio';
 import { lobbyChoiceChanged, onLobbyRender, openPanels, selectedTrainingOpts, selectedWave, selectTraining } from './menus';
 import { showVillageCard, villageCardOf } from './villageCard';
 import type { WaveKnobs } from '../types';
-import { CHALLENGE_ICONS, MODE_ICONS } from './warTableIcons';
+import { CHALLENGE_ICONS, MODE_ICONS, RULE_ICONS } from './warTableIcons';
 import { fieldCrest, LAURELS } from './warTableArt';
 import { switchWarTab } from './warTableMotion';
 import { animateEmblem } from './warTableEmblems';
@@ -89,6 +89,13 @@ const boardShown = (mode: Exclude<WarMode, 'custom'>, c: ChallengeId | null): Bo
 function wire(): void {
   $('#war-laurels').innerHTML = LAURELS;
   bindBadges();
+  for (const [id, art] of Object.entries(RULE_ICONS)) {
+    const label = $('#' + id).previousElementSibling!;
+    const icon = document.createElement('span');
+    icon.className = 'war-rule-icon';
+    icon.innerHTML = art;
+    label.before(icon);
+  }
   const spin = animateEmblem($('#war-reward'), $('.wr-icon'), 'spin');
   const pan = animateEmblem($('#war-feature'), $('#wf-icon'), 'pan');
   // A touch press can be consumed before it reaches the panel. Use the completed tap
@@ -101,6 +108,8 @@ function wire(): void {
   }, true);
   $('#war-modes').querySelectorAll<HTMLButtonElement>('.war-mode').forEach((b) => {
     $('.wm-icon', b).innerHTML = MODE_ICONS[b.dataset.m as WarMode];
+    b.onpointerenter = e => b.classList.toggle('lit', e.pointerType === 'mouse' && !b.disabled);
+    b.onpointerleave = () => b.classList.remove('lit');
     b.onclick = () => {
       const m = b.dataset.m as WarMode;
       if (isGuest() || m === warMode()) return;
@@ -173,7 +182,9 @@ function drawRoster(biome: BiomeId, kinds: readonly EnemyId[] | null): void {
       const role = document.createElement('span');
       role.className = 'wk-role';
       role.textContent = FOE_ENTRIES[id].note?.role ?? '';
-      chip.append(name, role);
+      const stone = document.createElement('span');
+      stone.className = 'wk-stone';
+      chip.append(stone, name, role);
       chip.onclick = () => {
         const k = warKnobs(), all = rosterOf(G.arena.biome);
         const now = k.kinds?.filter((x) => all.includes(x)) ?? all;
@@ -354,11 +365,10 @@ function renderWarTable(): void {
   card.querySelectorAll<HTMLElement>('.war-challenge').forEach((e) => e.classList.toggle('hidden', mode !== 'challenge'));
   switchWarTab(card, mode);
   const rules = $('.war-how'), side = $(mode === 'challenge' ? '#war-board' : '.vc-field');
-  if (rules.parentElement !== side) side.append(rules);
+  if (rules.parentElement !== side) side.insertBefore(rules, mode === 'challenge' ? $('#war-board-head') : null);
   for (const button of document.querySelectorAll<HTMLButtonElement>('#opt-biome button')) {
     button.setAttribute('aria-pressed', String(button.dataset.b === biome));
   }
-  say($('#war-destination'), BIOMES[biome].title);
   drawFeature(mode, held, biome);
   if (mode !== 'custom') {
     if (mode === 'challenge') drawChallenges(held, biome);

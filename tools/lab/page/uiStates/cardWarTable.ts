@@ -63,9 +63,12 @@ const STATE: Steps = {
     await lab.step(4);
     pictures.push(await lab.screen('warTable-reward'));
     await lab.mouseTo(centre('#war-modes'));
+    await lab.mouseTo(centre('.war-mode[data-m="custom"]'));
+    await lab.step(4);
+    pictures.push(await lab.screen('warTable-tab'));
+    await lab.mouseTo(centre('#war-modes'));
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge']) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
-      if (mode === 'survival' || mode === 'gauntlet') pin('war-feature');
       await lab.step(5);
       if (mode !== 'challenge') pictures.push(await lab.screen(`warTable-${mode}`));
     }
@@ -125,6 +128,16 @@ const STATE: Steps = {
     resetBadges();
     await lab.step(3);
     if (begin.disabled || warChallenge() !== 'armoured') found.problems.push('Choosing a challenge did not enable Begin');
+    const rulesShown = () => {
+      const rules = boxOf(document.querySelector('#war-lines')!);
+      return rules.width > 0 && rules.height > 0 && inView('#war-lines');
+    };
+    if (!rulesShown()) found.problems.push('Challenge rules hidden with the badges closed');
+    await lab.mouseTo(centre('.war-mode[data-m="custom"]'));
+    await lab.step(2);
+    if (!document.querySelector('.war-mode.lit[data-m="custom"]')) found.problems.push('No feedback on tab hover');
+    await lab.mouseTo(centre('#war-modes'));
+    await lab.step(2);
     for (const id of ['war-feature', 'war-record']) {
       const badge = document.getElementById(id)!;
       const frame = boxOf(badge);
@@ -170,7 +183,10 @@ const STATE: Steps = {
     if (seedTableRecords() || G.profile.records.trials[key][0].t !== 3714.7) found.problems.push('War Table seed replaced a time');
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge'] as const) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
-      if (mode !== 'custom') { pin('war-feature'); pin('war-record'); }
+      await lab.step(3);
+      if (mode !== 'custom' && !rulesShown()) found.problems.push(mode + ' rules hidden before hover');
+      if (mode === 'challenge') pin('war-feature');
+      if (mode !== 'custom') pin('war-record');
       await lab.step(4);
       if (warMode() !== mode) found.problems.push(`War Table never switched to ${mode}`);
       if (mode === 'custom') {
