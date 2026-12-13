@@ -102,6 +102,19 @@ export class SculptedPictures {
     if (!this.ahead) paintWhole();
   }
 
+  /** A narrow crop of a finished rail for the moving clasp. Only its box stretches. */
+  clasp(panel: Panel, piece: PieceName, x: number, width: number): void {
+    const show = (): string => {
+      const key = pieceKey(piece);
+      panel.picture(key + '-clasp' + x, width, pieceSize(piece).h, (c, scale) => {
+        c.translate(-x, 0);
+        paintPiece(piece)(c, scale);
+      }, true);
+      return key;
+    };
+    this.shown.push({ piece, key: show(), show });
+  }
+
   /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved
    *  onto its own pixel rows once it's made, where `lay` then puts the panel (its top from the piece's, its height).
    *  A run a part of a pixel off its piece's rows is a step in the moulding where the two meet. `run` says how long

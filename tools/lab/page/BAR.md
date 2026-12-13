@@ -28,6 +28,8 @@ alphabetical place, never at the end. The bar itself is [`docs/agents/ui-bar.md`
   (`perfClock` 2 ms a read), or a frame's paint budget never runs out. Each canary's plant is on over its own
   events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept. Its events and
   its canary's plants are `barShowEvents.ts`.
+- `barSlide.ts`: `lab barshow --film` samples the drawn row centre and the gap between 4 and Q in slot widths
+  through both directions and a reversal. The canary uses reduced motion to force a jump.
 - `barWork.ts`: the bar's own work in a frame, counted: the changes its tick sent the engine (`kitSent` round
   the tick, swapped in its own turn of the kit's ticks) and which of its own pictures were painted (a panel's
   refresh under the bar's root, `Label.paint` inside it, named by what the panel says). A frame's whole count of

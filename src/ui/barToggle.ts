@@ -78,10 +78,16 @@ const TOGGLE_HOVER = 'rgba(255, 226, 180, .09)';
 
 /** The chevron brought up to the page's: shown with the bag open, `right` from the row's right edge (the energy's
  *  side's width), its arrow down with the book open, its glow beckoning while the book is shut. */
-export function followToggle(toggle: Toggle, bag: boolean, right: number): void {
-  toggle.panel.show(bag);
-  toggle.room.show(bag);
-  toggle.panel.style({ inset: [TOP, right + SLOT_FRAME + SLOT_GAP / 2, 'auto', 'auto'] });
+export function followToggle(toggle: Toggle, bag: boolean, clasp: number, right: number): void {
+  const extra = TOGGLE.width * clasp;
+  toggle.room.show(extra > 0);
+  toggle.room.style({ width: extra });
+  // Let the socket open before the arrow emerges. Keep its hit box inside the moving rails.
+  const reveal = Math.max(0, Math.min(1, (clasp - 0.38) / 0.52));
+  toggle.panel.show(reveal > 0);
+  toggle.panel.look({ opacity: reveal, keepsTexts: true, hits: bag && reveal > 0 });
+  toggle.panel.style({ width: extra, inset: [TOP, right + SLOT_FRAME + SLOT_GAP / 2, 'auto', 'auto'] });
+  toggle.arrow.style({ width: CHEVRON.w * clasp });
   // (with the bag shut its arrow is painted once, ahead: the bag's opening painted it)
   if (!bag && toggle.arrow.said) return;
   const open = bag && !!document.getElementById('hud')?.classList.contains('book-open');

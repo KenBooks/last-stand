@@ -41,6 +41,10 @@ shadow used to cover the diagonal corners. Make each strip as one relief,
 including the potion frame, and keep both widths in the atlas. Separate
 pictures threw shadows on each other where the metal should be continuous.
 The raised lips and the web underneath follow the same quarter ellipse.
+`barSlide.ts` follows the inventory's 350 ms ease. While the two ends move,
+`barJoin.ts` clips the cached combat rail and stretches only the fitting.
+The layout scale follows the glide, the atlas and worker use the final scale
+(`barArtScale`). Check both directions and an interruption with `lab barshow --film`.
 Check both at 1.28× with `npm run bar-art -- pieces=slots1-1,book1-1 ratio=1.28`.
 Keep the binding clear during a cast. The edge light stays on through the cast
 and fades for 320 ms after release. Instant skills use `skillUsed`.

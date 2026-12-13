@@ -36,6 +36,7 @@ import {
 import { followToggle, makeToggle, type Toggle } from './barToggle';
 import { BAR_ASIDE, barFit, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
 import { statusRowOver } from './statusRowAt';
+import { BarSlide } from './barSlide';
 import { BAR_ORNAMENTS } from './barPlants';
 
 export { BAR_ORNAMENTS } from './barPlants';
@@ -59,6 +60,7 @@ interface Pair {
 
 /** The bottom bar drawn, for the desktop or for touch. */
 interface Drawn {
+  slide: BarSlide;
   touch: boolean;
   root: Panel;
   /** the pair shown, and its bars */
@@ -148,7 +150,7 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
   const chevron = document.getElementById('bb-toggle');
   if (chevron && toggle) standIn(chevron, toggle.panel);
   return {
-    touch, root, shown: pair, life: pair.life, energy: pair.energy, lifeAt, energyAt,
+    slide: new BarSlide(), touch, root, shown: pair, life: pair.life, energy: pair.energy, lifeAt, energyAt,
     hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt,
   };
 }
@@ -225,8 +227,7 @@ function follow(): void {
   const page = cachedId('bottombar');
   if (!page) return;
   const touch = input.touchMode;
-  piecesAhead(touch);
-  const shows = pageShows(page);
+  const visible = pageShows(page);
   const bag = !touch && inBag();
   // (beside the bag's panel: as its key bar, or a run's own bar with the inventory open between waves, which lay
   // under the panel, its energy's orb and half its bar hidden)
@@ -236,8 +237,13 @@ function follow(): void {
   const room = touch ? 0 : roomNow(aside);
   // (in a row too narrow for its keys and both orbs the whole bar is drawn smaller, never without them)
   const roomFit = touch ? 1 : barFit(aside, room);
-  const fit = roomFit || 1;
-  barFitIs(fit);
+  const slide = !touch && drawn && !drawn.touch
+    ? drawn.slide.follow(aside, bag, room, roomFit || 1, visible) : null;
+  const fit = slide?.fit ?? (roomFit || 1);
+  const clasp = slide?.clasp ?? (bag ? 1 : 0);
+  const shows = visible || (!!slide?.opacity && !!clasp && !!cachedId('hud')?.classList.contains('lobby'));
+  barFitIs(fit, roomFit || 1);
+  piecesAhead(touch);
   const width = touch ? touchBarWidth() : DESKTOP.w;
   const bare = !touch && (!roomFit || BAR_ASIDE.orbsOff);
   const late = BAR_ORNAMENTS.late;
@@ -251,6 +257,7 @@ function follow(): void {
   d.shown.pictures.ahead = !shows;
   d.shown.pictures.follow();
   d.root.show(shows && !BAR_ORNAMENTS.hidden);
+  if (!touch) d.root.look({ opacity: shows ? slide?.opacity ?? 1 : 1, keepsTexts: true });
   // (shown anew with something of it still to paint (a width made this frame, a piece just come): all of it in this
   // frame, or the bar stood in pieces as it came)
   if (shows && !wasShown && d.root.waitsPaint) paintWhole();
@@ -265,7 +272,7 @@ function follow(): void {
     d.root.style({ inset: [12 / k, 'auto', 'auto', 10 / k + 54] });
   } else {
     // (with the bag open, in the middle of the room its panel leaves at the window's left)
-    const right = aside ? (innerWidth - room) / (uiScales.bar || 1) : 0;
+    const right = (slide?.right ?? (aside ? innerWidth - room : 0)) / (uiScales.bar || 1);
     d.root.style({ inset: ['auto', right, BAR_FOOT, 0] });
     d.lifeAt.show(!bare);
     d.energyAt.show(!bare);
@@ -275,13 +282,13 @@ function follow(): void {
   plantGlass(d.shown);
   const bar = cachedId('hotbar');
   if (d.hotbar && d.spacer && bar) {
-    followHotbar(d.hotbar, bar, bag);
+    followHotbar(d.hotbar, bar, clasp);
     groundsShown(d.hotbar, !BAR_ORNAMENTS.slotsBare);
     followBinding(d.hotbar, bag);
     d.spacer.style({ width: hotbarWidth(d.hotbar) - KEYS_OVER * 2 });
   }
   // The clasp replaces the stud in the gap immediately before Q.
-  if (d.toggle) followToggle(d.toggle, bag, (bare ? 0 : sideWide(d.energy)) - KEYS_OVER);
+  if (d.toggle) followToggle(d.toggle, bag, clasp, (bare ? 0 : sideWide(d.energy)) - KEYS_OVER);
   const rowAt = d.touch || !shows ? null : holdLayout(() => d.row.rect());
   barTopIs(rowAt?.y ?? null);
   // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)

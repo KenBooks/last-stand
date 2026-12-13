@@ -14,6 +14,10 @@ const REF_W = 1500, REF_H = 780;
 export const uiScales = { ui: 1, hud: 1, touch: 1, panes: 1, bar: 1 };
 /** how much smaller than the HUD the bottom bar is drawn (1: as the HUD) */
 let barFit = 1;
+let barArtFit = 1;
+
+/** The atlas and sculpting worker need only the destination resolution during an inventory glide. */
+export const barArtScale = (): number => round(uiScales.hud * barArtFit);
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 
@@ -77,7 +81,8 @@ export const STYLED_MOVING = { count: 0 };
 /** The bottom bar drawn `fit` of the HUD's scale (1: as the HUD): said by the bar each frame (ui/bottomBar.ts),
  *  for a row too narrow for its keys and both orbs (from the owner, of the orbs left out there: "just make the
  *  skills bar smaller"). */
-export function barFitIs(fit: number): void {
+export function barFitIs(fit: number, artFit = fit): void {
+  barArtFit = artFit;
   if (fit === barFit) return;
   barFit = fit;
   uiScales.bar = round(uiScales.hud * fit);

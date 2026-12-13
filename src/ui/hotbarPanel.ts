@@ -17,11 +17,12 @@ import { now, reducedMotion } from './kit/motion';
 import { warmPooledLabel } from './kit/labelPool';
 import { noStandIn, standIn, tips, untipped } from './kit/press';
 import type { TextStyle } from './overlay/paint';
-import { uiScales } from './scale';
+import { barArtScale } from './scale';
+import { makeJoin } from './barJoin';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
-import { BOOK_EXTRA, ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
+import { BOOK_EXTRA, ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsWide } from './barPieces.ts';
 import { castLight, skillTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
@@ -89,7 +90,7 @@ export interface Hotbar {
   root: Panel;
   tray: Panel;
   groups: Panel[];
-  frames: { layer: Panel; combat: Panel; book: Panel; editing: boolean } | null;
+  frames: { layer: Panel; join: (clasp: number) => void; clasp: number } | null;
   grounds: Panel[];
   /** the grounds hidden (the lab's canary: `groundsShown`) */
   bare: boolean;
@@ -272,7 +273,7 @@ function warmOneSkillFace(): void {
   const player = G.player;
   const cls = player?.cls;
   if (!cls || !G.renderer) return;
-  const paintRatio = G.renderer.getPixelRatio() * uiScales.bar;
+  const paintRatio = G.renderer.getPixelRatio() * barArtScale();
   if (paintRatio <= 0) return;
   const k = `${cls.id}@${paintRatio}`;
   if (k !== warmKey) {
@@ -407,7 +408,7 @@ function followSlot(slot: DrawnSlot): void {
 }
 
 /** The skill bar brought up to the page's `#hotbar`: its slots made again where the page's were, each followed. */
-export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean): void {
+export function followHotbar(bar: Hotbar, page: HTMLElement, clasp: number): void {
   const kids = page.children;
   let count = 0;
   let same = true;
@@ -442,24 +443,16 @@ export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean): 
       for (let i = 0; i < n; i++) cells.push(makeSlot(group, pages[start++]));
     }
     if (groups.length) {
-      // Keep each entire rail in the atlas. Switching to the book changes
-      // which one is visible, without repainting the fittings or the icons.
       const layer = new Panel(bar.tray, { position: 'absolute', inset: [HANG, 0, 'auto', 0], height: BEVEL });
-      const frame = (book: boolean) => {
-        const panel = new Panel(layer, { position: 'absolute', inset: [0, 'auto', 'auto', 0] });
-        bar.slotArt.show(panel, slotsName(groups, book));
-        return panel;
-      };
-      bar.frames = { layer, combat: frame(false), book: frame(true), editing: !editing };
+      bar.frames = { layer, join: makeJoin(layer, groups, bar.slotArt), clasp: -1 };
       bar.slots = cells.map(cell => withLight(layer, cell));
     }
   }
   const frames = bar.frames;
-  if (frames && frames.editing !== editing) {
-    frames.editing = editing;
-    frames.combat.show(!editing);
-    frames.book.show(editing);
-    const gap = SLOT_GAP + (editing ? BOOK_EXTRA : 0);
+  if (frames && frames.clasp !== clasp) {
+    frames.clasp = clasp;
+    frames.join(clasp);
+    const gap = SLOT_GAP + BOOK_EXTRA * clasp;
     bar.tray.style({ gap });
     let center = BEVEL / 2;
     for (const slot of bar.slots) {

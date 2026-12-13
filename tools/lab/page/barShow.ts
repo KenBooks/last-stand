@@ -39,6 +39,7 @@ import { closeVillageHud, openVillageHud, standOnTheSquare } from './uiVillageHu
 
 /** what `lab barshow` takes */
 export interface BarShowOptions {
+  film?: boolean;
   canary: boolean;
 }
 
@@ -343,6 +344,7 @@ async function play(lab: Lab, events: BarEvent[], shown: Shown, ahead = false): 
 
 /** The bar's pixels after each event, frame by frame: whole from the first frame, cold as again. */
 export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report> {
+  if (options.film) return (await import('./barSlide')).measureSlide(lab, options.canary);
   const oldScreen = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
   const oldDrawing = lab.drawing;
   const oldClock = perfClock.now;
