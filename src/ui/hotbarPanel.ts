@@ -19,7 +19,7 @@ import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
 import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
-import { castTrim } from './fernTrim';
+import { skillTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
 /** the slot's side (its face and a 1 px black border), the frame's moulding between two slots and round a group
@@ -37,7 +37,7 @@ const BEVEL = SLOT_FRAME;
 if (BEVEL !== SLOT + MOULDING * 2) throw new Error(`a slot of ${SLOT} px doesn't fill its frame of ${BEVEL}`);
 /** Lower the strip a little to meet the swept branches at the base of each orb. */
 const HANG = (ORB - BEVEL) / 2 + 6;
-const GROUND = { inset: 3.5, radius: 5, fill: '#050405' };
+const GROUND = { inset: 3.5, radius: 10, fill: '#050405' };
 const COOLDOWN = 'rgba(0,0,0,.78)';
 const SECONDS: TextStyle = {
   face: 'display', size: 20, weight: 700, color: '#fff', shadows: [{ x: 0, y: 0, blur: 4, color: '#000' }],
@@ -161,17 +161,16 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
   const bevel = new Panel(cell, { width: SLOT, height: BEVEL, alignItems: 'center', justify: 'center' });
   const root = new Panel(bevel, { width: SLOT, height: SLOT, border: 1, overflow: 'hidden' }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
-  const face = new Panel(root, { position: 'absolute', inset: [-3, 'auto', 'auto', -1], width: FACE + 2, height: FACE - 3 }, { radius: 2 });
+  const face = new Panel(root, { position: 'absolute', inset: [-4, 'auto', 'auto', 4], width: 52, height: 52 }, { radius: 2 });
   // (the bevel's shadow on the face, so it sits in its frame)
   new Panel(root, { ...inner, width: FACE, height: FACE }).picture('slotShade', FACE, FACE, paintSlotShade(FACE), true);
   const cooldown = new Panel(root, inner, { fill: COOLDOWN, radius: 2, sweep: 0 });
   const middle = new Panel(root, { ...inner, alignItems: 'center', justify: 'center' });
   const seconds = new Panel(middle, {});
-  const cast = new Panel(cell, { position: 'absolute', inset: [3.5, -3, 3.5, -3] }, { opacity: 0 });
-  cast.picture('fernCast', 68, 69, castTrim, true);
+  const cast = new Panel(cell, { position: 'absolute', inset: [0, -3, 0, -3] });
   const tab = new Panel(cell, {
     position: 'absolute', inset: ['auto', 0, 4, 0], height: 15, alignItems: 'center', justify: 'center',
-  }, { fill: ['rgba(4,3,6,0)', '#040306'] });
+  });
   const key = new Panel(tab, {});
   tips(root, page);
   return {
@@ -226,6 +225,12 @@ export function faceOf(page: HTMLElement): SlotFace {
     busy: looks.contains('busy'),
   };
 }
+
+// Where the painted icon differs from its fallback glyph, match its light.
+const REFLECTIONS: Record<string, string> = {
+  bullRush: '#ff7818', cleave: '#ffaf19', ironBellow: '#ffb411', potion: '#ff2514',
+  powerStrike: '#ff1308', tempest: '#a4dbff',
+};
 
 const NOTHING = (): void => undefined;
 
@@ -284,7 +289,11 @@ function followSlot(slot: DrawnSlot): void {
     // (loaded, it's painted at the next frame's follow)
     const image = face.art ? artLoaded(face.art, NOTHING) : null;
     slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale), true);
-    slot.cast.look({ opacity: face.active ? 1 : 0 });
+    const impl = slot.page.dataset.impl;
+    const empty = !face.art && !face.glyph;
+    const accent = impl && (REFLECTIONS[impl] ?? G.player?.cls.skills.find(s => s.impl === impl)?.icon.color);
+    const hue = empty || (!face.active && (face.nomana || face.busy)) ? '#78542a' : accent || '#efb45e';
+    slot.cast.picture(`skill-trim-${hue}-${face.active}-${empty}`, 68, BEVEL, skillTrim(hue, face.active, empty), true);
     slot.lastIconEl = icon;
     slot.lastIconClass = iconClass;
     slot.lastIconBg = iconBg;
@@ -329,9 +338,9 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
     const groups = groupsOf(pages);
     bar.grounds = makeGrounds(bar.tray, groups);
     bar.bare = false;
-    const next = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
+    // The cast glints sit over the gold, so the rail goes in before the slots.
     bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
-    bar.slots = next;
+    bar.slots = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
   }
   for (const slot of bar.slots) followSlot(slot);
   bar.slotArt.follow();

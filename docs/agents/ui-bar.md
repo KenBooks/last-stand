@@ -29,9 +29,18 @@ CPU tick and paint times with reduced motion on and off. These exclude GPU
 time and sending the atlas. The pure tests in `orbMotion.test.mjs` check
 the rendered lip and its bounds as well as the spring state.
 
-`fernTrim.ts` supplies the inventory book's edging, its diamond catch (keep
-the whole rectangular hit area), and the full-height active slot light. A
-second outline painted into the icon ends above the binding and cuts across it.
+Low and Very Low (including Auto) take the still path before reading motion.
+The glass tracks the current value. No live surface or spring survives the switch.
+`barshow --liquid` tests both levels between High and Medium, and records
+the warrior's Power Strike or the mage's channel. The orbs show current values
+at the same size. Keep the touch meters independent.
+
+`slotSculpt.ts` cuts the corners of the shared six-key frame and the draught.
+`fernTrim.ts` paints each skill's reflected light, an empty socket's petals
+and the active key's laurels together. Cache that layer independently of the
+countdown and key text. The octagonal clasp beside Q keeps the whole button
+hit area. `lab ui --states bagBar --class warrior` exercises both directions
+and pictures both states of the clasp.
 
 ## Earlier rail and emblem design
 

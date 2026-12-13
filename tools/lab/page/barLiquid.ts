@@ -75,14 +75,14 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
       lines.push(`${preset}: ${FRAMES} frames, entire HUD bar tick ${(work.tickMs / FRAMES).toFixed(4)} ms/frame CPU, `
         + `paint ${(work.paintMs / FRAMES).toFixed(4)} ms/frame CPU, ${work.sent} updates, ${work.painted.length} paints, roll ${peak(range(0, 0, 84)).toFixed(2)}, pitch ${peak(range(1, 84, 140)).toFixed(2)}`);
     }
-    if (options.film && !options.canary) {
+    if (!options.canary) {
       setQuality('high');
       await reset(false);
       const box = boxOf(document.getElementById('bottombar')!);
       const w = Math.min(innerWidth, Math.ceil(box.width / 2) * 2 + 16);
       const height = Math.min(innerHeight, Math.ceil((innerHeight - box.top) / 2) * 2 + 12);
       const clip = { x: Math.floor((innerWidth - w) / 2), y: innerHeight - height, width: w, height };
-      for (let i = 0; i < FRAMES; i++) {
+      if (options.film) for (let i = 0; i < FRAMES; i++) {
         const key = keyAt(i);
         if (key) lab.keysHeld.add(key);
         if (i === 69) lab.lifeShare = 0.41;
@@ -90,6 +90,15 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
         await lab.step(1);
         moments.push(await lab.screenNow('liquid' + String(i).padStart(3, '0'), [], clip));
         if (key) lab.keysHeld.delete(key);
+      }
+      if (hero.cls.id === 'warrior') {
+        lab.wield({ gear: 'oneHanded' });
+        await lab.step(12, () => ({ keys: ['3'] }));
+        if (hero.casting?.skill.def.impl !== 'powerStrike' || !document.querySelector('#hotbar .slot.active')) {
+          problems.push('no active Power Strike');
+        }
+        if (hero.skillAt('mouse2')) problems.push('expected an empty right-click socket');
+        moments.push(await lab.screenNow('strike', [], clip));
       }
       if (hero.cls.id === 'mage') {
         await lab.step(24, () => ({ m2: true }));

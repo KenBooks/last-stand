@@ -27,24 +27,20 @@ function sculptGroup(into: Relief, left: number, count: number, plan: StripPlan)
   const near = left + NEAR;
   const right = left + groupWide(count, plan) - NEAR;
   const foot = plan.tall - NEAR;
-  // One lit rail across all six skills. Hairline partitions recede behind the corner leaves.
-  const rail = MOULDING;
-  for (const y of [NEAR, foot]) {
-    const dy = y === NEAR ? 1 : -1;
-    sweep(into, new Trace().to(near, y).to(right, y).done(), rail);
-    for (const x of [near, right]) {
-      const dx = x === near ? 1 : -1;
-      const corner = new Trace().to(x, y + dy * 10).bend(x, y, x + dx * 12, y);
-      sweep(into, corner.done(), { ...rail, base: 2 });
-      plate(into, METAL.jewel, [x - dx * 4, y + dy * 3, x + dx * 7, y - dy * 3,
-        x + dx * 6, y, x + dx * 1, y + dy * 3], 1.5, 3.4, 2);
-    }
+  // Cut the four corners of the outer rail. A second recessed edge catches
+  // a thin return of light against the black enamel.
+  const cut = 7;
+  for (const inset of [0, 2.25]) {
+    const l = near + inset, r = right - inset, t = NEAR + inset, b = foot - inset;
+    const d = cut - inset * 0.55;
+    const border = new Trace().to(l + d, t).to(r - d, t).to(r, t + d).to(r, b - d)
+      .to(r - d, b).to(l + d, b).to(l, b - d).to(l, t + d).to(l + d, t);
+    sweep(into, border.done(), inset ? { ...MOULDING, material: METAL.iron, half: 0.85, thick: 0.75 } : MOULDING);
   }
-  for (let slot = 0; slot <= count; slot++) {
-    const x = slot === count ? right : near + slot * plan.pitch;
-    const edge = slot === 0 || slot === count;
-    sweep(into, new Trace().to(x, NEAR).to(x, foot).done(), {
-      ...MOULDING, half: edge ? 1.1 : 0.53, profile: round, base: 0.2, thick: edge ? 1.7 : 0.55,
+  for (let slot = 1; slot < count; slot++) {
+    const x = left + (plan.tall - plan.pitch) / 2 + slot * plan.pitch;
+    sweep(into, new Trace().to(x, NEAR + 1).to(x, foot - 1).done(), {
+      ...MOULDING, half: 0.55, base: 0.2, thick: 0.55,
     });
   }
 }

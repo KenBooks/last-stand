@@ -11,7 +11,8 @@ import { TOGGLE } from './barMeter';
 /** The chevron drawn: its panel, its beckoning glow, its arrow, and its room in the row after the keys. */
 export interface Toggle { panel: Panel; glow: Panel; arrow: Panel; room: Panel }
 
-const CHEVRON = { w: 16, h: 10, line: 2.6 };
+const CHEVRON = { w: 20, h: 12, line: 3.4 };
+const TOP = (ORB - BAR_TALL) / 2 + 6;
 const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
 
 /** The chevron's arrow (`M3 9.5l7-6.5 7 6.5` in a box 20 by 12), up, or down with the book open, in `color`. */
@@ -23,10 +24,11 @@ function paintChevron(color: string, down: boolean) {
       c.rotate(Math.PI);
     }
     c.scale(CHEVRON.w / 20, CHEVRON.h / 12);
+    if (down) { c.shadowBlur = 5 * _scale; c.shadowColor = '#ff9500'; }
     c.strokeStyle = color;
     c.lineWidth = CHEVRON.line;
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
+    c.lineCap = 'square';
+    c.lineJoin = 'miter';
     c.beginPath();
     c.moveTo(3, 9.5);
     c.lineTo(10, 3);
@@ -36,15 +38,15 @@ function paintChevron(color: string, down: boolean) {
   };
 }
 
-/** Keep the full hit area of the old chevron around the diamond. */
+/** Keep the full hit area around the clasp. */
 export function makeToggle(row: Panel, room: Panel): Toggle {
   const page = document.getElementById('bb-toggle');
   const panel = new Panel(row, {
-    position: 'absolute', inset: [(ORB - BAR_TALL) / 2, 0, 'auto', 'auto'],
+    position: 'absolute', inset: [TOP, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
   });
-  new Panel(panel, { position: 'absolute', width: 40, height: 42, inset: 0 })
-    .picture('fernCatch', 40, 42, catchPlate, true);
+  new Panel(panel, { position: 'absolute', width: 44, height: 42, inset: [0, 'auto', 'auto', -4] })
+    .picture('fernCatch', 44, 42, catchPlate, true);
   const between: PanelStyle = { position: 'absolute', inset: 8 };
   const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0, radius: 15 });
   const glow = new Panel(panel, between, {
@@ -72,7 +74,7 @@ const TOGGLE_HOVER = 'rgba(255, 226, 180, .09)';
 export function followToggle(toggle: Toggle, bag: boolean, right: number): void {
   toggle.panel.show(bag);
   toggle.room.show(bag);
-  toggle.panel.style({ inset: [(ORB - BAR_TALL) / 2, right, 'auto', 'auto'] });
+  toggle.panel.style({ inset: [TOP, right, 'auto', 'auto'] });
   // (with the bag shut its arrow is painted once, ahead: the bag's opening painted it)
   if (!bag && toggle.arrow.said) return;
   const open = bag && !!document.getElementById('hud')?.classList.contains('book-open');

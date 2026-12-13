@@ -95,6 +95,19 @@ const STATE: Steps = {
     await frames(lab);
     played = barLayout() ? await play(lab) : null;
   },
+  async pictures(lab) {
+    if (!played) return [];
+    const button = element('#bb-toggle');
+    button.click();
+    try {
+      await frames(lab);
+      if (seenOf(element('#lo-book'))) throw new Error('bagBar: the chevron did not shut the book');
+      return [await lab.screen('bagBarClosed', ['the clasp with available skills collapsed'])];
+    } finally {
+      button.click();
+      await frames(lab);
+    }
+  },
   async close(lab) {
     if (played) element('#bb-toggle').click();
     const hero = G.player;
