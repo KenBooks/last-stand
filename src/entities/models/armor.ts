@@ -580,6 +580,9 @@ export class Skirt {
     }
     // (eased while sat; followed at once otherwise, so a sit begins from where it was drawn)
     this.ease(settle, h);
+    // Both coats supply a thigh and shin per side. Apply this
+    // once per fresh drape, never accumulating it across frames the cloth rests.
+    if (tuck > 0 && legs && legs.length >= 4) this.overLap(legs[0], legs[2], settle);
     p.needsUpdate = true;
     vertexNormals(this.geo);
     if (glide) {
@@ -662,6 +665,37 @@ export class Skirt {
       ? 1 - Math.exp(-h / this.o.idle.ease)
       : 1 - settle ** SETTLE_IN * Math.exp(-h / SETTLE);
     for (let n = 0; n < P.length; n++) P[n] = was[n] += (P[n] - was[n]) * k;
+  }
+
+  /** A raised pair of knees supports a continuous fold across the lap. A separate
+   *  radial swing for each leg can flip the middle of the cloth under the thighs.
+   *  Follow the two knees in skirt space, turn over their tops, then fall down the shins. */
+  private overLap(left: SkirtBody, right: SkirtBody, seat: number): void {
+    const weight = smoothstep(0.42, 0.98, seat);
+    if (!weight) return;
+    const p = this.geo.attributes.position as Attribute, C = this.cols;
+    for (let i = 0; i < C; i++) {
+      const a = this.ang[i], front = Math.cos(a), across = Math.sin(a);
+      const k = weight * smoothstep(-0.24, 0.45, front);
+      if (!k) continue;
+      const leg = across > 0 ? left : right, knee = leg.b;
+      const side = Math.abs(across), radius = leg.rb + 0.013;
+      const x = (Math.abs(knee.x) + radius) * across;
+      const edge = smoothstep(0.66, 1, side);
+      const y = knee.y + radius - 0.028 * (1 - side) ** 2 - 0.21 * edge;
+      const z = knee.z - 0.085 * edge;
+      const run = Math.max(0.24, Math.hypot(y, z - this.rest[i * 3 + 2], x - this.rest[i * 3]) - 0.035);
+      for (let j = i + C; j < p.count; j += C) {
+        const length = -this.rest[j * 3 + 1], t = Math.min(1, length / run);
+        const over = Math.max(0, length - run), arc = Math.min(Math.PI / 2, over / radius);
+        const fold = this.flareAt[j] - (this.o.r1 - this.o.r0) * Math.pow(length / this.o.len, 0.8);
+        const down = radius * (1 - Math.cos(arc)) + Math.max(0, over - radius * arc);
+        const xx = lerp(this.rest[i * 3], x, t) + this.open[j] + across * fold;
+        const yy = y * t + 0.026 * Math.sin(Math.PI * t) - down + fold * Math.cos(arc);
+        const zz = lerp(this.rest[i * 3 + 2], z, t) + (radius + fold) * Math.sin(arc);
+        p.setXYZ(j, lerp(p.getX(j), xx, k), lerp(p.getY(j), yy, k), lerp(p.getZ(j), zz, k));
+      }
+    }
   }
 
   /** Every point kept over the floor at `y` (the mesh's own space), the cloth lying on it there: a robe sat in, its hem

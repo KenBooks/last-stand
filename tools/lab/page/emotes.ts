@@ -10,10 +10,31 @@ import { bodyShape, breaches, measureBody, overlaps } from '../../../src/entitie
 import { EMOTES, type EmoteId } from '../../../src/data/emotes';
 import { emotePlaying, playEmote, stopEmote } from '../../../src/game/emotes';
 import { G } from '../../../src/state';
-import { boundsOf, Quat, Vec3, type Node } from './sceneApi.ts';
+import { boundsOf, Mesh, Quat, Vec3, type Node } from './sceneApi.ts';
 import { groundHeight } from '../../../src/world/ground';
 import { closedFists, IntoBody } from './sit';
 import type { Fixture, Lab, Pictured, Report, ViewName } from './lab';
+
+/** Check the drawn surface at both ends. One low tip can hide a floating hilt. */
+function swordContact(item: Node, lines: string[], problems: string[]): void {
+  const point = new Vec3(), local = new Vec3();
+  let near = Infinity, far = Infinity;
+  item.updateWorldMatrix(true, true);
+  item.traverse(node => {
+    const mesh = node as Mesh;
+    if (!mesh.isMesh || !mesh.visible) return;
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      const gap = point.y - groundHeight(point.x, point.z);
+      if (item.worldToLocal(local.copy(point)).y < 0.4) near = Math.min(near, gap);
+      else far = Math.min(far, gap);
+    }
+  });
+  const note = `${item.name} floor gaps: hilt ${(near * 1000).toFixed(1)} mm, blade ${(far * 1000).toFixed(1)} mm`;
+  lines.push(note);
+  if (Math.max(Math.abs(near), Math.abs(far)) > 0.003) problems.push(note);
+}
 
 /** What `lab emotes` takes. */
 export interface EmotesOptions {
@@ -102,6 +123,9 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       let reachedWhy: string | null = 'never read';
       const duration = e.lasts ?? FOLLOW, frames = Math.round((duration + 0.65) * FPS);
       let claps = 0, together = false, low = Infinity, high = -Infinity, both = 0;
+      const light = lab.player.staffLight, palm = lab.player.handLight;
+      const lit = light && light.intensity > 0;
+      let litWhileHidden = 0;
       const feet = [lab.joints.ankleL, lab.joints.ankleR].map(node => ({ node, floor: node.getWorldPosition(new Vec3()), top: 0 }));
       for (let frame = 0; frame < frames; frame++) {
         if (!e.lasts && frame === Math.round(duration * FPS)) stopEmote();
@@ -126,6 +150,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
           g.jump = Math.max(g.jump, Math.abs(ratio - g.last));
           g.min = Math.min(g.min, ratio);
           g.last = ratio;
+          if (ratio <= 0.0011 && !g.node.userData.strapped && (light?.intensity || palm?.intensity)) litWhileHidden++;
         }
         if (at >= 0.4 && at < duration && e.id === 'clap') {
           const gap = j.handL.getWorldPosition(_a).distanceTo(j.handR.getWorldPosition(_b));
@@ -149,7 +174,9 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
           moments.push(lab.picture(`${e.id} ${at.toFixed(2)}s`, PICTURE_VIEWS, [], { focus: full ? 'hips' : 'chest', distance: full ? 5.2 : 4.6 }));
         }
       }
-      if (!gear.length || gear.some(g => !((e.id === 'wave' && g.node.userData.strapped ? g.min > 0.99 : g.min < 0.01)
+      if (litWhileHidden) problems.push(`${e.id}: hidden equipment still lights the hero`);
+      if (lit && !light.intensity) problems.push(`${e.id}: equipment light never returned`);
+      if (!gear.length || gear.some(g => !((e.id === 'wave' && (g.node.userData.strapped || g.node.userData.bow) ? g.min > 0.99 : g.min < 0.01)
           && g.jump < 0.18 && Math.abs(g.last - 1) < 0.01)))
         problems.push(`${e.id}: gear failed to stow or return smoothly ${gear.map(g => [g.min, g.jump, g.last].map(n => n.toFixed(3)))}`);
       if (e.id === 'clap') {
@@ -188,32 +215,57 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       await lab.step(40);
       const sit = lab.player.sitting;
       const two = !!lab.model.lowerGrip;
+      const places = lab.player.cls.id === 'ranger' || lab.player.cls.id === 'mage';
       const follow = async (up: boolean) => {
         const phase = up ? 'getting up' : 'sitting down';
         const into = new IntoBody(phase);
         const gaps = new Map<string, { off: number; frame: number }>();
-        const times = up ? [0.16, 0.32, 0.44, 0.54, 0.64, 0.8] : [0.32, 0.6];
-        await lab.step(two ? (up ? 365 : 300) : 160, up ? f => ({ keys: f === 0 ? ['w'] : [] }) : undefined, f => {
+        const times = places ? (up ? [0.23, 0.37, 0.49, 0.6, 0.78, 0.95] : [0.32, 0.5]) :
+          up ? [0.16, 0.32, 0.44, 0.54, 0.64, 0.8] : [0.32, 0.6];
+        const held = lab.model.carried?.[0], prev = new Vec3(), prevTurn = new Quat();
+        let jump = 0, turn = 0, worst = 0, travel = '';
+        await lab.step(two ? (up ? 365 : 300) : 190, up ? f => ({ keys: f === 0 ? ['w'] : [] }) : undefined, f => {
           const pose = sit.pose;
-          if (!two || !pose) return;
-          const stage = up ? 1 - pose.before : pose.w;
-          into.observe(lab, `${f} at ${stage.toFixed(2)}`);
+          if ((!two && !places) || !pose) return;
+          const stage = places ? (up ? 1 - (pose.w + pose.after) / 2 : (pose.w + pose.after) / 2) : up ? 1 - pose.before : pose.w;
+          if (two) into.observe(lab, `${f} at ${stage.toFixed(2)}`);
+          if (places && held?.visible) {
+            const pos = held.getWorldPosition(_a), q = held.getWorldQuaternion(new Quat());
+            if (f && pos.distanceTo(prev) > jump) {
+              jump = pos.distanceTo(prev); worst = f;
+              const shoulder = lab.player.cls.id === 'ranger' ? lab.joints.shoulderL : lab.joints.shoulderR;
+              const local = (p: Vec3) => {
+                const v = lab.model.root.worldToLocal(p.clone());
+                return [v.x, v.y, v.z].map(c => c.toFixed(2)).join('/');
+              };
+              travel = `${local(prev)} to ${local(pos)}, shoulder at ${local(shoulder.getWorldPosition(_b))}`;
+            }
+            if (f) turn = Math.max(turn, between(prevTurn, q));
+            prev.copy(pos); prevTurn.copy(q);
+          }
           for (const { hand, off } of closedFists(lab)) {
             if (off > (gaps.get(hand)?.off ?? 0)) gaps.set(hand, { off, frame: f });
           }
           if (options.pictures && stage >= times[0]) {
             times.shift();
-            moments.push(lab.picture(`${phase} ${stage.toFixed(2)}`, ['front', 'right'], [], { focus: 'hips', distance: 4.5 }));
+            moments.push(lab.picture(`${phase} ${stage.toFixed(2)}`, places ? ['front', 'left', 'top'] : ['front', 'right'], [], { focus: 'hips', distance: 4.5 }));
           }
         });
-        if (two) {
-          lines.push(phase, ...into.nearest());
+        if (two || places) {
+          lines.push(phase);
+          if (two) lines.push(...into.nearest());
+          if (places) {
+            const detail = `largest gear move ${(jump * 100).toFixed(1)} cm at frame ${worst} (${travel}), largest turn ${turn.toFixed(1)}°`;
+            lines.push(detail);
+            if (jump > 0.09 || turn > 14) problems.push(phase + ': ' + detail);
+            if (held?.visible && !gaps.size && !lab.model.fists?.length) problems.push(phase + ': missing grip reading');
+          }
           for (const [hand, gap] of gaps) {
             const detail = `${phase}: ${hand} fist ${(gap.off * 100).toFixed(1)} cm off at frame ${gap.frame}`;
             lines.push(detail);
             if (gap.off > 0.03) problems.push(detail);
           }
-          problems.push(...into.problems().map(p => phase + ': ' + p));
+          if (two) problems.push(...into.problems().map(p => phase + ': ' + p));
         }
       };
       lab.player.sits = true;
@@ -222,7 +274,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       if (!began || !sit.placed || sit.staged) problems.push('sit: never settled on the floor');
       else {
         lines.push('sit: settled on the floor');
-        if (options.pictures) moments.push(lab.picture('sit', ['front', 'top', 'third'], [], { focus: 'hips', distance: 5.6 }));
+        if (options.pictures) moments.push(lab.picture('sit', ['front', 'left', 'back', 'leftHigh'], [], { focus: 'hips', distance: 4.5 }));
         if (playEmote('sit')) problems.push('sit: accepted a second seat');
         const hips = lab.joints.hips.getWorldPosition(new Vec3());
         const resting = lab.model.carried?.map(node => ({
@@ -234,6 +286,9 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
           const fault = reached(lab, id);
           if (!resting.length) problems.push(`seated ${id}: missing gear`);
           for (const g of resting) {
+            if (id === 'cheer') for (const item of g.node.children) {
+              if (item.visible && (item.name === 'Sword' || item.name === 'Greatsword')) swordContact(item, lines, problems);
+            }
             const shield = g.node.userData.strapped;
             const grounded = lab.player.cls.id === 'warrior' && !two && !(shield && id === 'wave');
             if (grounded) {

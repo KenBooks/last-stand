@@ -330,6 +330,31 @@ function lowPoints(w: Weapon): Vec3[] {
   LOW_POINTS.set(w, points);
   return points;
 }
+// A sword lies on the thicker hilt and the blade. Find the supporting line under
+// both halves of the drawn mesh once, in its own frame (+y along it, +z up).
+const swordRests = new WeakMap<Weapon, { height: number; pitch: number }>();
+function swordOnFloor(w: Weapon): { height: number; pitch: number } {
+  const cached = swordRests.get(w);
+  if (cached) return cached;
+  const points = lowPoints(w);
+  let lo = 0, hi = 0.08, pitch = 0, height = 0;
+  for (let i = 0; i < 12; i++) {
+    pitch = (lo + hi) / 2;
+    const c = Math.cos(pitch), s = Math.sin(pitch);
+    let near = -Infinity, far = -Infinity;
+    for (const p of points) {
+      const depth = p.y * s - p.z * c;
+      if (p.y < 0.35 * w.len) near = Math.max(near, depth);
+      else far = Math.max(far, depth);
+    }
+    height = Math.max(near, far);
+    if (near > far) lo = pitch;
+    else hi = pitch;
+  }
+  const rest = { height, pitch };
+  swordRests.set(w, rest);
+  return rest;
+}
 const _hw1 = new Vec3(), _hw2 = new Vec3(), _hw3 = new Vec3(), _hw4 = new Vec3();
 /** `rollFlat`'s: the flat as it is and as it's wanted, across the weapon, their cross, and the roll between them */
 const _fn = new Vec3(), _ft = new Vec3(), _fc = new Vec3(), _fr = new Quat();
@@ -1403,9 +1428,11 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const item = left ? offHeld : held;
     if (!node.parent || !node.visible || (!buckler && (!item || item.off != null || (left && sheathed)))) return;
     root.localToWorld(restAt.set(buckler ? 0.7 : left ? 0.46 : -0.46, 0, buckler ? 0.38 : 0.12));
-    const high = buckler ? 0.015 * node.scale.y : item?.group.name === 'Mace' ? 0.085 : 0.037;
+    const sword = !buckler && item?.group.name === 'Sword' ? swordOnFloor(item) : undefined;
+    const high = buckler ? 0.015 * node.scale.y : sword?.height ?? (item?.group.name === 'Mace' ? 0.085 : 0.037);
     restAt.y = groundHeight(restAt.x, restAt.z) + high * root.scale.y;
     root.getWorldQuaternion(restTurn).multiply(buckler ? faceUp : flat);
+    if (sword) restTurn.multiply(parentTurn.setFromAxisAngle(_hw1.set(0, 0, 1), -sword.pitch));
     node.position.lerp(node.parent.worldToLocal(restAt), amount);
     node.quaternion.slerp(restTurn.premultiply(node.parent.getWorldQuaternion(parentTurn).invert()), amount);
   }
@@ -2258,7 +2285,8 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const facing = _stanceFacing.set(-along.z, 0, along.x);
     twoSit.pickYaw = Math.atan2(facing.x, facing.z);
     const fistAlong = SIT_HANDS.floorFistFromButt + SIT_HANDS.floorHandsApart / 2 - twoSit.pickBehind;
-    twoSit.pickAt.copy(twoSit.laidAt).addScaledVector(along, fistAlong).addScaledVector(facing, -SIT_HANDS.floorStandOff);
+    const stepIn = floorRest(weapon) === SIT_HANDS.swordRest ? 0.03 : 0;
+    twoSit.pickAt.copy(twoSit.laidAt).addScaledVector(along, fistAlong).addScaledVector(facing, stepIn - SIT_HANDS.floorStandOff);
   }
   /** The first key taking it up, in the path's frame: his right fist before his belly and the haft head up, leaning to
    *  his left, as he faces now (`floorPickFist`: right, up, ahead of him; `floorPickTilt`: to his left, ahead). Off him
@@ -2303,14 +2331,16 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const behind = behindFist(weapon);
     // (his arm hanging at rest, which his hand reaches from: from the arm as other stages had left it, it stood straight
     // out at his side as he stepped to it)
-    _pickOwn[0].setFromEuler(new Euler(-pickAt('lean', k) - 0.12, 0, -0.24));
+    // Take the wrist forward around the knee before reaching inward to close the fist.
+    const around = smooth(ramp(k, 0.1, 0.19)) * (1 - smooth(ramp(k, 0.2, 0.29)));
+    _pickOwn[0].setFromEuler(new Euler(-pickAt('lean', k) - 0.12 - 0.36 * around, 0, -0.24));
     _pickOwn[1].setFromEuler(new Euler(-0.35, 0, 0));
     _pickOwn[2].identity();
-    if (k < 0.12) {
-      const step = k / 0.12;
+    if (k < 0.15) {
+      const step = k / 0.15;
       _pickOwn.forEach((q, i) => q.slerp(_pickStart[i], 1 - smooth(step)));
       // Swing clear of the thigh as he steps round.
-      _pickOwn[0].premultiply(_pickQ.setFromEuler(new Euler(0, 0, -0.28 * Math.sin(Math.PI * step))));
+      _pickOwn[0].premultiply(_pickQ.setFromEuler(new Euler(0, 0, -0.35 * Math.sin(Math.PI * step))));
     }
     // (on his shoulder as he'll carry it standing: his arm as this frame's pose has it, fitted as the game fits it once
     // he's up, the weapon seated in his fist by the slant that fit took. Ended on his arm as it was last kept standing,
@@ -2453,6 +2483,11 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       root.updateMatrixWorld(true);
       grip.getWorldPosition(twoSit.laidAt);
       grip.getWorldQuaternion(twoSit.laidQ);
+      if (floorRest(weapon) === SIT_HANDS.swordRest) {
+        // His arm can stop short of the floor. Settle the released sword on its actual supports.
+        const at = twoSit.laidAt;
+        at.y = groundHeight(at.x, at.z) + swordOnFloor(weapon).height * root.scale.y;
+      }
       twoSit.laidGrip.copy(grip.quaternion);
       twoSit.laidGripAt.copy(grip.position);
       twoSit.laid = true;
@@ -2678,9 +2713,11 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     }
     // (lying on the floor beside him: its far end's height and his hand's are what its own shape lies on)
     const [endY, , gripX] = floorRest(weapon);
-    const liesFall = (SIT_HANDS.floorGripY - endY) / weapon.len, liesLevel = Math.sqrt(1 - liesFall * liesFall);
+    const sword = toFloor && floorRest(weapon) === SIT_HANDS.swordRest ? swordOnFloor(weapon) : undefined;
+    const liesFall = sword ? Math.sin(sword.pitch) : (SIT_HANDS.floorGripY - endY) / weapon.len;
+    const liesLevel = Math.sqrt(1 - liesFall * liesFall);
     const [restX, restZ] = SIT_HANDS.floorOut;
-    twoSit.restGrip.set(gripX, SIT_HANDS.floorGripY, SIT_HANDS.floorGripZ);
+    twoSit.restGrip.set(gripX, sword?.height ?? SIT_HANDS.floorGripY, SIT_HANDS.floorGripZ);
     twoSit.restWay.set(restX * liesLevel, -liesFall, restZ * liesLevel);
     if (standsUp(sit, weapon)) takeUpright(sit);
     // (each fitted afresh, and the arm left remembering what it did: fitted from whatever the arm last did, a sit by a fire

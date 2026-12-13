@@ -1888,7 +1888,8 @@ export class Player {
       this.auraLit = this.cls.aura.drawn ? damp(this.auraLit, full ? 1 : 0, full ? AURA_EASE.in : AURA_EASE.out, dt) : 1;
       // (hidden, as the hero selection screen hides him: it lights nothing)
       // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
-      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? 1 : 0;
+      // A tucked-away item has its tip inside the gesturing hand. Its light would follow the hand up to the face.
+      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? heroEmote.gearLight(this) : 0;
       this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
@@ -1897,7 +1898,7 @@ export class Player {
     if (this.handLight && hand) {
       const palm = this.palmPoint, dx = palm.x - this.pos.x, dz = palm.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
       this.handLight.position.set(palm.x + dx / d * HAND_LIGHT.out, palm.y - HAND_LIGHT.below, palm.z + dz / d * HAND_LIGHT.out);
-      const shown = this.obj.visible && !this.eyes ? 1 : 0;
+      const shown = this.obj.visible && !this.eyes ? heroEmote.gearLight(this, true) : 0;
       this.handLight.intensity = shown * hand.intensity * (1 + 0.3 * Math.sin(t * 2.2));
     }
   }

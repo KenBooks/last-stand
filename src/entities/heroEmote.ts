@@ -8,4 +8,6 @@ export const heroEmote: {
   /** The hook hero `p`'s model calls over its arms this frame (`dt` the time it's posed for): `under` (the map held
    *  through his eyes, which comes first), else his emote's if he plays one, else none. */
   over(p: Player, dt: number, under: AnimState['over']): AnimState['over'];
-} = { over: (_p, _dt, under) => under };
+  /** How much of the equipped item's light remains as the hero puts it away. */
+  gearLight(p: Player, hand?: boolean): number;
+} = { over: (_p, _dt, under) => under, gearLight: () => 1 };
