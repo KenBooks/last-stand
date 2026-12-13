@@ -47,13 +47,13 @@ export function angleShown(id: DecorId, spot: SpotId): number {
 }
 
 /** The turn kept on `spot` as stored (the hero read again from storage, as a reload reads him), or none. */
-const storedTurn = (spot: SpotId): number | undefined => decor.turnsOf(loadProfile(G.profile.classId)).get(spot);
+export const storedTurn = (spot: SpotId): number | undefined => decor.turnsOf(loadProfile(G.profile.classId)).get(spot);
 
 /** Whether two turns stand within `NEAR` of each other. */
 const near = (a: number, b: number): boolean => Math.abs(decor.angleApart(a, b)) <= NEAR;
 
 /** The piece of `id` on `spot` as seen: its box's middle on the screen (css px). */
-function pieceMiddle(id: DecorId, spot: SpotId): PagePoint {
+export function pieceMiddle(id: DecorId, spot: SpotId): PagePoint {
   const piece = pieceOn(id, spot)!;
   piece.piece.updateMatrixWorld(true);
   const box = boundsOf(piece.piece, new Box3(), true);
@@ -72,7 +72,7 @@ function cameraNow(): number[] {
 const cameraMoved = (before: number[]): number => Math.max(...cameraNow().map((v, k) => Math.abs(v - before[k])));
 
 /** Whether the prompt over the piece shows, and its box (css px). */
-function prompt(): { shown: boolean; art: string | null; box: DOMRect } {
+export function prompt(): { shown: boolean; art: string | null; box: DOMRect } {
   const { label, art } = spotTurnPrompt();
   const box = label ? new DOMRect(label.box.x, label.box.y, label.box.w, label.box.h) : new DOMRect();
   return { shown: !!label?.shown && box.width > 0, art, box };

@@ -21,6 +21,7 @@ import { css } from './guide/parts';
 import { altCursorOn, pointOf } from './altCursor';
 import { hideTooltip, moveTooltip, showTooltipAt, type TooltipContent } from './tooltip';
 import { inOwnHouseRoom } from '../game/home';
+import { cameraStaged } from '../core/renderer';
 
 /** A trophy or artifact shown in the room, and the card it shows: a boss's trophy (`id` its boss) or the circlet. */
 export interface TrophyShown { id: string; trophy: Node; card: () => TooltipContent }
@@ -173,7 +174,7 @@ function bindTap(): void {
   let pressed: { id: number; x: number; y: number; t: number } | null = null;
   document.addEventListener('pointerdown', (e) => {
     pressed = null;
-    if (e.pointerType !== 'touch' || !pointedRoom()) return;
+    if (e.pointerType !== 'touch' || !pointedRoom() || cameraStaged()) return;
     if (pad && e.target === pad) {
       pressed = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
       return;
@@ -200,6 +201,13 @@ function bindTap(): void {
 function frame(): void {
   if (!pointedRoom() || G.mode !== 'menu') {
     said = `not in his house (room ${G.arena?.room}, mode ${G.mode})`;
+    if (showing) close();
+    return;
+  }
+  // (none while a display spot's card has the camera staged: its card names the curio, and the room's rays were a
+  // sixth of the card's frames, the name left standing over the room; the owner's review of #1321)
+  if (cameraStaged()) {
+    said = 'the camera staged';
     if (showing) close();
     return;
   }

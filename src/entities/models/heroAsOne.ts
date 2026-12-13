@@ -594,8 +594,14 @@ export class HeroAsOne {
 
   /** Syncs the hero's merged meshes, LOD index swap, and shadow caster detail; called once per hero per frame. */
   sync(distance: number): void {
-    if (!HERO_AS_ONE.on || this.paused || !this.obj.parent || !this.obj.visible || isViewModelActive(this.model)) {
+    if (!HERO_AS_ONE.on || this.paused || !this.obj.parent || isViewModelActive(this.model)) {
       if (this.built) this.clear();
+      return;
+    }
+    // (hidden, his slots are kept for when he's shown again: dropped, a display spot's card, which hides him while the
+    // camera is staged, had him merged anew as it closed, a frame of some 100 ms; the owner's review of #1321)
+    if (!this.obj.visible) {
+      this.setAside();
       return;
     }
     if (this.deferFrames > 0) {

@@ -7,9 +7,10 @@
 // dragged on past what fits (`turnToward`) stops where it still fits, a degree short of where it wouldn't. Then the
 // spot's card: its drag, prompt, keys and touch (`decorTurnDrag.ts`); another curio put on the spot by Place starts
 // its own way; a save from before free turns (quarter turns) stands each piece at its right angles, and is written as
-// angles from then on; one from before turns its own way. `--canary` stands one piece past what the room allows,
-// holds the drag dead, drops a turn from the save, and keeps a turn on a spot whose curio was swapped: each must be
-// caught.
+// angles from then on; one from before turns its own way. Last, a curio beside an empty spot's card is turned from
+// it (`decorTurnOthers.ts`). `--canary` stands one piece past what the room allows, holds the drag dead, drops a
+// turn from the save, keeps a turn on a spot whose curio was swapped, and takes the shown spot's piece alone: each
+// must be caught.
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { DECOR_IDS, DISPLAY_SPOTS, SPOT_IDS, type DecorId, type SpotId } from '../../../src/data/decor';
@@ -21,6 +22,7 @@ import { curioSpotShown } from '../../../src/ui/screens/curioSpot/curioSpot';
 import { Box3, Vec3, boundsOf } from './sceneApi.ts';
 import { goInto, SETTLE, standAt, type Findings } from './decorStand';
 import { angleShown, dragRead, screensRead } from './decorTurnDrag';
+import { othersRead } from './decorTurnOthers';
 
 /** a degree (rad), and the turns read round each piece (degrees apart) */
 const DEGREE = Math.PI / 180;
@@ -36,7 +38,7 @@ const TURN_FRAMES = 20;
 const panel = (): HTMLElement => document.querySelector<HTMLElement>('#curio-spot .cs-box')!;
 
 /** What the canary plants were caught by. */
-interface TurnCanaries { overReach: boolean; dead: boolean; unsaved: boolean; kept: boolean }
+interface TurnCanaries { overReach: boolean; dead: boolean; unsaved: boolean; kept: boolean; beside: boolean }
 
 /** How far piece `piece` reaches from `spot`'s middle along its top and into it, each way's farthest (m), off its box
  *  as drawn (`decorRecords.ts`' `reachOf`). */
@@ -249,7 +251,8 @@ export async function turnRead(lab: Lab, f: Findings, canary: boolean): Promise<
   }
   const kept = { decor: G.profile.decor, decorShown: G.profile.decorShown };
   await goInto(lab, 'home');
-  const caught: TurnCanaries = { overReach: fitsRead(f, canary), dead: false, unsaved: false, kept: false };
+  const caught: TurnCanaries = { overReach: fitsRead(f, canary), dead: false, unsaved: false, kept: false,
+    beside: false };
   const id = curioToTurn();
   const other = DECOR_IDS.find((d) => d !== id && d !== 'circlet')!;
   arranged([id, other], id);
@@ -265,6 +268,7 @@ export async function turnRead(lab: Lab, f: Findings, canary: boolean): Promise<
     await screensRead(lab, f, other, SPOT);
     await lab.step(1, () => ({ keys: ['escape'] }));
     await lab.step(SETTLE);
+    caught.beside = await othersRead(lab, f, id, canary);
   }
   oldSavesRead(f, id);
   G.profile.decor = kept.decor;
@@ -274,8 +278,9 @@ export async function turnRead(lab: Lab, f: Findings, canary: boolean): Promise<
   if (!canary) return;
   const said = (hit: boolean): string => (hit ? 'caught' : 'missed');
   f.lines.push(`canaries: a piece past its fit ${said(caught.overReach)}, a dead drag ${said(caught.dead)}, a turn `
-    + `dropped from the save ${said(caught.unsaved)}, a turn kept through a swap ${said(caught.kept)}`);
-  if (!caught.overReach || !caught.dead || !caught.unsaved || !caught.kept) {
+    + `dropped from the save ${said(caught.unsaved)}, a turn kept through a swap ${said(caught.kept)}, the shown `
+    + `spot's piece alone taken ${said(caught.beside)}`);
+  if (!caught.overReach || !caught.dead || !caught.unsaved || !caught.kept || !caught.beside) {
     f.problems.push('canary: a planted fault went unseen');
   }
 }

@@ -50,7 +50,7 @@ import { showHomeDecor } from '../../../world/homeDecor';
 import { stageCamera } from '../../../core/renderer';
 import { spotShot, type Covered } from './spotShot';
 import { markSpots, pickSpots } from './spotMarks';
-import { turnSpots, updateSpotTurn } from './spotTurn';
+import { turnSpots, updateSpotTurn, type Turnable } from './spotTurn';
 import { dialog } from '../../dialogs';
 import { openPanels } from '../../menus';
 import { showVillageCard } from '../../villageCard';
@@ -137,8 +137,20 @@ function cardAway(): void {
 /** The spot the dialog shows, or null (tools/lab `decor`). */
 export const curioSpotShown = (): SpotId | null => (curioSpotOpen() ? spot : null);
 
+/** The slot's arrangement as it stands, made once a frame and again as the hero's own arrangement or curios change:
+ *  the spots' names read it some 20 times a frame, and made each time from every hero's save it was a fifth of the
+ *  card's frames (`lab decor --frames --profile`; the owner's review of #1321). */
+let arrangedNow: { key: string; profile: object; shown: ReturnType<typeof arrangementOf> } | null = null;
+function arrangementNow(): ReturnType<typeof arrangementOf> {
+  const p = G.profile;
+  const key = `${G.time} ${p.decorShown?.at ?? 0} ${p.decor?.length ?? 0} ${!!p.questHollis?.done}`;
+  if (arrangedNow && arrangedNow.profile === p && arrangedNow.key === key) return arrangedNow.shown;
+  arrangedNow = { key, profile: p, shown: arrangementOf(p) };
+  return arrangedNow.shown;
+}
+
 /** What stands on `at` in the slot's arrangement, or null. */
-const standingOn = (at: SpotId): DecorId | null => arrangementOf(G.profile).get(at) ?? null;
+const standingOn = (at: SpotId): DecorId | null => arrangementNow().get(at) ?? null;
 
 /** The spot an object at `at` shows: the highest of its stack with a curio on it, else the highest. */
 const shownOf = (at: SpotId): SpotId => spotStack(at).find((other) => standingOn(other)) ?? spotStack(at)[0];
@@ -147,6 +159,7 @@ const shownOf = (at: SpotId): SpotId => spotStack(at).find((other) => standingOn
  *  each spot keeps its turn while its curio stays). */
 function keep(after: Arrangement, turns?: Turns): void {
   keepArrangement(G.profile, after, turns);
+  arrangedNow = null;
   showHomeDecor(after, true, turnsOf(G.profile));
 }
 
@@ -390,11 +403,13 @@ function placeByKey(key: string): void {
   placeChosen();
 }
 
-/** The curio that may be turned: on the spot shown, as kept, while no curio chosen is shown there in its place. */
-function turnable(): { spot: SpotId; id: DecorId; angle: number } | null {
-  if (!spot || chosen || !curioSpotOpen()) return null;
-  const id = standingOn(spot);
-  return id ? { spot, id, angle: turnOn(turnsOf(G.profile), spot, id) } : null;
+/** The curios that may be turned: every one standing in the room as kept, while the card shows and no curio chosen
+ *  is shown in a spot's place (Victor's review of #1321: "Cannot rotate curios anymore", the piece he pointed at
+ *  standing on a spot beside the one the card had opened on). */
+function turnables(): Turnable[] {
+  if (!spot || chosen || !curioSpotOpen()) return [];
+  const turns = turnsOf(G.profile);
+  return [...arrangementNow()].map(([at, id]) => ({ spot: at, id, angle: turnOn(turns, at, id) }));
 }
 
 /** Curio `id` on `here` kept turned `angle` (degrees), as a drag or R let it go, and said (`stopped`: it was turned on
@@ -481,7 +496,7 @@ screen({
     $('#curio-spot .cs-prev').onclick = () => step(-1);
     $('#curio-spot .cs-next').onclick = () => step(1);
     // (the drag's press first: on the piece it's the turn's, never a pick of the spot beside it)
-    turnSpots({ turnable, keep: keepTurn });
+    turnSpots({ turnables, shown: () => spot, keep: keepTurn, pick: showSpotAt });
     pickSpots(curioSpotOpen, showSpotAt);
     // (the spot framed again in what the panel leaves as the window changes its size or turns)
     addEventListener('resize', () => { if (spot) render(false); });

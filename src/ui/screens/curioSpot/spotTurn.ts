@@ -1,8 +1,12 @@
 // A curio turned on its display spot by hand, to any angle, while the spot's card shows (curioSpot.ts; from Victor's
 // review of #1321, of the quarter turns' Turn button: "Awkward controls. Can we make it a smooth turn using a mouse
 // hold and drag? ... you hover over the curio, it shows LMB to rotate. You press and hold and rotate to any angle").
-// The pointer over the piece on the spot shows the village's own prompt over it, "LMB Rotate" (`promptArt`, drawn by
-// the engine over the world); on touch, with nothing to hover, "Drag Rotate" stands over it while it can be turned.
+// The pointer over a piece on any spot in sight shows the village's own prompt over it, "LMB Rotate" (`promptArt`,
+// drawn by the engine over the world); on touch, with nothing to hover, "Drag Rotate" stands over the shown spot's.
+// Every curio standing in the room is turned so, not the shown spot's alone (from Victor's review of #1321: "Cannot
+// rotate curios anymore... No hover hint either": E opens the nearest spot, often an empty one beside the piece he
+// meant, and the piece he pointed at took nothing); a press on another spot's piece let go without a drag picks that
+// spot, as a click on the room does.
 // The left button held on the piece (a finger on touch) and dragged sideways turns it live in the room, a drag to the
 // right swinging its front to the right as seen (`DEGREES_PER_PX`), and it stays where it's let go, kept with the
 // arrangement then and not before. It turns only as far as it fits its spot's share (world/homeDecor.ts
@@ -29,6 +33,8 @@ const SNAP = 5;
 const KEY_SPEED = 90;
 /** how far round the piece's box on the screen the pointer still takes it (css px) */
 const REACH = 14;
+/** how far a press moves before it turns the piece (css px): less, let go, it was a click */
+const STILL = 3;
 /** how far over the piece's top its prompt stands (m) */
 const OVER = 0.06;
 /** the room the prompt takes over its point on the screen (css px, its height and a margin at the largest HUD) */
@@ -36,16 +42,25 @@ const PROMPT_ROOM = 64;
 /** the prompt's look: the village's objects' (`sitHint.ts`) */
 const LOOK = { face: 'display', size: 14, weight: 700, spacing: 0.5, color: '#ffe7b0' } as const;
 
-/** The drag as `lab decor --turn` may hold it: `dead`, its canary's, a drag that turns nothing. */
-export const SPOT_TURN = { dead: false };
+/** The drag as `lab decor --turn` may hold it: `dead`, its canary's, a drag that turns nothing; `shownOnly`, the
+ *  shown spot's piece alone taken, as before the owner's review ("Cannot rotate curios anymore"). */
+export const SPOT_TURN = { dead: false, shownOnly: false };
 
-/** What the card hands the turning: the curio that may be turned and how it stands, and how a turn is kept. */
+/** A curio that may be turned: its spot, the curio standing there as kept and its turn (degrees). */
+export interface Turnable { spot: SpotId; id: DecorId; angle: number }
+
+/** What the card hands the turning: the curios that may be turned and how they stand, the spot it shows, and how a
+ *  turn is kept and a spot picked. */
 export interface TurnHost {
-  /** the spot shown and the curio standing on it as kept, its turn (degrees), or null where nothing may be turned
-   *  (the card put away, an empty spot, a curio chosen shown there in its place) */
-  turnable(): { spot: SpotId; id: DecorId; angle: number } | null;
+  /** every curio standing in the room that may be turned: none while the card is put away or a curio chosen is shown
+   *  in a spot's place */
+  turnables(): Turnable[];
+  /** the spot the card shows, or null */
+  shown(): SpotId | null;
   /** the turn kept, said on the card (`stopped`: it was dragged on past what fits) */
   keep(spot: SpotId, id: DecorId, angle: number, stopped: boolean): void;
+  /** the card shown for `spot` (a press on its piece let go without a drag) */
+  pick(spot: SpotId): void;
 }
 
 /** A turn under way: by a press (its pointer, where it went down, the turn it started from) or by R. */
@@ -56,6 +71,9 @@ interface Turning {
   pointer: number | null;
   /** the pointer's x where the turn now would be the start's, as a drag stopped at an edge takes up its slack */
   x0: number;
+  /** where the press went down (css px), and whether it has moved past `STILL` from there */
+  down: { x: number; y: number };
+  moved: boolean;
   from: number;
   now: number;
   /** whether it was dragged on past what fits */
@@ -79,22 +97,46 @@ function pieceBox(spot: SpotId): Box3 | null {
   return box.isEmpty() ? null : box;
 }
 
-/** Whether (x, y) on the screen (css px) is over the piece on `spot`, within `REACH` of its box as seen. */
-function overPiece(spot: SpotId, x: number, y: number): boolean {
+/** How far the piece on `spot` stands from the camera (m) where (x, y) on the screen (css px) is over it, within
+ *  `REACH` of its box as seen; null where it isn't (or the piece is behind the camera). */
+function overPiece(spot: SpotId, x: number, y: number): number | null {
   const box = pieceBox(spot);
-  if (!box) return false;
+  if (!box) return null;
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const cx of [box.min.x, box.max.x]) {
     for (const cy of [box.min.y, box.max.y]) {
       for (const cz of [box.min.z, box.max.z]) {
         const p = new Vec3(cx, cy, cz).project(G.camera);
-        if (p.z > 1) return false;
+        if (p.z > 1) return null;
         const sx = ((p.x + 1) / 2) * innerWidth, sy = ((1 - p.y) / 2) * innerHeight;
         [left, right, top, bottom] = [Math.min(left, sx), Math.max(right, sx), Math.min(top, sy), Math.max(bottom, sy)];
       }
     }
   }
-  return x >= left - REACH && x <= right + REACH && y >= top - REACH && y <= bottom + REACH;
+  const over = x >= left - REACH && x <= right + REACH && y >= top - REACH && y <= bottom + REACH;
+  return over ? box.getCenter(new Vec3()).distanceTo(G.camera.position) : null;
+}
+
+/** The curio that may be turned under (x, y) on the screen (css px), the nearest the camera where boxes overlap;
+ *  null for none, or over a panel the kit draws. */
+function pointedAt(x: number, y: number): Turnable | null {
+  if (!host || overPanels.at(x, y)) return null;
+  let best: Turnable | null = null;
+  let nearest = Infinity;
+  for (const can of host.turnables()) {
+    if (SPOT_TURN.shownOnly && can.spot !== host.shown()) continue;
+    const far = overPiece(can.spot, x, y);
+    if (far === null || far >= nearest) continue;
+    nearest = far;
+    best = can;
+  }
+  return best;
+}
+
+/** The shown spot's curio where it may be turned (R's, and the prompt's on touch), or null. */
+function shownTurnable(): Turnable | null {
+  const shown = host?.shown();
+  return host?.turnables().find((can) => can.spot === shown) ?? null;
 }
 
 /** The turn `wanted` comes to from `turn.now`, as far as it fits; the drag's slack taken up where it stops. */
@@ -123,28 +165,27 @@ function letGo(): void {
   host.keep(turn.spot, turn.id, angleOf(rest), turn.stopped);
 }
 
-/** Whether a press at `e` may start a turn: on the room (not a panel the kit draws), over the piece, the left button
- *  or a finger. */
-function startsTurn(e: PointerEvent): boolean {
-  if (!host || turning || !(e.target instanceof HTMLCanvasElement)) return false;
-  if (e.pointerType === 'mouse' && e.button !== 0) return false;
-  if (overPanels.at(e.clientX, e.clientY)) return false;
-  const can = host.turnable();
-  return !!can && overPiece(can.spot, e.clientX, e.clientY);
+/** The curio a press at `e` starts turning: on the room (not a panel the kit draws), over a piece that may be turned,
+ *  the left button or a finger; null otherwise. */
+function startsTurn(e: PointerEvent): Turnable | null {
+  if (!host || turning || !(e.target instanceof HTMLCanvasElement)) return null;
+  if (e.pointerType === 'mouse' && e.button !== 0) return null;
+  return pointedAt(e.clientX, e.clientY);
 }
 
 /** The press that starts a turn, taken before any other listener hears it (the spot pick, a finger's look round). */
 function press(e: PointerEvent): void {
-  if (!startsTurn(e)) return;
-  const can = host!.turnable()!;
+  const can = startsTurn(e);
+  if (!can) return;
   e.stopImmediatePropagation();
   e.preventDefault();
   (e.target as HTMLCanvasElement).setPointerCapture?.(e.pointerId);
-  turning = { spot: can.spot, id: can.id, pointer: e.pointerId, x0: e.clientX, from: can.angle, now: can.angle,
-    stopped: false };
+  turning = { spot: can.spot, id: can.id, pointer: e.pointerId, x0: e.clientX, down: { x: e.clientX, y: e.clientY },
+    moved: false, from: can.angle, now: can.angle, stopped: false };
 }
 
-/** The drag turning the piece: its turn from where it started, by how far the pointer moved. */
+/** The drag turning the piece: its turn from where it started, by how far the pointer moved once it has moved past
+ *  `STILL` (a click picks the spot, and turns nothing). */
 function drag(e: PointerEvent): void {
   if (e.pointerType === 'mouse') mouse = e.target instanceof HTMLCanvasElement ? { x: e.clientX, y: e.clientY } : null;
   const turn = turning;
@@ -155,6 +196,8 @@ function drag(e: PointerEvent): void {
     return;
   }
   e.stopImmediatePropagation();
+  if (!turn.moved && Math.hypot(e.clientX - turn.down.x, e.clientY - turn.down.y) <= STILL) return;
+  turn.moved = true;
   const wanted = SPOT_TURN.dead ? turn.from : turn.from + (e.clientX - turn.x0) * DEGREES_PER_PX;
   turnTo(turn, wanted);
   // (stopped at an edge: the pointer's start moved along, so turning back turns at once)
@@ -167,7 +210,9 @@ function lift(e: PointerEvent): void {
   if (turning?.pointer !== e.pointerId) return;
   if (e.type === 'lostpointercapture' && e.pointerType === 'mouse') return;
   e.stopImmediatePropagation();
+  const clicked = turning.moved ? null : turning.spot;
   letGo();
+  if (clicked && e.type === 'pointerup' && clicked !== host?.shown()) host?.pick(clicked);
 }
 
 /** The mouse's own press and release on a turn under way kept from the game (its attack, its walk from above). */
@@ -175,16 +220,19 @@ function mouseButton(e: MouseEvent): void {
   if (turning && turning.pointer !== null) e.stopImmediatePropagation();
 }
 
-/** Where the prompt stands this frame: over the piece that may be turned, pointed at by the mouse or turning, or with
- *  touch in hand; null otherwise. */
+/** The spot whose piece the prompt stands over: the one turning, the one the mouse points at, or with touch in hand
+ *  the shown spot's; null for none. */
+function promptSpot(): SpotId | null {
+  if (turning) return turning.spot;
+  if (input.touchMode) return shownTurnable()?.spot ?? null;
+  return mouse ? pointedAt(mouse.x, mouse.y)?.spot ?? null : null;
+}
+
+/** Where the prompt stands this frame: over the piece `promptSpot` names; null otherwise. */
 function promptAt(): { x: number; y: number; z: number } | null {
-  const can = host?.turnable();
-  if (!can) return null;
-  const touch = input.touchMode;
-  if (!touch && !turning && !(mouse && !overPanels.at(mouse.x, mouse.y) && overPiece(can.spot, mouse.x, mouse.y))) {
-    return null;
-  }
-  const box = pieceBox(can.spot);
+  const spot = promptSpot();
+  if (!spot) return null;
+  const box = pieceBox(spot);
   if (!box) return null;
   const [x, z] = [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2];
   // (over the piece, unless that leaves the window's top: an upright screen's shot stands the piece high, its card a
@@ -221,18 +269,22 @@ export function turnSpots(h: TurnHost): void {
  *  and the prompt's art follows the input in hand. */
 export function updateSpotTurn(): void {
   showPrompt();
-  const can = host?.turnable() ?? null;
-  if (turning && (!can || can.spot !== turning.spot || can.id !== turning.id)) {
+  const turn = turning;
+  const still = turn && host?.turnables().some((other) => other.spot === turn.spot && other.id === turn.id);
+  if (turn && !still) {
     turning = null;
     return;
   }
+  // (R turns the shown spot's piece)
+  const can = shownTurnable();
   const r = isDown('r');
   if (turning?.pointer === null && !r) {
     letGo();
     return;
   }
   if (!r || !can || (turning && turning.pointer !== null)) return;
-  turning ??= { spot: can.spot, id: can.id, pointer: null, x0: 0, from: can.angle, now: can.angle, stopped: false };
+  turning ??= { spot: can.spot, id: can.id, pointer: null, x0: 0, down: { x: 0, y: 0 }, moved: true, from: can.angle,
+    now: can.angle, stopped: false };
   const way = isDown('shiftleft') || isDown('shiftright') ? -1 : 1;
   turnTo(turning, turning.now + way * KEY_SPEED * G.dt);
 }

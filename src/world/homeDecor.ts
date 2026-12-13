@@ -158,7 +158,9 @@ function pieceOf(id: DecorId): HomePiece {
  *  camera, ui/screens/curioSpot/spotShot.ts); as it is before the room is built. */
 export function homeToWorld(v: Vec3): Vec3 {
   if (!roomGroup) return v;
-  roomGroup.updateMatrixWorld(true);
+  // (its own matrix alone, made as it's read: the whole room's made again, every spot's halo a frame, was some 350 ms
+  // of `lab decor --frames`'s card; the owner's review of #1321)
+  roomGroup.updateWorldMatrix(true, false);
   return roomGroup.localToWorld(v);
 }
 
