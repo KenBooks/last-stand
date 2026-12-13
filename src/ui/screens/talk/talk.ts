@@ -254,8 +254,8 @@ function pick(i: number): void {
     const play = replay;
     const person = villagerFor(speaker?.id ?? '');
     closeTalk();
-    if (person && (r.act === 'chessHere' || r.act === 'chessInn')) {
-      requestGame(person, r.act === 'chessInn' ? 'tavern' : PLAYERS[person].home);
+    if (person && r.act === 'chessHere') {
+      requestGame(person);
       return;
     }
     if (play && r.act === 'challengeReward') play();
