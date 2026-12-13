@@ -91,6 +91,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1415 New training list and gear art. Zoom slots with +, − or Ctrl + wheel',
   '2026-12-13 1416 New pause menu and Guide with a preview of your hero’s colours',
   '2026-12-13 1417 Zoom and turn the map as you plan a battle in the Homestead',
+  '2026-12-13 1419 Double-click or double-tap the War Table map to zoom in and out',
   '2026-12-13 1422 The Marshal’s Medallion now has an engraved brass nameplate',
   '2026-12-13 1424 New boss trophies and a writing desk in the Hall of Records',
 ];
