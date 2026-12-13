@@ -22,6 +22,8 @@ const BOOK = { size: 0.48 };
 /** the register's rows a page, and its two pages as built (written again as the room's arrangement changes) */
 const ROWS = 4;
 let register: [Writing, Writing] | null = null;
+/** what the register lists as it was last written, or null before its first write */
+let registerListed: string | null = null;
 
 /** One page of the register on parchment: the left one headed with the whole title, the right with how many stand out;
  *  then a row for each curio on display, its own sketch beside its name and the spot it stands on, in the room's words. */
@@ -73,6 +75,12 @@ export function writeRegister(shown: ReadonlyMap<SpotId, DecorId>): void {
     const id = shown.get(spot);
     return id ? [[id, spot]] : [];
   });
+  // (written only as what it lists changes: each write is its pages' pictures sent to the GPU again, some 35 ms of
+  // the frame a display spot's card closed on with nothing moved; the owner's review of #1321)
+  // (the fonts' state in it too: written before they came, it's written again once they have)
+  const listed = `${document.fonts?.status} ${rows.map(([id, spot]) => `${spot}=${id}`).join(' ')}`;
+  if (listed === registerListed) return;
+  registerListed = listed;
   const [left, right] = register;
   left.write((cx, w, h) => registerPage(cx, w, h, true, rows.slice(0, ROWS), rows.length));
   right.write((cx, w, h) => registerPage(cx, w, h, false, rows.slice(ROWS, ROWS * 2), rows.length));
@@ -126,6 +134,7 @@ export function curiosLectern(room: Room, M: Mats): void {
   // (the register: the library's open book, models/book.ts, its two full pages drawn; flat page planes on tilted stacks
   // of pages had their inner halves under the stacks' raised edges, from play: "can't see the pages, only half")
   register = [writing(M, 384, 512, 0.2, 0.27), writing(M, 384, 512, 0.2, 0.27)];
+  registerListed = null;
   const pages = register.map((page) => (page.mesh.material as LitMaterial).map!) as [Texture, Texture];
   writeRegister(new Map());
   openBook(desk, M, 0, -0.015 + COVER / 2, 0, 0, BOOK.size, 0, { pages, cover: 0x1e3a2a });

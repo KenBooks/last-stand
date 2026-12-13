@@ -23,6 +23,7 @@ import { seedPr1384Gear } from './pr1384Gear'; // PR 1384's wardrobe
 import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove, unbind these lines only
 import { seedPr1349Stash } from './pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import { seedPr1403Drag } from './pr1403Drag'; // PR 1403's full bag: to remove, unbind these lines only
+import { seedPr1321Curios } from './pr1321Curios'; // PR 1321's test curios: to remove, unbind these lines only
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
 import { placesOff, takenOff, type Hands, type Room } from './wear';
@@ -66,6 +67,7 @@ function fresh(classId: string): Profile {
   seedPr1352Homestead(p); // PR 1352's Homestead seed
   seedPr1384Gear(p, true); // PR 1384's wardrobe
   seedPr1403Drag(p, true); // PR 1403's full bag
+  seedPr1321Curios(p, true); // PR 1321's test curios
   arrange(p);
   return p;
 }
@@ -160,6 +162,7 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1352Homestead(loaded)) saveProfile(loaded); // PR 1352's Homestead seed
       if (seedPr1384Gear(loaded, false)) saveProfile(loaded); // PR 1384's wardrobe
       if (seedPr1403Drag(loaded, false)) saveProfile(loaded); // PR 1403's full bag
+      if (seedPr1321Curios(loaded, false)) saveProfile(loaded); // PR 1321's test curios
       return loaded;
     }
     if (classId === 'mage' && saveSlot() === 1) {

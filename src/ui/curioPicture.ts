@@ -15,8 +15,27 @@ const TRIES = 3;
 /** the tries each curio's picture has had */
 const tried = new Map<DecorId, number>();
 
-/** a picture's source as kept: WebP, some 15 KB where a PNG was ten times that */
-const sourceOf = (pic: HTMLCanvasElement): string => pic.toDataURL('image/webp', 0.9);
+/** the curios whose picture is being coded (`keep`), each asked for once */
+const coding = new Set<DecorId>();
+
+/** Curio `id`'s picture kept as an image's source, then shown wherever it's waited for: WebP, some 15 KB where a PNG
+ *  was ten times that, coded by the browser off the page's thread (`toBlob`) and kept as an object's address. Coded
+ *  on the page (`toDataURL`), each took 100 to 134 ms, and a display spot's card, which asks for every curio owned
+ *  as it opens, held the game's frame some 600 ms (from the owner's review of #1321: "a noticeable stall probably a
+ *  few hundred ms long"; `lab decor --frames`). */
+function keep(id: DecorId, pic: HTMLCanvasElement): void {
+  if (coding.has(id)) return;
+  coding.add(id);
+  pic.toBlob((blob) => {
+    coding.delete(id);
+    if (!blob) {
+      gaveUp(id);
+      return;
+    }
+    pictureSrc.set(id, URL.createObjectURL(blob));
+    pictureCame(id);
+  }, 'image/webp', 0.9);
+}
 
 /** Every image of curio `id` on the page given its picture (made since they were drawn). */
 function pictureCame(id: DecorId): void {
@@ -26,16 +45,13 @@ function pictureCame(id: DecorId): void {
   }
 }
 
-/** Curio `id`'s picture as an image's source, or '' while it's being made (its making asked for). */
+/** Curio `id`'s picture as an image's source, or '' while it's being made or coded (its making asked for). */
 export function pictureOf(id: DecorId): string {
   const have = pictureSrc.get(id);
   if (have) return have;
   const pic = portraitMade(`curio:${id}`);
-  if (pic) {
-    pictureSrc.set(id, sourceOf(pic));
-    return pictureSrc.get(id)!;
-  }
-  ask(id);
+  if (pic) keep(id, pic);
+  else ask(id);
   return '';
 }
 
@@ -43,8 +59,7 @@ export function pictureOf(id: DecorId): string {
 function ask(id: DecorId): void {
   void portrait(`curio:${id}`).then((made) => {
     if (made) {
-      pictureSrc.set(id, sourceOf(made));
-      pictureCame(id);
+      keep(id, made);
       return;
     }
     const tries = (tried.get(id) ?? 0) + 1;

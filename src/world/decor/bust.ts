@@ -275,15 +275,34 @@ function chestGeometry(): Geometry {
   return geo;
 }
 
+/** Each build's stone parts as first made, in the order it makes them, by the head and the detail it was built at:
+ *  a build after the first (the curios menu's picture of the room's own bust, ui/guide/portraits.ts) takes them
+ *  again, marked shared so a picture's end frees none. Painted afresh, the veins of a second build held a frame 96 ms
+ *  as a display spot's card asked for its curios' pictures (the owner's review of #1321; `lab decor --frames`). */
+const madeParts = new Map<string, Geometry[]>();
+
 export function model(root: Node, M: Mats): void {
   void M;
   const F = fineMats();
+  const key = `${JSON.stringify(bustHead())} ${heroDetail()}`;
+  const made = madeParts.get(key) ?? [];
+  madeParts.set(key, made);
+  let next = 0;
+  /** The build's next stone part: as first made, or made now by `make` and kept. */
+  const stone = (make: () => Geometry): Geometry => {
+    const at = next++;
+    if (!made[at]) {
+      made[at] = make();
+      made[at].userData.shared = true;
+    }
+    return made[at];
+  };
   // (the socle: a round foot with a torus moulding, a cove up to a short stem, flaring to the bust's seat)
   // (its seat inside the chest's back: wider, its rim showed past it from the side)
-  part(root, stoned(turned([
+  part(root, stone(() => stoned(turned([
     [0, 0], [0.07, 0], [0.07, 0.006], [0.067, 0.011], [0.06, 0.014], [0.052, 0.02], [0.04, 0.028], [0.032, 0.036],
     [0.029, 0.048], [0.031, 0.056], [0.036, 0.063], [0.041, 0.067], [0.042, 0.072], [0, SOCLE_TOP],
-  ], 48), new Mat4().makeScale(1 / SCALE, 1 / SCALE, 1 / SCALE)), F.veined);
+  ], 48), new Mat4().makeScale(1 / SCALE, 1 / SCALE, 1 / SCALE))), F.veined);
 
   // (the bust, life size in a node of its own scaled down, its cut resting on the socle)
   const bust = new Node();
@@ -291,20 +310,21 @@ export function model(root: Node, M: Mats): void {
   bust.position.set(0, SOCLE_TOP - (CUT + 0.02) * SCALE, -BODY.z * SCALE);
   root.add(bust);
   const same = new Mat4();
-  part(bust, stoned(chestGeometry(), same), F.veined);
+  part(bust, stone(() => stoned(chestGeometry(), same)), F.veined);
   // (the socle's stem up into the hollow under the cut)
   const stemFoot = CUT + 0.015, stemTop = VAULT + 0.005;
   const stemAt = new Mat4().makeTranslation(0, (stemFoot + stemTop) / 2, BODY.z);
-  part(bust, stoned(shapes.cylinder(STEM, STEM, stemTop - stemFoot, 32), stemAt), F.veined,
+  part(bust, stone(() => stoned(shapes.cylinder(STEM, STEM, stemTop - stemFoot, 32), stemAt)), F.veined,
     [0, (stemFoot + stemTop) / 2, BODY.z]);
 
   // (the brooch pinning the cloak on the left shoulder: a boss with a ring round it)
   const pin = new Vec3(0.15, -0.13, 0.055);
   const facing: [number, number, number] = [-0.55, 0.45, 0];
-  const boss = part(bust, stoned(shapes.sphere(0.026, 20, 12).scale(1, 1, 0.5),
-    new Mat4().makeTranslation(pin.x, pin.y, pin.z)), F.veined, [pin.x, pin.y, pin.z], facing);
+  const boss = part(bust, stone(() => stoned(shapes.sphere(0.026, 20, 12).scale(1, 1, 0.5),
+    new Mat4().makeTranslation(pin.x, pin.y, pin.z))), F.veined, [pin.x, pin.y, pin.z], facing);
   boss.updateMatrix();
-  part(bust, stoned(shapes.torus(0.029, 0.006, 8, 28), boss.matrix), F.veined, [pin.x, pin.y, pin.z], facing);
+  part(bust, stone(() => stoned(shapes.torus(0.029, 0.006, 8, 28), boss.matrix)), F.veined, [pin.x, pin.y, pin.z],
+    facing);
 
   // (the head and its neck: the game's own sculpted head, its hair the cap's short crop, the eyes blank in their
   // sockets as a marble portrait's are)
@@ -318,15 +338,16 @@ export function model(root: Node, M: Mats): void {
   // (the hair's grooves darker as the chisel's cut holds shadow: the locks read from the room)
   if (headShape.cap) {
     const cap = headShape.cap;
-    part(head, stoned(carvedHair(cap), inHead, false, (at) => 0.5 * (1 - Math.min(1, lockAt(at) * 1.6))), F.veined);
+    part(head, stone(() => stoned(carvedHair(cap), inHead, false, (at) => 0.5 * (1 - Math.min(1, lockAt(at) * 1.6)))),
+      F.veined);
   }
   for (const geo of [headShape.skin, ...headShape.ears, headShape.beard?.volume]) {
-    if (geo) part(head, stoned(geo, inHead, true), F.veined);
+    if (geo) part(head, stone(() => stoned(geo, inHead, true)), F.veined);
   }
   for (const side of [1, -1]) {
     const at = toGroup(side * EYE.x, EYE.y, EYE.z);
-    const eye = headShape.eye.clone().translate(at.x, at.y, at.z);
-    part(head, stoned(eye, inHead, true, (p) => irisCut(p, at)), F.veined);
+    part(head, stone(() => stoned(headShape.eye.clone().translate(at.x, at.y, at.z), inHead, true,
+      (p) => irisCut(p, at))), F.veined);
   }
   // (the neck kit's own neck under it, matched to the head's skin at its seam; its kit material swapped for the stone)
   const neckJoint = new Node();
@@ -337,7 +358,7 @@ export function model(root: Node, M: Mats): void {
     const mesh = neck as unknown as { geometry: Geometry; isMesh?: boolean };
     if (!mesh.isMesh) continue;
     neck.removeFromParent();
-    part(neckJoint, stoned(mesh.geometry, new Mat4().makeTranslation(0, -NECK - HEAD_DOWN, 0)), F.veined);
+    part(neckJoint, stone(() => stoned(mesh.geometry, new Mat4().makeTranslation(0, -NECK - HEAD_DOWN, 0))), F.veined);
     mesh.geometry.dispose();
   }
 }
