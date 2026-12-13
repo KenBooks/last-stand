@@ -8,7 +8,7 @@ import type { TextStyle } from './overlay/paint';
 import type { Length } from '../engine/ui';
 import { uiScales } from './scale';
 import { paintGloss } from './barFrames';
-import { FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_SPHERE, SURFACE_TILT } from './barPieces.ts';
+import { BOOK_EXTRA, FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_SPHERE, SURFACE_TILT } from './barPieces.ts';
 import type { SculptedPictures } from './barSculptArt';
 import { OrbMotion } from './orbMotion';
 import { BAND, paintWater } from './sculpt/orbWater';
@@ -41,7 +41,7 @@ const TEXT: TextStyle = {
 export const DESKTOP: BarFit = { w: ORB_ROOM, h: ORB, border: 0, radius: 0, text: TEXT };
 export const NARROW = { edge: 8 };
 export const KEYS_OVER = 2;
-export const TOGGLE = { width: 40, lapped: KEYS_OVER };
+export const TOGGLE = { width: BOOK_EXTRA, lapped: KEYS_OVER };
 export const TOUCH: BarFit = { w: 220, h: 24, border: 1, radius: 12, text: { ...TEXT, size: 13 } };
 
 /** A width easing to where it goes: from where it stood, from when (s), over how long. */

@@ -21,7 +21,7 @@ import { uiScales } from './scale';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
-import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
+import { BOOK_EXTRA, ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
 import { castLight, skillTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
@@ -89,7 +89,7 @@ export interface Hotbar {
   root: Panel;
   tray: Panel;
   groups: Panel[];
-  link: { room: Panel; stud: Panel } | null;
+  frames: { layer: Panel; combat: Panel; book: Panel; editing: boolean } | null;
   grounds: Panel[];
   /** the grounds hidden (the lab's canary: `groundsShown`) */
   bare: boolean;
@@ -105,7 +105,7 @@ export function makeHotbar(parent: Panel): Hotbar {
   const tray = new Panel(root, { direction: 'row', alignItems: 'center' });
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
-  return { root, tray, groups: [], link: null, grounds: [], bare: false, slots: [], slotArt: new SculptedPictures() };
+  return { root, tray, groups: [], frames: null, grounds: [], bare: false, slots: [], slotArt: new SculptedPictures() };
 }
 
 /** The page's `slots` as groups: how many in each, a new one starting at each separator (`.slot.sep`). */
@@ -172,13 +172,6 @@ export function slotsOnGround(bar: Hotbar): { slots: number; bare: number } {
   return { slots: bar.slots.length, bare };
 }
 
-/** The frame of `groups` of slots made in `tray`, over the faces and under the cast light: one picture, as large as its pixels. */
-function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures): Panel {
-  const frame = new Panel(tray, { position: 'absolute', inset: [HANG, 'auto', 'auto', 0] });
-  art.show(frame, slotsName(groups));
-  return frame;
-}
-
 /** A slot in one continuous group. */
 function makeSlot(tray: Panel, page: HTMLElement) {
   const cell = new Panel(tray, { direction: 'column', alignItems: 'center' });
@@ -220,9 +213,9 @@ function makeSlot(tray: Panel, page: HTMLElement) {
 }
 
 /** Only the light from the cast comes forward over the edge. */
-function withLight(frame: Panel, slot: ReturnType<typeof makeSlot>, center: number): DrawnSlot {
+function withLight(frame: Panel, slot: ReturnType<typeof makeSlot>): DrawnSlot {
   const flare = new Panel(frame, {
-    position: 'absolute', inset: [0, 'auto', 'auto', center - 34], width: 68, height: BEVEL,
+    position: 'absolute', inset: [0, 'auto', 'auto', 0], width: 68, height: BEVEL,
   }, { opacity: 0 });
   return { ...slot, flare };
 }
@@ -414,7 +407,7 @@ function followSlot(slot: DrawnSlot): void {
 }
 
 /** The skill bar brought up to the page's `#hotbar`: its slots made again where the page's were, each followed. */
-export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean, extra: number): void {
+export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean): void {
   const kids = page.children;
   let count = 0;
   let same = true;
@@ -428,37 +421,52 @@ export function followHotbar(bar: Hotbar, page: HTMLElement, editing: boolean, e
   if (!same) {
     for (const slot of bar.slots) dropSlot(slot);
     for (const group of bar.groups) group.remove();
-    bar.link?.room.remove();
-    bar.link = null;
+    bar.frames?.layer.remove();
+    bar.frames = null;
     bar.groups = [];
     bar.grounds = [];
     bar.slots = [];
     bar.bare = false;
     bar.slotArt.clear();
     const pages = [...kids].filter((child) => child.classList.contains('slot')) as HTMLElement[];
+    const groups = groupsOf(pages);
+    const cells = [];
     let start = 0;
-    for (const n of groupsOf(pages)) {
-      if (start) {
-        const link = new Panel(bar.tray, { width: SLOT_GAP, height: ORB, shrink: 0 });
-        const stud = new Panel(link, { position: 'absolute', inset: [HANG + BEVEL / 2 - 16, 'auto', 'auto', -4] });
-        bar.link = { room: link, stud };
-        bar.slotArt.show(stud, 'stud');
-      }
+    for (const n of groups) {
       const group = new Panel(bar.tray, {
         position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING,
         padding: [HANG, MOULDING, ORB - HANG - BEVEL, MOULDING],
       });
       bar.groups.push(group);
       bar.grounds.push(makeGround(group, n));
-      const cells = pages.slice(start, start + n).map(page => makeSlot(group, page));
-      const frame = makeFrame(group, [n], bar.slotArt);
-      cells.forEach((cell, i) => bar.slots.push(withLight(frame, cell, BEVEL / 2 + i * SLOT_PITCH)));
-      start += n;
+      for (let i = 0; i < n; i++) cells.push(makeSlot(group, pages[start++]));
+    }
+    if (groups.length) {
+      // Keep each entire rail in the atlas. Switching to the book changes
+      // which one is visible, without repainting the fittings or the icons.
+      const layer = new Panel(bar.tray, { position: 'absolute', inset: [HANG, 0, 'auto', 0], height: BEVEL });
+      const frame = (book: boolean) => {
+        const panel = new Panel(layer, { position: 'absolute', inset: [0, 'auto', 'auto', 0] });
+        bar.slotArt.show(panel, slotsName(groups, book));
+        return panel;
+      };
+      bar.frames = { layer, combat: frame(false), book: frame(true), editing: !editing };
+      bar.slots = cells.map(cell => withLight(layer, cell));
     }
   }
-  if (bar.link) {
-    bar.link.room.style({ width: SLOT_GAP + (editing ? extra : 0) });
-    bar.link.stud.show(!editing);
+  const frames = bar.frames;
+  if (frames && frames.editing !== editing) {
+    frames.editing = editing;
+    frames.combat.show(!editing);
+    frames.book.show(editing);
+    const gap = SLOT_GAP + (editing ? BOOK_EXTRA : 0);
+    bar.tray.style({ gap });
+    let center = BEVEL / 2;
+    for (const slot of bar.slots) {
+      if (slot.page.classList.contains('sep')) center += MOULDING + gap;
+      slot.flare.style({ inset: [0, 'auto', 'auto', center - 34] });
+      center += SLOT_PITCH;
+    }
   }
   for (const slot of bar.slots) followSlot(slot);
   bar.slotArt.follow();

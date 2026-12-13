@@ -33,9 +33,8 @@ function wantAll(ratio: number): void {
     const kinds = ['neck', 'empty', 'plain', 'crown', 'surface', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
-  for (const count of USUAL_SLOTS) want(slotsName([count]), ratio);
-  want('stud', ratio);
-  want('clasp', ratio);
+  want(slotsName(USUAL_SLOTS), ratio);
+  want(slotsName(USUAL_SLOTS, true), ratio);
 }
 
 /** what the bar's tick last said of the scale drawn */

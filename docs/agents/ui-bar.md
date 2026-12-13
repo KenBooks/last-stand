@@ -4,7 +4,7 @@
 
 Use the reference with two gold fern sprays outside **each** glass, open glass at the top,
 a forked gold cradle below, one straight thin frame around all six skills, and the
-draught on its own linked by a gold stud. `fernFrame.ts` sculpts one side. Mirror
+draught joined by curved gold edges around a small diamond. `fernFrame.ts` sculpts one side. Mirror
 the relief before lighting the other. Keep the ground, keys and faces at the same
 offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
 including beside the bag. Touch keeps its two compact meters.
@@ -37,10 +37,11 @@ at the same size. Keep the touch meters independent.
 
 `slotSculpt.ts` sculpts the iron seat, mitred gold ridge and both fittings.
 Draw the metal after the socket floor and before the cast light. The floor's
-shadow used to cover the diagonal corners. Both joins between 4 and Q use
-one continuous fluted surface. Separate lines over a flat iron plate looked
-like wires at gameplay scale. Check the crests and recesses at 1.28× with
-`npm run bar-art -- pieces=clasp,stud ratio=1.28`.
+shadow used to cover the diagonal corners. Make each strip as one relief,
+including the potion frame, and keep both widths in the atlas. Separate
+pictures threw shadows on each other where the metal should be continuous.
+The raised lips and the web underneath follow the same quarter ellipse.
+Check both at 1.28× with `npm run bar-art -- pieces=slots1-1,book1-1 ratio=1.28`.
 Keep the binding clear during a cast. The edge light stays on through the cast
 and fades for 320 ms after release. Instant skills use `skillUsed`.
 Reduced motion skips the fade. The fern leaves belong only on the orbs.

@@ -2,7 +2,6 @@
 import { Panel } from './kit/panel';
 import { pressable, type PressState } from './kit/press';
 import { HIGHLIGHT, alpha } from './kit/theme';
-import type { SculptedPictures } from './barSculptArt';
 import { ease, keyframed, now, reducedMotion } from './kit/motion';
 import type { PanelStyle } from '../engine/ui';
 import { BAR_TALL, ORB, SLOT_FRAME, SLOT_GAP } from './barPieces.ts';
@@ -48,14 +47,13 @@ function paintChevron(color: string, down: boolean) {
 }
 
 /** Keep the full hit area around the clasp. */
-export function makeToggle(row: Panel, room: Panel, art: SculptedPictures): Toggle {
+export function makeToggle(row: Panel, room: Panel): Toggle {
   const page = document.getElementById('bb-toggle');
   const panel = new Panel(row, {
     position: 'absolute', inset: [TOP, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
   });
-  const clasp = new Panel(panel, { position: 'absolute', width: 56, height: 52, inset: [(BAR_TALL - 52) / 2, 'auto', 'auto', -8] });
-  art.show(clasp, 'clasp', false);
+  // The socket is sculpted into the rail. Only the arrow and its light sit above.
   const between: PanelStyle = { position: 'absolute', inset: 8 };
   const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0, radius: 15 });
   const glow = new Panel(panel, between, {

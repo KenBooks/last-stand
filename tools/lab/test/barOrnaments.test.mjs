@@ -8,9 +8,9 @@ import {
 } from '../../../src/ui/barSculpt.ts';
 import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { fernFrame } from '../../../src/ui/fernFrame.ts';
-import { NECK_PIECE, sculptPiece } from '../../../src/ui/barPieces.ts';
+import { NECK_PIECE, SLOT_FRAME, sculptPiece } from '../../../src/ui/barPieces.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
-import { sculptClasp, sculptStud, sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
+import { sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
 /** samples a px of the art, and how far off its middle a form may measure (px of the art) */
 const FINE = 4;
@@ -129,32 +129,34 @@ function alike(lengths, what) {
 }
 
 test('the clasp is centred with a solid waist that flares into both frames', () => {
-  const art = sculptClasp(56, 52, FINE);
-  const sides = stretches(art, 26).filter(s => s.gold);
-  assert.equal(sides.length, 2);
-  centred({ middle: (sides[0].from + sides[1].from + sides[1].long) / 2 }, 28, 'clasp');
-  for (const x of [0, 55]) {
+  const plan = { ...STRIP, gap: 62, book: true };
+  const art = sculptSlotStrip([1, 1], plan, FINE);
+  const cx = stripWide([1, 1], plan) / 2, cy = plan.tall / 2;
+  const seat = stretches(art, cy).find(s => !s.gold && s.from < cx && s.from + s.long > cx);
+  assert.ok(seat && seat.long > 24 && seat.long < 28);
+  centred({ middle: seat.from + seat.long / 2 }, cx, 'clasp');
+  for (const x of [plan.tall, plan.tall + plan.gap - 1]) {
     const shoulder = down(art, METAL.gold, x, x + 1);
-    centred(shoulder, 26, 'shoulder');
+    centred(shoulder, cy, 'shoulder');
     assert.ok(shoulder.foot - shoulder.top > 40);
   }
-  for (let x = 0; x < art.w; x++) assert.equal(art.cover[26 * FINE * art.w + x], 1);
 });
 
 test('the combat fitting has fluted sides and a raised central diamond', () => {
-  const art = sculptStud(18, 32, FINE);
-  centred(across(art, METAL.gold), 9, 'combat fitting');
+  const plan = { ...STRIP, gap: 18 };
+  const art = sculptSlotStrip([1, 1], plan, FINE);
+  const cx = stripWide([1, 1], plan) / 2, cy = plan.tall / 2;
   const z = (x, y) => art.height[y * FINE * art.w + x * FINE] / FINE;
-  assert.ok(z(9, 16) > z(6, 16) + 1);
-  centred(across(art, METAL.jewel), 9, 'diamond');
+  assert.ok(z(cx, cy) > z(cx - 3, cy) + 1);
+  centred(across(art, METAL.jewel), cx, 'diamond');
   // Sample outside the dark bezel. Look for two crests separated by a
   // channel on each side, independent of the exact curve of the flutes.
-  for (const x of [1, 16.75]) {
+  for (const x of [cx - 9, cx + 8.75]) {
     const side = down(art, METAL.gold, x, x + 0.25);
-    centred(side, 16, 'combat shoulder');
+    centred(side, cy, 'combat shoulder');
     assert.ok(side.foot - side.top > 19);
     for (const sign of [-1, 1]) {
-      const profile = Array.from({ length: 10 * FINE }, (_, i) => z(x, 16 + sign * (2 + i / FINE)));
+      const profile = Array.from({ length: 13 * FINE }, (_, i) => z(x, cy + sign * (2 + i / FINE)));
       const peaks = profile.filter((v, i) => v > profile[i - 1] && v >= profile[i + 1]);
       assert.ok(peaks.length >= 2, 'two ridges on the shoulder');
       assert.ok(Math.max(...profile) - Math.min(...profile) > 1.2, 'recessed channel');
@@ -163,9 +165,11 @@ test('the combat fitting has fluted sides and a raised central diamond', () => {
 });
 
 test('the cut corners on both sides of the clasp show the world behind them', () => {
-  for (const name of ['slots6', 'slots1']) {
-    const { w, h, pixels } = sculptPiece(name, 1.28);
-    for (const x of [4, w - 5]) for (const y of [4, h - 5]) {
+  for (const name of ['slots6-1', 'book6-1']) {
+    const ratio = 1.28;
+    const { w, h, pixels } = sculptPiece(name, ratio);
+    const q = w - Math.round(SLOT_FRAME * ratio);
+    for (const x of [4, w - 5, q + 4]) for (const y of [4, h - 5]) {
       const alpha = pixels[(y * w + x) * 4 + 3];
       assert.ok(alpha < 100, `${name} at ${x},${y} has alpha ${alpha}`);
     }
@@ -196,16 +200,22 @@ test('joined slots share one moulding: every opening as wide, a finer divider th
   alike(centres.slice(1).map((x, i) => x - centres[i]), 'the openings');
 });
 
-test('a group apart is tied to the one before by a stud across the gap, on the frame\'s middle', () => {
-  const frame = sculptSlotStrip([2, 1], STRIP, FINE);
-  const gapFrom = STRIP.pitch + STRIP.tall;
-  const join = down(frame, METAL.gold, gapFrom + 1, gapFrom + STRIP.gap - 1);
-  centred(join, STRIP.tall / 2, 'the join');
-  assert.ok(join.foot - join.top < STRIP.tall / 3, 'the join leaves room above and below');
-  // (a quarter down, the gap is clear: the two frames are apart but for the join)
-  const clear = stretches(frame, STRIP.tall / 4).find(s => !s.gold && s.from <= gapFrom && s.from + s.long >= gapFrom + STRIP.gap);
-  assert.ok(clear, 'the full gap between the two frames is clear off the join');
-  assert.ok(clear.long - STRIP.gap < 8, 'both frames reach the gap');
+test('both sides of the casting meet the frames with no breaks along either lip', () => {
+  for (const book of [false, true]) {
+    const plan = { ...STRIP, gap: book ? 62 : 18, book };
+    const frame = sculptSlotStrip([2, 1], plan, FINE);
+    const start = plan.pitch + plan.tall - 4, end = start + plan.gap + 8;
+    const mid = plan.tall / 2;
+    for (let x = start; x <= end; x += 1 / FINE) {
+      const join = down(frame, METAL.gold, x, x + 1 / FINE);
+      centred(join, mid, 'join');
+      for (let y = join.top + 0.5; y < join.foot - 0.5; y += 1 / FINE) {
+        assert.equal(frame.cover[y * FINE * frame.w + x * FINE], 1, `gap at ${x},${y}`);
+      }
+    }
+    const waist = down(frame, METAL.gold, (start + end) / 2, (start + end) / 2 + 1);
+    assert.ok(waist.top > 23 && waist.foot < plan.tall - 23);
+  }
 });
 
 /** The heights along `relief`'s row `y` between the columns `from` and `to` (px of the art), a sample each. */
@@ -221,13 +231,15 @@ test('the stud shows on neither frame it ties: each side is the same on the stud
   const gapFrom = STRIP.pitch + STRIP.tall;
   // The fine side rails stand 4 px inside each edge. Read the centre and inner flank.
   const gapTo = gapFrom + STRIP.gap;
-  const sides = { before: [gapFrom - 5, gapFrom - 4], after: [gapTo + 4, gapTo + 5] };
-  for (const [name, [from, to]] of Object.entries(sides)) {
-    const onWire = heights(frame, STRIP.tall / 2, from, to);
-    const clear = heights(frame, STRIP.tall / 4, from, to);
-    const worst = Math.max(...onWire.map((high, i) => Math.abs(high - clear[i])));
-    assert.ok(onWire.length >= 4, 'the side is read');
-    assert.ok(worst < 0.01, `the stud stands ${worst.toFixed(2)} px off the side of the frame ${name} it`);
+  for (const [name, from, to, count, offset] of [
+    ['skills', gapFrom - 5, gapFrom - 4, 2, 0], ['potion', gapTo + 4, gapTo + 5, 1, gapTo],
+  ]) {
+    const alone = sculptSlotStrip([count], STRIP, FINE);
+    const joined = heights(frame, STRIP.tall / 2, from, to);
+    const clear = heights(alone, STRIP.tall / 2, from - offset, to - offset);
+    const worst = Math.max(...joined.map((high, i) => Math.abs(high - clear[i])));
+    assert.ok(joined.length >= 4, 'the side is read');
+    assert.ok(worst < 0.01, `the join stands ${worst.toFixed(2)} px off the inner edge of ${name}`);
   }
 });
 

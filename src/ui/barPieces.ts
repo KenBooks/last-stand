@@ -11,7 +11,7 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptClasp, sculptSlotStrip, sculptStud, type StripPlan } from './slotSculpt.ts';
+import { sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
 
 /** Room for the exposed glass, its cradle and the small tip below it. */
 export const ORB = 120;
@@ -56,7 +56,8 @@ export const BAR_TUCKED = sized(31);
  *  which a stud bridges (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
 export const SLOT_FRAME = 76;
 export const SLOT_PITCH = 69;
-export const SLOT_GAP = 10;
+export const SLOT_GAP = 16;
+export const BOOK_EXTRA = 40;
 /** the groups of slots a bar has but for a change of its keys (six skills, the potion): the frame asked for as the
  *  game loads */
 export const USUAL_SLOTS: readonly number[] = [6, 1];
@@ -67,17 +68,16 @@ export type Side = 'L' | 'R';
  *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
 export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'crown';
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
-export type SlotsName = `slots${string}`;
-/** A piece's name: a sided one's kind and side, or the slots' frame. */
-const FITTINGS = { stud: { w: 18, h: 32 }, clasp: { w: 56, h: 52 } };
-export type PieceName = keyof typeof FITTINGS | `${SidedKind}${Side}` | SlotsName;
+export type SlotsName = `slots${string}` | `book${string}`;
+export type PieceName = `${SidedKind}${Side}` | SlotsName;
 
-/** The name of the frame of `groups` of slots. */
-export const slotsName = (groups: readonly number[]): SlotsName => `slots${groups.join('-')}`;
+/** Inventory and combat each use one picture spanning both frames. */
+export const slotsName = (groups: readonly number[], book = false): SlotsName =>
+  book ? `book${groups.join('-')}` : `slots${groups.join('-')}`;
 
-/** The groups of slots the frame `name` is for, or none where it's a sided piece. */
 function slotsOf(name: PieceName): number[] | null {
-  return name.startsWith('slots') ? name.slice('slots'.length).split('-').map(Number) : null;
+  if (name.startsWith('book')) return name.slice(4).split('-').map(Number);
+  return name.startsWith('slots') ? name.slice(5).split('-').map(Number) : null;
 }
 
 /** How wide the frame of `groups` of slots is (px of the HUD). */
@@ -88,7 +88,9 @@ export function slotsWide(groups: readonly number[]): number {
 }
 
 /** The slots' frame's box for `groups` of them (px of the HUD). */
-const slotsBox = (groups: readonly number[]): Size => ({ w: slotsWide(groups), h: SLOT_FRAME });
+const slotsBox = (groups: readonly number[], book: boolean): Size => ({
+  w: slotsWide(groups) + (book ? BOOK_EXTRA * (groups.length - 1) : 0), h: SLOT_FRAME,
+});
 
 /** A piece made: its pixels (red, green, blue, alpha; not multiplied), `w` by `h`. */
 export interface Piece {
@@ -109,16 +111,9 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
   }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
 };
 
-// Broader, less intense glints on the returns keep the ridges separate
-// once they are downsampled into the few pixels either side of the catch.
-const FITTING_LOOKS = {
-  ...METAL_LOOKS,
-  [METAL.jewel]: { ...GOLD, key: 1.45, room: 0.2, bounce: 0.8, gloss: 1.45 },
-  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.17, room: 0.08, bounce: 0.36, gloss: 0.78, shine: 30 },
-};
-
 const STRIP_LOOKS = {
   ...METAL_LOOKS,
+  [METAL.jewel]: { ...GOLD, key: 1.45, room: 0.2, bounce: 0.8, gloss: 1.45 },
   [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.08, room: 0.10, bounce: 0.31, gloss: 0.58, shine: 56 },
 };
 
@@ -157,11 +152,17 @@ function reflectRail(form: Relief, pixels: Uint8ClampedArray): void {
       const x = (i + j * 0.47) / k;
       const along = Math.min(i, w - 1 - i) / k;
       const sky = 0.5 + 0.27 * Math.sin(x * 0.117) + 0.23 * Math.sin(x * 0.049 + 2);
-      const rim = edge < 8 || along < 9;
-      const glint = rim ? 0.45 + sky * 0.8 + 0.31 * Math.pow(sky, 6) : 0.45;
+      // The sculpted join and full-height rails stand higher than
+      // the fine internal dividers. Keep their highlights at full strength.
+      const internal = edge >= 8 && along >= 9;
+      const ridge = form.height[at] / k;
+      const glint = internal ? (ridge > 1.48 ? 1.06 : 0.45) : 0.45 + sky * 0.8 + 0.31 * Math.pow(sky, 6);
       const gain = glint * (0.96 + 0.04 * Math.sin(x * 2.7));
-      pixels[at * 4] *= gain;
-      pixels[at * 4 + 1] *= gain;
+      // A narrow secondary reflection traces the lip through the shadowed
+      // side of each bend. It dies in the grooves and on the partitions.
+      const returnLight = internal ? Math.min(1, Math.max(0, (ridge - 3.45) * 1.2)) * (0.35 + sky * 0.65) : 0;
+      pixels[at * 4] = pixels[at * 4] * gain + 96 * returnLight;
+      pixels[at * 4 + 1] = pixels[at * 4 + 1] * gain + 54 * returnLight;
       pixels[at * 4 + 2] *= gain * 0.91;
     }
   }
@@ -207,15 +208,14 @@ function emblem(size: number, side: Side): Uint8ClampedArray {
 
 /** A sided piece's kind and side, or null for the slots' frame. */
 function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
-  if (name in FITTINGS || slotsOf(name) !== null) return null;
+  if (slotsOf(name) !== null) return null;
   return { kind: name.slice(0, -1) as SidedKind, side: name.slice(-1) as Side };
 }
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
-  if (name === 'stud' || name === 'clasp') return FITTINGS[name];
   const part = sided(name);
-  if (!part) return slotsBox(slotsOf(name) ?? [1]);
+  if (!part) return slotsBox(slotsOf(name) ?? [1], name.startsWith('book'));
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
@@ -224,14 +224,14 @@ export function pieceSize(name: PieceName): Size {
 
 /** The piece `name` made at `ratio` pixels a px of the HUD. */
 export function sculptPiece(name: PieceName, ratio: number): Piece {
-  if (name === 'stud' || name === 'clasp') {
-    return metal(FITTINGS[name], ratio, 'L', name === 'clasp' ? sculptClasp : sculptStud, 1, FITTING_LOOKS);
-  }
   const part = sided(name);
   if (!part) {
     const groups = slotsOf(name) ?? [1];
-    const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
-    return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT, STRIP_LOOKS);
+    const book = name.startsWith('book');
+    const plan = (tall: number): StripPlan => ({
+      pitch: SLOT_PITCH / SLOT_SCULPT, gap: (SLOT_GAP + (book ? BOOK_EXTRA : 0)) / SLOT_SCULPT, tall, book,
+    });
+    return metal(slotsBox(groups, book), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT, STRIP_LOOKS);
   }
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') {

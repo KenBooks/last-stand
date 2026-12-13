@@ -132,7 +132,7 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
     const over = new Panel(row, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
     hotbar = makeHotbar(over);
   }
-  const toggle = toggleRoom ? makeToggle(row, toggleRoom, pair.pictures) : null;
+  const toggle = toggleRoom ? makeToggle(row, toggleRoom) : null;
   const frenzyAt = touch ? root : new Panel(row, {
     position: 'absolute', inset: ['auto', 0, '100%', 0], margin: [0, 0, 6, 0], justify: 'center',
   });
@@ -275,7 +275,7 @@ function follow(): void {
   plantGlass(d.shown);
   const bar = cachedId('hotbar');
   if (d.hotbar && d.spacer && bar) {
-    followHotbar(d.hotbar, bar, bag, TOGGLE.width);
+    followHotbar(d.hotbar, bar, bag);
     groundsShown(d.hotbar, !BAR_ORNAMENTS.slotsBare);
     followBinding(d.hotbar, bag);
     d.spacer.style({ width: hotbarWidth(d.hotbar) - KEYS_OVER * 2 });
