@@ -72,9 +72,15 @@ export async function measureLiquid(lab: Lab, options: { film: boolean; canary: 
         if (key) lab.keysHeld.add(key);
         if (i === 69) lab.lifeShare = 0.41;
         if (i === 111) lab.lifeShare = 0.72;
-        await lab.step(2);
-        moments.push(await lab.screen('liquid' + String(i / 3).padStart(3, '0'), [], clip));
+        await lab.step(3);
+        moments.push(await lab.screenNow('liquid' + String(i / 3).padStart(3, '0'), [], clip));
         if (key) lab.keysHeld.delete(key);
+      }
+      if (hero.cls.id === 'mage') {
+        await lab.step(24, () => ({ m2: true }));
+        if (!hero.channel || !document.querySelector('#hotbar .slot.active')) problems.push('no active channel');
+        moments.push(await lab.screenNow('channel', [], clip));
+        await lab.step(1);
       }
     }
   } finally {

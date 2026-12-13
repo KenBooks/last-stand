@@ -219,7 +219,7 @@ function liquid(bar: DrawnBar, level: number, share: number): void {
   bar.orb.crown.look({ opacity: full ? 1 : 0 });
   const line = level;
   const chord = 2 * Math.sqrt(Math.max(0, line * (ball - line)));
-  const thick = Math.min(chord * 0.34, line * 1.8, (ball - line) * 1.8);
+  const thick = Math.min(chord * 0.43, line * 1.8, (ball - line) * 1.8);
   surface.style({
     inset: [ORB_FOOT + ball - line - thick / 2, 'auto', 'auto', ORB / 2 - chord / 2],
     width: chord, height: thick,

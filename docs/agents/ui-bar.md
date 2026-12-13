@@ -9,13 +9,19 @@ the relief before lighting the other. Keep the ground, keys and faces at the sam
 offset from the strip (`HANG` in `hotbarPanel.ts`). The sprays count toward the width,
 including beside the bag. Touch keeps its two compact meters.
 
-`orbMotion.ts` tracks each orb's velocity and fill history on game time. Project the
-**change** of world velocity onto the view axes. Turning the camera while stationary
-should leave both orbs alone. `sculpt/orbWater.ts` makes the shapes in a worker.
-`Panel.pictureTile` selects the slope and surge with UVs, so turning needs no new
-painting. A positive roll lifts the right edge (screen y decreases). `lab barshow
---liquid --film` reverses strafe, goes forward, stops and records both glasses.
-Compare warmed CPU tick times with reduced motion on and off. This doesn't time the GPU.
+The worker projects a unit disc (`sculpt/orbWater.ts`) from the far wall to
+the near one. Light it from the surface normals and preserve the dark gap
+between the reflections. Each orb carries displacement and velocity on two
+axes (`orbMotion.ts`). Rotate both into the current camera basis before adding
+the change in world velocity. A push can reinforce a wave or cancel it.
+`Panel.pictureTile` selects a projection by slope and surge without repainting.
+The full glass has a separate caustic. `lab barshow --liquid --film --class mage`
+records the turn, stop, damage and refill, plus a live channel. Compare warmed CPU
+tick times with reduced motion on and off. This doesn't time the GPU.
+
+`fernTrim.ts` supplies the inventory book's edging, its diamond catch (keep
+the whole rectangular hit area), and the full-height active slot light. A
+second outline painted into the icon ends above the binding and cuts across it.
 
 ## Earlier rail and emblem design
 

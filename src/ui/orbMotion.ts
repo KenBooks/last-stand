@@ -22,6 +22,8 @@ export class OrbMotion {
   private vx = 0;
   private vz = 0;
   private share = 1;
+  private rightX = 1;
+  private rightZ = 0;
   rising = 0;
 
   step(time: number, vx: number, vz: number, rightX: number, rightZ: number,
@@ -33,6 +35,18 @@ export class OrbMotion {
     this.vz = vz;
     this.time = time;
     this.share = share;
+    // Carry momentum through a turn of the view. Rotate both displacement
+    // and velocity into the new basis before applying this frame's impulse.
+    const cos = this.rightX * rightX + this.rightZ * rightZ;
+    const sin = this.rightX * rightZ - this.rightZ * rightX;
+    this.rightX = rightX;
+    this.rightZ = rightZ;
+    const r = this.roll, p = this.pitch;
+    const h = r.height, v = r.speed;
+    r.height = cos * h - sin * p.height;
+    r.speed = cos * v - sin * p.speed;
+    p.height = sin * h + cos * p.height;
+    p.speed = sin * v + cos * p.speed;
     if (still || dt > 0.25 || dt < 0 || share <= 0 || share >= 1) {
       this.roll.speed = this.pitch.speed = this.pitch.height = this.roll.height = this.rising = 0;
       return;
