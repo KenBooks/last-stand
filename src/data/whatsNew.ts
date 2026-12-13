@@ -76,4 +76,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-12 1405 The Mage has tailored outfits with different embroidery at each tier',
   '2026-12-12 1406 Stars circle a floating crystal inside the Mage’s glass Orb',
   '2026-12-12 1407 Dragging worn gear over an item compares the two',
+  '2026-12-12 1408 A flame flickers behind the glass of the Mage’s Lantern',
 ];

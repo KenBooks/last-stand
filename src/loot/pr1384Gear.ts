@@ -1,4 +1,4 @@
-// PR 1406 shows the Orb at every rarity. A new Mage wears the first one.
+// PRs 1406 and 1408 show the Orb and Lantern at every rarity. A new Mage wears the first one.
 // PR 1405 gives the Mage the full wardrobe, including the Ultimate Raiment.
 // PR 1402 uses the same layout for the Ranger, with all three bow bases.
 // PR 1401 reuses this wardrobe only for the Warrior in its own preview.
@@ -18,10 +18,13 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
   const ranger = location.hostname === 'pr-1402.ls.wellscoped.dev' && p.classId === 'ranger';
   const outfits = location.hostname === 'pr-1405.ls.wellscoped.dev' && p.classId === 'mage';
   const orbs = location.hostname === 'pr-1406.ls.wellscoped.dev' && p.classId === 'mage';
-  if (!orbs && !outfits && !warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
+  const lanterns = location.hostname === 'pr-1408.ls.wellscoped.dev' && p.classId === 'mage';
+  const offhand = lanterns ? 'Lantern' : orbs ? 'Orb' : undefined;
+  if (!offhand && !outfits && !warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
   const cls = CLASSES[p.classId];
   if (!cls) return false;
-  const key = saveKey(`last-stand.pr${orbs ? 1406 : outfits ? 1405 : ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
+  const preview = lanterns ? 1408 : orbs ? 1406 : outfits ? 1405 : ranger ? 1402 : warrior ? 1401 : 1384;
+  const key = saveKey(`last-stand.pr${preview}-gear.${p.classId}`);
   try {
     if (!fresh && localStorage.getItem(key)) return false;
   } catch { return false; }
@@ -35,11 +38,11 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
     const into = room(first) ? first : other;
     if (!room(into)) return;
     const bases = basesFor(slot, cls);
-    const base = orbs && slot === 'offhand' ? 'Orb'
+    const base = offhand && slot === 'offhand' ? offhand
       : outfits && slot === 'chest' && RARITIES[tier].id === 'ultimate' ? 'Raiment'
       : bases[(tier + variant) % bases.length];
     const item = makeItem({ cls, slot, base, school, rarity: RARITIES[tier].id, ilvl: 10 });
-    if (orbs && fresh && slot === 'offhand' && !p.equipped.offhand) p.equipped.offhand = item;
+    if (offhand && fresh && slot === 'offhand' && !p.equipped.offhand) p.equipped.offhand = item;
     else into.push(item);
     added = true;
   }

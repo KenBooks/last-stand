@@ -37,6 +37,7 @@ export interface HeroLooksOptions {
   headwear?: boolean;
   brims?: boolean;
   regalia?: boolean;
+  lantern?: boolean;
   orb?: boolean;
   wardrobe?: boolean;
   jewelry?: boolean;
@@ -466,11 +467,73 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
   tile.png = canvas.toDataURL('image/png');
 }
 
-/** One turn at 15 fps. Follow the socket, never the spinning surface.
- * Compare local angles so swaying with the idle pose cannot pass this check. */
-async function orbTurn(lab: Lab, canary: boolean): Promise<Report> {
+/** Measure the contents in the mount's frame so idle sway cannot pass the check. */
+function watchOrb(root: Node, canary: boolean, problems: string[]) {
+  const sky = root.getObjectByName('orb sky');
+  const core = root.getObjectByName('orb core'), shell = root.getObjectByName('orb glass');
+  if (!(sky instanceof Mesh) || !(core instanceof Mesh) || !(shell instanceof Mesh)
+    || !sky.parent?.parent?.visible || sky.parent !== core.parent || sky.parent !== shell.parent)
+    throw new Error('missing worn Orb or its contents');
+  const glass = shell.material;
+  if (!(glass instanceof LitMaterial) || !glass.transparent || glass.depthWrite || !(glass.opacity > 0 && glass.opacity < 1))
+    throw new Error('Orb glass must be translucent');
+  const initial = sky.rotation.y, coreInitial = core.rotation.y;
+  let error = 0, radius = 0;
+  const vertex = new Vec3();
+  return (i: number) => {
+    if (canary) sky.rotation.y = initial;
+    for (const layer of [sky, core]) {
+      const phase = i * Math.PI / 30;
+      const delta = layer.rotation.y - (layer === sky ? initial + phase : coreInitial - phase);
+      error = Math.max(error, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+      // Both layers move in the glass's frame. Leave room for the shell's flat facets.
+      layer.updateMatrix();
+      const positions = layer.geometry.getAttribute('position');
+      for (let j = 0; j < positions.count; j++)
+        radius = Math.max(radius, vertex.fromBufferAttribute(positions, j).applyMatrix4(layer.matrix).length());
+    }
+    if (i < 60) return '';
+    if (canary ? error < 3 : error > 0.03) problems.push(canary ? 'missed frozen Orb' : 'irregular Orb turn');
+    if (!(radius > 0 && radius < 0.064)) problems.push('Orb contents outside glass');
+    return `maximum phase error ${error.toFixed(4)} rad, contents within ${(radius * 1000).toFixed(1)} mm`;
+  };
+}
+
+function watchLantern(mount: Node, canary: boolean, problems: string[]) {
+  const panes = mount.getObjectByName('lantern glass'), fire = mount.getObjectByName('lantern flame');
+  if (!(fire instanceof Mesh) || !(panes instanceof Mesh) || !fire.visible || !panes.visible || fire.parent !== panes.parent)
+    throw new Error('missing Lantern flame or glass');
+  const glass = panes.material;
+  if (!(glass instanceof LitMaterial) || !glass.transparent || glass.depthWrite || !(glass.opacity > 0 && glass.opacity < 1))
+    throw new Error('Lantern glass must be translucent');
+  const live = fire.geometry.getAttribute('position');
+  const initialVersion = live.version;
+  const points = canary ? live.clone() : live;
+  const vertex = new Vec3();
+  let low = Infinity, high = -Infinity, radius = 0;
+  return (i: number) => {
+    let tip = -Infinity;
+    fire.updateMatrix();
+    for (let j = 0; j < points.count; j++) {
+      vertex.fromBufferAttribute(points, j).applyMatrix4(fire.matrix);
+      radius = Math.max(radius, Math.hypot(vertex.x, vertex.z));
+      tip = Math.max(tip, vertex.y);
+      if (!(vertex.y > -0.174 && vertex.y < -0.079)) throw new Error('Lantern flame touches the frame');
+    }
+    low = Math.min(low, tip);
+    high = Math.max(high, tip);
+    if (i < 60) return '';
+    // Even the narrowest end of the hexagon has a 41.5 mm inscribed radius.
+    if (!(radius > 0 && radius < 0.041)) problems.push('Lantern flame reaches glass');
+    const moving = high - low > 0.008 && live.version !== initialVersion;
+    if (moving === canary) problems.push(canary ? 'missed frozen flame' : 'Lantern flame is still');
+    return `tip travel ${((high - low) * 1000).toFixed(1)} mm, maximum radius ${(radius * 1000).toFixed(1)} mm`;
+  };
+}
+
+async function beltFilm(lab: Lab, base: 'Orb' | 'Lantern', canary: boolean): Promise<Report> {
   const player = lab.player;
-  if (player.cls.id !== 'mage') throw new Error('orb needs --class mage');
+  if (player.cls.id !== 'mage') throw new Error(`${base} needs --class mage`);
   const root = player.model.root, home = root.parent, original = player.gear;
   const scene = studio(true), moments: Pictured[] = [], problems: string[] = [];
   const cls = CLASSES.mage;
@@ -480,56 +543,38 @@ async function orbTurn(lab: Lab, canary: boolean): Promise<Report> {
   const start = new Vec3(), half = new Vec3(0.129, 0.129, 0.129);
   try {
     player.gear = gearOf(cls, {
-      offhand: makeItem({ cls, slot: 'offhand', base: 'Orb', rarity: 'common' }),
+      offhand: makeItem({ cls, slot: 'offhand', base, rarity: 'common' }),
       chest: makeItem({ cls, slot: 'chest', base: 'Vestments', rarity: 'common' }),
     });
     player.model.setGear?.(player.gear);
     await lab.step(12);
-    const sky = root.getObjectByName('orb sky');
-    const core = root.getObjectByName('orb core'), shell = root.getObjectByName('orb glass');
-    if (!(sky instanceof Mesh) || !(core instanceof Mesh) || !(shell instanceof Mesh)
-      || !sky.parent?.parent?.visible || sky.parent !== core.parent || sky.parent !== shell.parent)
-      throw new Error('missing worn Orb or its contents');
-    const glass = shell.material;
-    if (!(glass instanceof LitMaterial) || !glass.transparent || glass.depthWrite || !(glass.opacity > 0 && glass.opacity < 1))
-      throw new Error('Orb glass must be translucent');
-    const initial = sky.rotation.y, coreInitial = core.rotation.y;
-    let error = 0, radius = 0;
-    const vertex = new Vec3();
+    const mount = root.getObjectByName(base);
+    if (!mount?.visible) throw new Error(`missing worn ${base}`);
+    const sample = base === 'Orb' ? watchOrb(mount, canary, problems) : watchLantern(mount, canary, problems);
+    let summary = '', triangles = 0;
     for (let i = 0; i <= 60; i++) {
       if (i) await lab.step(4);
-      if (canary) sky.rotation.y = initial;
-      for (const layer of [sky, core]) {
-        const phase = i * Math.PI / 30;
-        const delta = layer.rotation.y - (layer === sky ? initial + phase : coreInitial - phase);
-        error = Math.max(error, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
-        // Both layers move in the glass's frame. Leave room for the shell's flat facets.
-        layer.updateMatrix();
-        const positions = layer.geometry.getAttribute('position');
-        for (let j = 0; j < positions.count; j++)
-          radius = Math.max(radius, vertex.fromBufferAttribute(positions, j).applyMatrix4(layer.matrix).length());
-      }
+      summary = sample(i);
       if (i === 60) break;
       player.heroAsOne.pause();
       scene.add(root);
       root.updateMatrixWorld(true);
-      sky.getWorldPosition(start);
+      if (!i) triangles = countsOf(mount).triangles;
+      mount.localToWorld(start.set(0, -0.112, base === 'Orb' ? 0.036 : 0.028));
       const camera = cameraOn(new Box3(start.clone().sub(half), start.clone().add(half)), [0.72, 0.05, -1]);
-      const { tiles, least } = await shoot(lab, scene, [{ name: 'Orb', camera }]);
-      if (least < 0.02) throw new Error('empty Orb view');
+      const { tiles, least } = await shoot(lab, scene, [{ name: base, camera }]);
+      if (least < 0.02) throw new Error(`empty ${base} view`);
       const image = new Image();
       image.src = tiles[0].png;
       await image.decode();
       const w = image.width;
       ctx.drawImage(image, 0, (image.height - w) / 2, w, w, 0, 0, 320, 320);
-      const tile = { view: 'Orb', width: 320, height: 320, png: canvas.toDataURL() };
+      const tile = { view: base, width: 320, height: 320, png: canvas.toDataURL() };
       moments.push({ label: String(i).padStart(2, '0'), tiles: [tile], notes: [] });
       home?.add(root);
       player.heroAsOne.resume();
     }
-    if (canary ? error < 3 : error > 0.03) problems.push(canary ? 'missed frozen Orb' : 'irregular Orb turn');
-    if (!(radius > 0 && radius < 0.064)) problems.push('Orb contents outside glass');
-    return { text: `Orb, 60 pictures at 15 fps, maximum phase error ${error.toFixed(4)} rad, contents within ${(radius * 1000).toFixed(1)} mm`, problems, moments };
+    return { text: `${base}, ${triangles} triangles, 60 pictures at 15 fps, ${summary}`, problems, moments };
   } finally {
     home?.add(root);
     player.heroAsOne.resume();
@@ -716,8 +761,8 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
   const jewelry = !!options.jewelry;
-  await lab.setup(options.orb || options.brims || options.regalia || options.wardrobe || jewelry ? { view: 'third' } : {});
-  if (options.orb) return orbTurn(lab, !!options.canary);
+  await lab.setup(options.orb || options.lantern || options.brims || options.regalia || options.wardrobe || jewelry ? { view: 'third' } : {});
+  if (options.orb || options.lantern) return beltFilm(lab, options.orb ? 'Orb' : 'Lantern', !!options.canary);
   if (options.brims) return brims(lab, !!options.canary);
   if (options.wardrobe || options.regalia || jewelry) return wardrobe(lab, jewelry, options.regalia);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);

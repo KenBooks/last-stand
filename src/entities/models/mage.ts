@@ -36,6 +36,7 @@ import { sameKitMaterial } from './kitTwin';
 import { RARITIES } from '../../data/items';
 import { Dye } from './dye';
 import { ItemGlows } from './itemGlow';
+import { lanternLight } from './mageLantern';
 import { crystalOrb } from './mageOrb';
 import { wardrobe } from './mageWardrobe';
 import { mageHeadwear } from './mageHeadwear';
@@ -1192,12 +1193,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const bright = kit.std({ color: 0xc0c9d6, metalness: 0.54, roughness: 0.32 });
   const crimson = kit.std({ color: 0x92192d, roughness: 0.83 });
   const headwear = mageHeadwear(head, piping, brass, silver, coatD, bezel, stone);
-  const orb = crystalOrb(kit);
+  const orb = crystalOrb(kit), lantern = lanternLight(kit);
   const items = yield* wardrobe(j, handL, book, bookTop, BOOK_AT, staff,
-    { gold: piping, brass, silver: bright, steel, amber, crimson, stone, bezel, paper, leather, coat: coatD, wood, orb: orb.root, brocade: silk });
+    { gold: piping, brass, silver: bright, steel, amber, crimson, stone, bezel, paper, leather, coat: coatD, wood, orb: orb.root, lantern: lantern.root, brocade: silk });
   const glows = new ItemGlows(kit.mats)
     .add('weapon', [staff])
-    .add('offhand', [book], { only: mesh => mesh.parent !== orb.root })
+    .add('offhand', [book], { only: mesh => mesh.parent !== orb.root && mesh.parent !== lantern.root })
     .add('head', [hat, wrap, ...headwear])
     .add('amulet', items.parts('amulet'))
     .add('ring', items.parts('ring'))
@@ -1803,6 +1804,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
 
     orb.turn(t);
+    lantern.animate(t);
     // staff crystal
     crystal.rotation.y = t * 2.2;
     crystal.position.y = Math.sin(t * 3) * 0.02;
