@@ -54,29 +54,46 @@ export function* trailGear(j: Joints, left: Hand, kit: MaterialKit, leather: Mat
   sprig(s, badge, gold, 0.039);
   s.add(shapes.box(0.014, 0.045, 0.008), trim, bag, [0, -0.045, 0.025], [0.28, 0, 0]);
   yield;
+  const crests: Node[] = [];
+  const jewels: Node[] = [];
   for (const elbow of [j.elbowR, j.elbowL]) {
     const guard = mount('hands', 'Bowguards', elbow);
     for (const [y, rx, rz] of [[-0.13, 0.056, 0.055], [-0.222, 0.043, 0.034]]) {
       s.add(belt(rx, rz, y, 0.018, 0.005, 0, 14), trim, guard);
       s.add(belt(rx + 0.003, rz + 0.003, y, 0.003, 0.002, 0, 14), gold, guard);
     }
+    const lace = mount('hands', 'Lacing', elbow);
+    const crest = joint(lace, 0, -0.182, 0.048);
+    crests.push(crest);
+    crest.rotation.x = 0.22;
+    s.add(shapes.octahedron(0.021), metals.silver, crest, [0, 0, 0], [0, 0, 0], [1, 1.6, 0.3]);
+    const jewel = joint(crest);
+    jewels.push(jewel);
+    s.add(shapes.octahedron(0.012), metals.amber, jewel, [0, 0, 0.006], [0, 0, 0], [1, 1.55, 0.4]);
     for (const sign of [-1, 1]) for (let row = 0; row < 3; row++) {
       const points = Array.from({ length: 6 }, (_, i) => {
         const t = (row + i / 5) / 3, a = (i / 5 - 0.5) * sign * 1.34;
         return new Vec3((0.056 - 0.011 * t) * Math.sin(a), -0.13 - t * 0.092, (0.055 - 0.019 * t) * Math.cos(a));
       });
-      s.add(strap(points, 0.004, 0.0015), gold, guard);
+      s.add(strap(points, 0.004, 0.0015), gold, lace);
     }
   }
   s.build();
   return {
     parts: (slot: Slot) => slots.get(slot) ?? [],
-    set(gear: Gear) {
+    set(gear: Gear, rank: number, guards: number) {
       for (const [slot, nodes] of slots) for (const n of nodes) {
         n.visible = slot === 'hands' ? gear.hands : slot === 'chest' ? gear.chest : n.name === gear.bases?.[slot];
+        if (n.name === 'Lacing') {
+          n.visible = gear.hands && guards >= 2;
+        }
         if (slot === 'ring') n.scale.setScalar(gear.hands ? 1.09 : 1);
         if (slot === 'amulet' && n.name !== 'Choker') n.scale.z = 1.1;
       }
+      for (const crest of crests) crest.visible = guards >= 3;
+      for (const jewel of jewels) jewel.visible = guards >= 5;
+      pin.visible = rank >= 3;
+      badge.visible = rank >= 2;
     },
   };
 }

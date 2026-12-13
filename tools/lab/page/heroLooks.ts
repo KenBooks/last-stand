@@ -8,6 +8,7 @@
 // face's paint alone, the cards' colour unchanged and a look not kept: each must be caught.
 import { Box3, LitMaterial, Material, Mesh, Node, PerspectiveCamera, Vec3, World } from './sceneApi.ts';
 import { boxOf, type Lab, type Pictured, type Report, type Tile } from './lab';
+import { ITEM_GLOW } from '../../../src/core/materials';
 import { G } from '../../../src/state';
 import { CLASSES, CLASS_IDS } from '../../../src/data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook, type HeroLookDef } from '../../../src/data/heroLooks';
@@ -462,27 +463,37 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
 async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
   const scene = studio(true), player = lab.player;
   const id = player.cls.id, cls = CLASSES[id];
-  if (id !== 'mage' && id !== 'warrior') throw new Error('use --class mage or warrior with --wardrobe');
+  const ranger = id === 'ranger' && !jewelry;
+  const coats = ['Runed Trailcoat', 'Fleet Trailcoat', 'Savage Trailcoat', 'Keen Trailcoat of Devastation',
+    'Starfall Covenant', 'Lastlight Trailcoat', 'Trailcoat of the Crimson Eclipse'];
+  const tiers = ['common', 'magic', 'rare', 'epic', 'legendary', 'ascendant', 'ultimate'] as const;
+  const glow = ITEM_GLOW.strength;
   const root = player.model.root, home = root.parent, j = player.model.joints!, original = player.gear;
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
   const rarities = ['legendary', 'ascendant', 'ultimate', 'epic', 'rare', 'magic'] as const;
-  const sets = jewelry ? rarities.length : Math.max(...slots.map(slot => basesFor(slot, cls).length));
+  const sets = ranger ? coats.length : jewelry ? rarities.length : Math.max(...slots.map(slot => basesFor(slot, cls).length));
   const frame = (joint: Node, x: number, y: number, z: number, size: number) => {
     const centre = joint.getWorldPosition(new Vec3()).add(new Vec3(x, y, z));
     const half = new Vec3(size, size, size);
     return new Box3(centre.clone().sub(half), centre.clone().add(half));
   };
   try {
+    if (ranger) ITEM_GLOW.strength = 0;
     for (let i = 0; i < sets; i++) {
       const entries = slots.map(slot => {
         const bases = basesFor(slot, cls);
         const base = jewelry && id === 'mage' && slot === 'chest' ? 'Robes' : jewelry && id === 'mage' && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
-        const rarity = jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
+        const rarity = ranger ? tiers[i] : jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
         return [slot, makeItem({ cls, slot, base, rarity, school: id === 'mage' && slot === 'weapon' ? 'arcane' : undefined })] as const;
       });
       const names = entries.map(([, item]) => item.base);
       const equipped = Object.fromEntries(entries);
+      if (ranger) {
+        equipped.chest.name = names[3] = coats[i];
+        delete equipped.offhand;
+        names[1] = tiers[i];
+      }
       if (id === 'warrior' && gearOf(cls, equipped).twoHanded) { delete equipped.offhand; names[1] = 'Two-handed'; }
       if (jewelry) { delete equipped.weapon; delete equipped.offhand; }
       player.gear = gearOf(cls, equipped);
@@ -501,8 +512,10 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
       ] : [
         { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
+        ...(ranger ? [{ name: tiers[i], camera: cameraOn(frame(j.hips, 0, -0.065, 0.15, 0.342), [0.12, 0.08, 1]) }] : []),
         ...(id === 'warrior' ? [{ name: 'Waist and tassets', camera: cameraOn(frame(j.hips, 0, -0.02, 0.15, 0.31), [-0.25, 0.1, 1]) }] : []),
         { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), player.gear.shield ? [-0.55, 0.18, -1] : [1, -0.1, 0.18]) },
+        ranger ? { name: names[2], camera: cameraOn(frame(j.head, 0, 0.13, 0, 0.246), [0.48, 0.1, 1]) } :
         id === 'warrior' ? { name: names[1], camera: cameraOn(frame(j.chest, 0, 0.14, 0, 0.35), [0, 0.08, -1]) } :
         { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },
       ]);
@@ -518,6 +531,7 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
   } finally {
     home?.add(root);
     player.heroAsOne.resume();
+    ITEM_GLOW.strength = glow;
     player.gear = original;
     player.model.setGear?.(original);
   }
