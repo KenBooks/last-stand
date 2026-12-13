@@ -676,7 +676,7 @@ function fistOffCanary(lab: Lab): boolean {
 }
 
 /** The fists closed on what they hold. */
-function closedFists(lab: Lab): Fist[] {
+export function closedFists(lab: Lab): Fist[] {
   return (lab.model.fists ?? []).filter((fist) => fist.curl >= FIST_OPEN);
 }
 
@@ -1264,7 +1264,7 @@ function bowApart(lab: Lab): Node | null {
 }
 
 /** What of him goes into his legs or trunk over frames: the weapon in his hand, the bow, and each forearm and hand. */
-class IntoBody {
+export class IntoBody {
   private readonly name: string;
   private readonly views: ViewName[];
   private readonly pieces: WeaponBody[];

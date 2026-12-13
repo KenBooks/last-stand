@@ -39,7 +39,7 @@ const shin = new Quat(), pitch = new Quat(), across = new Vec3(1, 0, 0);
 
 /** Keep the gait's actual floor contacts, including on steps. Sink on the beat and transfer the weight
  *  before the other foot comes up. Solve in the new pelvis frame, then give each boot its heading back. */
-export function danceSteps(j: Joints, t: number, w: number): void {
+export function danceSteps(j: Joints, t: number, w: number, stride: number): void {
   if (w <= 0) return;
   const sway = Math.sin(Math.PI * t * EMOTE_POSE.danceBeat), k = smooth(w);
   const P = EMOTE_POSE;
@@ -51,21 +51,22 @@ export function danceSteps(j: Joints, t: number, w: number): void {
     // The thigh's forward direction keeps the original knee plane as the dance blends out.
     f.pole.set(0, 0, 1).applyQuaternion((left ? j.thighL : j.thighR).quaternion);
   }
-  j.body.position.x += P.shift * sway * k;
-  j.body.position.y -= P.dip * (1.35 - 0.65 * sway * sway) * k;
+  // A long hem needs a smaller bend and a narrower step, with the knee tracking the boot.
+  j.body.position.x += P.shift * sway * k * lerp(0.5, 1, stride);
+  j.body.position.y -= P.dip * (1.35 - 0.65 * sway * sway) * k * stride;
   j.hips.rotation.y -= P.hipTurn * sway * k;
   j.hips.rotation.z += 0.055 * sway * k;
   j.hips.updateWorldMatrix(true, false);
   for (const f of feet) {
     const left = f.side > 0, thigh = left ? j.thighL : j.thighR;
     const knee = left ? j.kneeL : j.kneeR, ankle = left ? j.ankleL : j.ankleR;
-    const lift = Math.max(0, -sway * f.side) ** 2 * k;
+    const lift = Math.max(0, -sway * f.side) ** 2 * k * stride;
     j.root.worldToLocal(f.at);
-    f.at.x += f.side * P.out * lift;
+    f.at.x += f.side * P.out * lift * stride;
     f.at.y += P.lift * lift;
     f.at.z += P.step * lift;
     j.hips.worldToLocal(j.root.localToWorld(f.at));
-    f.pole.lerp(_pole.set(0.25 * f.side, 0, 1), k);
+    f.pole.lerp(_pole.set(0.25 * f.side * stride, 0, 1), k);
     reachArm(thigh, knee, j.P.thighL, j.P.shinL, f.at, f.pole, -1);
     knee.getWorldQuaternion(shin);
     ankle.quaternion.copy(shin.invert()).multiply(f.turn).multiply(pitch.setFromAxisAngle(across, 0.22 * lift));

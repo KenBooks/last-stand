@@ -13,11 +13,15 @@ options every command takes).
 - shoulders, elbows, trunk and head turn at most 14 degrees per frame. Dance also checks the hips, knees and ankles.
 - Wave reaches head height and Cheer raises both fists overhead. Clap makes seven separate contacts after entry.
 - Dance shifts the hips at least 0.15 rig units and raises each boot at least 8 cm, keeping one within 2 cm of its plant.
-- Standing, each carried group shrinks below 1% and returns to full size without a jump of 18% or more in one frame at 60 fps.
-- Seated, all four gestures keep the gear at its resting size and within 3 cm and 10 degrees of its resting pose.
+- Standing, each carried group shrinks below 1% and returns to full size without a jump of 18% or more in one frame at 60 fps. The shield stays full size throughout Wave.
+- Seated, all four gestures keep gear full size. Gear already set down stays within 3 cm and 10 degrees of its resting pose. The warrior sets down one-handed gear within 2.5 cm of the floor, except the shield during Wave.
 
 `--emotes wave,cheer` runs some alone. Cheer is also repeated while playing, checking the hands lower and rise
-again. Sit uses the game's own floor sit and checks that walking gets the hero back up.
+again. Sit uses the game's own floor sit and checks that walking gets the hero back up. With
+`--class warrior --gear twoHanded --weapon Greataxe --emotes sit` (also Greatsword and Maul)
+it checks the arms and equipment against the body every frame going down and back up with the
+same 3 cm tolerance as `sit`. Closed fists must stay within 3 cm of the handle.
+Use `--pictures` to see the squat, lift and return to standing.
 `--pictures` shows two moments from the front, right and game camera, plus four frames of gear returning after Clap
 and the settled sit. Dance and the recovery use a full-body view.
 The camera stands 4.6 m away to keep raised hands in frame. Look at it as the player sees it before reading any number, a

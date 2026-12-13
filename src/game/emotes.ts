@@ -27,6 +27,7 @@ interface Playing {
   id: EmoteId; t: number; w: number; ending: boolean; next?: EmoteId;
   /** Fraction of the draw remaining, independent of the arms so a repeat keeps both hands empty. */
   hidden: number;
+  shield: number;
   gear: { scale: Vec3; position: Vec3; turn: Quat; world: Mat4 }[];
   pinned: boolean;
 }
@@ -89,7 +90,7 @@ function begin(p: Player, id: EmoteId): void {
   const gear = p.model.carried?.map(n => ({
     scale: n.scale.clone(), position: n.position.clone(), turn: n.quaternion.clone(), world: new Mat4(),
   })) ?? [];
-  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, gear, pinned: false });
+  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, shield: 0, gear, pinned: false });
 }
 
 /** Hero `p`'s emote ended: eased out, or at once (`now`: his weapon back with no wait); `tell`: his own, the party told. */
@@ -146,7 +147,10 @@ function step(p: Player, e: Playing, dt: number): void {
     e.next = undefined;
     e.t = 0;
   }
-  if (e.ending && !e.w && !e.hidden) playing.delete(p);
+  // A wave leaves the shield arm free. Ease the shield independently when switching gestures.
+  if (e.id === 'wave') e.shield = Math.max(0, e.shield - dt / DRAW);
+  else e.shield = Math.min(e.hidden, e.shield + dt / STOW);
+  if (e.ending && !e.w && !e.hidden && !e.shield) playing.delete(p);
 }
 
 const local = new Mat4();
@@ -171,16 +175,19 @@ heroEmote.over = (p, dt, under) => {
     });
     emotePose(j, hands, id, t, w, still);
     // Keep transforms invertible even when the whole item fits inside the fist.
-    const scale = Math.max(0.001, smooth(1 - e.hidden));
     p.model.carried?.forEach((n, i) => {
       const g = e.gear[i];
       g.scale.copy(n.scale);
-      if (!seated) n.scale.multiplyScalar(scale);
-      else if (n.parent) local.copy(n.parent.matrixWorld).invert().multiply(g.world).decompose(n.position, n.quaternion, n.scale);
+      const away = smooth(n.userData.strapped ? e.shield : e.hidden);
+      if (!seated) n.scale.multiplyScalar(Math.max(0.001, 1 - away));
+      else if (n.parent && away > 0) {
+        local.copy(n.parent.matrixWorld).invert().multiply(g.world).decompose(n.position, n.quaternion, n.scale);
+        p.model.restGear?.(n, away);
+      }
     });
     e.pinned = seated;
   };
-  if (id === 'dance' && !still) over.legs = () => danceSteps(j, t, w);
+  if (id === 'dance' && !still) over.legs = (stride = 1) => danceSteps(j, t, w, stride);
   return over;
 };
 

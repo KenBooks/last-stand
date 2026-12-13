@@ -247,7 +247,7 @@ const BRACE_TIME = 0.35;
 /** how long the free arm takes to drive its palm into the portal from where drawing it left the arm gathered (s): a
  *  thrust, but not one frame's (taken at once, the hand went 21 cm and the elbow 12 in a frame, `lab hall`) */
 const THRUST_TIME = 0.1;
-const ROBE_STEP = tunable('robeStep', { pace: 1.04, wheel: 0.24, sink: 0.036, bob: 0.051 });
+const ROBE_STEP = tunable('robeStep', { pace: 1.04, wheel: 0.24, sink: 0.036, bob: 0.051, dance: 0.8 });
 const REST_FEET = [0.14, 0.06, 0.22, -0.14, -0.05, -0.35], CAST_FEET = [0.13, 0.2, 0.15, -0.13, -0.1, -0.45];
 const SLAM_FEET = [0.2, 0.06, 0.4, -0.2, -0.04, -0.4], AIM_FEET = [0.13, -0.04, 0.35, -0.12, 0.14, -0.05], LANCE_FEET = [0.15, 0.36, 0.05, -0.19, -0.3, -0.75],
   // (the lance from the right hand, with no staff: the same stride set on the other side)
@@ -1714,7 +1714,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
 
     // the skirts swing with the legs; the panels hanging over them follow the leg on their side
-    st.over?.legs?.();
+    st.over?.legs?.(robed ? ROBE_STEP.dance : 1);
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
     root.updateMatrixWorld(true);
     legBodies.place(tunicSkirt);
