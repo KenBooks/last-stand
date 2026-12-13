@@ -9,7 +9,7 @@ export default {
     + 'the picture the bar settles on, no canvas read back as it is painted, and where the window keeps its size '
     + 'none of its pictures painted and a few changes sent in the frame it shows (made ahead); the frame of each '
     + 'event says what it painted, and what the bar adds to it against the bar frozen (`--canary`: a few paints a '
-    + 'frame; the bar made as it shows; one width kept; the stale room; one set of pieces kept; a canvas read back)',
+    + 'frame; the bar made as it shows; one width kept; the stale room; one set of pieces kept; a canvas read back). With --liquid, turn, stop and time both orbs (--film records the motion)',
   help: 'the bottom bar as drawn after it is shown anew (src/ui/bottomBar.ts, src/ui/barSculptArt.ts): the strip '
     + 'along the foot of the window read each frame and held to the frame the bar settles on, over the pixels the '
     + 'bar itself draws; a frame still apart from it is a redraw the player sees. The frame of each event and '
@@ -23,6 +23,8 @@ export default {
     + 'width). Last, the same frame timed with the bar following and with it '
     + 'frozen, in turns, the middle of 9: what the bar adds to it (a reading for a quiet machine, never held)',
   options: {
+    liquid: { kind: 'switch', help: 'reverse direction and stop with both orbs part full, time motion and the still bar' },
+    film: { kind: 'switch', help: 'with --liquid, capture the turn and settling at 20 fps' },
     canary: {
       kind: 'switch',
       help: 'the paints held to a few a frame, the bar made only as it shows and at one width alone, the room of '
@@ -32,10 +34,11 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
+    if (options.liquid) return side.command('barLiquid', { film: !!options.film, canary: !!options.canary });
     return side.command('barShow', { canary: Boolean(options.canary) });
   },
   finish(results, options, session) {
-    return textWithPictureFiles(results, session.outFor('barshow'));
+    return textWithPictureFiles(results, session.outFor(options.liquid ? 'barliquid' : 'barshow'));
   },
   textOf: asText,
   problemsOf: problemsIn,
