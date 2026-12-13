@@ -54,7 +54,9 @@ export function faceSkirt(g: Geometry, columns: number, bodyRows: number, radius
   const wool: number[] = [], trim: number[] = [], index = g.index!;
   for (let k = 0; k < index.count; k += 3) {
     const cell = Math.floor(k / 6), u = cell % columns;
-    const edge = u < 2 || u >= columns - 2 || Math.abs(u + 0.5 - columns / 2) < 1 || cell >= columns * bodyRows;
+    // Six columns at each seam carry the long brocade facings.
+    const distance = Math.min(u + 0.5, columns - u - 0.5, Math.abs(u + 0.5 - columns / 2));
+    const edge = distance < 6 || cell >= columns * bodyRows;
     (edge ? trim : wool).push(index.getX(k), index.getX(k + 1), index.getX(k + 2));
   }
   g.setIndex(wool.concat(trim));
@@ -66,7 +68,8 @@ export function faceSkirt(g: Geometry, columns: number, bodyRows: number, radius
   const uv = g.attributes.uv, shade = new Float32Array(uv.count * 3);
   for (let i = 0; i < uv.count; i++) {
     const u = uv.getX(i), v = uv.getY(i);
-    if (i >= bodyRows * (columns + 1) && v > 0) uv.setY(i, 0.058);
+    const row = Math.floor(i / (columns + 1));
+    uv.setXY(i, 1 - Math.abs(2 * u - 1), row > bodyRows ? 0 : 0.115 + 0.885 * (1 - row / bodyRows));
     const valley = 0.5 - 0.5 * Math.sin(u * TAU * 8);
     const light = 1.15 - 0.62 * valley ** 2 * (1 - 0.6 * v);
     shade.fill(light, 3 * i, 3 * i + 3);

@@ -1,3 +1,4 @@
+// PR 1405 gives the Mage the full wardrobe, including the Ultimate Raiment.
 // PR 1402 uses the same layout for the Ranger, with all three bow bases.
 // PR 1401 reuses this wardrobe only for the Warrior in its own preview.
 // PR 1384's wardrobe. Keep the preview's equipped items and saves. On a fresh Mage the bag and chest
@@ -14,10 +15,11 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
   if (typeof location === 'undefined') return false;
   const warrior = location.hostname === 'pr-1401.ls.wellscoped.dev' && p.classId === 'warrior';
   const ranger = location.hostname === 'pr-1402.ls.wellscoped.dev' && p.classId === 'ranger';
-  if (!warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
+  const outfits = location.hostname === 'pr-1405.ls.wellscoped.dev' && p.classId === 'mage';
+  if (!outfits && !warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
   const cls = CLASSES[p.classId];
   if (!cls) return false;
-  const key = saveKey(`last-stand.pr${ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
+  const key = saveKey(`last-stand.pr${outfits ? 1405 : ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
   try {
     if (!fresh && localStorage.getItem(key)) return false;
   } catch { return false; }
@@ -31,7 +33,8 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
     const into = room(first) ? first : other;
     if (!room(into)) return;
     const bases = basesFor(slot, cls);
-    const base = bases[(tier + variant) % bases.length];
+    const base = outfits && slot === 'chest' && RARITIES[tier].id === 'ultimate'
+      ? 'Raiment' : bases[(tier + variant) % bases.length];
     into.push(makeItem({ cls, slot, base, school, rarity: RARITIES[tier].id, ilvl: 10 }));
     added = true;
   }

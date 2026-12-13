@@ -72,4 +72,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-12 1399 Swap items by dragging one onto another, worn gear too, even when full',
   '2026-12-12 1401 The Warrior has new armour, faces, skill effects and sounds',
   '2026-12-12 1402 The Ranger wears embroidered coats and has new skill effects and sounds',
+  '2026-12-12 1405 The Mage has tailored outfits with different embroidery at each tier',
 ];
