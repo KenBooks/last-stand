@@ -1,15 +1,6 @@
-// The war table's card (#995): the village's card (ui/villageCard.ts `#vcard`) on the portal's page, as the ghost's is,
-// a mode picked first along its top (from play: "lets steer towards different game modes, timed, where you can see
-// record, playing with friends of course"; the modes #981's, data/trials.ts): Survival and the Gauntlet, each its
-// tile with its best time, the battleground and how it goes on one side and the save slot's best times on the other,
-// a line saying who's on the clock; the Challenges (#981's list, data/challenges.ts: "Add all those gamodes, or most,
-// add leaderboards as well for each one"), a chip each with its best, the one picked's own board beside them; or a Custom Battle, the training grounds' field and rules on one side and the
-// battle's host on the other: how many foes (a step of
-// `WAR_TABLE.foes`), how mighty (`might`: their life and their blows), how often a champion comes, the wave's boss or
-// none, and which of the battleground's foes come (each a chip, at least one). A line under both says what the battle
-// comes to, and Begin the Battle starts it (the training grounds' start, `#btn-start`, the knobs riding its options:
-// game/warTable.ts). The host sets it up; a co-op guest's card shows the host's, and picks nothing. From the issue:
-// "Add Custom Game Mode With Customizable Waves"; from play, "Make sure menus look amazing, and well thought out".
+// Plan a battle on the relief in the Homestead. Both banners pick a battleground.
+// The left badge opens rules or challenges, the right opens records and rewards.
+// Custom Battle uses the portal's wave controls. The host sets the party's choices.
 import { G } from '../state';
 import { BIOMES, bossOfWave, type BiomeId } from '../data/biomes';
 import { ENEMIES, FOE_ENTRIES, type EnemyId } from '../data/enemies';
@@ -30,6 +21,7 @@ import { CHALLENGE_ICONS, MODE_ICONS } from './warTableIcons';
 import { fieldCrest, LAURELS } from './warTableArt';
 import { switchWarTab } from './warTableMotion';
 import { animateEmblem } from './warTableEmblems';
+import { bindBadges, resetBadges } from './warTableBadges';
 import { elementAt } from './kit/forward';
 import { pressDragged } from './kit/scroll';
 // (the challenges' reward from Hollis, under the board: ui/warReward.ts writes it as the lobby renders)
@@ -93,6 +85,8 @@ const boardShown = (mode: Exclude<WarMode, 'custom'>, c: ChallengeId): BoardId =
 
 /** Every control of the card wired once: the modes, the steppers, the champions' and the boss's rows. */
 function wire(): void {
+  $('#war-laurels').innerHTML = LAURELS;
+  bindBadges();
   const spin = animateEmblem($('#war-reward'), $('.wr-icon'), 'spin');
   const pan = animateEmblem($('#war-feature'), $('#wf-icon'), 'pan');
   // A touch press can be consumed before it reaches the panel. Use the completed tap
@@ -277,6 +271,7 @@ function drawTrial(mode: Exclude<WarMode, 'custom'>, held: ChallengeId, biome: B
   }
   say($('#war-board-head'), `${def.board} · ${BIOMES[biome].title}`);
   const rows = boardOf(board, biome);
+  say($('#war-best'), rows.length ? `Best  ·  ${recordClock(rows[0].t)}` : 'No time yet');
   if (mode !== 'challenge') say($('#ws-best'), rows[0] ? recordClock(rows[0].t) : '–:––');
   const key = board + JSON.stringify(rows.map((r) => [r.t, r.at, r.hero]));
   const box = $('#war-rows');
@@ -316,6 +311,7 @@ function drawFeature(mode: WarMode, held: ChallengeId, biome: BiomeId): void {
   }
   if (mode === 'challenge') {
     say($('#wf-name'), CHALLENGES[held].name);
+    say($('#wf-line'), 'Choose a challenge');
     return;
   }
   if (mode === 'custom') {
@@ -352,6 +348,12 @@ function renderWarTable(): void {
   card.querySelectorAll<HTMLElement>('.war-custom, .vc-wave').forEach((e) => e.classList.toggle('hidden', trial));
   card.querySelectorAll<HTMLElement>('.war-challenge').forEach((e) => e.classList.toggle('hidden', mode !== 'challenge'));
   switchWarTab(card, mode);
+  const rules = $('.war-how'), side = $(mode === 'challenge' ? '#war-board' : '.vc-field');
+  if (rules.parentElement !== side) side.append(rules);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#opt-biome button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.b === biome));
+  }
+  say($('#war-destination'), BIOMES[biome].title);
   const held = challengeShown();
   drawFeature(mode, held, biome);
   if (mode !== 'custom') {
@@ -402,6 +404,7 @@ let wired = false;
 /** The card shown for the war table (ui/villageCard.ts): its controls wired the first time, its rows drawn afresh. */
 export function showWarTable(): void {
   if (!wired) { wired = true; wire(); }
+  resetBadges();
   rosterFor = null;
   renderWarTable();
 }

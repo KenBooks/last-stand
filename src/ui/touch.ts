@@ -457,7 +457,7 @@ export function updateTouch(dt: number): void {
   // (between a run's waves the inventory over the field hides them, as the lobby's does: game/gearBetweenWaves.ts)
   const show = input.touchMode && !G.menuOpen && (G.mode === 'run'
     ? !!G.run && G.player.active && !gearOpenBetweenWaves()
-    : menu.classList.contains('stowed'));
+    : menu.classList.contains('stowed') && cachedId('vcard')?.dataset.war !== 'on');
 
   if (show !== touchShown) {
     touchShown = show;

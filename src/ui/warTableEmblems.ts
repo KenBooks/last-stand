@@ -128,6 +128,10 @@ export function paintCrest(art: Element, w: number, h: number): Painted | null {
   const pan = motion ? Math.sin(motion.t * Math.PI * 2) * motion.strength : 0;
   return { key: `crest ${art.parentElement!.dataset.mark} ${pan} ${motion?.t ?? 0}`, paint: (c) => {
     c.save();
+    c.beginPath();
+    c.arc(w / 2, h / 2, h / 2, 0, Math.PI * 2);
+    c.clip();
+    c.save();
     c.scale(w / 440, h / 106);
     c.beginPath();
     c.rect(80, 0, 280, 106);
@@ -138,5 +142,6 @@ export function paintCrest(art: Element, w: number, h: number): Painted | null {
     c.restore();
     c.drawImage(seal, 0, 0, w, h);
     if (motion) polish(c, w, h, motion.t, motion.strength);
+    c.restore();
   } };
 }

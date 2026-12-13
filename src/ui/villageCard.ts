@@ -15,6 +15,8 @@ import type { VillageObject } from '../data/village';
 import type { BiomeId } from '../data/biomes';
 import { renderPvp } from './pvpMenu';
 import { showWarTable } from './warTable';
+import { BANNER_ICONS } from './warTableIcons';
+import { frameTable } from './warTableMotion';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -26,7 +28,8 @@ let closed: (o: VillageObject) => void = () => undefined;
 export function initVillageCard(onClose: (o: VillageObject) => void, pickBiome: (id: BiomeId) => void): void {
   closed = onClose;
   const biomes = $('#opt-biome');
-  biomes.innerHTML = BIOME_IDS.map((id) => `<button data-b="${id}">${BIOMES[id].label}</button>`).join('');
+  biomes.innerHTML = BIOME_IDS.map((id) => `<button data-b="${id}" aria-label="${BIOMES[id].title}">
+    <span class="war-standard">${BANNER_ICONS[id]}<span>${BIOMES[id].title}</span></span></button>`).join('');
   biomes.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
     b.onclick = () => {
       if (isGuest()) return;   // the host picks
@@ -42,9 +45,11 @@ export function initVillageCard(onClose: (o: VillageObject) => void, pickBiome: 
 
 /** The card `o` opens (a portal's, the chronicle's) shown, or none. */
 export function showVillageCard(o: VillageObject | null): void {
+  if (shown?.use === 'warTable' || o?.use === 'warTable') frameTable(o?.use === 'warTable' ? o : null);
   shown = o;
   $('.menu-crest').classList.toggle('hidden', o?.use === 'warTable');
   const card = $('#vcard');
+  card.classList.remove('war-inspecting', 'war-west', 'war-east', 'war-gift');
   card.classList.toggle('hidden', !o);
   // (closed, the duel's menu gives back an ask's prompt it held to the screen's top)
   if (!o) { card.dataset.war = 'off'; delete card.dataset.mode; renderPvp(); return; }

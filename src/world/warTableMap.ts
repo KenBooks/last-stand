@@ -15,6 +15,7 @@ import { CatmullRom3, floats, Geometry, LitMaterial, type Material, Mesh, type N
 import * as shapes from '../engine/api/shapes/index.ts';
 import { rustLook } from '../engine/custom';
 import { warTableSea } from '../engine/looks/warTableSea';
+import { tablePins } from './warTablePins';
 import { valueNoise3 } from '../core/patterns';
 import { mulberry } from '../util';
 import type { Mats } from './rooms';
@@ -472,7 +473,11 @@ export function buildKnownLands(t: Node, M: Mats, F: MapField): void {
   }
   for (const [gx, gy, cross] of GRAVES) grave(kit, O, rng, ...on([gx, gy]), cross);
   // (the names over the three places)
-  for (const b of BANNERS) banner(t, kit, M, O, b.name, ...on(b.at), b.device);
+  for (const b of BANNERS) {
+    const pos = on(b.at);
+    banner(t, kit, M, O, b.name, ...pos, b.device);
+    if (b.device) tablePins[b.device === 'leaf' ? 'forest' : 'crypt'].set(...pos).y += 0.052;
+  }
   // (two ships at sea, off the north and the south capes, and the compass rose where the chart has it)
   ship(kit, O, F.half * 0.84, F.sand + WATER, F.z - F.deep * 0.35, 2.6);
   ship(kit, O, -F.half * 0.86, F.sand + WATER, F.z + F.deep * 0.5, -0.4);

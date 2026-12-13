@@ -1,4 +1,4 @@
-// The medallion below the Challenges board. Each distinct clear lights one pip and one stone.
+// The medallion hanging above the launch button. Each distinct clear lights one pip and one stone.
 // The first leads to Hollis. After collection show the current bonus and the charge limit.
 import { CHALLENGE_REWARD } from '../data/quests/challenges';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../game/challengeReward';

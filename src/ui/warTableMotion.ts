@@ -1,57 +1,83 @@
-// The card stands at the foot of the screen. Lay out the incoming page once at its final
-// width and reveal it through a moving window so the columns don't wrap as the frame grows.
+// One shot of the actual relief, shared by all four modes. Distances in metres,
+// layout in the kit's reference pixels. Fit the island between the two rails.
+import { stageCamera } from '../core/renderer';
+import type { BiomeId } from '../data/biomes';
+import type { VillageObject } from '../data/village';
+import { Vec3 } from '../engine/api/index.ts';
 import type { WarMode } from '../game/warTable';
-import { SHORT, SHORT_OR_UPRIGHT } from './controlsSheet';
-import { along, easeInOut, now, reducedMotion } from './kit/motion';
-import { drawnFor } from './kit/press';
+import { G } from '../state';
+import { tablePins } from '../world/warTablePins';
+import { SHORT } from './controlsSheet';
+import { reducedMotion } from './kit/motion';
 import { runsOnTheClock } from './kit/sheetDirty';
 import { uiScales } from './scale';
 
-export const large = (): boolean => !SHORT() && innerWidth / uiScales.ui >= 1360;
-let resize: { at: number; w: number; h: number } | null = null;
+export const wide = (): number => innerWidth / uiScales.ui;
+export const tall = (): number => innerHeight / uiScales.ui;
+export const stacked = (): boolean => wide() < 1060 || tall() > wide();
+export const large = (): boolean => !SHORT() && wide() >= 1360;
+export const rail = (): number => stacked() ? (wide() - 30) / 2 : Math.min(wide() * 0.255, large() ? 330 : 302);
+export const header = (): number => Math.max(SHORT() ? 58 : 68, 40 / uiScales.ui);
+export const footer = (): number => SHORT() ? 68 : 78;
+export const mapHeight = (): number => stacked() ? Math.min(tall() * 0.38, wide() * 0.5) : 0;
 
-/** A second switch mid-animation starts at the frame the player actually sees. */
 export function switchWarTab(card: HTMLElement, mode: WarMode): void {
-  // The two timed tabs share a layout. Keep the frame and its cached sheet rules intact
-  // between them, even if a resize from another tab is still finishing.
   const layout = mode === 'survival' || mode === 'gauntlet' ? 'timed' : mode;
-  if (card.dataset.mode === layout) return;
-  resize = null;
-  if (card.dataset.mode && !reducedMotion()) {
-    const frame = drawnFor(card)?.rect(), body = drawnFor(card.querySelector('.vc-window')!)?.rect();
-    if (frame && body) resize = { at: now(), w: frame.w / uiScales.ui, h: body.h / uiScales.ui };
+  if (card.dataset.mode !== layout) card.dataset.mode = layout;
+}
+
+let framed: { hero: typeof G.player; idle: boolean; shown: boolean; w: number; h: number } | null = null;
+const centre = new Vec3(), point = new Vec3(), eye = new Vec3();
+
+export function frameTable(table: VillageObject | null): void {
+  if (!table) {
+    if (!framed) return;
+    stageCamera(null, reducedMotion());
+    framed.hero.idle = framed.idle;
+    framed.hero.show(framed.shown);
+    framed = null;
+    return;
   }
-  card.dataset.mode = layout;
+  if (framed) return;
+  const hero = G.player;
+  framed = { hero, idle: hero.idle, shown: hero.obj.visible, w: 0, h: 0 };
+  hero.walkTo = null;
+  hero.vel.set(0, 0, 0);
+  hero.idle = true;
+  hero.show(false);
+  centre.set(table.at[0], 0, table.at[1]);
+  fitTable();
 }
 
-function progress(): number {
-  if (!resize || reducedMotion()) return 1;
-  const t = along(resize.at, 0.24);
-  if (t < 1) runsOnTheClock();
-  return easeInOut(t);
+/** A portrait device puts the island above the two lists. Tilt the lens down to
+ *  shift the island up, keeping the same north edge and both markers in shot. */
+export function fitTable(): void {
+  if (!framed || (framed.w === innerWidth && framed.h === innerHeight)) return;
+  framed.w = innerWidth;
+  framed.h = innerHeight;
+  const w = wide(), h = tall(), portrait = stacked();
+  const aperture = portrait ? w : w - 2 * rail();
+  const field = portrait ? mapHeight() : h - header() - footer();
+  const span = Math.max((portrait ? 1.68 : 1.36) * h / aperture, 1.02 * h / field);
+  const distance = 1.72, pitch = (portrait ? 48 : 63) * Math.PI / 180;
+  const y = portrait ? header() + field / 2 : (h + header() - footer()) / 2;
+  const tilt = pitch + Math.atan((0.5 - y / h) * span / distance);
+  eye.copy(centre).add(new Vec3(0, 0.86 + distance * Math.sin(pitch), 0.04 + distance * Math.cos(pitch)));
+  const look = eye.clone().add(new Vec3(0, -Math.sin(tilt), -Math.cos(tilt)).multiplyScalar(distance));
+  stageCamera({ pos: eye.clone(), look, fov: 360 / Math.PI * Math.atan(span / (2 * distance)),
+    ease: 1.15, leave: 0.95, arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
 }
 
-function width(card: Element): number {
-  const mode = card.getAttribute('data-mode');
-  const goal = mode === 'challenge' ? (large() ? 1360 : 1240) : mode === 'custom' ? 1100 : 1020;
-  return Math.min(goal, innerWidth / uiScales.ui - 24);
+/** The plaque covers the tiny paper label. Only follow the lens during flight. */
+export function bannerPosition(el: Element) {
+  const id = el.getAttribute('data-b') as BiomeId;
+  const width = id === 'crypt' ? 132 : 182, height = Math.max(58, 42 / uiScales.ui);
+  if (framed && G.camera.position.distanceToSquared(eye) > 1e-10) runsOnTheClock();
+  point.copy(tablePins[id]).add(centre).project(G.camera);
+  const x = (point.x + 1) * wide() / 2, y = (1 - point.y) * tall() / 2;
+  const edge = (stacked() ? 0 : rail() + 12) + width / 2;
+  const top = header() + height / 2;
+  const bottom = (stacked() ? header() + mapHeight() : tall() - footer()) - height / 2;
+  const fit = (n: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(n) ? n : a));
+  return { width, height, inset: [fit(y, top, bottom) - height / 2, 'auto', 'auto', fit(x, edge, wide() - edge) - width / 2] as [number, 'auto', 'auto', number] };
 }
-
-export function frameWidth(card: Element): number {
-  const goal = width(card), t = progress();
-  return resize && t < 1 ? resize.w + (goal - resize.w) * t : goal;
-}
-
-export function bodyWidth(body: Element): number {
-  return width(body.closest('#vcard')!) - (SHORT_OR_UPRIGHT() ? 36 : 60);
-}
-
-/** The body keeps its own natural height (including the scroll limit on small screens). */
-export function windowHeight(view: Element): number | 'auto' {
-  const t = progress();
-  if (!resize || t === 1) return 'auto';
-  const body = drawnFor(view.firstElementChild!)?.rect();
-  return body ? resize.h + (body.h / uiScales.ui - resize.h) * t : resize.h;
-}
-
-export const tabOpacity = (): number => 0.08 + 0.92 * progress();

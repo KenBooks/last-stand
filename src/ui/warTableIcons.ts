@@ -13,6 +13,12 @@ const lines = (d: string, more = ''): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="${GOLD}" stroke-width="${WIDTH}" `
   + `stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${more}</g></svg>`;
 
+/** Match the skull and leaf on the miniature banners. */
+export const BANNER_ICONS = {
+  crypt: lines('M8 16Q3 15 3 10a9 8 0 0 1 18 0q0 5-5 6v4H8zM11 18v2m2-2v2M8 10h1m6 0h1m-4 3v1'),
+  forest: lines('M4 21 16 9M6 18C0 6 14 6 20 3c0 10-2 19-14 15Zm5-5V9m0 4h5'),
+};
+
 /** a heart's outline, the healing ones' */
 const HEART = 'M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.7a4.1 4.1 0 0 1 7.5 2.2c0 5.2-7.5 9.6-7.5 9.6Z';
 /** an eye's outline and its pupil */

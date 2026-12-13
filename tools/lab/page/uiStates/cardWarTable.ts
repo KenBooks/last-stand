@@ -2,29 +2,35 @@
 import { chooseWarTable, setWarChallenge, setWarMode, warChallenge, warMode } from '../../../../src/game/warTable';
 import { CHALLENGES, CHALLENGE_IDS } from '../../../../src/data/challenges';
 import { trialKey, type TrialRecords } from '../../../../src/data/trials';
+import { backToWarTable, leaveRoom } from '../../../../src/game/rooms';
 import { G } from '../../../../src/state';
 import { seedTableRecords } from '../../../../src/dev/pr1377';
+import { resetBadges } from '../../../../src/ui/warTableBadges';
 import { drawnFor } from '../../../../src/ui/kit/press';
 import { elementAt } from '../../../../src/ui/kit/forward';
 import { finishMotion } from '../../../../src/ui/kit/motion';
 import { boxOf, middleOf, scrollMoreOf } from '../lab';
 import { mouseBack } from '../uiTouch';
 import { renderLobbyOptions, selectTraining } from '../../../../src/ui/menus';
-import { cardCanary, cardChecked, closeCard, openCard } from '../uiVillageCard';
+import { cardCanary, cardChecked, closeCard } from '../uiVillageCard';
 import { asked, type Steps } from '../uiKit';
 
 let previous: ReturnType<typeof warChallenge>;
 let records: TrialRecords | undefined;
 let before: ReturnType<typeof warMode>;
 
-const emblems = [['#war-reward', '.wr-pendant'], ['#war-feature', '.wf-crest']] as const;
+const emblems = [['.wr-icon', '.wr-pendant'], ['#war-feature', '.wf-crest']] as const;
 const picture = (selector: string) => drawnFor(document.querySelector(selector)!)?.inside[0]?.said;
 const centre = (selector: string) => middleOf(document.querySelector(selector)!);
+const pin = (id: string) => document.getElementById(id)!.click();
 const inView = (selector: string) => boxOf(document.querySelector(selector)!).bottom <= boxOf(document.querySelector('.vc-window')!).bottom + 1;
 
 const STATE: Steps = {
   order: 249,
   async open(lab) {
+    backToWarTable(G.player.slot);
+    await lab.until(() => G.arena.room === 'records', 900, 'War Table room did not open');
+    await lab.step(12);
     before = warMode();
     previous = warChallenge();
     records = G.profile.records.trials;
@@ -35,10 +41,30 @@ const STATE: Steps = {
     chooseWarTable(true);
     setWarMode('challenge');
     selectTraining(true);
-    await openCard(lab, 'warTable');
+    await lab.step(1, () => ({ keys: ['e'] }));
+    await lab.until(() => document.getElementById('vcard')?.dataset.war === 'on', 60, 'E did not open the War Table');
+    await lab.step(4);
   },
   async pictures(lab) {
     const pictures = [];
+    resetBadges();
+    pin('war-inspect');
+    await lab.step(3);
+    pictures.push(await lab.screen('warTable-map'));
+    pin('war-inspect');
+    await lab.step(3);
+    await lab.mouseTo(centre('#war-feature'));
+    await lab.step(4);
+    pictures.push(await lab.screen('warTable-choices'));
+    await lab.mouseTo(centre('#war-record'));
+    await lab.step(4);
+    pictures.push(await lab.screen('warTable-records'));
+    await lab.mouseTo(centre('.wr-icon'));
+    await lab.step(4);
+    pictures.push(await lab.screen('warTable-reward'));
+    await lab.mouseTo(centre('#war-modes'));
+    pin('war-feature');
+    pin('war-record');
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge']) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
       await lab.step(5);
@@ -65,6 +91,8 @@ const STATE: Steps = {
       }
     } finally {
       await lab.reduceMotion(true);
+      pin('war-feature');
+      pin('war-record');
       await lab.step(2);
     }
     return pictures;
@@ -75,10 +103,49 @@ const STATE: Steps = {
     setWarMode(before);
     setWarChallenge(previous);
     closeCard();
+    leaveRoom(true);
   },
   async check(canary, lab) {
     const found = await cardChecked(lab, 'warTable', canary);
     if (canary) return found;
+    for (const id of ['war-feature', 'war-record']) {
+      const badge = document.getElementById(id)!;
+      const frame = boxOf(badge);
+      const art = boxOf(badge.querySelector('.wf-icon, #war-laurels')!);
+      const title = boxOf(badge.querySelector('.wf-name, #war-best')!);
+      const note = boxOf(badge.querySelector('.wf-line, #war-best')!);
+      const gutter = frame.width * 0.12;
+      if (title.top < frame.top + frame.height * 0.14 || note.bottom > frame.bottom - frame.height * 0.14
+        || (id === 'war-feature' && title.bottom > note.top) || Math.abs(title.left - note.left) > 1 || title.left <= art.right
+        || Math.max(title.right, note.right) > frame.right - gutter) found.problems.push(id + ' text outside the badge inset');
+    }
+    for (const [id, list] of [['war-feature', '#war-chals'], ['war-record', '#war-rows'], ['war-reward', '.wr-details']]) {
+      const visible = () => boxOf(document.querySelector(list)!).width > 0;
+      await lab.mouseTo(centre('#' + id));
+      await lab.step(4);
+      if (!visible()) found.problems.push(id + ' never expanded');
+      await lab.mouseTo(centre(list));
+      await lab.step(3);
+      if (!visible()) found.problems.push(id + ' folded before reaching its list');
+      await lab.mouseTo(centre('#war-modes'));
+      await lab.step(3);
+      if (visible()) found.problems.push(id + ' did not fold on leaving');
+    }
+    // Use the drawn markers with real pointer events. A rail or a full-screen
+    // overlay in front of a marker must not silently swallow its press.
+    const original = G.arena.biome;
+    for (const id of [original === 'crypt' ? 'forest' : 'crypt', original]) {
+      const selector = `#opt-biome [data-b="${id}"]`;
+      const at = centre(selector);
+      if (!elementAt(at.x, at.y)?.closest(selector)) found.problems.push(`Covered marker for ${id}`);
+      if (id === original) await lab.tap(at);
+      else await lab.click(at);
+      await lab.step(4);
+      if (G.arena.biome !== id || !document.querySelector(selector + '.active')) found.problems.push(`Cannot select ${id} on map`);
+    }
+    pin('war-feature');
+    pin('war-record');
+    await lab.step(3);
     // Stress the longest name with an hour-long record after taking the preview picture.
     const key = trialKey('unseen', G.arena.biome);
     const trialsBefore = G.profile.records.trials!;
@@ -139,7 +206,7 @@ const STATE: Steps = {
       await lab.step(14);
       if (!during || during >= 1 || activeOpacity() !== 1) found.problems.push('War Table selection did not fade in and settle');
       const frame = () => boxOf(document.querySelector('#vcard')!);
-      // A settled screen misses the work on a click and during the 240 ms resize. Measure
+      // A settled screen misses the work on a click and as a new panel fades in. Measure
       // those separately with the browser's clock, leaving the animation on the lab clock.
       const switchTo = async (mode: ReturnType<typeof warMode>) => {
         const sizes = [frame()], times: number[] = [];
@@ -163,31 +230,17 @@ const STATE: Steps = {
         }
         return sizes;
       };
-      const sizes = await switchTo('survival');
-      for (const axis of ['width', 'height'] as const) {
-        const start = sizes[0][axis], end = sizes[sizes.length - 1][axis];
-        const lo = Math.min(start, end), hi = Math.max(start, end);
-        const middle = sizes.filter((s) => s[axis] > lo + 1 && s[axis] < hi - 1);
-        found.lines.push(`War Table ${axis} ${start.toFixed(1)} to ${end.toFixed(1)} via ${middle.length} frames`);
-        if (hi - lo > 6 && (middle.length < 2 || sizes.some((s) => s[axis] < lo - 1 || s[axis] > hi + 1))) {
-          found.problems.push(`War Table ${axis} jumped: ${sizes.map((s) => Math.round(s[axis])).join(' ')}`);
-        }
-      }
-      const timed = frame();
+      const start = frame();
       let movement = 0;
-      for (const mode of ['gauntlet', 'survival'] as const) {
+      for (const mode of ['survival', 'gauntlet', 'custom', 'challenge'] as const) {
         for (const box of await switchTo(mode)) {
-          movement = Math.max(movement, Math.abs(box.width - timed.width), Math.abs(box.height - timed.height),
-            Math.abs(box.left - timed.left), Math.abs(box.top - timed.top));
+          movement = Math.max(movement, Math.abs(box.width - start.width), Math.abs(box.height - start.height),
+            Math.abs(box.left - start.left), Math.abs(box.top - start.top));
         }
       }
-      const line = `War Table moved ${movement.toFixed(1)} px between Survival and Gauntlet`;
+      const line = `War Table moved ${movement.toFixed(1)} px across all four modes`;
       found.lines.push(line);
       if (movement > 0.5) found.problems.push(line);
-      if (asked.cost) {
-        await switchTo('custom');
-        await switchTo('challenge');
-      }
     } finally {
       await lab.reduceMotion(true);
       document.querySelector<HTMLButtonElement>('.war-mode[data-m="challenge"]')!.click();
@@ -258,13 +311,13 @@ const STATE: Steps = {
       renderLobbyOptions();
       await lab.step(4);
     }
-    // Tap the text, away from the artwork. A finger leaves before the first frame is drawn.
+    // A tap must work even if the finger leaves before the first drawn frame.
     await lab.reduceMotion(false);
     try {
       await lab.step(2);
       for (const [panel, art] of emblems) {
         if (!inView(panel)) continue;
-        const at = centre(panel === '#war-feature' ? '.wf-name' : '.wr-name');
+        const at = centre(panel === '#war-feature' ? '.wf-name' : '.wr-icon');
         const target = elementAt(at.x, at.y);
         if (!target?.closest(panel)) found.problems.push(`War Table ${panel} at ${at.x},${at.y} hit ${target?.id}.${target?.className}`);
         await lab.tap(at);
@@ -279,6 +332,8 @@ const STATE: Steps = {
       await lab.reduceMotion(true);
       await mouseBack(lab);
     }
+    resetBadges();
+    await lab.step(3);
     return found;
   },
   canary: cardCanary,
