@@ -8,7 +8,7 @@
 // and a shoulder turned 70 degrees in one frame.
 import { bodyShape, breaches, measureBody, overlaps } from '../../../src/entities/models/anatomy';
 import { EMOTES, type EmoteId } from '../../../src/data/emotes';
-import { playEmote, stopEmote } from '../../../src/game/emotes';
+import { emotePlaying, playEmote, stopEmote } from '../../../src/game/emotes';
 import { G } from '../../../src/state';
 import { Quat, Vec3, type Node } from './sceneApi.ts';
 import type { Fixture, Lab, Pictured, Report, ViewName } from './lab';
@@ -191,6 +191,20 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       else {
         lines.push('sit: settled on the floor');
         if (options.pictures) moments.push(lab.picture('sit', PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
+        if (playEmote('sit')) problems.push('sit: accepted a second seat');
+        const hips = lab.joints.hips.getWorldPosition(new Vec3());
+        for (const id of ['wave', 'cheer', 'clap', 'dance'] as const) {
+          const started = playEmote(id);
+          await lab.step(50);
+          const fault = reached(lab, id);
+          if (!started || emotePlaying() !== id || !sit.placed || sit.staged || fault ||
+              lab.joints.hips.getWorldPosition(_a).distanceTo(hips) > 0.03) {
+            problems.push(`seated ${id}: ${fault ?? 'gesture or seat lost'}`);
+          } else lines.push(`seated ${id}: held the seat`);
+          if (options.pictures) moments.push(lab.picture('sat-' + id, PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
+          stopEmote();
+          await lab.step(40);
+        }
       }
       await lab.step(1, () => ({ keys: ['w'] }));
       await lab.step(160);

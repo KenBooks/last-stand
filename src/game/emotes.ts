@@ -40,9 +40,9 @@ const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arr
 export const emotesHere = (): boolean =>
   G.mode === 'menu' && !!G.player && G.player.alive && !G.arena.hallShown && !heroReading.holds(G.player);
 
-/** Whether emote `id` can be played now (`emotesHere`): sat or on his way to a seat, none (the Sit gets him up no
- *  sooner than any key does, and the rest want him standing). */
-export const emoteFree = (_id: EmoteId): boolean => emotesHere() && !G.player.sitting.under;
+/** Let the seat finish placing him and his hands before a gesture takes over. */
+export const emoteFree = (id: EmoteId): boolean =>
+  emotesHere() && (id === 'sit' ? !G.player.sitting.under : !G.player.sitting.staged);
 
 /** Hero `p's emote now (a partner's copy too), if one plays and isn't easing out. */
 export function emotePlayingOf(p: Player): EmoteId | null {
@@ -112,7 +112,7 @@ function endsLocal(p: Player, e: Playing): boolean {
   return e.t > EMOTE.settle && Math.hypot(p.vel.x, p.vel.z) > EMOTE.moving;
 }
 
-/** Whether a partner's copy has moved off or sat down (his game's word that it ended may come late, or not at all). */
+/** Whether a partner's copy has moved off (his game's word that it ended may come late, or not at all). */
 function endsPartner(p: Player, e: Playing): boolean {
   if (!p.alive) return true;
   return e.t > EMOTE.settle && Math.hypot(p.remote.vx, p.remote.vz) > EMOTE.moving;
@@ -123,8 +123,7 @@ function step(p: Player, e: Playing, dt: number): void {
   e.t += dt;
   // (gone from the village or gone to sit, his weapon back at once: a run's hero holds it from its first frame, and the
   // sit's hands take it up as he goes down)
-  const sits = p.local ? p.sitting.under : p.remote.sit.w > 0 || p.remote.sit.before > 0;
-  if (sits || (p.local && !emotesHere())) { endEmote(p, true, true); return; }
+  if (p.local && (p.sitting.staged || !emotesHere())) { endEmote(p, true, true); return; }
   const lasts = emoteOf(e.id)?.lasts;
   if (!e.ending && ((!e.next && lasts && e.t >= lasts) || (p.local ? endsLocal(p, e) : endsPartner(p, e)))) endEmote(p, true);
   e.w = Math.max(0, Math.min(1, e.w + (e.ending ? -dt / LOWER : (e.next ? -dt : dt) / EMOTE.ease)));
@@ -145,7 +144,9 @@ heroEmote.over = (p, dt, under) => {
   step(p, e, dt);
   const j = p.model.joints;
   if (under || !j || !playing.has(p)) return under;
-  const { id, t, w } = e, hands = p.model.hands, still = p.local && p.eyes;
+  // Keep the seat's hips and feet even for Dance. Remote sit weights arrive separately from gestures.
+  const { id, t, w } = e, hands = p.model.hands;
+  const still = p.local ? p.eyes || p.sitting.under : p.remote.sit.w > 0 || p.remote.sit.before > 0;
   return () => {
     emotePose(j, hands, id, t, w, still);
     // Keep transforms invertible even when the whole item fits inside the fist.

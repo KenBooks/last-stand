@@ -65,7 +65,7 @@ const emoteName = (button: HTMLElement) => EMOTES[Number(button.dataset.i)].name
 
 const previous = new Vec3();
 const STATE: Steps = {
-  order: 249,
+  order: 254,
   async open(lab) {
     if (!shown()) await pressKey(lab);
     await lab.until(shown, SHOWN_FRAMES, `${LIST.named} never showed`);
