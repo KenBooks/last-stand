@@ -6,7 +6,7 @@ import { dialog } from './dialogs';
 import { G } from '../state';
 import { holdToConfirm, resetHold } from './holdButton';
 import { trainingPending } from '../game/training';
-import { warChallenge, warKnobs, warMode, warTableChosen } from '../game/warTable';
+import { choosingChallenge, warChallenge, warKnobs, warMode, warTableChosen } from '../game/warTable';
 import { CHALLENGES, isChallenge } from '../data/challenges';
 import { TRIAL, TRIALS, recordClock } from '../data/trials';
 import { restartTutorial, startStation, stationDone, stationSteps, tutorialStepDone } from '../game/tutorial';
@@ -774,14 +774,15 @@ function renderStart(): void {
   const guest = isGuest(), grounds = trainingSelected();
   const start = $<HTMLButtonElement>('#btn-start');
   const busy = !guest && isHost() && partnerInRun();
-  const disabled = guest || busy;
+  const pending = !guest && grounds && choosingChallenge();
+  const disabled = guest || busy || pending;
   if (start.disabled !== disabled) start.disabled = disabled;
   const host = guest && session.biome ? ` (the host chose ${BIOMES[session.biome].title})` : '';
   setText(start, guest ? (partnerInRun() ? 'The host is in a run' : `The host starts the run${host}`)
     : busy ? 'Your partner is still in a run' : grounds && warTableChosen() ? (warMode() === 'custom' ? 'Begin the Battle' : warMode() === 'challenge' ? 'Begin the Challenge'
       : TRIALS[warMode() as keyof typeof TRIALS].begin)
       : grounds ? 'Enter the Training Grounds' : `Enter ${BIOMES[G.arena.biome].title}`);
-  const title = !grounds ? '' : warTableChosen() && warMode() !== 'custom' ? 'On the clock, your time kept. No loot or score.'
+  const title = pending ? 'Choose a challenge first.' : !grounds ? '' : warTableChosen() && warMode() !== 'custom' ? 'On the clock, your time kept. No loot or score.'
     : `${warTableChosen() ? 'Your battle, as the table has it' : 'Replay any wave'}. No loot, score or progress.`;
   if (start.title !== title) start.title = title;
   // (the War Table picks a battleground, a portal has its own)
@@ -815,6 +816,7 @@ let groundsHarm = true, groundsNoCd = false, groundsInf = false, groundsGhosts =
 /** The training options in force: the host's (a guest reads them off the room), the player's own solo. */
 export const selectedTrainingOpts = (): TrainingOpts =>
   isGuest() ? readTrainingOpts(session.topts)
+    : choosingChallenge() ? readTrainingOpts({})
     : warTableChosen() && warMode() === 'challenge' ? readTrainingOpts({ trial: 'gauntlet', challenge: warChallenge() })
     : warTableChosen() && warMode() !== 'custom' ? readTrainingOpts({ trial: warMode() })
     : { harm: groundsHarm, noCd: groundsNoCd, inf: groundsInf, ghosts: groundsGhosts, ...(warTableChosen() ? { knobs: warKnobs() } : {}) };

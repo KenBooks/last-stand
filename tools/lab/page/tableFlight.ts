@@ -3,7 +3,7 @@
 import { G } from '../../../src/state';
 import { cameraStaged } from '../../../src/core/renderer';
 import { backToWarTable } from '../../../src/game/rooms';
-import { setWarMode, setWarChallenge, warChallenge } from '../../../src/game/warTable';
+import { setWarMode, warChallenge } from '../../../src/game/warTable';
 import { seedTableRecords } from '../../../src/dev/pr1377';
 import { villageCardOf } from '../../../src/ui/villageCard';
 import { tablePins } from '../../../src/world/warTablePins';
@@ -19,7 +19,6 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   await lab.until(() => G.arena.room === 'records', 300, 'no Homestead');
   seedTableRecords();
   setWarMode('challenge');
-  setWarChallenge('armoured');
   await lab.step(310);
   await lab.reduceMotion(false);
   let frame = 0;
@@ -48,6 +47,9 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
     lines.push(`${id} banner at ${Math.round(x)},${Math.round(y)}`);
     if (x < b.left || x > b.right || y < b.top || y > b.bottom) problems.push(`${id} marker missed its banner`);
   }
+  const begin = document.querySelector<HTMLButtonElement>('#btn-start')!;
+  if (!begin.disabled || warChallenge() || boxOf(document.querySelector('#war-chals')!).width) problems.push('Challenge picked or open on arrival');
+  await play(22);
   await lab.mouseTo(centre('#war-feature'));
   await play(24);
   const chip = centre('.war-chal[data-c="glass"]');
@@ -55,7 +57,7 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   await play(9);
   await lab.click(chip);
   await play(15);
-  if (warChallenge() !== 'glass') problems.push('Could not choose a challenge from the badge');
+  if (warChallenge() !== 'glass' || begin.disabled) problems.push('Could not choose a challenge from the badge');
   await lab.mouseTo(centre('#war-modes'));
   await play(20);
   await lab.click(centre('#opt-biome [data-b="forest"]'));
@@ -63,6 +65,8 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   if (G.arena.biome !== 'forest') problems.push('Missed Thornwood');
   await lab.mouseTo(centre('#war-record'));
   await play(32);
+  await lab.mouseTo(centre('.wr-icon'));
+  await play(45);
   await lab.mouseTo(centre('#war-modes'));
   await play(13);
   await lab.step(1, () => ({ keys: ['escape'] }));

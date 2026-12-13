@@ -16,17 +16,18 @@ import { goUse } from '../game/village';
 import { HOUSE_OBJECTS } from '../data/houses';
 import { trialKey, TRIAL } from '../data/trials';
 import { boardOf } from '../game/trials';
-import { setWarChallenge, setWarMode } from '../game/warTable';
+import { setWarMode } from '../game/warTable';
 import { saveProfile } from '../loot/profile';
 import { placeFreeCam, setFreeCam } from './freeCam';
 import { time } from './index';
 
 const HOST = 'pr-1377.ls.wellscoped.dev';
 
-/** Whether this page is PR 1377's preview (or a dev build asked to act as it). */
+/** The original preview, the map PR's explicit table link, or a dev build asked to act as one. */
 function onPr1377(): boolean {
   if (typeof location === 'undefined') return false;
   if (location.hostname === HOST) return true;
+  if (location.hostname === 'pr-1417.ls.wellscoped.dev' && new URLSearchParams(location.search).get('at') === 'table') return true;
   return import.meta.env.DEV && new URLSearchParams(location.search).has('pr1377');
 }
 
@@ -56,7 +57,6 @@ export function startPr1377(): void {
   if (!onPr1377()) return;
   if (seedTableRecords()) saveProfile(G.profile);
   setWarMode('challenge');
-  setWarChallenge('armoured');
   Object.assign(window, {
     __pr1377: {
       stand(x: number, z: number, facing: number): void {

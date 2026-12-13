@@ -22,11 +22,13 @@ export const warMode = (): WarMode => mode;
 /** The war table's mode picked (the host's). */
 export function setWarMode(m: WarMode): void { mode = m; }
 
-let challenge: ChallengeId = 'weak';
+let challenge: ChallengeId | null = null;
 /** The challenge the war table holds (the host's), played when its mode is `challenge`. */
-export const warChallenge = (): ChallengeId => challenge;
+export const warChallenge = (): ChallengeId | null => challenge;
 /** The war table's challenge picked (the host's). */
-export function setWarChallenge(c: ChallengeId): void { challenge = c; }
+export function setWarChallenge(c: ChallengeId | null): void { challenge = c; }
+/** An empty challenge selection must never start a plain Gauntlet, even after a late biome load. */
+export const choosingChallenge = (): boolean => chosen && mode === 'challenge' && !challenge;
 
 /** The challenge the run is, if it is one (`TrainingOpts.challenge`, the host's on every game). */
 export const challengeOf = (): ChallengeId | null => (G.run?.training && G.run.topts.trial ? G.run.topts.challenge ?? null : null);

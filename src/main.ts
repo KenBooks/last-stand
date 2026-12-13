@@ -77,7 +77,7 @@ import {
   initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
-import { chooseWarTable } from './game/warTable';
+import { chooseWarTable, choosingChallenge } from './game/warTable';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -737,7 +737,7 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
 
 /** The lobby's start: solo, or the host (whose guests come along). A guest waits for the host. */
 function start() {
-  if (isGuest() || (isHost() && partnerInRun())) return;
+  if (isGuest() || (isHost() && partnerInRun()) || (trainingSelected() && choosingChallenge())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)

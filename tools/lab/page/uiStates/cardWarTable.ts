@@ -37,7 +37,6 @@ const STATE: Steps = {
     // Include the longest hints with a best time, and exercise both full and empty boards.
     G.profile.records.trials = { ...records };
     seedTableRecords();
-    setWarChallenge('armoured');
     chooseWarTable(true);
     setWarMode('challenge');
     selectTraining(true);
@@ -53,6 +52,7 @@ const STATE: Steps = {
     pictures.push(await lab.screen('warTable-map'));
     pin('war-inspect');
     await lab.step(3);
+    pictures.push(await lab.screen('warTable-selected'));
     await lab.mouseTo(centre('#war-feature'));
     await lab.step(4);
     pictures.push(await lab.screen('warTable-choices'));
@@ -63,10 +63,9 @@ const STATE: Steps = {
     await lab.step(4);
     pictures.push(await lab.screen('warTable-reward'));
     await lab.mouseTo(centre('#war-modes'));
-    pin('war-feature');
-    pin('war-record');
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge']) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
+      if (mode === 'survival' || mode === 'gauntlet') pin('war-feature');
       await lab.step(5);
       if (mode !== 'challenge') pictures.push(await lab.screen(`warTable-${mode}`));
     }
@@ -108,6 +107,24 @@ const STATE: Steps = {
   async check(canary, lab) {
     const found = await cardChecked(lab, 'warTable', canary);
     if (canary) return found;
+    const begin = document.querySelector<HTMLButtonElement>('#btn-start')!;
+    const empty = () => !warChallenge() && begin.disabled && !document.querySelector('.war-chal.on')
+      && !boxOf(document.querySelector('#war-board')!).width && !boxOf(document.querySelector('#war-chals')!).width;
+    if (!empty()) found.problems.push('Expected a closed, unselected Challenges badge and disabled Begin');
+    document.querySelector<HTMLButtonElement>('.war-mode[data-m="gauntlet"]')!.click();
+    pin('war-feature');
+    await lab.step(3);
+    if (begin.disabled) found.problems.push('Empty challenge blocked Gauntlet');
+    document.querySelector<HTMLButtonElement>('.war-mode[data-m="challenge"]')!.click();
+    await lab.step(3);
+    if (!empty()) found.problems.push('Challenges inherited a pinned badge or a selection');
+    pin('war-feature');
+    await lab.step(3);
+    if (!begin.disabled || warChallenge()) found.problems.push('Browsing alone started a challenge');
+    document.querySelector<HTMLButtonElement>('.war-chal[data-c="armoured"]')!.click();
+    resetBadges();
+    await lab.step(3);
+    if (begin.disabled || warChallenge() !== 'armoured') found.problems.push('Choosing a challenge did not enable Begin');
     for (const id of ['war-feature', 'war-record']) {
       const badge = document.getElementById(id)!;
       const frame = boxOf(badge);
@@ -153,6 +170,7 @@ const STATE: Steps = {
     if (seedTableRecords() || G.profile.records.trials[key][0].t !== 3714.7) found.problems.push('War Table seed replaced a time');
     for (const mode of ['survival', 'gauntlet', 'custom', 'challenge'] as const) {
       document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!.click();
+      if (mode !== 'custom') { pin('war-feature'); pin('war-record'); }
       await lab.step(4);
       if (warMode() !== mode) found.problems.push(`War Table never switched to ${mode}`);
       if (mode === 'custom') {
@@ -168,7 +186,7 @@ const STATE: Steps = {
       for (const issue of (await cardChecked(lab, 'warTable', false)).problems) found.problems.push(`${mode} ${issue}`);
     }
     // A longer rule used to push the entire bottom-anchored card up under the pointer.
-    const first = warChallenge();
+    const first = warChallenge()!;
     const anchors = ['#vcard', '#war-chals', '#opt-biome', '#war-lines', '#war-lines .wh-line:last-child', '#btn-start'];
     const top = (selector: string): number => boxOf(document.querySelector(selector)!).top;
     const initial = anchors.map(top);
@@ -245,6 +263,8 @@ const STATE: Steps = {
       await lab.reduceMotion(true);
       document.querySelector<HTMLButtonElement>('.war-mode[data-m="challenge"]')!.click();
       document.querySelector<HTMLButtonElement>(`.war-chal[data-c="${first}"]`)!.click();
+      pin('war-feature');
+      pin('war-record');
       await lab.step(4);
     }
     const board = document.querySelector('#war-rows')!;

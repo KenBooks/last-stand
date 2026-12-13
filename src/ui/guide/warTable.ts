@@ -19,7 +19,7 @@ export const WAR_TABLE_TIP: Tip = {
     + points('Its modes', [
       `<b>Survival</b>: foes never stop coming and grow stronger every ${TRIAL.survival.every} seconds. Your record is the longest you hold out.`,
       `<b>Gauntlet</b>: the battleground's first ${TRIAL.gauntlet.waves} waves back to back, bosses and all. Your record is the fastest clear.`,
-      `<b>Challenges</b>: the Gauntlet under one rule that makes it harder, each with its own board of fastest clears.`,
+      '<b>Challenges</b>: open the left badge and choose a rule to enable <b>Begin the Challenge</b>. Each rule makes the Gauntlet harder and has its own board of fastest clears.',
       '<b>Custom Battle</b>: practice any wave against foes you choose. No clock and no records.',
     ])
     + points('The challenges', CHALLENGE_IDS.map((id) => `<b>${CHALLENGES[id].name}</b>: ${CHALLENGES[id].how[0]}`))

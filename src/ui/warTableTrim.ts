@@ -129,16 +129,17 @@ export function badgeTrim(el: Element): Painted {
 }
 
 /** Forged bevel around the launch action. */
-export function orderButton(): Painted {
-  return { key: 'war order', size: [310, 54], shared: true, paint(c) {
+export function orderButton(el: Element): Painted {
+  const disabled = el.hasAttribute('disabled');
+  return { key: `war order ${disabled}`, size: [310, 54], shared: true, paint(c) {
     const g = c.createLinearGradient(0, 0, 0, 54);
     for (const [t, colour] of [[0, '#b87432'], [0.14, '#894516'], [0.6, '#5b2c0f'], [1, '#34190b']] as const) {
       g.addColorStop(t, colour);
     }
-    c.fillStyle = g;
+    c.fillStyle = disabled ? '#272524' : g;
     c.fill(cut(310, 54, 1, 9));
     c.lineWidth = 2;
-    c.strokeStyle = metal(c, 310, 54);
+    c.strokeStyle = disabled ? '#898172' : metal(c, 310, 54);
     c.stroke(cut(310, 54, 1, 9));
     c.lineWidth = 0.8;
     c.stroke(cut(310, 54, 4, 8));
