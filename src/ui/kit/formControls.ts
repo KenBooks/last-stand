@@ -1,10 +1,5 @@
-// A form's ticked boxes and sliders in the game's gold and dark (the pause menu's settings, the bug report's, the
-// co-op fire's and the colour picker's): a box white and grey-edged, filled with the accent and ticked once checked;
-// a slider's dark well of a track, filled with the gold to its value, a gold thumb with a dark rim and a glow over
-// it. The page's input stays on the page out of sight (`.kit-mirror`), its value and checked state what's
-// drawn; a click forwarded to it ticks it (`forward.ts`), a press dragged along a slider moves it (`altForms.ts`).
-// the accent and ticked once checked; a slider's dark well of a track, filled with the gold to its value, a gold thumb of
-// a glow over it. The page's input stays on the page out of sight (`.kit-mirror`), its value and checked state what's
+// Pause uses a cut amber thumb and dark enamel checkboxes. The other
+// forms keep their round thumb and light boxes. The mirrored input's state is what's
 // drawn; a click forwarded to it ticks it (`forward.ts`), a press dragged along a slider moves it (`altForms.ts`).
 import { Panel } from './panel';
 import { accent } from '../diagFrame';
@@ -44,6 +39,7 @@ export function isSlider(element: Element): element is HTMLInputElement {
 /** `input`'s box drawn across `panel`: unticked, or the accent's fill and its tick. */
 export function tickBox(panel: Panel, input: HTMLInputElement): Control {
   const round = input.type === 'radio';
+  const hollow = input.closest('#pause') ? { fill: '#100b08', border: '#e2be84' } : UNTICKED;
   const box = new Panel(panel, { position: 'absolute', inset: 0, border: 1, alignItems: 'center', justify: 'center' });
   const tick: TextStyle = { ...BODY, size: 12, weight: 900, color: TICK };
   let shown = '';
@@ -54,7 +50,7 @@ export function tickBox(panel: Panel, input: HTMLInputElement): Control {
       if (key === shown) return;
       shown = key;
       const radius = round ? THUMB : 2;
-      box.look(input.checked ? { fill: colour, border: colour, radius } : { ...UNTICKED, radius });
+      box.look(input.checked ? { fill: colour, border: colour, radius } : { ...hollow, radius });
       box.say(input.checked ? (round ? '●' : '✓') : '', tick);
     },
   };
@@ -83,7 +79,23 @@ export function slider(panel: Panel, input: HTMLInputElement): Control {
   const filled = new Panel(reach, { height: '100%' });
   const travel = new Panel(panel, { position: 'absolute', inset: [0, THUMB / 2, 0, THUMB / 2] });
   const thumb = new Panel(travel, { position: 'absolute', width: THUMB, height: THUMB, border: 2 });
-  const core = new Panel(thumb, { position: 'absolute', width: CORE, height: CORE });
+  const jewel = !!input.closest('#pause');
+  const core = jewel ? null : new Panel(thumb, { position: 'absolute', width: CORE, height: CORE });
+  if (jewel) {
+    thumb.style({ border: 0 });
+    thumb.picture('amber volume dial', 20, 20, (c) => {
+      c.fillStyle = '#612f0e';
+      c.fill(new Path2D('M10 0L20 10L10 20L0 10Z'));
+      c.fillStyle = '#ffdf86';
+      c.fill(new Path2D('M10 1L19 10L10 19L1 10Z'));
+      c.fillStyle = '#b05d15';
+      c.fill(new Path2D('M2 10L10 18L18 10L10 14Z'));
+      c.fillStyle = '#fffbd5';
+      c.fill(new Path2D('M10 1L1 10L10 7L16 9Z'));
+      c.fillStyle = '#803b0e';
+      c.fill(new Path2D('M10 6L14 10L10 14L6 10Z'));
+    }, true);
+  }
   let shown = '';
   let hovered = false;
   input.addEventListener('pointerenter', () => { hovered = true; });
@@ -102,12 +114,16 @@ export function slider(panel: Panel, input: HTMLInputElement): Control {
       track.look({ fill: WELL, border: alpha(FRAME, 0.65), radius: TRACK / 2 });
       cap.look({ fill: colour, radius: [TRACK / 2, 0, 0, TRACK / 2] });
       filled.style({ width: at });
-      filled.look({ fill: [HIGHLIGHT, colour] });
+      filled.look({ fill: jewel ? ['#fff1b3', '#cd7c28'] : [HIGHLIGHT, colour] });
       travel.style({ inset: [0, side / 2, 0, side / 2] });
       reach.style({ margin: [0, side / 2, 0, side / 2] });
       cap.style({ width: side / 2 + 1 });
       thumb.style({ width: side, height: side, inset: ['50%', 'auto', 'auto', at],
         margin: [-side / 2, 0, 0, -side / 2] });
+      if (!core) {
+        thumb.look({ shadow: { blur: lit ? 10 : 0, color: lit ? '#ffb84570' : 'transparent' } });
+        return;
+      }
       thumb.look({ fill: WELL[1], border: colour, radius: side / 2,
         shadow: lit ? { blur: 8, color: 'rgba(240,200,96,.55)' } : { blur: 0, color: 'rgba(0,0,0,0)' } });
       core.style({ width: dot, height: dot, inset: ['50%', 'auto', 'auto', '50%'],

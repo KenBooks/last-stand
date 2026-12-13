@@ -150,6 +150,14 @@ export function storeTitle(_: Element, w: number, h: number): Painted {
 // A shallow enamel inset. Drawn in a fixed box so the crest stays round
 // even where the stats column stretches across the whole screen.
 const seals: Record<string, [string, string]> = {
+  Gameplay: ['#aa5b21', 'M0 -7L2 -5L5 -5L5 -2L7 0L5 2V5H2L0 7L-2 5H-5V2L-7 0L-5 -2V-5H-2ZM0 -3A3 3 0 1 0 0 3A3 3 0 1 0 0 -3'],
+  Volume: ['#976023', 'M-6 -2H-3L1 -6V6L-3 2H-6ZM3 -4Q7 0 3 4L4 5Q9 0 4 -5Z'],
+  Display: ['#9d5e28', 'M-6 -5H6V3H-6ZM-5 -4V2H5V-4ZM-1 3H1V5H4V6H-4V5H-1Z'],
+  Graphics: ['#785432', 'M-6 -5H6V3H-6ZM-5 -4V2H5V-4ZM-1 3H1V5H4V6H-4V5H-1Z'],
+  'Performance stats': ['#936321', 'M-6 5V0H-3V5ZM-1 5V-5H2V5ZM4 5V-2H6V5Z'],
+  'Performance recording': ['#953829', 'M0 -5A5 5 0 1 1 0 5A5 5 0 1 1 0 -5'],
+  'Slow-game reports': ['#94613a', 'M-6 -5H6V3H0L-4 6V3H-6ZM-4 -3V-2H4V-3ZM-4 0V1H2V0Z'],
+  Profiler: ['#94613a', 'M-2 -7H2V-5H-2ZM0 -5A5.5 5.5 0 1 1 0 6A5.5 5.5 0 1 1 0 -5ZM-1 -3V2H3V0H1V-3Z'],
   Vitals: ['#ba3e32', 'M0 6C-2 4 -9 -1 -5 -5Q-2 -7 0 -3Q2 -7 5 -5C9 -1 2 4 0 6Z'],
   Offense: ['#db8028', 'M-6 4L-3 -1L-2 1L4 -6L6 -6L6 -4L-1 2L1 3L-4 6L-3 3Z'],
   Defense: ['#3b91b9', 'M-5 -4L0 -6L5 -4Q5 3 0 6Q-5 3 -5 -4Z'],
@@ -188,7 +196,7 @@ export function statHeading(element: Element, w: number, h: number): Painted {
         c.shadowBlur = 2;
         c.shadowOffsetY = 1;
         c.fillStyle = '#ffebbc';
-        c.fill(new Path2D(seal[1]));
+        c.fill(new Path2D(seal[1]), 'evenodd');
       }
       c.restore();
     },

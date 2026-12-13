@@ -66,6 +66,7 @@ function note(text: string): void {
  *  nothing says so. */
 function partItem(part: PartCost): HTMLLIElement {
   const item = document.createElement('li');
+  item.dataset.share = costKnown(part) ? String(shareOf(part)) : '';
   const takes = part.on - part.off;
   const share = costKnown(part) ? `${Math.round(shareOf(part))}%` : 'too little to tell';
   item.textContent = `${part.name.replace(/ \(\d+\)$/, '')}: ${takes.toFixed(1)} ms (${share})`;
@@ -75,6 +76,7 @@ function partItem(part: PartCost): HTMLLIElement {
 /** A row of the frame's breakdown as a list item: what it takes and its share of the frame. */
 function rowItem(row: PartRow): HTMLLIElement {
   const item = document.createElement('li');
+  item.dataset.share = String(row.share);
   item.textContent = `${row.name}: ${row.ms.toFixed(1)} ms (${Math.round(row.share)}%)`;
   return item;
 }

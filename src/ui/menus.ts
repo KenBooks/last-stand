@@ -245,7 +245,8 @@ function mouseDiagram(id: string): string {
       <path d="M185 67 L 275 67 M 230 12 L 230 67" stroke="#a07c46" stroke-width="1.5"/>
       <rect x="224" y="26" width="12" height="26" rx="6" fill="#e2c07e" stroke="#15100a" stroke-width="2"/>
       <path d="M226 33 h8 M226 39 h8 M226 45 h8" stroke="#6a4f2a" stroke-width="1.5"/>
-      <g fill="none" stroke="#a07c46" stroke-width="1" stroke-dasharray="3 3">
+      <g fill="none" stroke="#d8a856" stroke-width="1.2">
+        <path d="M230 137Q216 122 208 119M223 130l-3 -9m-2 5l-8 -1m7 -2l-2 -7M230 137Q244 122 252 119M237 130l3 -9m2 5l8 -1m-7 -2l2 -7"/>
         <path d="M204 42 L 150 42"/><path d="M256 42 L 310 42"/><path d="M236 50 L 262 100 L 310 100"/><path d="M200 130 L 150 130"/>
       </g>
       <g fill="#e2c07e"><circle cx="204" cy="42" r="3"/><circle cx="256" cy="42" r="3"/><circle cx="236" cy="50" r="3"/><circle cx="200" cy="130" r="3"/></g>

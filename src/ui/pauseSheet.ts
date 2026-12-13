@@ -3,13 +3,14 @@
 // the build's lines at its foot, rule for rule from `styles/_modals.scss` (and the rows' `_controls.scss`, the guide's
 // doors' `_guide.scss`, the build's line `_bugReport.scss`). The page's `#pause` stays, out of sight, written and
 // listened to by `menus.ts` and the tabs' modules as before; How to play (`#help`) shares the controls' help, and the
-// install dialog opens over it. Sizes are px of the lobby's scale. Not drawn: the box's red glow is a single fill
-// round its top's middle (CSS's ellipse over its gradient), a lit tab's line along its top.
+// install dialog opens over it. Sizes are px of the lobby's scale.
 import { drawModal, finger, windowShare } from './modalSheet';
 import { mediaQuery, SHORT, TOUCH } from './controlsSheet';
 import { CONTROLS_HELP } from './controlsHelpSheet';
 import { COLOUR_PICKER } from './colourPickerSheet';
 import { WHATS_NEW_SHEET } from './whatsNewSheet';
+import { bevel, bindingMarks, boundTabs, cabochon, guideDoor, ruleLine, spine, sprigs } from './pauseArt';
+import { engraving, statHeading } from './gearTrim';
 import { TABS } from './lobbySheet';
 import { accent } from './diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
@@ -21,6 +22,10 @@ import type { Painted, Sheet, SheetTree } from './kit/sheet';
 
 /** CSS's `(max-width: 720px)`: the settings in one column, the title over the two buttons */
 export const NARROW = mediaQuery('(max-width: 720px)');
+// The controls lay out in UI units. A small window with a low UI scale
+// can have more room for the two columns than a portrait tablet.
+const stacked = () => windowShare(.94).w < 800;
+const roomy = () => !stacked() && !SHORT() && windowShare(.94).h > 710;
 /** a co-op partner's text (`$ally-text`) */
 const ALLY_TEXT = '#9ccfff';
 /** the build's quiet lines */
@@ -146,19 +151,23 @@ const SHEET: Sheet = [
   // read as a muddle)
   { at: '#pause', when: () => !!document.querySelector('#bug-report:not(.hidden)'), box: { display: 'none' } },
   ...TABS,
+  ...boundTabs,
   ...CONTROLS_HELP,
+  { at: '.kb-key.on:not(.art)', paint: bevel, look: { border: '#533717', shadow: { blur: 3, color: '#140a03' } } },
+  { at: '.ms-what', text: { color: '#ffdb9a' } },
   ...COLOUR_PICKER,
   { at: '.pause-note', text: { size: 14, color: ALLY_TEXT } },
-  // the box: its frame's line inside it and its corner brackets, its glow round the title
+  // The four edges meet inside the window. No large picture behind the pages.
   {
     at: '.pause-box',
-    box: () => ({ position: 'relative', width: 860, padding: SHORT() ? [8, 22, 8, 22] : [18, 34, 16, 34],
-      gap: SHORT() ? 4 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
-    look: { fill: ['rgba(64,26,18,.98)', 'rgba(12,10,10,.98)'], radial: { y: 0, stop: 0.45 } },
-    brackets: true,
+    box: () => ({ position: 'relative', width: 910, padding: SHORT() ? [6, 18] : [16, 25],
+      gap: SHORT() ? 2 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
+    look: { fill: ['#26190f', '#0e0a08'], radial: { y: 0, stop: 0.55 }, border: '#090604', radius: 9 },
+    ring: () => '', marks: bindingMarks,
   },
   // the title between the buttons, the title over them where it's narrow
-  { at: '.pb-top', flex: true, box: () => {
+  { at: '.pause-box .btn', ring: () => '', paint: bevel, look: { radius: 6 } },
+  { at: '.pb-top', flex: true, paint: sprigs, box: () => {
     const title = titleWidth() / 5;
     return NARROW()
       ? { position: 'relative', direction: 'row', gap: [12, 8], padding: [title + 8, 0, 0, 0], alignItems: 'center' }
@@ -177,16 +186,18 @@ const SHEET: Sheet = [
         margin: [-w / 10, 0, 0, -w / 2] };
   } },
   { at: '.pb-title svg', box: { position: 'absolute', inset: 0 }, picture: () => [titleWidth(), titleWidth() / 5] },
-  { at: '.pb-title .logo-glow', look: { opacity: 0.75 } },
+  { at: '.pb-title .logo-glow', look: { opacity: 0.28 } },
   { at: '.hold-btn.holding', paint: holdFill },
   { at: '.hold-btn.hinting', says: (element) => (element as HTMLElement).dataset.hint ?? '',
     text: { size: 15 * 0.85 } },
   { at: '.pb-rule', box: () => ({ width: 420, maxWidth: '80%', height: 7, alignSelf: 'center',
     margin: SHORT() ? [-4, 0, 0, 0] : [-4, 0, 2, 0] }),
-    paint: diamondRule },
+    paint: ruleLine },
   { at: '.pb-rule i', box: { display: 'none' } },
-  { at: '.pb-tabs', box: () => ({ width: 520, maxWidth: '100%', alignSelf: 'center',
+  { at: '.pb-tabs', box: () => ({ width: '100%', maxWidth: '100%', alignSelf: 'center',
     margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
+  { at: '.pb-tabs .tab', box: () => ({ padding: SHORT() ? [6, 3] : [10, 5], minWidth: 0 }),
+    text: () => ({ size: SHORT() || NARROW() ? 13 : 15 }) },
   // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
   { at: '.pb-pages', flex: true, box: { direction: 'row', alignItems: 'start', minHeight: 0, shrink: 0 },
     text: { align: 'start' } },
@@ -200,13 +211,15 @@ const SHEET: Sheet = [
   // guide's pages, and the words the guide showed next found no room and weren't drawn)
   { at: '#pause.covered .pb-page.off', look: { opacity: 0, keepsTexts: false } },
   // the settings in two columns (one where it's narrow), the colours across both
-  { at: '.pb-opts', box: () => ({ direction: NARROW() ? 'column' : 'row', wrap: true, gap: [32, 0],
+  { at: '.pb-opts', box: () => ({ direction: stacked() ? 'column' : 'row', wrap: true, gap: [36, 0],
     alignItems: 'start' }) },
+  { at: '.pb-opts', when: roomy, marks: (element) => element.getAttribute('data-pause-page') === 'settings'
+    ? [{ ...spine, inset: [64, 'auto', 4, '50%'] }] : [spine] },
   { at: '.pb-opts #hero-colour-settings', box: { basis: '100%', margin: [0, 0, 8, 0] } },
   { at: '.pb-opts #hero-colour-settings', when: () => SHORT() && TOUCH(), box: { margin: 0 } },
   { at: '#hero-colour-settings .coop-colour', when: () => SHORT() && TOUCH(), box: { gap: [6, 3] } },
   { at: '.pb-opt-col', flex: true, box: () => ({ direction: 'column', minWidth: 0, grow: 1, basis: 0,
-    alignSelf: NARROW() ? 'stretch' : 'start' }) },
+    alignSelf: stacked() ? 'stretch' : 'start' }) },
   // a row of settings: its name over its choice
   { at: '.opt-row', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', justify: 'center', gap: 8,
     margin: [14, 0, 4, 0] }, text: { size: 14, color: INK } },
@@ -230,12 +243,39 @@ const SHEET: Sheet = [
   { at: '.pb-opts .opt-inline', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', gap: 8 },
     text: { size: 13, color: INK } },
   { at: '.pb-opts .seg-row', box: { direction: 'row', alignItems: 'center', gap: 10 } },
-  { at: '.pb-opts .seg-row .seg button', box: { padding: [3, 10] } },
   { at: '.pb-opts .seg-row .btn', box: { padding: [3, 10] }, text: { size: 13 } },
+  { at: '.cc-swatch:not(.cc-any, .cc-wheel-open)', paint: cabochon },
+  { at: '.pb-opts .seg', look: { border: '#82623b', radius: 4 } },
+  { at: '.pb-opts .seg button.active', ring: () => '', paint: bevel },
+  { at: '.pb-opts .seg button', box: { padding: [5, 9] } },
+  { at: '.pb-opts .pb-heading', paint: statHeading, box: { padding: [5, 8, 5, 31], alignSelf: 'stretch' },
+    text: { face: 'display', size: 16, weight: 700, spacing: .5, color: '#ffde9c' } },
+  { at: '.pb-opts .pb-heading', when: SHORT, box: { padding: 0 }, paint: () => null,
+    text: { size: 13, spacing: 0 } },
+  { at: 'div.pb-heading', when: SHORT, box: { display: 'none' } },
+  { at: '.pb-opts .opt-levels', box: () => ({ gap: SHORT() ? 4 : 12 }) },
+  { at: '.pb-opts .seg button', when: roomy, box: { padding: [7, 10] }, text: { size: 15 } },
+  { at: '.pb-opts .seg-row .seg button', box: { padding: [3, 10] } },
+  { at: '.pb-opts #hero-colour-settings', when: roomy, box: { margin: [6, 0, 23, 0] } },
+  { at: '.pb-opts .opt-advanced', when: roomy, box: { margin: [14, 0, 8, 0] } },
+  { at: '.pb-opts .opt-advanced summary', when: roomy, box: { padding: [6, 9] }, look: { fill: ['#342614', '#181009'] } },
+  { at: '.pb-opts .opt-buttons', when: roomy, box: { margin: [13, 0, 0, 0] } },
+  { at: '.pb-opts .opt-inline', when: roomy, text: { size: 14 } },
+  { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row)',
+    box: () => ({ direction: 'row', alignItems: 'center', justify: 'between', wrap: true,
+      margin: SHORT() ? [0, 0, 4, 0] : roomy() ? [6, 0] : [3, 0], padding: SHORT() ? 0 : [2, 8] }) },
+  { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:not(.volume-row) > span',
+    text: { size: 15, color: INK } },
+  { at: '[data-pause-page="settings"] .pb-opt-col > .quality-row:nth-child(even)', look: { fill: '#201710' } },
+  { at: '.pb-opts .opt-advanced summary', text: { face: 'display', weight: 700, color: '#ffda93' } },
+  { at: '.pb-opts .opt-buttons', box: { wrap: true } },
+  { at: '.opt-buttons .btn', box: { grow: 1, padding: [10, 9] } },
+  { at: '.opt-buttons .btn', when: roomy, box: { padding: [12, 8, 12, 30] } },
+  { at: '.pb-opts .volume-row', box: () => ({ gap: SHORT() ? 4 : 12, margin: SHORT() ? [0, 0, 4, 0] : [0, 0, 22, 0] }) },
   // the levels: a slider each, its name before it and its value after
   { at: '.opt-levels', flex: true, box: { direction: 'column', gap: 4, width: '100%' } },
   { at: '.opt-level', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', gap: 8 },
-    text: { size: 13, color: INK_DIM } },
+    text: () => ({ size: roomy() ? 16 : 14, color: INK }) },
   { at: '.opt-level > span', box: { width: 76, shrink: 0 } },
   { at: '.opt-row .opt-level input', box: () => ({ grow: 1, width: 'auto', minWidth: 0,
     height: TOUCH() ? finger(28) : 20, margin: 2 }) },
@@ -251,21 +291,37 @@ const SHEET: Sheet = [
   { at: '.profile-row > #btn-profile-send', box: (element) => ({ position: 'absolute', ...besideProfile(element) }) },
   { at: '.profile-parts', flex: true, box: { direction: 'column', margin: 0, padding: [0, 0, 0, 18] },
     text: { size: 12 } },
-  { at: '.profile-parts li', box: { margin: [1, 0] } },
+  { at: '.profile-parts', when: roomy, text: { size: 14 } },
+  { at: '.profile-parts li', box: () => ({ margin: [1, 0], padding: SHORT() ? 0 : [4, 4, 7, 4] }),
+    marks: (element) => {
+      const cost = Number(element.getAttribute('data-share'));
+      if (SHORT() || !(cost > 0)) return [];
+      return [
+        { inset: ['auto', 0, 1, 0], bar: { height: 3, fill: '#402a17' } },
+        { inset: ['auto', 'auto', 1, 0], bar: { width: `${Math.min(100, cost)}%`, height: 3, fill: '#f6b84e' } },
+      ];
+    } },
   ...NUMBERED,
   // the guide's doors (`_guide.scss`)
-  { at: '.pbg-intro', text: { color: INK, align: 'center' } },
+  { at: '.pbg-intro', box: () => ({ margin: SHORT() ? [3, 0] : [8, 0, 18, 0] }), text: { color: INK, align: 'center' } },
   { at: '.pbg-key', text: { color: INK_DIM } },
   { at: '.pbg-key', when: TOUCH, box: { display: 'none' } },
   { at: '.pbg-key kbd', box: { padding: [0, 5], border: 1 }, look: { border: alpha(FRAME, 0.55) },
     text: () => ({ face: 'display', weight: 700, size: 12, color: accent() }) },
   { at: '.pbg-doors', flex: true, box: { direction: 'row', wrap: true, gap: 8 } },
   { at: '.pbg-door', flex: true, box: () => ({ direction: 'column', alignItems: 'start', gap: 2,
-    padding: SHORT() ? [6, 10] : [10, 14], border: 1, basis: 0, grow: 1, minWidth: '40%' }),
+    padding: SHORT() ? [8, 24, 8, 64] : [19, 25, 19, 68], border: 1, basis: 0, grow: 1, minWidth: '40%' }),
+  paint: guideDoor,
   look: { fill: WELL, border: alpha(FRAME, 0.45) }, text: { size: 14, color: INK, align: 'start' },
   hover: { look: { fill: WELL_LIT, border: FRAME } } },
   { at: '.pbg-door b', text: () => ({ face: 'display', weight: 700, size: SHORT() ? 15 : 17, color: accent() }) },
-  { at: '.pbg-door span', text: { color: INK_DIM } },
+  { at: '.pbg-door span', text: { color: '#d6c5ac' } },
+  { at: '.pbg-door', when: stacked, box: { minWidth: '100%', padding: [9, 24, 9, 64] } },
+  { at: '.pbg-doors', when: roomy, box: { gap: 16 } },
+  { at: '.pbg-door', when: roomy, box: { padding: [24, 32, 24, 115], minHeight: 150, justify: 'center', gap: 6 },
+    look: { border: 'transparent', fill: ['#241911', '#120e0a'], radius: 9 } },
+  { at: '.pbg-door b', when: roomy, text: { size: 21 } },
+  { at: '.pbg-door span', when: roomy, text: { size: 16 } },
   // its foot: Install, the build and its status, and the way to report a bug
   { at: '.pb-links', flex: true, box: () => ({ direction: 'row', justify: 'center', gap: 6,
     margin: SHORT() ? [2, 0, 0, 0] : [4, 0, 2, 0] }) },
@@ -282,6 +338,9 @@ const SHEET: Sheet = [
     gap: [14, 0] } },
   { at: '.pb-build-line .link', box: { padding: [0, 4] }, text: { size: 13 } },
   { at: '.pb-build-line .link', when: TOUCH, box: () => ({ padding: [8 / uiScales.ui, 10 / uiScales.ui] }) },
+  { at: '.pb-build', when: roomy, box: { padding: [11, 0, 0, 0] },
+    marks: [{ inset: [0, 0, 'auto', 0], picture: { key: 'pause-foot', size: [640, 9], shared: true,
+      paint: (c) => engraving(c, 640, 4.5) } }] },
   ...WHATS_NEW_SHEET,
   ...DEVELOPER,
   // (a row made taller by its inline style: the lab's canary, a page too tall for the window)

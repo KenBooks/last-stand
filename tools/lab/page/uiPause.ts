@@ -106,7 +106,11 @@ export function openPauseProfiled(canary: boolean): void {
   const found = 'The frame here: 35.2 ms drawn (28 fps), 35.6 ms as shown. Its costliest parts:';
   document.querySelector('.profile-note')!.textContent = found;
   const list = document.querySelector<HTMLElement>('.profile-parts')!;
-  const item = (text: string) => Object.assign(document.createElement('li'), { textContent: text });
+  const item = (text: string) => {
+    const row = Object.assign(document.createElement('li'), { textContent: text });
+    row.dataset.share = text.match(/(\d+)%/)?.[1] ?? '';
+    return row;
+  };
   list.replaceChildren(...PROFILED_PARTS.map(item));
   list.classList.remove('hidden');
   document.querySelector('#btn-profile-send')!.classList.remove('hidden');
