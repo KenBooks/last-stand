@@ -31,23 +31,32 @@ export function fernFrame(w: number, h: number, k: number, cx: number, cy: numbe
   // Dimensions in the HUD's own pixels, relative to a 112 px glass.
   frond(art, 36, 71, 25, 48, 12);
   frond(art, 36, 81, 16, 73, 10);
-  sweep(art, new Trace().to(36, 71).bend(43, 91, 69, 97).done(), stem);
-  sweep(art, new Trace().to(36, 81).bend(58, 93, 77, 107).done(), stem);
-  leaf(art, gold, 49, 88, 42, 72, -0.22, 0, 2.1, 1.6, 0);
-  leaf(art, gold, 55, 90, 33, 99, -0.32, 0, 2.2, 1.6, 0);
+  // Both sprays grow from the same fork, clear of the bronze seat.
+  sweep(art, new Trace().to(36, 71).bend(41, 84, 54, 90).done(), stem);
+  sweep(art, new Trace().to(36, 81).bend(46, 84, 54, 90).done(), stem);
+  leaf(art, gold, 54, 90, 42, 72, -0.22, 0, 2.1, 1.6, 0);
+  leaf(art, gold, 54, 90, 33, 99, -0.32, 0, 2.2, 1.6, 0);
   for (const s of [-1, 1]) {
     const x = (offset: number) => cx + s * offset;
     // A recessed bronze seat, then a raised gold bead following the glass.
     // The two sweep together under the lowest leaf at the point of the cradle.
     const seat = new Trace().to(cx, cy + 56).curve(x(34), cy + 56, x(61), cy + 32, x(56), cy - 7);
     sweep(art, seat.done(), {
-      material: METAL.iron, half: t => 3.9 * (1 - t ** 3) + 0.15,
+      material: METAL.iron, half: t => 2.65 * (1 - t ** 3) + 0.15,
       base: 0.35, thick: 1.9, profile: twinBead(0.74),
     });
     const bead = new Trace().to(cx, cy + 54).curve(x(32), cy + 54, x(59), cy + 29, x(55), cy - 9);
     sweep(art, bead.done(), { ...stem, half: t => 1.03 - 0.65 * t, base: 1.6 });
-    const branch = new Trace().to(x(8), cy + 54).curve(x(39), cy + 25, x(44), cy + 47, s > 0 ? w : x(65), cy + (s > 0 ? 41 : 31));
-    sweep(art, branch.done(), { ...stem, half: t => 1.8 - t, base: 2 });
+    // Run the stem unbroken from the central point to the fork. The relief
+    // keeps the highest sample, so even its edges must clear the bead (2.9).
+    const branch = new Trace().to(cx, cy + 58)
+      .curve(x(16), cy + 51, x(29), cy + 57, x(44), cy + 42);
+    if (s < 0) branch.bend(x(51), cy + 35, 54, 90);
+    else branch.bend(x(52), cy + 41, w, cy + 41);
+    sweep(art, branch.done(), {
+      ...stem, material: METAL.jewel, half: t => 1.28 - 0.5 * t,
+      base: t => 3.2 + Math.min(1, Math.max(0, (t - 0.48) * 5)) * 3.7,
+    });
     // Staggered folded blades, with their tips swept up out of the seat.
     // A high ridge catches a fine line, leaving a dark return to each face.
     const blade = (start: number, rise: number, end: number, tip: number, bow: number, wide: number, high: number) => {
@@ -64,15 +73,15 @@ export function fernFrame(w: number, h: number, k: number, cx: number, cy: numbe
         },
       });
     };
-    blade(11, 55, 50, 41, 4, 4.9, 1.5);
-    blade(21, 57, 57, 37, -8, 4.2, 1.8);
-    blade(36, 44, 60, 6, 7, 4.8, 2.4);
-    blade(24, 52, 58, 22, 6, 4.6, 3.3);
-    blade(6, 56, 49, 33, 6, 5.5, 3.8);
-    blade(2, 56, 40, 41, -6, 4.8, 4.5);
-    blade(0, 58, 28, 37, 4, 4.8, 5.1);
-    blade(0, 58, 14, 48, 2, 3.2, 6.3);
-    blade(1, 57, 20, 49, 2, 2.1, 6.8);
+    // Open the blades out on either side of the stem. Keep the returns
+    // behind it and step the foreground leaves up from tip to root.
+    blade(14, 55, 49, 47, 3, 3.5, 1.2);
+    blade(37, 46, 59, 9, 6, 3.8, 1.45);
+    blade(34, 48, 54, 21, 3, 3.6, 4.7);
+    blade(20, 53, 46, 33, 2, 4.2, 4.7);
+    blade(8, 55, 36, 43, -2, 4.0, 4.7);
+    blade(0, 58, 25, 48, -1, 3.6, 6.8);
+    blade(0, 58, 18, 53, 0, 2.25, 8.6);
   }
   return art;
 }

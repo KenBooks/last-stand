@@ -113,7 +113,7 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
  *  the leaflets still catch light at a single screen pixel. */
 const FERN_LOOKS = {
   ...METAL_LOOKS,
-  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.08, bounce: 0.24, room: 0.1, gloss: 1.7 },
+  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.05, bounce: 0.38, room: 0.14, gloss: 0.7 },
   [METAL.iron]: { ...GOLD, key: 0.72, room: 0.055, bounce: 0.14, gloss: 0.44 },
   [METAL.jewel]: { ...METAL_LOOKS[METAL.gold], key: 2, room: 0.29, bounce: 0.55, gloss: 1.75 },
 };
