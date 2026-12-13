@@ -9,6 +9,8 @@
 import { Box3, LitMaterial, Material, Mesh, Node, PerspectiveCamera, Vec3, World } from './sceneApi.ts';
 import { boxOf, type Lab, type Pictured, type Report, type Tile } from './lab';
 import { ITEM_GLOW } from '../../../src/core/materials';
+import { openPanels, panelsOpen } from '../../../src/ui/menus';
+import { RUST } from '../../../src/engine';
 import { holdHour } from '../../../src/game/clock';
 import { START_SPOTS } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
@@ -552,11 +554,17 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
   const moments: Pictured[] = [], problems: string[] = [];
   const root = player.model.root, hat = root.getObjectByName('cap');
   if (!hat) throw new Error('missing Ranger cap');
+  const chest = makeItem({ cls, slot: 'chest', base: basesFor('chest', cls)[0], rarity: 'ascendant' });
+  chest.name = 'Lastlight Trailcoat';
+  const turns = RUST.tune.shadowTurns;
+  RUST.tune.shadowTurns = 0;
+  let matches = 0;
   try {
     for (const rarity of ['common', 'rare', 'legendary', 'ultimate', null] as const) {
       const head = rarity && makeItem({ cls, slot: 'head', base: basesFor('head', cls)[0], rarity });
-      player.gear = gearOf(cls, head ? { head } : {});
+      player.gear = gearOf(cls, head ? { head, chest } : { chest });
       player.model.setGear?.(player.gear);
+      player.heroAsOne.invalidate(false);
       const tiles: Tile[] = [];
       for (const [hour, facing] of [[12, 0], [18, -0.9], [0, 0]]) {
         holdHour(hour);
@@ -568,7 +576,32 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
         const box = new Box3(centre.clone().sub(half), centre.clone().add(half));
         const a = facing + 0.32;
         const camera = cameraOn(box, [Math.sin(a), 0.04, Math.cos(a)]);
-        tiles.push(...(await shoot(lab, G.scene, [{ name: hour + 'h', camera }])).tiles);
+        // Keep the camera, pose, glow phase and light identical. Only the panel
+        // changes. shoot draws the actual village without the UI over it.
+        const capture = async (name: string) => (await shoot(lab, G.scene, [{ name, camera }])).tiles[0];
+        // The first draw after turning to the sun can still use lighting
+        // from the previous view. Require a stable, closed-panel control.
+        let before = await capture(hour + 'h');
+        for (let n = 0; n < 4; n++) {
+          const control = await capture(before.view);
+          if (control.png === before.png) break;
+          if (n === 3) throw new Error('unstable lighting before opening at ' + hour);
+          before = control;
+        }
+        if (!player.heroAsOne.merged) throw new Error('expected merged hero before opening inventory');
+        tiles.push(before);
+        for (const state of ['inventory', null, 'chest', null] as const) {
+          const action = state ?? 'closing ' + panelsOpen();
+          openPanels(state);
+          if (canary && state) player.heroAsOne.pause();
+          if (canary && !state) player.heroAsOne.resume();
+          if (panelsOpen() !== state) throw new Error('failed to toggle ' + action);
+          const after = await capture(action);
+          if (state === 'inventory') tiles.push(after);
+          if (before.png !== after.png || !player.heroAsOne.merged) {
+            problems.push((rarity ?? 'bare') + ' at ' + hour + 'h: hero changed on ' + action);
+          } else matches++;
+        }
       }
       // Check the original pieces, including casters normally merged by HeroAsOne.
       player.heroAsOne.pause();
@@ -588,12 +621,14 @@ async function brims(lab: Lab, canary: boolean): Promise<Report> {
       moments.push({ label: rarity ?? 'Bare', tiles, notes: [] });
     }
   } finally {
+    openPanels(null);
+    RUST.tune.shadowTurns = turns;
     player.heroAsOne.resume();
     holdHour(null);
     player.gear = original;
     player.model.setGear?.(original);
   }
-  return { text: 'Ranger at the fountain, noon / dusk / midnight', moments, problems };
+  return { text: 'Ranger at the fountain, noon / dusk / midnight, identical panel toggles: ' + matches, moments, problems };
 }
 
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
