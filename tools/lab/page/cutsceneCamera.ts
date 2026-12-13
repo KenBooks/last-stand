@@ -6,6 +6,7 @@
 // - its turning as a vector (the axis and the rate), so a turn that reverses reads as the acceleration it is, and its
 //   place's speed the same way; the jerk is the change of the turn's acceleration, each over three frames' mean so a
 //   single frame's rounding is no spike.
+import { sceneCut } from '../../../src/game/sceneCamera';
 import type { Lab } from './lab';
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
@@ -21,14 +22,15 @@ export const CAMERA_MOST = {
 
 /** One frame's camera, and the hero's facing (null while the stone swallows him, spinning as he shrinks: an
  *  effect, not a turn of his). */
-export interface CameraFrame { t: number; pos: Vec3; fwd: Vec3; fov: number; dark: number; facing: number | null }
+export const cameraCanary = { unmarked: false };
+export interface CameraFrame { edit: number; t: number; pos: Vec3; fwd: Vec3; fov: number; dark: number; facing: number | null }
 
 /** The camera of the frame just drawn. */
 function frameNow(): CameraFrame {
   const cam = G.camera;
   const fwd = new Vec3(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
   const facing = G.player.shrink > 0 ? null : G.player.facing;
-  return { t: G.time, pos: cam.position.clone(), fwd, fov: cam.fov, dark: frameDarkened(), facing };
+  return { edit: cameraCanary.unmarked ? 0 : sceneCut, t: G.time, pos: cam.position.clone(), fwd, fov: cam.fov, dark: frameDarkened(), facing };
 }
 
 /** How a scene's frames are stepped: the keys held each frame, and whether the browser is let go between frames
@@ -49,7 +51,7 @@ export async function cameraFrames(
 }
 
 /** How a camera moved: its worst turn, turn's acceleration and jerk, speed and acceleration, the hero's fastest turn,
- *  every step that jumped (named by its time), and the cuts through black. */
+ *  every step that jumped (named by its time), and the deliberate cuts. */
 export interface CameraMotion {
   frames: number; seconds: number;
   turn: number; turnAccel: number; turnJerk: number; speed: number; accel: number; facing: number;
@@ -115,8 +117,8 @@ export function cameraMotion(frames: CameraFrame[]): CameraMotion {
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1], b = frames[i], dt = b.t - a.t;
     dts.push(dt);
-    if (a.dark >= CAMERA_MOST.dark || b.dark >= CAMERA_MOST.dark || dt <= 0) {
-      if (b.dark >= CAMERA_MOST.dark && a.dark < CAMERA_MOST.dark) cuts++;
+    if (a.edit !== b.edit || a.dark >= CAMERA_MOST.dark || b.dark >= CAMERA_MOST.dark || dt <= 0) {
+      if (a.edit !== b.edit || (b.dark >= CAMERA_MOST.dark && a.dark < CAMERA_MOST.dark)) cuts++;
       turns.push(null); moves.push(null);
       continue;
     }
@@ -154,7 +156,7 @@ export const cameraSaid = (m: CameraMotion): string =>
   + `${m.turnAccel.toFixed(0)}°/s² (${m.at.turnAccel.toFixed(1)} s), its jerk ${m.turnJerk.toFixed(0)}°/s³ `
   + `(${m.at.turnJerk.toFixed(1)} s); moving at most ${m.speed.toFixed(1)} m/s (${m.at.speed.toFixed(1)} s), `
   + `${m.accel.toFixed(1)} m/s² (${m.at.accel.toFixed(1)} s); `
-  + `${m.jumps.length} jumps, ${m.cuts} cuts through black; the hero turning at most ${m.facing.toFixed(0)}°/s; `
+  + `${m.jumps.length} jumps, ${m.cuts} cuts; the hero turning at most ${m.facing.toFixed(0)}°/s; `
   + `its fastest turns ${m.peaks.map((p) => `${p.turn.toFixed(0)}°/s at ${p.at.toFixed(1)} s`).join(', ')}`;
 
 /** What's wrong with a motion, each a problem named for `name`. */

@@ -21,6 +21,8 @@ import { wonTrial } from '../../../src/game/trialsQuest';
 import { REWARD_HOLD, type Earned } from '../../../src/game/trialReward';
 import { on } from '../../../src/events';
 import { nextSkillEarned, skillEarnedStep } from '../../../src/ui/screens/skillEarned/skillEarned';
+import { closeTrials, openTrials } from '../../../src/ui/screens/trials/trials';
+import { artPicture } from '../../../src/ui/skillArt';
 
 /** frames the card may take to show after a win where he stands (its wait, `SHOW_AFTER`, is 1.2 s) */
 const CARD_FRAMES = 150;
@@ -54,9 +56,26 @@ export async function trialReward(lab: Lab, options: TrialRewardOptions): Promis
   const off = on('skillEarned', (got) => heard.push(got));
   table[cls.id] = standIn.impl;
   REWARD_HOLD.forget = options.canary;
+  function checkRoster(won: boolean): void {
+    openTrials(cls.id);
+    const rows = document.querySelectorAll('#trials .tr-row');
+    for (const entry of rows) {
+      const art = entry.querySelector<HTMLElement>('.tr-icon')?.dataset.art;
+      if (!art || !artPicture(art)?.naturalWidth) problems.push(`missing skill icon for ${entry.querySelector('.tr-class')?.textContent}`);
+    }
+    const row = document.querySelector('#trials .tr-row.current');
+    const result = row?.querySelector('.tr-result')?.textContent;
+    const skill = row?.querySelector('.tr-skill')?.textContent;
+    lines.push(`Waking Stone: ${rows.length} heroes, ${cls.name} ${result}, ${skill}`);
+    if (rows.length !== Object.keys(table).length || row?.querySelector('.tr-class')?.textContent !== cls.name
+      || result !== (won ? 'Complete' : 'Incomplete') || skill !== standIn!.name + (won ? ' · Earned' : ' · Locked'))
+      problems.push(`wrong Waking Stone record for ${cls.id} (win ${won}): ${result}, ${skill}`);
+    closeTrials();
+  }
   try {
     earnedSkills(G.profile).length = 0;
     p.resetLoadout();
+    checkRoster(false);
     // locked: out of the book, off its key, unbindable
     const inBook = [...p.known.values()].some((k) => k.def.impl === standIn.impl && !p.locked(k.def.impl));
     const onKey = p.skillAt(key)?.def.impl ?? null;
@@ -99,6 +118,7 @@ export async function trialReward(lab: Lab, options: TrialRewardOptions): Promis
     nextSkillEarned();
     lines.push(`Next: step ${second}; Got it: ${skillEarnedStep() === 0 ? 'put away' : 'still up'}`);
     if (shownAt >= 0 && (second !== 2 || skillEarnedStep() !== 0)) problems.push('its steps went wrong: Next or Got it');
+    checkRoster(true);
     // a second win
     wonTrial();
     await lab.step(2);

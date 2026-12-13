@@ -25,6 +25,7 @@ import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
 import { acceptTrials, ruinsOpen, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
+import { hollisAwaits } from '../../sealedDoorMark';
 import { idOpen } from '../../domCache';
 import { curiosLeft, takeAsked } from '../../../game/decorShop';
 import { DECOR, rarityCount, type DecorId } from '../../../data/decor';
@@ -89,6 +90,7 @@ export function openTalk(id: string): void {
     challengeReady: challengeRewardReady(), challengeDone: challengeRewardDone(),
     curio: null, curiosLeft: 0,
     trialsAvailable: trialsAvailable(), trialsStarted: trialsStarted(), trialsFound: trialsFound(),
+    doorTried: speaker.id === 'scholar' && hollisAwaits(trialsStarted()),
     ruinsOpen: ruinsOpen(), ruinsSeen: discovered('ruins'),
   };
   // (Odo: the curio asked about at its stand, if one was, and how many of the day's still stand)

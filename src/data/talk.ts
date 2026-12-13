@@ -37,6 +37,7 @@ export interface TalkContext {
   curiosLeft: number;
   /** the Trials' quest (game/trialsQuest.ts): offered (wave 15 reached on a battleground), taken up, the chamber found */
   trialsAvailable: boolean;
+  doorTried?: boolean;
   trialsStarted: boolean;
   trialsFound: boolean;
   /** the sunken door opened by the key (round 20): the stair goes down */
@@ -117,9 +118,16 @@ export const HOLLIS: Speaker = {
   title: 'Keeper of the Library',
   doLabel: 'Quest',
   portrait: 'scholar',
-  start: (c) => (c.questFound && !c.questDone ? 'questHand' : c.challengeReady ? 'challengeHand'
-    : c.questDone ? 'questDone' : c.questAvailable ? 'quest' : 'none'),
+  start: (c) => (c.doorTried && trialsOffered(c) ? 'door'
+    : c.questDone ? 'questDone' : c.questFound ? 'questHand' : c.questAvailable ? 'quest' : 'none'),
   nodes: {
+    door: {
+      says: ['You found the Sunken Door behind the hall. I keep its key.'],
+      replies: [
+        { text: 'How do I open the Sunken Door?', to: 'key', quest: true },
+        ...HOLLIS_HUB.filter((r) => r.to !== 'ruins'),
+      ],
+    },
     // --- where his talk opens, and Something else's way back ---
     none: { says: ['Mind the candle. Reach wave 10, and I may have work for you.'], replies: HOLLIS_HUB },
     quest: {

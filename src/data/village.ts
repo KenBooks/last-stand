@@ -43,6 +43,8 @@ export interface VillageObject {
   floor?: number;
   name: string;
   verb: string;
+  /** The action already names what is used. Keep the place name for the map. */
+  verbOnly?: boolean;
   /** whether it's away now, not there to use or name (a curio sold off Odo's stand: game/decorShop.ts) */
   away?: () => boolean;
 }

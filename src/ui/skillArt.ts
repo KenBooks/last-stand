@@ -2,8 +2,9 @@
 // 125 css px, a phone's 93 at three to three and a half device pixels each). A skill without a picture shows its
 // glyph (`SkillDef.icon`) instead. Every picture is fetched and decoded at boot, so a class switch shows them at once.
 import type { SkillDef } from '../types';
+import { TRIAL_ART } from './trialArt';
 
-const ART: Record<string, string> = {};
+const ART: Record<string, string> = { ...TRIAL_ART };
 for (const [path, url] of Object.entries(import.meta.glob<string>('./skillArt/*.webp', { eager: true, query: '?url', import: 'default' }))) {
   ART[path.slice(path.lastIndexOf('/') + 1, -'.webp'.length)] = url;
 }

@@ -5,7 +5,7 @@
 // markup, written and listened to there. Sizes are px of the lobby's scale.
 import { SHORT, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
-import { drawModal, finger } from '../../modalSheet';
+import { drawModal, finger, windowShare } from '../../modalSheet';
 import { INK, INK_DIM } from '../../kit/theme';
 import { artLoaded } from '../../slotFace';
 import type { Sheet } from '../../kit/sheet';
@@ -14,13 +14,13 @@ import type { Sheet } from '../../kit/sheet';
 const ICON = 88;
 const ICON_SHORT = 56;
 /** the ring round it (px) */
-const RING = 3;
+const RING = 2;
 
 /** The icon's side now. */
 const iconSide = (): number => (SHORT() ? ICON_SHORT : ICON);
 
 /** The skill's icon in its ring: its painting fetched (drawn again once it's come), else its glyph in its colour. */
-function paintIcon(element: Element, w: number, h: number) {
+export function paintIcon(element: Element, w: number, h: number) {
   const holder = element as HTMLElement;
   const url = holder.dataset.art ?? '';
   const glyph = holder.dataset.glyph ?? '';
@@ -48,14 +48,21 @@ function paintIcon(element: Element, w: number, h: number) {
       c.beginPath();
       c.arc(w / 2, h / 2, r - RING / 2, 0, Math.PI * 2);
       c.lineWidth = RING;
-      c.strokeStyle = 'rgba(255,200,90,.95)';
+      const gold = c.createLinearGradient(0, 0, 0, h);
+      for (const [i, tone] of ['#fff1b0', '#ad6f26', '#ffe498', '#815329', '#ffd885'].entries()) gold.addColorStop(i / 4, tone);
+      c.strokeStyle = gold;
+      c.stroke();
+      c.beginPath();
+      c.strokeStyle = '#fff1bd99';
+      c.lineWidth = 0.8;
+      c.arc(w / 2, h / 2, r - 4, 0, Math.PI * 2);
       c.stroke();
     },
   };
 }
 
 const CARD: Sheet = [
-  { at: '#skill-earned .se-box', box: () => ({ width: 440, padding: SHORT() ? [12, 24] : [22, 26] }),
+  { at: '#skill-earned .se-box', box: () => ({ width: Math.min(464, windowShare(1).w - 24), padding: SHORT() ? [12, 24] : [22, 26] }),
     ring: 'rgba(255,200,90,.9)' },
   { at: '.se-step', flex: true, box: () => ({ direction: 'column', alignItems: 'center', gap: SHORT() ? 4 : 8 }) },
   { at: '.se-kicker', text: { face: 'display', weight: 700, size: 13, line: 1.2, spacing: 2, upper: true,
@@ -64,10 +71,12 @@ const CARD: Sheet = [
   { at: '.se-icon i', box: { display: 'none' } },
   { at: '.se-name', text: () => ({ face: 'display', weight: 900, size: 24, line: 1.15, color: accent(),
     align: 'center' }) },
+  { at: '.se-stats', text: { weight: 700, size: 13, line: 1.3, color: '#9fe8ff', align: 'center' } },
   { at: '.se-desc', text: { size: 14, line: 1.4, color: INK, align: 'center' } },
-  { at: '.se-bar', text: { size: 14, line: 1.4, color: '#ffe6b0', align: 'center' } },
+  { at: '.se-bar', box: { padding: [5, 10], border: 1 },
+    look: { fill: '#382b19', border: '#815f2c', radius: 3 }, text: { size: 14, line: 1.4, color: '#ffe6b0', align: 'center' } },
   { at: ':is(.se-kept, .se-how2)', text: { size: 13, line: 1.4, italic: true, color: INK_DIM, align: 'center' } },
-  { at: '.se-how', text: { size: 15, line: 1.45, color: INK, align: 'center' } },
+  { at: ':is(.se-how, .se-pick)', text: { size: 15, line: 1.45, color: INK, align: 'center' } },
   { at: ':is(.se-next, .se-ok)', box: () => ({ margin: [6, 0, 0, 0], minWidth: 160,
     minHeight: TOUCH() ? finger(44) : undefined }) },
 ];

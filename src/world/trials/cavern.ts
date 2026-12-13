@@ -76,7 +76,9 @@ function mouthNear(a: number, y: number): number {
 function inMouth(x: number, y: number, z: number): boolean {
   if (!MOUTH.open) return false;
   const ragged = valueNoise3(x * 1.3, y * 1.3, 0.5, 188) - 0.5;
-  return z > CAVERN.front - 3 && y > -0.4 && Math.abs(x) < MOUTH.half + 0.35 * ragged && y < MOUTH.high + 0.4 * ragged;
+  // Cut the cliff back behind the crown as well. The dressed arch rises above the rough opening.
+  const crown = 0.95 * (1 - ease(0.85, MOUTH.half, Math.abs(x)));
+  return z > CAVERN.front - 3 && y > -0.4 && Math.abs(x) < MOUTH.half + 0.35 * ragged && y < MOUTH.high + crown + 0.4 * ragged;
 }
 
 /** `g` (flat, a triangle each three points) with its faces in the tunnel's mouth taken out. */

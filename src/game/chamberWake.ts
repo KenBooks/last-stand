@@ -30,6 +30,7 @@ import { cueMusic, musicClock, musicReady, type MusicWanted } from '../core/musi
 import { stoneSounds } from '../core/sounds/stone';
 import { burst, debris, smokePuff } from '../fx/particles';
 import { flash, release, type LightSlot } from '../fx/lights';
+import { RIM_CRYSTALS, RIM_ORDER } from '../data/trials';
 import type { PoseName, PoseNow } from '../entities/scenePose';
 import { CHAMBER_WAKE, type ChamberLook } from '../world/trials/chamberWake';
 import { SceneClock } from './sceneClock';
@@ -133,7 +134,7 @@ export const SHOTS: readonly ShotDef[] = [
   { at: 14.5, from: [11, 3, -30], to: [11.4, 3.6, -31], look: [15, 5, -42], lookTo: [15, 13, -42], fov: 52,
     song: 'the build', what: 'from the rim: a Warden rising out of the water, his hood first' },
   { at: 18.5, from: rimPoint(KERB_AT, -6, 3), to: rimPoint(KERB_AT - 0.1, -5.2, 2.4),
-    look: rimPoint(KERB_AT + 0.25, 0.3, 0.6), fov: 50,
+    look: rimPoint(RIM_CRYSTALS[RIM_ORDER[0]], -0.8, 0.72), fov: 46,
     song: 'the build', what: 'low by the rim: the crystals catching light one cluster after another, the lantern lit' },
   { at: 22, from: [-22, 3, -11], to: [-23.5, 4, -12], look: [-38, 6, -24], lookTo: [-38, 2, -24], fov: 48,
     song: 'the build', what: 'the fall beginning down its chute in the west wall' },
@@ -174,7 +175,7 @@ const POSE_EASE = 1.0;
 /** where his head turns through it (s, a point of the chamber, or 'shards': where the dance's shards are), eased onto
  *  each as it comes (`LOOK_EASE` a second) */
 const LOOK_AT: readonly (readonly [number, readonly [number, number, number] | 'shards'])[] = [
-  [0, [0, 1.6, -2]], [10.2, [-30, 4, 14]], [14.5, [15, 10, -42]], [18.5, [-8, 1, 8]], [22, [-38, 6, -24]],
+  [0, [0, 1.6, -2]], [9.8, [-34, 0, 4]], [14.5, [15, 10, -42]], [18.5, rimPoint(1.4, -0.8, 1)], [22, [-38, 6, -24]],
   [25.5, [-44, 6, 3]], [29, [0, 14, -2]], [33, [0, 20, -2]], [34.4, [0, 2.4, -2]], [38.6, 'shards'], [44.3, 'shards'],
   [45.5, [0, 2.6, -2]],
 ];
@@ -190,7 +191,7 @@ const LIGHT_ARC: readonly (readonly [number, number])[] = [
  *  rim's lantern, the fall, the seam, the roof's crack; the stone's veins and rise after the beam, every shard off its
  *  heap at once (`shards`) and its dance (from `dance`, world/trials/stone.ts's `DANCE`), its rings, the shockwave. */
 const WHEN = {
-  towers: [7, 13.5], statues: [10, 17], crystals: [18.6, 21.6], lantern: [20.4, 21.4], fall: [21, 25], seam: [24, 29],
+  towers: [7, 13.5], statues: [10, 17], crystals: [19.1, 21.6], lantern: [20.4, 21.4], fall: [21, 25], seam: [24, 29],
   crack: [29.82, 33.4], veins: [BEAM.at, 36], afloat: [34.3, 38], shards: [34.3, 36.0], dance: 34.3, rings: [44, 48],
   shock: [34.4, 36.4],
 } as const;
@@ -318,7 +319,7 @@ function stage(w: Waking, k: number, t: number, dt: number): void {
   if (s.track) w.staged.look.lerp(_tracked, s.track);
   heldLook(w.staged.pos, w.staged.look);
   w.staged.fov = s.fov;
-  // (the camera follows the shot on its springs, a far cut through a dip to black: sceneCamera.ts; a harness's held
+  // (the camera follows the shot on its springs, cutting directly between shots: sceneCamera.ts; a harness's held
   // clock puts it on at once)
   if (w.held !== null) w.cam.put(k, w.staged.pos, w.staged.look, w.staged.fov);
   else w.cam.follow(k, w.staged.pos, w.staged.look, w.staged.fov, dt);
@@ -335,7 +336,9 @@ function poseAt(t: number, look: Vec3 | null, dt: number): PoseNow {
   const arms = Math.min(ease(t, 0, 0.8), 1 - ease(t, CHAMBER_WAKING.for - 1.2, CHAMBER_WAKING.for));
   const weight = Math.min(arms, 1 - walking);
   // (his legs his own through the walk, his arms still at ease: round 24, let go they took the weapon's carry)
-  return { from, to, mix: ease(t, at, at + POSE_EASE), weight, arms, look, dt };
+  // Follow the tower with a small turn from the chest. Ease back before looking across to the Warden.
+  const shoulderTurn = 0.21 * ease(t, 10, 11.8) * (1 - ease(t, 13.6, 15.4));
+  return { from, to, mix: ease(t, at, at + POSE_EASE), weight, arms, look, dt, shoulderTurn };
 }
 
 const _target = new Vec3();
@@ -344,6 +347,7 @@ function lookTargetAt(t: number): Vec3 {
   let k = 0;
   while (k + 1 < LOOK_AT.length && LOOK_AT[k + 1][0] <= t) k++;
   const what = LOOK_AT[k][1];
+  if (k === 1) return _target.set(-34, -1 + 9 * ease(t, 10.5, 13.8), 4);
   if (what !== 'shards') return _target.set(...what);
   // (the middle of the dancing shards, as last drawn)
   return _target.copy(SHARD_MIDDLE);
@@ -424,9 +428,9 @@ function moments(w: Waking, t: number): void {
   const fill = w.lights[0];
   if (fill && fill.life > 0 && w.done.has('fill')) fill.peak = fillPeak(t);
   // (the crystals among the rocks catching, round the rim one after another: a soft burst of their light at each)
-  for (let k = 0; k < 6; k++) {
-    once(`crystal${k}`, WHEN.crystals[0] + k * 0.5, () => {
-      const a = KERB_AT + 0.4 - k * 0.55, r = guardReach(a) - 1.2;
+  for (const [k, index] of RIM_ORDER.entries()) {
+    once(`crystal${k}`, WHEN.crystals[0] + 0.6 + k * 0.5, () => {
+      const a = RIM_CRYSTALS[index], r = guardReach(a) - 1.2;
       burst({ x: Math.sin(a) * r, y: 0.9, z: Math.cos(a) * r }, { count: 22, color: CHAMBER.core, colorEnd: CHAMBER.vein,
         intensity: 2.5, speed: 1.6, up: 1.4, life: 1.1, size: 0.09, gravity: -0.4 });
     });

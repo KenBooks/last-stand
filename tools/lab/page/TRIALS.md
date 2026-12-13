@@ -68,8 +68,8 @@ module, in their alphabetical place: moved out of [`AGENTS.md`](AGENTS.md) as it
   way it was warned. Its canary strikes 1.5 times wider than warned (`GUARDIAN_HITS.wider`): each step out is met.
 - `trialCamera.ts`: `lab trialcam`, every Trials cutscene's camera through `cutsceneCamera.ts`: the ruins'
   waking from E held at the stair, the chamber's from his walk out of the tunnel, the way down with the Deep's intro
-  (stepped with the browser let go: the way waits on the Deep's build), and the way back. Its canary snaps every cut
-  (`SCENE_CAMERA.snap`) and must be caught. Round 27's camera read 4952, 9241, 4311 and 113 degrees a second at the
+  (stepped with the browser let go: the way waits on the Deep's build), and the way back. Direct edits reset both camera springs. The lab
+  reads `sceneCut` to separate them from jumps inside shots. Its canary hides the edit markers and must be caught. Round 27's camera read 4952, 9241, 4311 and 113 degrees a second at the
   most, with 12, 81, 85 and 0 jumps; round 28's 31, 16, 30 and 25, none.
 - `trialGlow.ts`: `lab trialglow` reads what the chamber's seam and fall add to the frame from the rim (the frame drawn with them shown against hidden, each drawn twice as the engine shows `visible` a frame late, the eye's adaptation held): the pixels they change by 0.01 or more, their mean light added, the share blown and the brightest. Neither is blown even at its loudest (the grade compresses it), so the light added is what tells neon: each feature has a limit of its own (`FEATURES`), as the fall at its old brightness added less than the seam toned down.
 - `trialRocks.ts`: `lab trialrocks` reads every loose piece the islands lay (`ROCKS_LAID`, dev builds) against the floor as drawn, its own lookup of the island's and the flagstones' triangles (not the game's `floorUnder.ts`, which it checks): a piece's foot is its points within 5 cm of its lowest, in the air where over a quarter of them stand 4 cm or more over the floor, over the drop where over a quarter have no floor under them, sunk whole where its top stands under 4 cm over the floor under its middle. 2.8 s for both rooms.

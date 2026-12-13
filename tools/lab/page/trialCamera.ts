@@ -4,7 +4,7 @@
 // it, and the way back. Each is played as in play (the ruins woken by E held at the stair with the key, Begin
 // pressed at the stone, the Deep's way back held), the chamber's begun as its harness begins it.
 import type { Lab, Report } from './lab';
-import { cameraFrames, cameraMotion, cameraSaid, cameraWrong, type CameraMotion } from './cutsceneCamera';
+import { cameraCanary, cameraFrames, cameraMotion, cameraSaid, cameraWrong, type CameraMotion } from './cutsceneCamera';
 import { begin, kept, leave, type Seen } from './trialShots';
 import { intoChamber } from './trialTunnel';
 import { stand } from './houses';
@@ -19,9 +19,8 @@ import { introOn } from '../../../src/game/trialIntro';
 import { wayStep } from '../../../src/game/trialRise';
 import { viewSettled } from '../../../src/core/renderer';
 import type { TrialsQuestApi } from '../../../src/game/trialsQuest';
-import { SCENE_CAMERA } from '../../../src/game/sceneCamera';
 
-/** `lab trialcam`'s options: its canary (the scenes' cuts made snaps again, `SCENE_CAMERA.snap`). */
+/** `lab trialcam`'s options: its canary (the scenes' cuts made snaps again, `cameraCanary.unmarked`). */
 export interface TrialCameraOptions { canary: boolean }
 
 /** the most frames a scene is read for (the chamber's waking is 55.5 s) and how long E is held to begin one */
@@ -91,7 +90,7 @@ export async function trialCamera(lab: Lab, options: TrialCameraOptions): Promis
   await lab.reduceMotion(false);
   const seen: Seen = { lines: [], problems: [], moments: [] };
   const lines: string[] = [], problems: string[] = [], caught: string[] = [];
-  SCENE_CAMERA.snap = options.canary;
+  cameraCanary.unmarked = options.canary;
   try {
     for (const scene of SCENES) {
       const motion = await scene.play(lab, seen);
@@ -105,13 +104,13 @@ export async function trialCamera(lab: Lab, options: TrialCameraOptions): Promis
       (options.canary ? caught : problems).push(...wrong);
     }
   } finally {
-    SCENE_CAMERA.snap = false;
+    cameraCanary.unmarked = false;
   }
   lines.push(...seen.lines);
   problems.push(...seen.problems);
   if (options.canary) {
-    lines.push(`canary: the cuts made snaps again: ${caught.length ? `caught (${caught.length})` : 'missed'}`);
-    if (!caught.length) problems.push('canary: the scenes\' snapped cuts went unseen');
+    lines.push(`canary: unmarked cuts: ${caught.length ? `caught (${caught.length})` : 'missed'}`);
+    if (!caught.length) problems.push('canary: the scenes\' unmarked cuts went unseen');
   }
   return { text: lines.join('\n'), problems };
 }

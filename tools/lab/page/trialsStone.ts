@@ -5,7 +5,7 @@
 // begins the trial's fight: `lab trialfight` presses it). Its canaries: the stone's group hidden (no light of its own left to read) and the
 // card made wider than the window.
 import { Vec3, type Node } from './sceneApi.ts';
-import type { Lab, Pictured } from './lab';
+import { boxOf, type Lab, type Pictured } from './lab';
 import { readOpaque, type Area } from './pixels';
 import { plantLayout } from './kitPlant';
 import { stand, useByE } from './houses';
@@ -154,7 +154,7 @@ async function frameCost(lab: Lab): Promise<{ mean: number; worst: number }> {
 }
 
 /** Whether `r` lies within the window. */
-const withinWindow = (r: DOMRect): boolean => r.left >= 0 && r.top >= 0 && r.right <= innerWidth
+const withinWindow = (r: DOMRect): boolean => r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth
   && r.bottom <= innerHeight;
 
 /** The stone's card opened by E and checked; with `plant`, made wider than the window first (its canary). */
@@ -174,7 +174,7 @@ async function cardProblems(lab: Lab, moments: Pictured[], plant: boolean): Prom
   const box = document.querySelector<HTMLElement>('#trials .tr-box')!;
   const unplant = plant ? await plantLayout(lab, box, { width: innerWidth * 2 }) : null;
   const parts = ['.tr-box', '.tr-name', '.tr-begin', '.tr-leave'];
-  const rectOf = (sel: string): DOMRect => document.querySelector(`#trials ${sel}`)!.getBoundingClientRect();
+  const rectOf = (sel: string): DOMRect => boxOf(document.querySelector(`#trials ${sel}`)!);
   const outside = parts.filter((sel) => !withinWindow(rectOf(sel)));
   await unplant?.();
   const caught = plant && outside.length > 0;
@@ -182,7 +182,7 @@ async function cardProblems(lab: Lab, moments: Pictured[], plant: boolean): Prom
   const name = document.querySelector('#trials .tr-name')?.textContent ?? '';
   if (!name) problems.push('the stone\'s card names no trial');
   moments.push(await lab.screen('trials-card', [`the stone's card: ${name}`]));
-  const r = box.getBoundingClientRect();
+  const r = boxOf(box);
   await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(CARD_FRAMES);
   if (trialsOpen()) problems.push('the stone\'s card: Escape left it open');

@@ -3,15 +3,15 @@
 // closes, the camera draws back over the two of them, Hollis says the key's few lines (captions in the village tour's
 // lettering, `sceneCaptions.ts`), the key rises glowing off his table in a ring of motes, turns, drifts to the hero's
 // open palm, lies there, and is put away at his belt. About 17 s, E held skips it (`sceneSkip.ts`, the one Hold to
-// skip label of every cutscene), the camera moves by the Trials' one follower (`sceneCamera.ts`: smooth, no sudden
-// turn, hard cuts only through a dip), its sounds air and weight (`core/sounds/trialScenes.ts`), the village's music
+// skip label of every cutscene), the camera moves by the Trials' one follower (`sceneCamera.ts`: direct cuts,
+// smooth movement within each shot), its sounds air and weight (`core/sounds/trialScenes.ts`), the village's music
 // playing on under it, nothing flashing. With less motion its shots are still.
 // Once for the player, not each hero (round 25's `discovered.ts`, `'key'`): a second hero is handed the key with no
 // scene, by the talk as before. The quest is taken up as it begins, so a scene cut short or a page closed leaves it
 // taken. `lab keyscene` reads it frame by frame.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
-import { HOUSE_OBJECTS } from '../data/houses';
+import { HOUSE_OBJECTS, sceneBounds } from '../data/houses';
 import { CHAMBER } from '../data/trials';
 import { heldLook } from './shotsHeld';
 import { SceneCamera } from './sceneCamera';
@@ -41,13 +41,13 @@ interface KeyShot { at: number; from: Local; to: Local; look: Local; lookTo?: Lo
 /** The five shots: wide on the two of them, over the hero's shoulder at Hollis, close on the key rising, close on the
  *  key coming to his palm, wide again as it's put away. Each a slow drift. */
 export const SHOTS: readonly KeyShot[] = [
-  { at: 0, from: [3.1, 2.1, 2.1], to: [2.8, 1.8, 2.0], look: [0.7, 0, 1.2], fov: 46, what: 'wide: Hollis at his table, the hero before him' },
-  { at: 3.4, from: [2.7, 0.55, 1.75], to: [2.4, 0.45, 1.7], look: [0, 0, 1.3], fov: 40, what: 'over the hero\'s shoulder: Hollis speaks' },
-  { at: 6.6, from: [1.9, 1.4, 1.45], to: [1.7, 1.2, 1.5], look: [0.5, 0, 1.15], lookTo: [0.75, 0, 1.45], fov: 36, track: true,
+  { at: 0, from: [1.75, 2.25, 1.95], to: [1.5, 2.0, 1.8], look: [0.7, 0, 1.2], fov: 46, what: 'wide: Hollis at his table, the hero before him' },
+  { at: 3.4, from: [2.35, 1.15, 1.78], to: [2.1, 1.05, 1.68], look: [0, 0, 1.3], fov: 40, what: 'over the hero\'s shoulder: Hollis speaks' },
+  { at: 6.6, from: [1.22, 1.08, 1.75], to: [0.9, 0.98, 1.82], look: [0.5, 0, 1.15], lookTo: [0.75, 0, 1.45], fov: 36, track: true,
     what: 'close: the key rises off the table in its ring of motes' },
-  { at: 10.0, from: [0.7, -1.3, 1.55], to: [0.9, -1.1, 1.5], look: [1.2, 0, 1.3], fov: 34, track: true,
+  { at: 10.0, from: [0.45, 1.15, 1.87], to: [0.54, 1.04, 1.74], look: [1.2, 0, 1.3], fov: 34, track: true,
     what: 'close: the key drifts to the hero\'s open palm' },
-  { at: 13.4, from: [3.2, -2.3, 2.3], to: [3.3, -2.5, 2.4], look: [0.7, 0, 1.2], fov: 46, what: 'wide: the key put away, the two of them' },
+  { at: 13.4, from: [0.94, 2.0, 1.85], to: [1.25, 2.35, 2.0], look: [0.7, 0, 1.2], fov: 46, what: 'wide: the key put away, the two of them' },
 ];
 /** the shots with less motion asked for: three, still */
 export const STILL_SHOTS = [0, 2, 4] as const;
@@ -66,7 +66,7 @@ export const CAPTIONS: readonly Caption[] = [
 const POSES: readonly (readonly [number, PoseName, number])[] = [[0, 'stand', 0.5], [8.6, 'present', 1.4], [13.6, 'belt', 0.9], [15.6, 'stand', 0.8]];
 export const KEY_AT = { shows: 4.2, glows: 6.4, rises: [6.6, 9.8], drifts: [10.0, 12.4], goes: [13.8, 14.5], hunt: 6.6 } as const;
 /** the key's rest above the table, and where it rises to (the frame's Local) */
-const KEY_FROM: Local = [0.45, 0, 0.95], KEY_UP: Local = [0.75, 0, 1.45];
+const KEY_FROM: Local = [0.57, 0, 1.04], KEY_UP: Local = [0.75, 0, 1.45];
 
 /** smooth 0 to 1 over [a, b] */
 const ease = (t: number, a: number, b: number): number => {
@@ -91,7 +91,7 @@ export const keyScenePlaying = (): boolean => playing !== null;
 export const keySceneAt = (): number | null => (playing ? playing.held ?? G.time - playing.began : null);
 /** Whether the key is drawn now (for a harness). */
 export const keyShown = (): boolean => playing?.key.node.visible ?? false;
-/** The shot showing now (a dip's old one till its black), or null. */
+/** The shot showing now, or null. */
 export const keySceneShot = (): number | null => playing?.cam.showing ?? null;
 
 const _wrist = new Vec3(), _knuckles = new Vec3(), _joint = new Vec3(), _face = new Vec3(), _fingers = new Vec3();
@@ -127,6 +127,31 @@ function at(p: Playing, [along, side, up]: Local, into: Vec3): Vec3 {
   return into.copy(p.origin).addScaledVector(p.along, along).addScaledVector(p.across, side).setY(up);
 }
 
+/** Hollis also stops to talk among the shelves. Check both ends of each dolly and the path
+ * between them against the library walls, cases and ladder. Keep all shots on one side. */
+function chooseSide(origin: Vec3, along: Vec3, across: Vec3): void {
+  const room = sceneBounds('library');
+  const clearance = (side: number): number => {
+    let space = 0.3;
+    for (const shot of SHOTS) {
+      for (const t of [0, 0.5, 1]) {
+        const forward = shot.from[0] + t * (shot.to[0] - shot.from[0]);
+        const offset = side * (shot.from[1] + t * (shot.to[1] - shot.from[1]));
+        const y = shot.from[2] + t * (shot.to[2] - shot.from[2]);
+        const x = origin.x + along.x * forward + across.x * offset;
+        const z = origin.z + along.z * forward + across.z * offset;
+        space = Math.min(space, x - room.x0, room.x1 - x, z - room.z0, room.z1 - z);
+        for (const o of G.arena.obstacles) {
+          if (!o.moves && o.h > y - 0.15) space = Math.min(space, Math.hypot(o.x - x, o.z - z) - o.r);
+        }
+      }
+    }
+    return space;
+  };
+  const preferred = clearance(1);
+  if (preferred < 0.3 && clearance(-1) > preferred) across.multiplyScalar(-1);
+}
+
 /** Whether the key scene should be played for the hero taking the quest now (once for the player). */
 export const keySceneWanted = (): boolean => !discovered('key') && G.arena?.room === 'library' && playing === null;
 
@@ -142,6 +167,7 @@ export function playKeyScene(): boolean {
   const origin = new Vec3(hollis.at[0], 0, hollis.at[1]);
   const along = new Vec3(stand[0] - origin.x, 0, stand[1] - origin.z).normalize();
   const across = new Vec3(along.z, 0, -along.x);
+  chooseSide(origin, along, across);
   const key = buildKeyProp();
   G.scene.add(key.node);
   hero.seize(KEY_SCENE.for + 1);
@@ -209,7 +235,7 @@ function poseAt(t: number, look: Vec3 | null, dt: number): PoseNow {
 function keyAt(p: Playing, t: number, yaw: { v: number }, glow: { v: number }): Vec3 | null {
   if (t < KEY_AT.shows || t >= KEY_AT.goes[1]) return null;
   glow.v = Math.min(ease(t, KEY_AT.shows, KEY_AT.glows + 0.6), 1 - ease(t, KEY_AT.goes[0], KEY_AT.goes[1]));
-  const spin = (t - KEY_AT.shows) * 0.9;
+  const spin = (Math.min(t, KEY_AT.drifts[0]) - KEY_AT.shows) * 0.9;
   yaw.v = spin;
   if (t < KEY_AT.rises[0]) {
     at(p, KEY_FROM, _key);
@@ -226,7 +252,7 @@ function keyAt(p: Playing, t: number, yaw: { v: number }, glow: { v: number }): 
   palmOf(G.player, _palm);
   const u = ease(t, KEY_AT.drifts[0], KEY_AT.drifts[1]);
   _key.copy(_b).lerp(_palm, u);
-  _key.y += Math.sin(t * 2.1) * 0.015 * (1 - u);
+  _key.y += Math.sin(t * 2.1) * 0.015 * (1 - u) + 0.08 * Math.sin(Math.PI * u);
   const way = palmYawNow(), turn = Math.atan2(Math.sin(way - spin), Math.cos(way - spin));
   yaw.v = spin + turn * u;
   return _key;
@@ -267,7 +293,7 @@ function showLine(p: Playing, t: number): string | null {
 
 /** The key's field: motes round it in a ring while it shows. */
 function field(key: Vec3, t: number, dt: number): void {
-  const count = Math.min(5, Math.round(26 * dt + Math.random() * 0.5));
+  const count = Math.min(5, Math.round(15 * dt + Math.random() * 0.5));
   for (let n = 0; n < count; n++) {
     const a = t * 1.3 * Math.PI * 2 + Math.random() * Math.PI * 2, r = 0.16 * (0.8 + Math.random() * 0.4);
     particles.glow.spawn({
@@ -286,17 +312,17 @@ function moments(p: Playing, t: number, key: Vec3 | null): void {
   };
   // (a soft warm fill between the camera and what it looks at, so the library's shots aren't dim)
   once('fill', 0, () => {
-    p.lights.push(flash({ color: 0xffe2b8, intensity: 5, distance: 9, life: 1, hold: KEY_SCENE.for,
+    p.lights.push(flash({ color: 0xffe2b8, intensity: 2.1, distance: 6, life: 1, hold: KEY_SCENE.for,
       follow: () => _fill.copy(p.staged.pos).lerp(p.staged.look, 0.5).setY(Math.max(p.staged.pos.y, 1.6) + 0.5) }));
   });
   once('keyLight', KEY_AT.shows, () => {
-    p.lights.push(flash({ color: 0xbfefff, intensity: 3.2, distance: 3.5, life: 0.4, hold: KEY_AT.goes[1] - KEY_AT.shows,
-      follow: () => _keyLight.copy(key ?? p.look).setY((key ?? p.look).y + 0.1) }));
+    p.lights.push(flash({ color: 0xbfefff, intensity: 0.15, distance: 1.5, life: 0.4, hold: KEY_AT.goes[1] - KEY_AT.shows,
+      follow: () => _keyLight.copy(key ?? p.look).setY((key ?? p.look).y + 0.38) }));
   });
   once('rise', KEY_AT.shows, () => trialSceneSounds.keyRise());
   once('settle', KEY_AT.drifts[1] - 0.4, () => trialSceneSounds.keySettle());
   once('away', KEY_AT.goes[1] - 0.2, () => {
-    if (key) burst(key, { count: 36, color: 0xbfefff, intensity: 3, speed: 1.4, up: 0.8, life: 0.9, size: 0.06, gravity: -0.2 });
+    if (key) burst(key, { count: 14, color: 0xbfefff, intensity: 1.2, speed: 1.4, up: 0.8, life: 0.9, size: 0.06, gravity: -0.2 });
   });
 }
 const _fill = new Vec3(), _keyLight = new Vec3();

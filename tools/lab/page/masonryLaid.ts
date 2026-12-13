@@ -422,6 +422,8 @@ export async function masonryLaid(lab: Lab, options: MasonryOptions): Promise<Re
   const face = portalKit.PORTAL.z;
   moments.push(await shot(lab, 'masonry-portal', new Vec3(0, 2.6, face - 7.5), new Vec3(0, 2.9, face),
     'the tunnel portal from the chamber'));
+  moments.push(await shot(lab, 'masonry-crown', new Vec3(0, 0.9, face - 3.5), new Vec3(0, 4.25, face),
+    'looking up through the portal at the crown and the tunnel roof'));
   moments.push(await shot(lab, 'masonry-portal-close', new Vec3(-1.4, 1.9, face - 3.2), new Vec3(-0.2, 3.6, face),
     'the arch close up, from where Kenneth stood'));
   moments.push(await shot(lab, 'masonry-portal-side', new Vec3(3.6, 1.6, face - 2.4), new Vec3(1.8, 3.4, face),

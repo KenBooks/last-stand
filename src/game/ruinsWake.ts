@@ -25,9 +25,10 @@
 // partner's hero, and wakes its ruins for the visit (`openRuinsForPage`: its own hero's quest is his own).
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
+import { on } from '../events';
 import { CRACK, CRACK_OUT, RUINS_KEY } from '../data/trials';
 import { RUINS_WAIT, WAKE_MUSIC, type TrackId } from '../data/music';
-import { VILLAGE_OBJECTS } from '../data/village';
+import { inHall, VILLAGE_OBJECTS } from '../data/village';
 import { CHAMBER } from '../data/trials';
 import { liftScene, type Shot } from '../core/renderer';
 import { heldLook } from './shotsHeld';
@@ -288,7 +289,7 @@ function stage(w: Waking, k: number, t: number, dt: number): void {
   if (s.track === 'key' && w.done.has('hung')) w.staged.look.copy(_key);
   heldLook(w.staged.pos, w.staged.look);
   w.staged.fov = s.fov;
-  // (the camera follows the shot on its springs, a far cut through a dip to black: sceneCamera.ts; a harness's held
+  // (the camera follows the shot on its springs, cutting directly to each new shot: sceneCamera.ts; a harness's held
   // clock puts it on at once)
   if (w.held !== null) w.cam.put(k, w.staged.pos, w.staged.look, w.staged.fov);
   else w.cam.follow(k, w.staged.pos, w.staged.look, w.staged.fov, dt);
@@ -559,7 +560,7 @@ function moments(w: Waking, t: number, dt: number): void {
   // `KEY_LIGHT_OFF` m off it toward the camera, so its metal is lit from where it's seen: at its middle it lit the
   // key from inside, its faces to the eye dark)
   once('keyLight', KEY.shown, () => {
-    w.lights.push(flash({ color: 0xffd9a0, intensity: 1.1, distance: 3, life: 0.4, hold: KEY.gone.at - KEY.shown,
+    w.lights.push(flash({ color: 0xffd9a0, intensity: 0.45, distance: 2, life: 0.4, hold: KEY.gone.at - KEY.shown,
       follow: () => keyLightAt(_keyWorld) }));
   });
   once('lockLight', WHEN.seal[0], () => {
@@ -676,15 +677,25 @@ RUINS_WAKE.isOpen = ruinsShown;
 
 /** the stair's object, its name and verb as data has them, put back once the key has turned */
 const crack = VILLAGE_OBJECTS.find((o) => o.id === 'crack');
-const plain = crack && { name: crack.name, verb: crack.verb };
-/** The stair's object named for the key while it's in his hand and the door shut ("Unlock with the Sunken Key"). */
+const plain = crack && { name: crack.name, verb: crack.verb, at: crack.at, stand: crack.stand, reach: crack.reach, label: crack.label };
+const door = world(0, 0, STAIR_BACK), landing = world(0, 0, STAIR_BACK + 1);
+const portal = { at: [door.x, door.z] as [number, number], stand: [landing.x, landing.z] as [number, number], reach: 1.55, label: 1.96 };
+on('trialsChanged', labelDoor);
+/** The stair's object named for the key while it's in his hand and the door shut. */
 function labelDoor(): void {
   if (!crack || !plain) return;
   // (sealed it's a door to try, not a stair to go down: its line then sends him to Hollis)
   // (shown awake, discovered with another hero, and shut to this one: the way down, its use saying why)
   const shut = !ruinsOpen(), keyed = shut && hasRuinsKey(), seen = shut && !keyed && discovered('ruins');
+  // Move the actual interaction, including its click target and walk destination, with the prompt.
+  const where = ruinsShown() ? portal : plain;
+  crack.at = where.at;
+  crack.stand = where.stand;
+  crack.reach = where.reach;
+  crack.label = where.label;
   crack.name = seen ? RUINS_KEY.way : shut ? RUINS_KEY.door : plain.name;
   crack.verb = keyed ? RUINS_KEY.verb : shut && !seen ? RUINS_KEY.tryIt : plain.verb;
+  crack.verbOnly = keyed;
 }
 
 // (the key turned in the door by this game's hero: opened for good, the party told, the cutscene begun, once for the
@@ -707,7 +718,8 @@ onMessages(['ruinsWoke'], (_m, _from, by) => {
   const wasOpen = ruinsOpen();
   openRuinsForPage();
   const p = G.player, at = world(0, 0, 0);
-  if (wasOpen || !by || waking || p.seized || Math.hypot(p.pos.x - at.x, p.pos.z - at.z) > PARTY_NEAR) return;
+  if (wasOpen || !by || waking || p.seized || G.arena.hallShown || inHall(p.pos.x, p.pos.z)
+    || Math.hypot(p.pos.x - at.x, p.pos.z - at.z) > PARTY_NEAR) return;
   // (seen once by this player, as his own waking: never again for him)
   if (discovered('ruins')) return;
   discover('ruins');
@@ -726,6 +738,10 @@ function fromStair(): number | null {
 function waitingNow(): boolean {
   const away = fromStair();
   if (RUINS_WAIT_AT.off || waking || !ruinsShown() || away === null) return (waiting = false);
+  // The plinths are only seven metres from the stair through the back wall. Keep the
+  // track ready for the path outside, but clear the distance latch inside both halls.
+  const { x, z } = G.player.pos;
+  if (G.arena.hallShown || inHall(x, z)) return (waiting = false);
   if (away <= RUINS_WAIT_AT.near) waiting = true;
   else if (away > RUINS_WAIT_AT.leave) waiting = false;
   return waiting;

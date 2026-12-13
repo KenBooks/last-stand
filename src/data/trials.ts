@@ -80,7 +80,7 @@ export const RUINS_KEY = {
   name: 'Sunken Key',
   line: 'An old key of dark bronze, cold in the hand. Its bit is cut in the shape of a rune that glows when it nears the sunken door.',
   /** the door's prompt to a hero with the key (held, as a door's is) */
-  verb: 'Unlock with the Sunken Key',
+  verb: 'Unlock with Sunken Key',
   /** the door's prompt to a hero without it */
   tryIt: 'Try',
   door: 'Sunken Door',
@@ -95,6 +95,10 @@ export const RUINS_KEY = {
   /** the door's say to a hero who hasn't reached the wave yet */
   notYet: (wave: number): string => `First beat wave ${wave} on a battleground`,
 } as const;
+
+/** Floor crystal clusters in build order, and the order in which their lights catch from the camera's side. */
+export const RIM_CRYSTALS = [-1.62, -0.92, 1.4, 2.45] as const;
+export const RIM_ORDER = [2, 3, 0, 1] as const;
 
 /** The stone chamber: its name, the light of its stone and what its stone says when used. */
 export const CHAMBER = {
@@ -115,17 +119,17 @@ export const TRIALS: Record<string, TrialOf> = {
   mage: {
     title: 'The Trial of the Kindled Mind',
     guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'The stone hums with the arcane. A mage who outlasts its guardians will carry out a working none of the schools teach.',
+    says: 'Pull enemies into a black hole and swallow the closest ones.',
   },
   ranger: {
     title: 'The Trial of the Patient Eye',
     guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'The stone is cold and still as a held breath. A ranger who brings its guardians down will learn a shot no bowyer can teach.',
+    says: 'Leap above the fight and fire arrows that seek enemy heads.',
   },
   warrior: {
     title: 'The Trial of the Unbroken Line',
     guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'The stone rings like struck iron. A warrior who stands against its guardians to the last will take up a feat of arms all his own.',
+    says: 'Become a giant whose footsteps knock enemies back.',
   },
 };
 /** a class with no trial of its own written yet */

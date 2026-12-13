@@ -1463,7 +1463,7 @@ function syncLabels(): void {
   for (const o of OBJECTS) {
     const l = labels.get(o.id)!;
     // (a house's door says which house: from play, "the prompt should say the house's name")
-    const verb = o.use === 'enter' ? `${o.verb}: ${o.name}` : o.verb;
+    const verb = o.use === 'enter' && !o.verbOnly ? `${o.verb}: ${o.name}` : o.verb;
     const holds = o === near && usedByHolding(o);
     const fill = holds ? Math.round((heldOn === o ? holdShare() : 0) * HOLD_STEPS) / HOLD_STEPS : -1;
     const says = o === near ? `${verb}|${fill}` : o.name;

@@ -73,7 +73,7 @@ function subjectOf(sees: string | undefined): ShotSubject | null {
 export type ChamberWakeCanary =
   'asleep' | 'beam' | 'smooth' | 'look' | 'dance' | 'head' | 'frame' | 'stow' | 'home' | 'spin' | 'turns';
 /** What `lab chamberwake` is asked. */
-export interface ChamberWakeOptions { canary: ChamberWakeCanary | null }
+export interface ChamberWakeOptions { rim?: boolean; canary: ChamberWakeCanary | null }
 
 /** the song's hit (s): its onset as `npm run music -- onsets` measures it, which the beam must strike on */
 const SONG_HIT = 34.011;
@@ -489,6 +489,27 @@ export async function chamberWake(lab: Lab, options: ChamberWakeOptions): Promis
   if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   await intoChamber(lab);
   await lab.step(SETTLE);
+  if (options.rim) {
+    await lab.reduceMotion(false);
+    const turns = await headTurns(lab, holdChamberWake, 9.5, 14.6);
+    lines.push(turnsSaid(turns));
+    problems.push(...turnsWrong(turns));
+    for (const t of [12.5, 18.7, 19.7, 21.4]) {
+      holdChamberWake(t);
+      await lab.step(SHOT_SETTLE);
+      const gaze = lookRead(chamberWakeShown()?.lookAt ?? null);
+      const crystal = meshes('floor crystals').find((m) => m.name === 'floor crystals');
+      const glow = (crystal?.material as { emissiveIntensity?: number })?.emissiveIntensity;
+      lines.push(`${t} s, crystal emission ${glow?.toFixed(2)}, ${lookSaid(gaze)}`);
+      if (t === 12.5 && (!gaze || !turnsToward(gaze))) problems.push('looking away from the rising tower');
+      if (glow === undefined || (t === 18.7 && glow > 0.05) || (t === 21.4 && glow < 0.8)) {
+        problems.push(`rim crystals at ${t} s, emission ${glow}`);
+      }
+      moments.push(await lab.screen(`rim-${t}`, [lines[lines.length - 1]]));
+    }
+    holdChamberWake(null);
+    return { text: lines.join('\n'), problems, moments };
+  }
   if (MOTION.some((canary) => canary === options.canary)) return motionCanary(lab, options.canary as MotionCanary);
   // --- asleep ---
   const isAwake = CHAMBER_WAKE.isAwake;

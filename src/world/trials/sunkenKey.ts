@@ -11,6 +11,9 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { Outline } from '../../engine/api/shapes/path.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 
+/** Keep the bronze visible beneath the glow both in the library and at the stair. */
+export const KEY_GLOW = { halo: 0.08, base: 0.1, runes: 0.32 };
+
 /** its sizes (m): its length, its bow's ring (its middle's reach and its tube's), where its shaft starts (inside the
  *  ring's tube, so they join), the trefoil's lobes (their reach from the bow's middle, their ring's and tube's), the
  *  bit's thickness and the teeth's depths under the shaft's middle */
@@ -87,6 +90,6 @@ export function keyRunes(): Geometry {
  *  the ruins' night. */
 export function keyMetal(): LitMaterial {
   return new LitMaterial({
-    color: 0xb58d48, metalness: 0.82, roughness: 0.4, emissive: 0x2a1a08, emissiveIntensity: 1,
+    color: 0xb58d48, metalness: 0.82, roughness: 0.52, emissive: 0x2a1a08, emissiveIntensity: 1,
   });
 }

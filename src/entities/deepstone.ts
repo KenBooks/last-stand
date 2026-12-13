@@ -35,6 +35,8 @@
 // gauntlet through an arc warned on the floor (`slash`); further off it tears a stone from the floor and throws it at
 // where he stands, its landing ringed while it flies (`hurl`).
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
+import { mergeGeometries } from '../engine/api/geometry/index.ts';
+import { slashMesh } from '../combat/skills/slash';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
 import { SENTINEL } from '../data/foes/sentinel';
@@ -133,9 +135,9 @@ export function deepstoneAI(e: Enemy): void {
 }
 
 function swipe(e: Enemy): void {
-  const f = e.facing, at = W.swipe.reach * 0.55;
-  telegraphed(e, 'swipe', () => fx('deepstoneSwipe', e.id, e.pos.x, e.pos.z, e.facing, e.damage),
-    { x: e.pos.x + Math.sin(f) * at, z: e.pos.z + Math.cos(f) * at, radius: W.swipe.reach * 0.6, color: DEEPSTONE_LIGHT });
+  const { x, z } = e.pos, way = e.facing;
+  fx('sentinelSlashWarn', e.id, x, z, way, telegraphTime(e, 'swipe') * telegraphShare(e, 'swipe')!);
+  telegraphed(e, 'swipe', () => fx('deepstoneSwipe', e.id, x, z, way, e.damage));
 }
 
 /** Its smite: the spot `smite.ahead` m before it, warned by runes and a ring there, its fists brought down on it. */
@@ -361,90 +363,87 @@ export function guardianWakeAt(id: number, x: number, z: number): void {
   });
 }
 
-/** its swipe's blade of light: eight slices of a flat ring round it, lit one after another through the swing */
-const SWIPE_SLICES = 8;
-let swipeSlices: ReturnType<typeof shapes.ring>[] | null = null;
-function swipeShape(): ReturnType<typeof shapes.ring>[] {
-  if (swipeSlices) return swipeSlices;
-  const arc = W.swipe.arc * 2, each = arc / SWIPE_SLICES, out = [];
-  for (let i = 0; i < SWIPE_SLICES; i++) {
-    // (round -y, which laid flat is +z, the way it faces, from its right: round +y the blade was drawn behind it,
-    // its sparks and its hit before it, round 18)
-    const from = -Math.PI / 2 - W.swipe.arc + i * each;
-    out.push(shapes.ring(0.45, 1, 6, 1, from, each * 1.05).rotateX(-Math.PI / 2));
-  }
-  return (swipeSlices = out);
-}
-
 /** Its swipe from (x, z) facing `facing`: a blade of cold light sweeping round before it from its right to its left at
  *  its gauntlet's height, sparks along its edge, this game's hero struck within its reach and arc. */
 export function swipeAt(id: number, x: number, z: number, facing: number, damage: number): void {
   const foe = foeById(id), p = G.player, s = W.swipe;
-  bladeAt(x, z, facing, s.reach, (foe?.height ?? 5.87) * 0.32, 'deepstone swipe');
+  bladeAt(x, z, facing, s, (foe?.height ?? 5.87) * 0.32, 'deepstone swipe');
   if (!p.active) return;
   const dx = p.pos.x - x, dz = p.pos.z - z;
   if (Math.hypot(dx, dz) > s.reach + p.radius || angleOff(Math.atan2(dx, dz), facing) > s.arc) return;
   hurtPlayer(p, damage * s.hurt, 'physical', new Vec3(x, 0, z), { foe, attack: 'swipe' });
 }
 
-/** A blade of cold light swept round before (x, z) along `facing` from its right to its left, `reach` m out at
- *  `high` m, sparks along its edge: the Guardian's swipe and a Sentinel's slash draw it alike (its arc the swipe's). */
-function bladeAt(x: number, z: number, facing: number, reach: number, high: number, name: string): void {
-  const s = { reach, arc: W.swipe.arc };
+/** A diagonal cut across the warned fan. The edge, the wake inside it and the thinner trailing thread
+ *  share the warrior's sweeping arc shader. Tilt in the guardian's frame so sparks follow the cut at any heading. */
+function bladeAt(x: number, z: number, facing: number, { reach, arc }: { reach: number; arc: number }, high: number, name: string): void {
   sfx.swing();
-  groundFlash({ x: x + Math.sin(facing) * s.reach * 0.55, z: z + Math.cos(facing) * s.reach * 0.55 },
-    { color: DEEPSTONE_LIGHT, intensity: 1.2, radius: s.reach * 0.7, life: 0.3 });
+  groundFlash({ x: x + Math.sin(facing) * reach * 0.55, z: z + Math.cos(facing) * reach * 0.55 },
+    { color: DEEPSTONE_LIGHT, intensity: 1.2, radius: reach * 0.7, life: 0.3 });
   const holder = new Node();
   holder.name = name;
   holder.position.set(x, high, z);
-  holder.rotation.set(0.12, facing, 0);
-  holder.scale.setScalar(s.reach);
-  const mats = swipeShape().map(() => additive(DEEPSTONE_LIGHT, 2.2, 0));
-  swipeShape().forEach((g, i) => holder.add(new Mesh(g, mats[i])));
+  holder.rotation.y = facing;
+  holder.scale.setScalar(reach);
+  const slope = 0.16;
+  function ribbon(inner: number, radius: number, lift: number, color: number, strength: number, lag: number) {
+    const blade = slashMesh(arc * 2, inner, color);
+    const p = blade.mesh.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, lift - slope * p.getX(i) * radius);
+    blade.mesh.scale.set(radius, 1, radius);
+    const u = blade.mat.uniforms;
+    u.uTrail.value = 2.2;
+    u.uProg.value = 0;
+    holder.add(blade.mesh);
+    return { u, strength, lag, dispose: blade.dispose };
+  }
+  const blades = [
+    ribbon(0.38, 1, 0, 0x279aff, 0.8, 0),
+    ribbon(0.91, 1, 0, 0xbaffff, 1.45, 0),
+    ribbon(0.94, 0.87, 0.055, DEEPSTONE_LIGHT, 0.85, 0.09),
+  ];
   G.scene.add(holder);
-  const sweep = 0.16, fade = 0.3;
+  const sweep = 0.16, fade = 0.3, sparks = 16;
   let t = 0, sparked = 0;
   addEffect({
     update(dt: number) {
       t += dt;
-      mats.forEach((m, i) => {
-        const lit = (i + 1) / SWIPE_SLICES * sweep;
-        m.opacity = t < lit ? 0 : Math.max(0, 1 - (t - lit) / fade) * 0.85;
-      });
-      // (sparks thrown off the blade's edge as it passes)
-      const reached = Math.min(SWIPE_SLICES, Math.floor((t / sweep) * SWIPE_SLICES));
+      const progress = t / sweep, tail = Math.max(0, 1 - Math.max(0, t - sweep) / fade);
+      for (const { u, strength, lag } of blades) {
+        u.uProg.value = Math.min(1, progress - lag);
+        u.uFade.value = strength * tail;
+      }
+      const reached = Math.min(sparks, Math.floor(progress * sparks));
       for (; sparked < reached; sparked++) {
-        const a = facing - s.arc + ((sparked + 0.5) / SWIPE_SLICES) * s.arc * 2;
-        burst({ x: x + Math.sin(a) * s.reach, y: holder.position.y, z: z + Math.cos(a) * s.reach },
-          { count: 4, color: 0xd8fbff, intensity: 3, speed: 3, up: 1.5, life: 0.4, size: 0.09 });
+        const local = ((sparked + 0.5) / sparks * 2 - 1) * arc, a = facing + local;
+        burst({ x: x + Math.sin(a) * reach, y: high - Math.sin(local) * reach * slope, z: z + Math.cos(a) * reach },
+          { count: 2, color: sparked % 4 ? 0xd8fbff : DEEPSTONE_GOLD, intensity: 3, speed: 3, up: 1.5, life: 0.4, size: 0.09 });
       }
       return t < sweep + fade;
     },
     dispose() {
       G.scene.remove(holder);
-      for (const m of mats) m.dispose();
+      for (const blade of blades) blade.dispose();
     },
   });
 }
 
-/** an arc's warning on the floor: a fan of the swipe's arc, `ARC_SEGS` steps round, and its rim */
-const ARC_SEGS = 24;
-let arcGeo: { fill: ReturnType<typeof shapes.ring>; rim: ReturnType<typeof shapes.ring> } | null = null;
-function arcShape(): NonNullable<typeof arcGeo> {
-  // (round -y, which laid flat is +z, the way it faces: round +y it lay behind it)
-  const from = -Math.PI / 2 - W.swipe.arc, wide = W.swipe.arc * 2;
-  return (arcGeo ??= {
-    fill: shapes.ring(0.12, 1, ARC_SEGS, 1, from, wide).rotateX(-Math.PI / 2),
-    rim: shapes.ring(0.95, 1, ARC_SEGS, 1, from, wide).rotateX(-Math.PI / 2),
-  });
+/** The fixed border shows the whole danger area from the start. The inner fan fills to it at impact. */
+function arcShape(arc: number) {
+  const band = (inner: number, outer: number, start = -arc, span = arc * 2, steps = 48) =>
+    shapes.ring(inner, outer, steps, 1, start - Math.PI / 2, span).rotateX(-Math.PI / 2);
+  const border = [band(0.973, 1), band(0.12, 0.973, -arc, 0.018, 3), band(0.12, 0.973, arc - 0.018, 0.018, 3)];
+  for (let i = -4; i <= 4; i++) border.push(band(i === 0 ? 0.81 : 0.9, 0.973, arc * i / 5 - 0.014, 0.028, 3));
+  return { fill: band(0.12, 1), rim: mergeGeometries(border) };
 }
+const slashFan = arcShape(SENTINEL.slash.arc), swipeFan = arcShape(W.swipe.arc);
 
-/** A Sentinel's slash warned from (x, z) along `facing` over `warn` s: its arc burning onto the floor, its fill
- *  growing out from its feet to its rim as the blow comes, the rim steady and pulsing slowly (well under the flash
- *  rule), exactly as far and as wide as it strikes. */
+
+/** Both guardians commit to the position and direction of this warning. */
 export function slashWarnAt(id: number, x: number, z: number, facing: number, warn: number): void {
-  const foe = foeById(id), S = SENTINEL.slash, shape = arcShape();
-  const fillMat = additive(DEEPSTONE_LIGHT, 0.7, 0.3), rimMat = additive(DEEPSTONE_LIGHT, 1.6, 0.9);
+  const foe = foeById(id), boss = foe?.type === 'deepstone';
+  const S = boss ? W.swipe : SENTINEL.slash, shape = boss ? swipeFan : slashFan;
+  const fillMat = additive(DEEPSTONE_LIGHT, 0.8, 0.34), rimMat = additive(boss ? DEEPSTONE_GOLD : DEEPSTONE_LIGHT, 1.6, 0.9);
   const fill = new Mesh(shape.fill, fillMat), rim = new Mesh(shape.rim, rimMat);
   fill.name = 'guardian slash warning';
   rim.name = 'guardian slash warning';
@@ -459,10 +458,10 @@ export function slashWarnAt(id: number, x: number, z: number, facing: number, wa
   addEffect({
     update(dt: number) {
       t += dt;
-      if (foe && (!foe.alive || foe.action?.name !== 'slash')) return false;
+      if (foe && (!foe.alive || foe.action?.name !== (boss ? 'swipe' : 'slash'))) return false;
       const k = Math.min(1, t / warn);
       fill.scale.setScalar(S.reach * (0.25 + 0.75 * k));
-      rimMat.opacity = 0.75 + 0.2 * Math.sin(t * 8);
+      rimMat.opacity = 0.55 + 0.45 * k;
       return t < warn;
     },
     dispose() {
@@ -477,7 +476,7 @@ export function slashWarnAt(id: number, x: number, z: number, facing: number, wa
  *  reach and arc. */
 export function slashAt(id: number, x: number, z: number, facing: number, damage: number): void {
   const foe = foeById(id), p = G.player, S = SENTINEL.slash, wider = GUARDIAN_HITS.wider;
-  bladeAt(x, z, facing, S.reach, (foe?.height ?? 2.85) * 0.4, 'guardian slash');
+  bladeAt(x, z, facing, S, (foe?.height ?? 2.85) * 0.4, 'guardian slash');
   if (!p.active) return;
   const dx = p.pos.x - x, dz = p.pos.z - z;
   if (Math.hypot(dx, dz) > S.reach * wider + p.radius) return;

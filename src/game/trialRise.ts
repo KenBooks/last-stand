@@ -148,7 +148,7 @@ const veil = (share: number): void => {
   veiled = share;
   darkenFrame(share);
 };
-/** how dark the way itself has the frame (its veil), which its camera keeps under any dip of its own */
+/** how dark the way itself has the frame during the journey */
 let veiled = 0;
 
 /** the page's panels hidden as the way began, and how each stood (to put back) */

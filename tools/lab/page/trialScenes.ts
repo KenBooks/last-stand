@@ -7,9 +7,9 @@
 // forgotten) is handed the key by the talk as before, with no scene; forgotten, it plays again.
 // The victory scene: the trial begun and won; the scene follows the win, its captions (the skill's own line among them),
 // the camera smooth, the Deep's way out reading Ascend, the way back after it; skipped by E held it ends and the way
-// back begins. Each is pictured at its shots. `--canary` snaps the cuts as before round 28: both must be caught.
+// back begins. Each is pictured at its shots. `--canary` leaves the cuts unmarked: both must be caught.
 import type { Lab, Pictured, Report } from './lab';
-import { cameraFrames, cameraMotion, cameraSaid, cameraWrong, type CameraMotion } from './cutsceneCamera';
+import { cameraCanary, cameraFrames, cameraMotion, cameraSaid, cameraWrong, type CameraMotion } from './cutsceneCamera';
 import { holdToSkip } from './sceneSkip';
 import { backInChamber, begun, hiddenNow, intoChamber, kept, type Seen } from './trialFight';
 import { toVillage } from './village';
@@ -19,7 +19,6 @@ import { villageObject } from '../../../src/game/village';
 import { intoRoomNow, leaveRoom } from '../../../src/game/rooms';
 import { acceptTrials, trialsOf } from '../../../src/game/trialsQuest';
 import { discovered, forgetDiscovered } from '../../../src/game/discovered';
-import { SCENE_CAMERA } from '../../../src/game/sceneCamera';
 import { KEY_SCENE, holdKeyScene, keyScenePlaying, keyShown, CAPTIONS as KEY_CAPTIONS } from '../../../src/game/keyScene';
 import { VICTORY, holdVictory, victoryCaptions, victoryPlaying } from '../../../src/game/victoryScene';
 import { winTrialNow, trialUnderway } from '../../../src/game/trialFight';
@@ -126,7 +125,7 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   if (stall) { lines.push(`canary: a ${STALL} ms stall ${play.slowest > FRAME_MOST ? 'seen' : 'missed'} (${play.slowest.toFixed(0)} ms)`); if (play.slowest <= FRAME_MOST) problems.push('canary: the key scene\'s stall went unseen'); await holdToSkip(lab, keyScenePlaying); await lab.step(150); return; }
   lines.push(`key scene: ${play.seconds.toFixed(1)} s; ${cameraSaid(play.motion)}`);
   const wrong = cameraWrong('key scene', play.motion);
-  if (canary) { seen.lines.push(`canary: snapped cuts ${wrong.length ? `caught (${wrong.length})` : 'missed'}`); if (!wrong.length) problems.push('canary: the key scene\'s snapped cuts went unseen'); return; }
+  if (canary) { seen.lines.push(`canary: unmarked cuts ${wrong.length ? `caught (${wrong.length})` : 'missed'}`); if (!wrong.length) problems.push('canary: the key scene\'s unmarked cuts went unseen'); return; }
   problems.push(...wrong);
   play.late = PIPELINES.late - lateBefore;
   lines.push(frameLine('key', play, problems));
@@ -204,7 +203,7 @@ async function victory(lab: Lab, seen: Seen, canary: boolean, stall: boolean): P
   if (stall) { lines.push(`canary: a ${STALL} ms stall ${play.slowest > FRAME_MOST ? 'seen' : 'missed'} (${play.slowest.toFixed(0)} ms)`); if (play.slowest <= FRAME_MOST) problems.push('canary: the victory scene\'s stall went unseen'); return; }
   lines.push(`victory scene: ${play.seconds.toFixed(1)} s from its start; ${cameraSaid(play.motion)}`);
   const wrong = cameraWrong('victory scene', play.motion);
-  if (canary) { lines.push(`canary: snapped cuts ${wrong.length ? `caught (${wrong.length})` : 'missed'}`); if (!wrong.length) problems.push('canary: the victory scene\'s snapped cuts went unseen'); return; }
+  if (canary) { lines.push(`canary: unmarked cuts ${wrong.length ? `caught (${wrong.length})` : 'missed'}`); if (!wrong.length) problems.push('canary: the victory scene\'s unmarked cuts went unseen'); return; }
   problems.push(...wrong);
   play.late = PIPELINES.late - lateBefore;
   lines.push(frameLine('victory', play, problems));
@@ -309,7 +308,7 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
   if (!G.arena.rooms?.trials || !G.arena.rooms?.library) return { text: 'no trials room built', problems: ['no trials room built'] };
   await lab.reduceMotion(false);
   const seen: Seen = { lines: [], problems: [], moments: [] as Pictured[] };
-  SCENE_CAMERA.snap = options.canary;
+  cameraCanary.unmarked = options.canary;
   try {
     if (options.film) {
       await film(lab, seen);
@@ -319,7 +318,7 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
     await victory(lab, seen, options.canary, options.stall);
     if (!options.canary && !options.stall) await seeds(lab, seen);
   } finally {
-    SCENE_CAMERA.snap = false;
+    cameraCanary.unmarked = false;
   }
   return { text: seen.lines.join('\n'), problems: seen.problems, moments: seen.moments };
 }

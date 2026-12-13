@@ -17,6 +17,7 @@ import { CRACK } from '../../../src/data/trials';
 import { CAVE, RUINS_WAIT, type TrackId } from '../../../src/data/music';
 import { musicShown } from '../../../src/core/music';
 import { CAVE_FADE } from '../../../src/game/caveMusic';
+import { HALL, TERRACE } from '../../../src/data/village';
 import { holdWake, ruinsWaiting, RUINS_WAIT_AT } from '../../../src/game/ruinsWake';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { villageObject } from '../../../src/game/village';
@@ -153,6 +154,17 @@ async function waitingAfterWaking(lab: Lab, lines: string[], problems: string[])
   if (held.stopped || held.lowest < CAME_IN) problems.push('the waiting song went or began again as the quest moved on');
 }
 
+/** The hero dais is well inside the waiting song's radius but on the other side of the hall wall. */
+async function hallQuiet(lab: Lab, lines: string[], problems: string[]): Promise<void> {
+  await stand(lab, [TERRACE.x - 0.9, HALL.plinthZ + 1.2], Math.PI);
+  await lab.step(FADED);
+  const level = levelOf(RUINS_WAIT);
+  lines.push(`by the hero plinths, ruins music at ${level.toFixed(2)}, waiting ${ruinsWaiting()}`);
+  if (level > 0.01 || ruinsWaiting()) problems.push('ruins music inside the Hall of Heroes');
+  await atStair(lab);
+  if (await waitingCameIn(lab) < 0) problems.push('the waiting song never returned at the stair');
+}
+
 /** As he goes down: the frames till the waiting song is gone, and a village tune heard on the way, into `problems`. */
 function goneSaid(way: string, goneAt: number, between: string | null, problems: string[]): string {
   if (between) problems.push(`${way}: a village tune heard on the way down: ${between}`);
@@ -233,6 +245,7 @@ export async function caveMusicPaths(lab: Lab, options: CaveMusicOptions): Promi
   RUINS_WAIT_AT.off = options.canary;
   try {
     await waitingAfterWaking(lab, lines, problems);
+    if (!options.canary) await hallQuiet(lab, lines, problems);
     lines.push(await downTheStair(lab, 'open', 'the first way down', problems));
     lines.push(await downTheStair(lab, 'awake', 'down with the door already open', problems));
     lines.push(await downByGo(lab, problems));

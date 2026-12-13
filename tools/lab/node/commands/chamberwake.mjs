@@ -7,7 +7,7 @@ const CANARIES = ['asleep', 'beam', 'smooth', 'look', 'dance', 'head', 'frame', 
 
 /** `lab chamberwake`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the Stone Chamber asleep till his first way down, then woken to its song (round 21): asleep, the shards '
+  summary: '`--rim` checks the turn toward the tower and the crystal lights alone. Otherwise, the Stone Chamber asleep till his first way down, then woken to its song (round 21): asleep, the shards '
     + 'lying on the altar, the Wardens and towers under the water, no fall, seam, beam or cleft; the beam\'s first '
     + 'frame within one frame of the song\'s hit (34.011 s, stepped a frame at a time); every shot held at its middle '
     + 'and pictured, its shot the one the list says, none past 5 s, the hero posed; the still cut; walked to the '
@@ -31,12 +31,13 @@ export default {
     + 'as it did before the cap: each must be caught',
   help: 'the chamber asleep, the beam on the song\'s hit, its waking shot by shot, the chamber awake and its tricks',
   options: {
+    rim: { kind: 'switch', help: 'only the tower head turn and the rim crystals lighting from dark' },
     canary: { kind: 'choice', choices: CANARIES, usage: CANARIES.join('|'), help: 'a fault that must be caught' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
     const canary = options.canary ?? null;
-    return side.command('chamberWake', { canary });
+    return side.command('chamberWake', { canary, rim: Boolean(options.rim) });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('chamberwake'), session.browser);

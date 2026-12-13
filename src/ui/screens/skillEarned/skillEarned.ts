@@ -66,18 +66,17 @@ export function openSkillEarned(got: Earned): void {
   icon.dataset.color = got.def.icon.color;
   icon.querySelector<HTMLElement>('i')!.style.backgroundImage = art ? `url('${art}')` : '';
   write(card, '.se-name', got.def.name);
+  write(card, '.se-stats', `${got.def.cost} Energy   ·   ${got.def.cooldown}s cooldown`);
   write(card, '.se-desc', got.def.desc);
   const key = KEY_WORDS[got.key][touch ? 1 : 0];
   const was = got.displaced && got.displaced.impl !== got.def.impl ? got.displaced.name : null;
-  write(card, '.se-bar', was ? `On your skill bar now: ${key}, in place of ${was}.` : `On your skill bar now: ${key}.`);
-  write(card, '.se-kept', was ? `${was} is still yours, in your skill book: put it back whenever you like.`
-    : 'It stays yours for this hero, in your skill book.');
-  write(card, '.se-how', touch
-    ? 'Tap the Bag button to open your inventory. Tap a key on its skill bar, then tap the skill you want on it from your skill book.'
-    : 'Press I to open your inventory: your skill bar stands at its foot. Click a key on it, then a skill from the book that opens over it, or drag a skill onto a key.');
-  write(card, '.se-how2', touch
-    ? 'Change them in the village, or between waves with the inventory open.'
-    : 'Right-click a key to clear it. Change them in the village, or between waves with the inventory open.');
+  write(card, '.se-bar', `Equipped on ${key}${was ? `  ·  Replaces ${was}` : ''}`);
+  write(card, '.se-kept', was ? `${was} is still in your skill book.` : 'This hero keeps the skill permanently.');
+  write(card, '.se-how', touch ? '1. Tap Bag to open your inventory.' : '1. Press I to open your inventory.');
+  write(card, '.se-pick', touch
+    ? '2. Tap a slot on the skill bar, then tap a skill in the book.'
+    : '2. Click a slot on the skill bar, then choose a skill from the book. Right-click a slot to clear it.');
+  write(card, '.se-how2', 'You can change skills in the village or between waves.');
   card.querySelector('.se-one')!.classList.remove('hidden');
   card.querySelector('.se-two')!.classList.add('hidden');
   card.classList.remove('hidden');

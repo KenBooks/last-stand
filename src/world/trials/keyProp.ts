@@ -5,7 +5,7 @@
 import { Mesh, Node, Vec3, type UnlitMaterial } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { CHAMBER } from '../../data/trials';
-import { KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
+import { KEY_GLOW, KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
 import { coldGlow, haloPicture } from './stairWake';
 
 /** A key's node and what it glows with. */
@@ -36,8 +36,8 @@ const _eye = new Vec3();
 export function placeKey(k: KeyProp, at: Vec3, yaw: number, roll: number, glow: number, eye: Vec3 | null): void {
   k.node.position.copy(at);
   k.node.rotation.set(roll, yaw, 0, 'YXZ');
-  k.runes.opacity = 0.2 + 0.6 * glow;
-  k.haloMaterial.opacity = 0.3 * glow;
+  k.runes.opacity = KEY_GLOW.base + KEY_GLOW.runes * glow;
+  k.haloMaterial.opacity = KEY_GLOW.halo * glow;
   k.node.updateMatrix();
   if (eye) k.halo.lookAt(_eye.copy(eye));
   k.halo.updateMatrix();

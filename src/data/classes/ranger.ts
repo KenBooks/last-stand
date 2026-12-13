@@ -63,7 +63,7 @@ const ranger: ClassDef = {
     },
     {
       key: '3', impl: 'moonleap', name: 'Moonleap',
-      desc: 'Hold to choose where to land, up to 22 metres away; let go to spring into a long, slow leap there, 4 seconds in the air as though the moon pulled at you. Only you are slowed: the fight goes on beneath you, and your bow draws twice as fast. Up to 6 Nockshots loosed at a foe while you float become moon arrows that seek its head: a headshot, always a critical hit (a boss takes a sharper chance of one instead). Foes\' blows and slams miss you up there, but bolts still reach you. You land only where you could stand.',
+      desc: 'Hold to aim and release to leap up to 22 metres. For 4 seconds, draw twice as fast and dodge melee attacks and slams. Projectiles can still hit you. Up to 6 aimed Nockshots seek heads for guaranteed critical hits. Against bosses, they increase your critical chance instead.',
       // (Kenneth's: "a very long superhero style jump in slow mo... in that time you have time to hit enemies, while the
       // arrow helps aim on its own for headshots". Listed before Snarebloom, which stays key 3's default: a class's
       // defaults take the last skill listed for a key. 6 arrows: a Nockshot drawn to full and reloaded twice as fast

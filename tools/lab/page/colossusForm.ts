@@ -161,7 +161,8 @@ async function shoot(lab: Lab, options: ColossusFormOptions, moments: Pictured[]
 
 /** In and out of the form in the third view: its growth, what it changes, its steps and slams, and its end. */
 async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, moments: Pictured[]): Promise<string[]> {
-  await lab.setup({ ...options.fixture, view: options.fixture.view ?? 'third' });
+  // Leave room for the full-length front view between the warrior and the arena wall.
+  await lab.setup({ at: [12, 16], ...options.fixture, view: options.fixture.view ?? 'third' });
   const hero = lab.player;
   const foe = await boundFoe(lab, hero);
   // (the old bound: every warrior's hits held to the slams', in the form or not)
@@ -187,6 +188,10 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   // (the camera's boom eased out after him)
   await lab.step(45);
   await shoot(lab, options, moments, 'grown: third person', [`${grown.toFixed(2)} times his size`]);
+  if (options.pictures) {
+    moments.push(lab.picture('grown armour', ['front', 'left', 'back'], ['the whole form'], { focus: 'hips', distance: 9.4 }));
+    moments.push(lab.picture('grown helm', ['front', 'leftHigh'], ['the visor and shoulders'], { focus: 'neck', distance: 4.6 }));
+  }
   // (what it changes)
   const taken = blowTaken(hero);
   check(Math.abs(taken / plain.taken - COLOSSUS.taken) < 0.02, `a blow took ${(taken / plain.taken).toFixed(2)} of it out of the form`);

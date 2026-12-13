@@ -1,7 +1,11 @@
-// The mage's Hollow Star's sounds (combat/skills/hollowStar.ts), made of core/audio.ts's voices: no note in any of
-// them, all air and weight. A black hole heard as what it does: the air of the place torn inward, a deep pressure
-// under it, and at its end the in-drawn breath of its collapse cut off by a blow.
+// The mage's Hollow Star. The supplied sound spans the pull and collapse. Keep a synthesized
+// fallback for casts made before decoding completes or when the audio file is unavailable.
+import starUrl from '../../audio/sounds/hollow-star.mp3?url';
+import { cutSample, playSample, readySample } from '../samples';
 import { crack, drive, glide, guard, rumble, swellAt, throttle, voice, whump } from '../audio';
+
+/** Four seconds, peak -5.9 dBFS before gain. Through the effects bus, like the cave sounds. */
+export const STAR_SOUND = { id: 'hollow-star', url: starUrl, gain: 0.78, mark: 0 };
 
 /** The star thrown: a short rush of air rising after it as it flies, `flight` s. */
 function hurl(flight: number): void {
@@ -71,8 +75,13 @@ function collapse(): void {
 /** a Hollow Star thrown, opened, held, its catches and its collapse */
 export const hollowStarSounds = {
   hurl: guard((flight: number) => hurl(flight)),
-  open: guard(() => open(), 'cue'),
-  hold: guard((dur: number) => hold(dur), 'cue'),
+  ready: () => readySample(STAR_SOUND),
+  begin: guard((duration: number) => {
+    const playing = playSample(STAR_SOUND, 0);
+    if (playing) return { collapse: () => {}, dispose: () => cutSample(playing) };
+    open();
+    const hush = hold(duration);
+    return { collapse: () => { hush(); collapse(); }, dispose: hush };
+  }, 'cue'),
   swallow: guard(() => { if (throttle('hollowStarSwallow', 110)) return; swallow(); }),
-  collapse: guard(() => collapse(), 'cue'),
 };

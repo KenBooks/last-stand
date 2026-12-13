@@ -9,12 +9,12 @@ export default {
     + 'the key handed over in the library (the card closes, the key shows, every caption comes, the panels hide, a '
     + 'smooth camera, an end at its length, E held skips it, a second hero gets the key with no scene, forgotten it plays '
     + 'again) and the trial won (the scene follows the win with its captions, the Deep\'s way out reads Ascend, the way '
-    + 'back follows, E held skips it); each pictured at its shots. `--canary` snaps the cuts as before round 28: both '
+    + 'back follows, E held skips it); each pictured at its shots. `--canary` leaves cuts unmarked: both '
     + 'scenes\' cameras must be caught; no frame over 100 ms and no late pipeline in either (`--stall` puts one in: it must be seen); '
     + '`--film` films each scene\'s highlight',
   help: 'the Hollis key scene and the Trial\'s victory scene',
   options: {
-    canary: { kind: 'switch', help: 'the cuts snapped as before round 28: both scenes\' cameras must be caught' },
+    canary: { kind: 'switch', help: 'cuts left unmarked: both scenes\' cameras must be caught' },
     stall: { kind: 'switch', help: 'a 150 ms stall put into one frame of each scene: the frame check must see it' },
     film: { kind: 'switch', help: 'each scene\'s highlight filmed (frames, then an mp4 by ffmpeg) in out/trialscenes/film' },
     ...COMMON_OPTIONS,

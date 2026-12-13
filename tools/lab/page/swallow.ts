@@ -13,6 +13,8 @@ import type { ViewMode } from '../../../src/core/renderer';
 import * as renderer from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { G } from '../../../src/state';
+import { STAR_SOUND } from '../../../src/core/sounds/hollowStar';
+import { SAMPLES_PLAYING } from '../../../src/core/samples';
 import { bindKnown, pressing, skillNamed } from './cast';
 
 export interface SwallowOptions {
@@ -307,9 +309,13 @@ export async function swallow(lab: Lab, options: SwallowOptions): Promise<Report
   G.arena.restoreProps();
   const { followed, frames, moments } = await followFalls(lab, options);
   const judged = followed.map(judge);
-  const text = [`the hole's catches and falls over ${frames} frames:`, ...judged.map((each) => `  ${each.line}`)]
+  const casts = SAMPLES_PLAYING.filter((s) => s.def === STAR_SOUND && !s.cut);
+  const audio = casts[0]?.source.buffer;
+  const text = [`Hollow Star: ${casts.length} sample(s), ${audio?.duration.toFixed(2) ?? 0} s`,
+    `the hole's catches and falls over ${frames} frames:`, ...judged.map((each) => `  ${each.line}`)]
     .join('\n');
   const problems = judged.flatMap((each) => each.problems);
+  if (casts.length !== 1 || !audio || Math.abs(audio.duration - 4) > 0.05) problems.push('expected one four-second black hole sound');
   if (!options.canary) return { text, problems, moments: [...moments, ...await screensOfFall(lab, options)] };
   const caught = problems.some((problem) => problem.includes('while') && problem.includes('from the core'));
   return {

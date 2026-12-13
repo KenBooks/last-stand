@@ -80,8 +80,7 @@ function openHole(player: Player, def: Def, at: Vec3): void {
   const look = new HoleLook(at.x, ground, at.z, def.radius);
   const light = flash({ color: COLOR, intensity: 0, distance: 12, life: 1, hold: def.duration + COLLAPSE, pos: { x: at.x, y: cy + 0.5, z: at.z } });
   const spin = Math.random() < 0.5 ? 1 : -1;
-  sounds.open();
-  const hush = sounds.hold(def.duration);
+  const sound = sounds.begin(def.duration);
   let t = 0, tick = 0, catchIn = 0, room = def.swallow.most, strength = 0, collapsed = false;
   const calm = addField(drawIn(at.x, cy, at.z, def.radius, () => strength));
   addEffect({
@@ -108,9 +107,8 @@ function openHole(player: Player, def: Def, at: Vec3): void {
         }
       } else if (!collapsed) {
         collapsed = true;
-        hush?.();
+        sound?.collapse();
         calm();
-        sounds.collapse();
         look.collapse();
         flash({ color: COLOR, intensity: BANG, distance: 14, life: 0.45, pos: { x: at.x, y: cy, z: at.z } });
         // (the bodies it held thrown out as it goes)
@@ -119,7 +117,7 @@ function openHole(player: Player, def: Def, at: Vec3): void {
       return t < def.duration + COLLAPSE;
     },
     dispose() {
-      hush?.();
+      sound?.dispose();
       if (!collapsed) calm();
       look.dispose();
       release(light);
@@ -227,7 +225,10 @@ const skill: InstantSkill = {
     return [{ per: 'tick', base: def.damage * TICK, rate: 1 / TICK, type: 'arcane',
       note: `for ${def.duration} s on what it doesn't swallow, bosses ×${def.swallow.boss}; swallows up to ${def.swallow.most} weight whole` }];
   },
-  warm: () => [...warmHole(), new Mesh(ringGeo(), additive(COLOR, 1.5, 0.8))],
+  warm: () => {
+    sounds.ready();
+    return [...warmHole(), new Mesh(ringGeo(), additive(COLOR, 1.5, 0.8))];
+  },
   aim: (player, def, target, dt) => showArea(player, def as Def, target, dt),
   // (the yard's fence holds it: aimed outside it, nothing casts, red as any invalid aim)
   canCast: (_player, _def, target) => !yardAimBlocked(target.x, target.z),
@@ -235,6 +236,7 @@ const skill: InstantSkill = {
     const def = rawDef as Def;
     const at = inArena(target, new Vec3());
     at.y = groundHeight(at.x, at.z);
+    sounds.ready();
     sounds.hurl(FLIGHT);
     new StarFlight(player.castPoint.clone(), new Vec3(at.x, at.y + CORE_Y, at.z), FLIGHT, () => openHole(player, def, at));
   },

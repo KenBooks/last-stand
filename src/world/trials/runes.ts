@@ -39,6 +39,32 @@ const SHADE = { up: 0.34, down: 0.16 } as const;
 /** the thread of light along a stroke's floor: its half width as a share of the stroke's */
 const THREAD = 0.3;
 
+type Polygon = number[][];
+
+/** Subtract a clockwise stroke rectangle. Peel off the outside of each edge in turn,
+ * keeping only its inside for the next edge. All the remaining pieces are convex. */
+function outside(poly: Polygon, rect: Polygon): Polygon[] {
+  const pieces: Polygon[] = [];
+  for (let i = 0; i < 4 && poly.length; i++) {
+    const a = rect[i], b = rect[(i + 1) % 4];
+    const distance = (p: number[]): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const inner: Polygon = [], outer: Polygon = [];
+    for (let j = 0; j < poly.length; j++) {
+      const p = poly[j], q = poly[(j + 1) % poly.length], u = distance(p), v = distance(q);
+      (u > 0 ? outer : inner).push(p);
+      if ((u > 0) !== (v > 0)) {
+        const t = u / (u - v);
+        const cut = [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
+        outer.push(cut);
+        inner.push(cut);
+      }
+    }
+    if (outer.length >= 3) pieces.push(outer);
+    poly = inner;
+  }
+  return pieces;
+}
+
 /** A rune's cut (for the stones' mesh: position, normal, colour, uv) and its thread of light (for the glow's mesh). */
 export interface CarvedRune { cut: Geometry; glow: Geometry }
 
@@ -62,12 +88,20 @@ export function carvedRune(kind: number, size: number, x: number, y: number, z: 
   // (the viewer looks along +z, so his right is -x)
   const place = (u: number, v: number): [number, number] => [x - (c * u - s * v) * size, y + (s * u + c * v) * size];
   const pos: number[] = [], normal: number[] = [], color: number[] = [], glow: number[] = [];
-  const quad = (a: number[], b: number[], cc: number[], d: number[], n: number[] | null, grey: number): void => {
-    // (wound to face -z, the face's way)
-    for (const p of [a, b, cc, a, cc, d]) {
-      pos.push(p[0], p[1], z);
-      if (n) normal.push(n[0], n[1], n[2]);
-      if (n) color.push(grey * tint, grey * tint, grey * tint * 1.04);
+  // A join belongs to its first stroke. Coplanar walls used to alternate which shade won
+  // the depth test as the eye moved, and overlapping additive threads brightened the joints.
+  const grooves: Polygon[] = [], threads: Polygon[] = [];
+  const draw = (quad: Polygon, previous: Polygon[], n?: number[], grey = 0): void => {
+    let parts = [quad];
+    for (const rect of previous) parts = parts.flatMap((part) => outside(part, rect));
+    for (const part of parts) for (let j = 2; j < part.length; j++) {
+      for (const p of [part[0], part[j - 1], part[j]]) {
+        if (n) {
+          pos.push(p[0], p[1], z);
+          normal.push(n[0], n[1], n[2]);
+          color.push(grey * tint, grey * tint, grey * tint * 1.04);
+        } else glow.push(p[0], p[1], z - 0.001);
+      }
     }
   };
   for (const stroke of rune) {
@@ -85,10 +119,13 @@ export function carvedRune(kind: number, size: number, x: number, y: number, z: 
         // (the wall facing up catches the light, the one facing down is in its shadow)
         const grey = wallN[1] > 0 ? SHADE.up : SHADE.down;
         const quadAt = side > 0 ? [l0, l1, [ex, ey], [sx, sy]] : [[sx, sy], [ex, ey], l1, l0];
-        quad(quadAt[0], quadAt[1], quadAt[2], quadAt[3], wallN, grey);
+        draw(quadAt, grooves, wallN, grey);
       }
+      grooves.push([...lip(1, half), ...lip(-1, half).reverse()]);
       const [t0, t1] = lip(1, half * THREAD), [b0, b1] = lip(-1, half * THREAD);
-      for (const p of [t0, t1, b1, t0, b1, b0]) glow.push(p[0], p[1], z - 0.001);
+      const thread = [t0, t1, b1, b0];
+      draw(thread, threads);
+      threads.push(thread);
     }
   }
   return { cut: windToward(made(pos, normal, color)), glow: windToward(made(glow)) };

@@ -96,13 +96,13 @@ export function build(kit: PlaceKit): void {
   stair.node.position.set(CRACK.x, 0, CRACK.z);
   stair.node.rotation.y = CRACK.facing;
   ruins.add(stair.node);
-  // (kept out of the stair's hole: its steps go down where he'd walk on air; his stand before its top step left free)
-  for (const across of [-1.15, 1.15]) {
-    for (let down = 1.1; down < -STAIR_BACK + 0.2; down += 1.3) {
-      const [x, z] = fromStair(across, -down);
-      obstacles.push({ x, z, r: 1.1, h: 0.4 });
-    }
-  }
+  // The key is turned from the court. Once the rubble clears only the sides and back stop a walk.
+  const sealed = [-1.15, 1.15].map((across) => {
+    const [x, z] = fromStair(across, -1.1);
+    return { x, z, r: 1.1, h: 0.4 };
+  });
+  obstacles.push(...sealed);
+  let blocked = true;
   for (const side of [-1, 1]) {
     for (let down = 0.2; down < -STAIR_BACK + STAIR.wall; down += 0.8) {
       const [x, z] = fromStair(side * (STAIR.half + STAIR.wall / 2), -down);
@@ -144,6 +144,15 @@ export function build(kit: PlaceKit): void {
     handOver();
     RUINS_WAKE.tick?.(dt);
     const look = RUINS_WAKE.look ?? (RUINS_WAKE.isOpen() ? awake : asleep), life = look.life;
+    const closed = look.rubble < 1;
+    if (closed !== blocked) {
+      if (closed) obstacles.push(...sealed);
+      else for (const o of sealed) {
+        const at = obstacles.indexOf(o);
+        if (at >= 0) obstacles.splice(at, 1);
+      }
+      blocked = closed;
+    }
     const night = G.arena?.village?.night ?? 0;
     const breathe = 0.85 + 0.15 * Math.sin(t * Math.PI * 2 * 0.22);
     stair.glyphs.opacity = (0.6 + 0.4 * night) * breathe * Math.min(1, look.runes * 4);

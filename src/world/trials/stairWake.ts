@@ -26,7 +26,7 @@ import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry, TAU } from '../../util';
 import type { Stair } from './stair';
 import { gapUnder, solidsIn } from './settle';
-import { KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
+import { KEY_GLOW, KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
 import { boundsOf, type LitMaterial } from '../../engine/api/index.ts';
 
 /** the door into the hill and the gate pillars, as the stair has them (world/trials/stair.ts's `DOOR`, `PILLAR`) */
@@ -417,7 +417,7 @@ export function lookWake(w: StairWake, look: WakeLook, t: number, eye: Vec3 | nu
   // (the glows on the flying stones: the halo material's, bright while any flies)
   const flying = w.lost.some((s) => s.glow.visible);
   const halo = w.key.halo.material as UnlitMaterial;
-  halo.opacity = Math.max(flying ? 0.55 : 0, look.key ? 0.3 * look.key.glow : 0);
+  halo.opacity = Math.max(flying ? 0.55 : 0, look.key ? KEY_GLOW.halo * look.key.glow : 0);
   // (the door: its leaves drawn apart into the walls)
   const open = smooth(look.open);
   for (const leaf of w.leaves) {
@@ -449,7 +449,7 @@ export function lookWake(w: StairWake, look: WakeLook, t: number, eye: Vec3 | nu
     w.key.node.position.copy(look.key.at);
     // (YXZ: round the upright, then about its shaft)
     w.key.node.rotation.set(look.key.roll, look.key.yaw, 0, 'YXZ');
-    w.key.runes.opacity = 0.2 + 0.6 * look.key.glow;
+    w.key.runes.opacity = KEY_GLOW.base + KEY_GLOW.runes * look.key.glow;
     placed(w.key.node);
     if (eye) w.key.halo.lookAt(_toward.copy(eye));
     placed(w.key.halo);

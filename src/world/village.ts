@@ -71,7 +71,7 @@ import { FENCE, STANDS_FREE, Wall } from './wall';
 import { buildPlaces } from './places';
 import { buildVillageParchments } from './parchments';
 import { PARCHMENTS } from '../data/quests/hollis';
-import { alongPath, BACK_PATHS, RUINS_BARE, stairHole } from '../data/trials';
+import { alongPath, BACK_PATHS, CRACK, RUINS_BARE, STAIR, stairHole } from '../data/trials';
 import { groundDisk } from './groundDisk';
 import { buildDoor, doorSign } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
@@ -324,8 +324,8 @@ class Levels {
   readonly n = Math.ceil((2 * RELIEF.half) / RELIEF.cell) + 1;
   readonly heights = new Float32Array(this.n * this.n);
 
-  /** `height(x, z)` over the rectangle from (x0, z0) to (x1, z1), where it's higher than what's there */
-  paint(x0: number, z0: number, x1: number, z1: number, height: (x: number, z: number) => number): void {
+  /** Keep the highest surface, except where the village ground itself is cut away. */
+  paint(x0: number, z0: number, x1: number, z1: number, height: (x: number, z: number) => number, cut = false): void {
     const { cell, half } = RELIEF, n = this.n;
     const i0 = Math.max(0, Math.floor((x0 + half) / cell)), i1 = Math.min(n - 1, Math.ceil((x1 + half) / cell));
     const j0 = Math.max(0, Math.floor((z0 + half) / cell)), j1 = Math.min(n - 1, Math.ceil((z1 + half) / cell));
@@ -334,7 +334,7 @@ class Levels {
         const x = i * cell - half, z = j * cell - half;
         if (x < x0 || x > x1 || z < z0 || z > z1) continue;
         const h = height(x, z);
-        if (h > this.heights[j * n + i]) this.heights[j * n + i] = h;
+        if (cut || h > this.heights[j * n + i]) this.heights[j * n + i] = h;
       }
     }
   }
@@ -781,8 +781,10 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   const updaters: Updater[] = [];
   const wall = new Wall('village');
   const levels = new Levels();
-  const pools = new LanternPools();
-  const M = makeMats(pools);
+  // A slope through the worn tread centres, flat from the last step to the portal.
+  levels.paint(...stairHole(), (_x, z) =>
+    -STAIR.rise * Math.min(STAIR.steps, Math.max(0, (CRACK.z - z) / STAIR.tread + 0.5)), true);
+  const M = makeMats();
   const lights: PointLight[] = [];
 
   const sky = buildDaySky();

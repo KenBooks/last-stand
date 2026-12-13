@@ -69,7 +69,8 @@ function wayPoints(): WayPoint[] {
     }
     s += long;
   };
-  line(0, TUNNEL.mouth - 0.4, 0, BEND.z);
+  // Start the rough vault inside the stonework. Its flared edge used to project through the arch face.
+  line(0, TUNNEL.mouth, 0, BEND.z);
   const arcN = Math.round((Math.PI / 2 * BEND.r) / ALONG);
   for (let k = 1; k <= arcN; k++) {
     const a = (k / arcN) * Math.PI / 2;

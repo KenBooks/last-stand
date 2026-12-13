@@ -19,6 +19,7 @@ import { G } from '../../state';
 import { col, particles } from '../../fx/particles';
 import { stoneSounds } from '../../core/sounds/stone';
 import { altar, ALTAR_ROUND, SUNK } from './altar';
+import { stoneVortex } from './stoneVortex';
 import { keepApart } from '../rooms';
 import { OPENING, ROOF } from './shape';
 import { tunable } from '../../core/tuning';
@@ -511,7 +512,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   floating.add(crackShell);
   // --- its black hole: a black sphere and a disc of light spun round it, inside the stone while it's shut (drawn
   // there, out of sight, so its programs are the room's from the start) ---
-  const hole = new Mesh(shapes.sphere(1, 32, 20), new UnlitMaterial({ color: 0x000000 }));
+  const hole = new Mesh(shapes.sphere(1, 64, 32), new UnlitMaterial({ color: 0x000000 }));
   hole.name = 'black hole';
   floating.add(hole);
   const discLook = nearGlow(new UnlitMaterial({
@@ -528,7 +529,9 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   const rim = new Node();
   rim.name = 'black hole rim';
   floating.add(rim);
-  rim.add(new Mesh(arc(1.04, 0.1, TAU, 96).rotateX(Math.PI / 2), discLook));
+  const vortex = afloat ? stoneVortex() : null;
+  if (vortex) rim.add(vortex);
+  rim.add(new Mesh(arc(1.045, 0.052, TAU, 96, true).rotateX(Math.PI / 2), discLook));
   rim.add(new Mesh(arc(1.12, 0.05, TAU * 0.7, 72).rotateX(Math.PI / 2).rotateZ(1.3), discLook));
   MAW.disc.forEach((radius, k) => {
     const arm = new Mesh(arc(radius, 0.16 + k * 0.08, TAU * (0.62 + 0.12 * k), 72), discLook);
@@ -662,11 +665,10 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     hole.scale.setScalar(Math.max(0.02, MAW.round * open));
     disc.scale.setScalar(Math.max(0.02, open));
     rim.scale.setScalar(Math.max(0.02, MAW.round * open));
-    if (G.camera) rim.lookAt(G.camera.position);
-    rim.rotation.z += dt * 2;
     const whirlWanted = (STONE_TURN_OLD.on ? MAW.spin : STONE_TURN.most * WHIRL_SHARE) * (0.3 + 0.7 * open);
     whirlSpeed = STONE_TURN_OLD.on ? whirlWanted : easedSpeed(whirlSpeed, whirlWanted, STONE_TURN.ease, dt);
     whirl.rotation.y -= dt * whirlSpeed;
+    if (vortex) vortex.rotation.z = -whirl.rotation.y * 0.48;
     discLook.opacity = Math.max(0.01, open);
     const crack = cracked * cracked * (3 - 2 * cracked);
     body.emissiveIntensity = (2.6 + 2.4 * glow) * (1 + 0.25 * stirred + 0.5 * swell + CRACK.body * crack) * (1 - 0.9 * open)
@@ -685,6 +687,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
       floating.position.x = CRACK.shake * crack * Math.sin(t * CRACK.rate);
       floating.position.z = CRACK.shake * crack * Math.sin(t * CRACK.rate * 1.31 + 1.7);
     } else floating.position.x = floating.position.z = 0;
+    if (G.camera && open > 0) rim.lookAt(G.camera.position);
     swirl.rotation.y = -t * 0.12 - turned * 0.4;
     ringTurn += dt * (1 + 1.2 * stirred + 2 * swell);
     shardTurn += dt * (1 + 0.8 * stirred + 1.5 * swell);

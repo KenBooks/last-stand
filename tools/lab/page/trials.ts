@@ -19,14 +19,17 @@ import { crystalsChecked } from './trialsCrystals';
 import { trackerChecked } from './trialsTracker';
 import { chamberUnarmed, yardArmed } from './trialsUnarmed';
 import { G } from '../../../src/state';
-import { labelSays, villageObject, HOLD_TO_USE } from '../../../src/game/village';
+import type { LegIK } from '../../../src/entities/models/ik';
+import { labelSays, objectNear, villageObject, HOLD_TO_USE } from '../../../src/game/village';
+import { keyScenePlaying } from '../../../src/game/keyScene';
+import { holdToSkip } from './sceneSkip';
 import { waysChecked } from './trialsWays';
 import { holdHour } from '../../../src/game/clock';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { lockRoom } from '../../../src/game/rooms';
 import { openRuins, trialsLock, trialsOf, type TrialsQuestApi, wakeChamber } from '../../../src/game/trialsQuest';
 import { rubbleSounds } from '../../../src/core/sounds/rubble';
-import { CHAMBER, CRACK, CRACK_OUT, RUINS, TRIALS_WAVE } from '../../../src/data/trials';
+import { CHAMBER, CRACK, CRACK_OUT, RUINS, STAIR, TRIALS_WAVE } from '../../../src/data/trials';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 
@@ -201,7 +204,8 @@ async function hollisOffers(lab: Lab, moments: Pictured[]): Promise<Found> {
   }
   const started = trialsOf().started;
   if (!started) problems.push('Hollis\'s quest wasn\'t taken up by his reply');
-  await lab.step(1, () => ({ keys: ['escape'] }));
+  if (keyScenePlaying()) await holdToSkip(lab, keyScenePlaying);
+  if (talkOpen()) await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(SETTLE);
   if (rounds) rounds.hold = false;
   lines.push(`Hollis: wave ${TRIALS_WAVE - 1} ${before.offered ? 'offered' : 'no offer'}, wave ${TRIALS_WAVE} `
@@ -222,10 +226,26 @@ async function intoChamber(lab: Lab, moments: Pictured[]): Promise<Found> {
   openRuins();
   wakeChamber(); // (the chamber awake: its waking is `lab chamberwake`'s)
   await crackFace(lab, moments, 'trials-crack-face-open', 'the crack with the quest begun: its light deep in it');
-  await stand(lab, crack.stand, CRACK.facing + Math.PI);
-  turnTo(CRACK.facing + Math.PI);
+  await stand(lab, [CRACK.x, CRACK.z + CRACK_OUT], Math.PI);
+  turnTo(Math.PI);
+  if (objectNear() === crack) problems.push('Descend is already in reach on the court');
+  const down = STAIR.steps * STAIR.tread + STAIR.landing;
+  const legs = lab.model.root.userData.legs as LegIK;
+  let low = 0;
+  await lab.step(120, () => ({ keys: ['w'] }), () => {
+    for (const foot of legs.feet) if (foot.state === 'plant') low = Math.min(low, foot.P.y);
+  });
   await lab.step(SETTLE);
-  moments.push(await lab.screen('trials-crack-open', ['the crack with the quest begun: its prompt to go down']));
+  const gap = G.player.pos.z - (CRACK.z - down);
+  const depth = -G.player.obj.position.y;
+  lines.push(`Sunken Stair: walked ${depth.toFixed(2)} m down, ${gap.toFixed(2)} m from the doorway, foot planted at ${low.toFixed(2)} m`);
+  if (Math.abs(low + STAIR.steps * STAIR.rise) > 0.15) problems.push('no foot planted on the landing');
+  if (gap < 0 || gap > 1 || Math.abs(depth - STAIR.steps * STAIR.rise) > 0.08) {
+    problems.push('the walk down missed the landing');
+  }
+  if (Math.abs(crack.at[1] - (CRACK.z - down)) > 0.1) problems.push('Descend is off the portal');
+  moments.push(await lab.screen('trials-crack-open', ['on the landing at the open portal']));
+  if (objectNear() !== crack) throw new Error(`Descend out of reach: ${lines.join(', ')}`);
   const before = PIPELINES.made;
   const held = await holdThroughDoor(lab, crack, moments, 'trials-crack-hold');
   problems.push(...held.filter((p) => !p.includes('not its house\'s name')));

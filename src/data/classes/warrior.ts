@@ -124,7 +124,7 @@ const warrior: ClassDef = {
     // Kenneth's to tune in play: data/colossusForm.ts, docs/agents/colossus-form.md)
     {
       key: '4', impl: 'colossusForm', name: 'Colossus Form',
-      desc: `Stone and iron climb over you and you become a towering giant, ${C.scale} times your size, for 8 seconds. You take ${pct(1 - C.taken)}% less damage, and nothing can stun, root, seize or knock you back. You walk at ${pct(C.pace)}% of your pace, and every step shakes the ground, striking the foes round your foot for ${C.stepDamage} and throwing them off it. Your blows become slams: they reach ${pct(C.slamReach - 1)}% further, hit ${pct(C.slamDamage - 1)}% harder and ${pct(C.slamTime - 1)}% slower, and each crashes into the ground where it lands, striking everything within ${C.slamRadius} metres for ${pct(C.slamShare)}% of the blow. When it ends the stone falls off you.`,
+      desc: `Double your size for 8 seconds. Take ${pct(1 - C.taken)}% less damage and resist all stuns, roots, grabs and knockback. Move at ${pct(C.pace)}% speed. Each stomp deals ${C.stepDamage} damage and pushes enemies away. Strikes reach ${pct(C.slamReach - 1)}% farther and hit ${pct(C.slamDamage - 1)}% harder but take ${pct(C.slamTime - 1)}% longer. Slams deal ${pct(C.slamShare)}% of the hit within ${C.slamRadius} metres.`,
       tags: ['buff'], cost: 40, cooldown: 50, castTime: 0.5, fireAt: 0.2,
       duration: 8,
       color: 0xff7a2a,

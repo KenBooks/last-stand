@@ -126,7 +126,7 @@ export function updateIntro(): void {
   kindle(p, t);
 }
 
-/** The shot at `t` staged: the camera following it (`sceneCamera.ts`: a far cut through a dip), moved slowly along it
+/** The shot at `t` staged: the camera following it (`sceneCamera.ts`: direct cuts), moved slowly along it
  *  (held still with less motion), the frame `under` dark as the scene lights from black. */
 function stage(p: Playing, t: number, dt: number, under: number): void {
   let k = SHOTS.length - 1;
@@ -158,7 +158,7 @@ function kindle(p: Playing, t: number): void {
   });
 }
 
-/** The shot the intro's camera shows (a dip's old one till its black), or null with no intro on. */
+/** The shot the intro's camera shows, or null with no intro on. */
 export const introShowing = (): number | null => playing?.cam.showing ?? null;
 
 /** Its end (or a skip): every guardian lit, the views given back by a glide, the panels back, the fight begun. */

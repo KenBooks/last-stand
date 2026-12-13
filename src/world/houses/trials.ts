@@ -13,7 +13,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { type RoomId } from '../../data/houses';
 import { STONE } from '../../data/houses/trials';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER, RIM_CRYSTALS, RIM_ORDER } from '../../data/trials';
 import { granite, limestone, pbrMaterialMaps } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { particles, col } from '../../fx/particles';
@@ -470,7 +470,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   const island = ['island', 'cliffs'].map((name) => (group.getObjectByName(name) as Mesh).geometry);
   growsOn('floor crystals', { geometries: island, shell: false });
   const amongRocks = rocksBlock(fallen, kerbs);
-  for (const a of [-1.62, -0.92, 1.4, 2.45]) {
+  for (const a of RIM_CRYSTALS) {
     const r = guardReach(a) - 0.7, x = Math.sin(a) * r, z = Math.cos(a) * r;
     const first = grown.shafts.length;
     crystalCluster(2600 + Math.round(a * 10), 1.1 + rng() * 0.4, rng, grown, growingFrom(new Vec3(x, -0.1, z),
@@ -585,9 +585,13 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     shaft.intensity = SHAFT_LIGHT * beam;
     const slow = 0.5 + 0.5 * Math.sin(t * TAU * CHAMBER.pulse * 0.6 + 2);
     // (the crystals and the rim's lantern lit as the chamber wakes: round 22, in place of the kerb's settle)
-    const woken = sleeps ? chamberNow() : null, lit = woken ? 0.08 + 0.92 * woken.crystals : 1;
+    const woken = sleeps ? chamberNow() : null, progress = woken?.crystals ?? 1;
+    const lit = ease(0, 0.48, progress);
+    crystal.color.setScalar(0.15 + 0.85 * lit);
     crystal.emissiveIntensity = (0.94 + 0.46 * slow) * lit;
-    lights.forEach((l, i) => { l.intensity = (7 + 4 * (i % 2 ? 1 - slow : slow)) * lit; });
+    RIM_ORDER.forEach((index, i) => {
+      lights[index].intensity = (7 + 4 * (index % 2 ? 1 - slow : slow)) * ease(0, 0.4, progress - i * 0.2);
+    });
     if (woken) for (const lamp of rimLamps) lamp.intensity = 16 * woken.lantern;
     // A few grains catching the light above the cuts, from the existing glow pool.
     if (lit > 0.5 && tips.length) {
