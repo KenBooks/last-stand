@@ -391,6 +391,29 @@ function chainGeometry(ways: readonly (readonly Vec3[])[], step = 0.0029): Geome
 /** the easel's chain (made once) */
 let easelChain: Geometry | null = null;
 
+/** The same satin brass as the cabinet labels, with the name split to keep it legible on the small easel. */
+let plaqueMaterial: LitMaterial | undefined;
+function engravedBrass(): LitMaterial {
+  if (plaqueMaterial) return plaqueMaterial;
+  const c = canvasOf(256, 80), cx = ctx2d(c);
+  const brass = cx.createLinearGradient(0, 0, 0, c.height);
+  brass.addColorStop(0, '#ffe19a');
+  brass.addColorStop(0.5, '#e5b55e');
+  brass.addColorStop(1, '#bf863e');
+  cx.fillStyle = brass;
+  cx.fillRect(0, 0, c.width, c.height);
+  cx.strokeStyle = '#764414';
+  cx.lineWidth = 2;
+  cx.strokeRect(4, 4, 248, 72);
+  cx.fillStyle = '#251405';
+  cx.textAlign = 'center';
+  cx.font = 'bold 35px Georgia, serif';
+  cx.fillText('MARSHAL’S', 128, 35, 230);
+  cx.fillText('MEDALLION', 128, 68, 230);
+  plaqueMaterial = new LitMaterial({ map: textureFromCanvas(c), metalness: 0.3, roughness: 0.5 });
+  return plaqueMaterial;
+}
+
 /** The medallion on its easel: a walnut plinth with a gilt strip, a board of deep blue velvet leaning back in a gilt
  *  frame with a brass strut behind, the medallion hung on its face from a brass hook by a loop of chain; the plinth's
  *  foot at y 0, its face toward +z. */
@@ -422,7 +445,10 @@ export function buildDisplay(): Node {
   strut.rotation.x = 0.38;
   strut.position.z -= 0.022;
   // (a brass plate at the board's foot, and the hook near its top)
-  box(board, 0.052, 0.011, 0.0018, 0, 0.012, bt / 2 + 0.001, F.brass);
+  const plate = box(board, 0.096, 0.03, 0.0018, 0, 0.007, bt / 2 + 0.0009, engravedBrass());
+  // Only the front carries lettering. The edges and back sample plain brass outside the border.
+  const { normal, uv } = plate.geometry.attributes;
+  for (let i = 0; i < uv.count; i++) if (normal.getZ(i) < 1) uv.setXY(i, 0, 0.5);
   const hook = new Mesh(shapes.cylinder(0.0016, 0.0016, 0.012, 8).rotateX(Math.PI / 2), F.brass);
   hook.position.set(0, EASEL.hook, bt / 2 + 0.006);
   board.add(hook);
