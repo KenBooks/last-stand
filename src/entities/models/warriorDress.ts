@@ -133,13 +133,13 @@ export function* fittings(j: Joints, kit: MaterialKit, left: Hand, helm: Node, s
       const a = angle(u), edge = rim(a, upper);
       return shell(a, upper ? lerp(edge, brow(a), v) : lerp(bottom(a), edge, v), p);
     };
-    s.add(plate(panel, 32, upper ? 2 : 4, 0.004), m.steel, great);
+    s.add(plate(panel, 24, 2, 0.004), m.steel, great);
     for (const outer of [false, true]) {
       const piping: SurfaceFn = (u, v, p) => {
         const a = angle(u), edge = outer ? (upper ? brow(a) : bottom(a)) : rim(a, upper);
         return shell(a, edge + (upper !== outer ? 1 : -1) * v * (outer ? 0.007 : 0.004), p, 0.0035);
       };
-      s.add(plate(piping, 32, 1, 0), outer ? m.brass : m.dark, great);
+      s.add(plate(piping, 24, 1, 0), outer ? m.brass : m.dark, great);
     }
   }
   for (const side of [-1, 1]) {
@@ -147,9 +147,9 @@ export function* fittings(j: Joints, kit: MaterialKit, left: Hand, helm: Node, s
       const a = side * lerp(0.87 - 0.08 * (2 * v - 1) ** 2, 1.44, u);
       return shell(a, lerp(rim(a, false) - 0.005, rim(a, true) + 0.005, v), p, 0.003);
     };
-    s.add(plate(hinge, 6, 3, 0.004), m.steel, great);
+    s.add(plate(hinge, 4, 2, 0.004), m.steel, great);
     const bolt = shell(1.09 * side, eye, new Vec3(), 0.004);
-    s.add(shapes.sphere(0.007, 8, 5), m.brass, great, bolt.toArray());
+    s.add(shapes.sphere(0.007, 6, 4), m.brass, great, bolt.toArray());
     for (let k = 1; k <= 4; k++) {
       const a = side * (0.18 + k * 0.116);
       const vent: SurfaceFn = (u, v, p) => shell(a + 0.052 * (u - 0.5), 0.03 + 0.011 * a * a + v * (0.04 - k * 0.004), p, 0.0025);
@@ -161,7 +161,7 @@ export function* fittings(j: Joints, kit: MaterialKit, left: Hand, helm: Node, s
     const half = 0.054 + 0.044 * (2 * v - 1) ** 4;
     return shell((2 * u - 1) * half, y, p, 0.005 + 0.004 * (1 - Math.abs(2 * u - 1)));
   };
-  s.add(plate(bridge, 2, 8, 0.004), m.brass, great);
+  s.add(plate(bridge, 2, 5, 0.004), m.brass, great);
   yield;
   for (const [side, elbow] of [[1, j.elbowL], [-1, j.elbowR]] as const) {
     for (const base of ['Gauntlets', 'Handguards', 'Grips']) {
