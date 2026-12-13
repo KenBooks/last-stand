@@ -18,7 +18,7 @@ export const WAR_TABLE_TIP: Tip = {
       `<b>Survival</b>: foes never stop coming and grow stronger every ${TRIAL.survival.every} seconds. Your record is the longest you hold out.`,
       `<b>Gauntlet</b>: the battleground's first ${TRIAL.gauntlet.waves} waves back to back, bosses and all. Your record is the fastest clear.`,
       `<b>Challenges</b>: the Gauntlet under one rule that makes it harder, each with its own board of fastest clears.`,
-      '<b>Custom Battle</b>: any wave, its foes your way. No clock and no records.',
+      '<b>Custom Battle</b>: practice any wave against foes you choose. No clock and no records.',
     ])
     + points('The challenges', CHALLENGE_IDS.map((id) => `<b>${CHALLENGES[id].name}</b>: ${CHALLENGES[id].how[0]}`))
     + para(`After your first challenge win, follow the markers to <b class="gold">Brother Hollis</b> in the library to receive ${CHALLENGE_REWARD.rewardNamed}. It grants ${CHALLENGE_REWARD.rewardShort}. Each of the ${CHALLENGE_IDS.length} challenges lights one stone, whichever hero or battleground you choose. Wins before collection count too. Repeating a challenge only improves its record.`)
@@ -29,7 +29,7 @@ export const WAR_TABLE_TIP: Tip = {
       `<b>Champions</b>: how often a foe comes as an elite, ${steps(WAR_TABLE.champions)} the wave's chance.`,
       '<b>Boss</b>: on a boss wave, its boss or none.',
       '<b>The foes</b>: the battleground\'s kinds of foe, each one in or out, at least one in. A kind that joins later waves can come from the first.',
-      'The training grounds\' rules stand beside them: foe damage, no cooldowns, infinite energy, ghostly foes.',
+      'Turn foe damage, cooldowns, infinite energy and ghostly foes on or off.',
     ])
-    + para('In a party the host sets the battle up, and everyone\'s card shows it. A custom battle, like the training grounds, keeps no records or progress.'),
+    + para('In a party the host sets the battle up, and everyone\'s card shows it. A custom battle keeps no records or progress.'),
 };

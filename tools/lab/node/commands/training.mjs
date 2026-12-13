@@ -13,10 +13,10 @@ async function runTrainingCoop(...args) {
 
 /** `lab training`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'Training grounds (#405): attempted-wave persistence/migration, the village\'s ghost talked to and its '
-    + 'card\'s battleground, wave and shade options, live and harmless shades, real-looking foes, the fall\'s revive, '
-    + 'restart and continue, no rewards or records, repeat and leave. War Table damage, fog, cloaking, retries and medallion charge; `--canary` plants ordinary damage and a solid ghost.',
-  help: 'training grounds: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
+  summary: 'War Table practice: the gate shade is gone, Custom Battle opens with E, battleground, wave and foe settings, '
+    + 'saved progression, damage, revive, restart and reward isolation. Checks challenges and medallion charge. '
+    + '`--canary` enables damage against a protected hero.',
+  help: 'Custom Battle: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
     coop: { kind: 'switch', help: 'two real peers: host unlocks, immunity, rewards, repeat and leave' },
@@ -27,7 +27,7 @@ export default {
     if (options.coop) return runTrainingCoop(side, options);
     return side.command('training', { canary: Boolean(options.canary) });
   },
-  // (its moments written: the ghost's card at the yard's gate, the projections, the wave cleared)
+  // (its moments written: Custom Battle at the War Table, the projections, the wave cleared)
   finish(results, options, session) {
     if (options.coop) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
     return textWithPictureFiles(results, session.outFor('training/frames'));

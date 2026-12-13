@@ -19,6 +19,7 @@ import { stand, useByE, viewAs } from './houses';
 import { toVillage } from './village';
 import { cameraYaw, lookBy } from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
+import { openCustomBattle } from './customBattle';
 import { groundHeight } from '../../../src/world/ground';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 import { cardLine, cardOnScreen, cardProblems } from './questCard';
@@ -90,8 +91,7 @@ async function cardInRun(lab: Lab, where: string, canary: boolean): Promise<{ li
   return { line: `card in ${where}: ${shown ? 'SHOWN' : 'hidden'}`, problems };
 }
 
-/** The hunt under way, the card in a battleground's run and in the training grounds' (entered by the ghost by the
- *  yard's gate, as a player enters them): hidden in both, and shown again back in the village. Its canary forces the
+/** The hunt under way, the card in a battleground's run and in a custom battle: hidden in both, and shown again back in the village. Its canary forces the
  *  card on in each run. Pictured: the run's HUD without it. */
 export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
   const out = found();
@@ -106,23 +106,13 @@ export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
   take(await cardInRun(lab, `a run in the ${G.arena.biome}`, canary));
   out.moments.push(await lab.screen('quest-card-in-a-run', ['a run’s HUD: objectives and spoils, no quest card']));
   await toVillage(lab);
-  // (the training grounds, by the ghost's card)
-  const ghost = villageObject('ghost');
-  if (!ghost) {
-    out.problems.push('quest: the village has no ghost to enter the training grounds by');
-    return out;
-  }
-  const [x, z] = ghost.stand;
-  G.player.walkTo = null;
-  G.player.place(new Vec3(x, groundHeight(x, z), z), 0);
-  await lab.step(15);
-  await lab.step(1, () => ({ keys: ['e'] }));
-  await lab.step(15);
+  await openCustomBattle(lab);
   document.getElementById('btn-start')?.click();
-  await lab.until(() => G.mode === 'run' && Boolean(G.run?.training), 600, 'the training grounds never started');
+  await lab.until(() => G.mode === 'run' && Boolean(G.run?.training), 600, 'Custom Battle never started');
   await lab.step(10);
-  take(await cardInRun(lab, 'the training grounds', canary));
+  take(await cardInRun(lab, 'Custom Battle', canary));
   await toVillage(lab);
+  if (G.arena.room) await leaveRoom();
   await lab.step(5);
   const back = await cardOnScreen(lab);
   out.lines.push(cardLine('back in the village', back));

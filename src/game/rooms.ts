@@ -25,7 +25,7 @@ import { clearEffects } from '../fx/effects';
 import { clearProjectiles } from '../combat/projectiles';
 import { clearFloaters } from '../ui/floaters';
 import { rand } from '../util';
-import { chronicleOf, favouriteSkill } from './chronicle';
+import { chronicleForDisplay, favouriteSkill } from './chronicle';
 import { arrangementOf, turnsOf } from '../loot/decor';
 import { showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
@@ -362,7 +362,7 @@ function skillName(classId: string, impl: string): string {
 
 /** What the house of records shows for the save slot in play and the hero played. */
 export function recordsShown(): RecordsShown {
-  const heroes = heroesOfSlot(), p = G.profile, r = p.records, c = chronicleOf(p);
+  const heroes = heroesOfSlot(), p = G.profile, r = p.records, c = chronicleForDisplay(p);
   const name = CLASSES[p.classId].name;
   const bests: Board = {
     title: 'Best Waves Banked',

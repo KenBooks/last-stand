@@ -359,7 +359,7 @@ export function initMenus(h: MenuHooks): void {
     b.onclick = () => { sfx.click(); stepWave(Number(b.dataset.d)); };
   });
   waves.addEventListener('wheel', (e) => { e.preventDefault(); stepWave(e.deltaY < 0 ? 1 : -1); }, { passive: false });
-  // (the ghost's training options: the host picks, a guest's card shows the host's)
+  // (Custom Battle options: the host picks, a guest's card shows the host's)
   for (const [id, key] of [['opt-harm', 'harm'], ['opt-nocd', 'noCd'], ['opt-inf', 'inf'], ['opt-ghost', 'ghosts']] as const) {
     document.querySelectorAll<HTMLElement>(`#${id} button`).forEach((b) => {
       b.onclick = () => {
@@ -784,24 +784,23 @@ function renderStart(): void {
   const title = !grounds ? '' : warTableChosen() && warMode() !== 'custom' ? 'On the clock, your time kept. No loot or score.'
     : `${warTableChosen() ? 'Your battle, as the table has it' : 'Replay any wave'}. No loot, score or progress.`;
   if (start.title !== title) start.title = title;
-  // (the ghost's card picks the battleground; a portal's is its own)
+  // (the War Table picks a battleground, a portal has its own)
   const biome = guest ? session.biome : G.arena.biome;
   document.querySelectorAll<HTMLButtonElement>('#opt-biome button').forEach((b) => {
     b.classList.toggle('active', b.dataset.b === biome);
     if (b.disabled !== guest) b.disabled = guest;
   });
   // (a first visit's training unfinished: a portal's card warns, offers to skip it, and lets no one in until then; the
-  // training grounds stake nothing, so the ghost lets him in)
+  // War Table stakes nothing and stays available)
   const training = !guest && !grounds && trainingPending();
   start.classList.toggle('hidden', training);
   $('#vcard .vc-training').classList.toggle('hidden', !training);
 }
 
-// The training grounds (the ghost by the village's yard, game/village.ts): a wave reached replayed with nothing at
-// stake. A co-op guest's is the host's.
+// The War Table uses the training controller. A guest follows the host's choice.
 let grounds = false;
 export const trainingSelected = (): boolean => isGuest() ? session.training : grounds;
-/** The training grounds chosen (the ghost's card) or not (a portal's). */
+/** Whether the player chose the War Table or a portal. */
 export function selectTraining(on: boolean): void {
   if (on === grounds || isGuest()) return;
   grounds = on;
@@ -809,11 +808,11 @@ export function selectTraining(on: boolean): void {
   hooks.lobbyChanged();
 }
 
-// The ghost's training options: whether the shades fight back (on), no skill cooldowns, infinite energy, and
+// Custom Battle options: whether the shades fight back (on), no skill cooldowns, infinite energy, and
 // whether they show as shades (on) or fight in their own skins. The host picks (a guest's card shows the host's);
 // told with the wave, and only the lobby reads them.
 let groundsHarm = true, groundsNoCd = false, groundsInf = false, groundsGhosts = true;
-/** The training options in force: the host's (a guest reads them off the room), the ghost's own solo. */
+/** The training options in force: the host's (a guest reads them off the room), the player's own solo. */
 export const selectedTrainingOpts = (): TrainingOpts =>
   isGuest() ? readTrainingOpts(session.topts)
     : warTableChosen() && warMode() === 'challenge' ? readTrainingOpts({ trial: 'gauntlet', challenge: warChallenge() })
@@ -824,7 +823,7 @@ export function lobbyChoiceChanged(): void {
   renderLobbyOptions();
   hooks.lobbyChanged();
 }
-/** The ghost's card picked an option: the lobby and the guests shown. */
+/** The War Table picked an option: the lobby and the guests shown. */
 export function pickTrainingOpts(harm: boolean, noCd: boolean, inf: boolean, ghosts: boolean): void {
   if (isGuest() || (harm === groundsHarm && noCd === groundsNoCd && inf === groundsInf && ghosts === groundsGhosts)) return;
   groundsHarm = harm; groundsNoCd = noCd; groundsInf = inf; groundsGhosts = ghosts;
@@ -832,7 +831,7 @@ export function pickTrainingOpts(harm: boolean, noCd: boolean, inf: boolean, gho
   hooks.lobbyChanged();
 }
 
-/** The ghost's option rows, on the host's or the room's: a guest's are shown, never picked. */
+/** The War Table's option rows, on the host's or the room's: a guest's are shown, never picked. */
 function renderTrainingOpts(): void {
   const guest = isGuest(), o = selectedTrainingOpts();
   for (const [id, on] of [['opt-harm', o.harm], ['opt-nocd', o.noCd], ['opt-inf', o.inf], ['opt-ghost', o.ghosts]] as const) {

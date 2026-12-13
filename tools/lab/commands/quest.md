@@ -36,7 +36,7 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
 - the card inside a house: drawn in the library as the hunt starts (`page/questHandIn.ts`).
 - the card never in a run (from play: "Quest should not be visible if not complete in
   battle"): after the first page, a battleground's run started from the village (the
-  lab's set-up) and the training grounds entered by the ghost's card each hide it, and
+  lab's set-up) and Custom Battle at the War Table each hide it, and
   it's back in the village after (the run's HUD pictured without it).
 - all ten found: not done, the hunt waiting on its hand-in, the card counting 10 of 10 and
   sending him back to Hollis, nothing "complete" on the page and no artifact card; a

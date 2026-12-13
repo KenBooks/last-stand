@@ -38,9 +38,9 @@ export const boardOfRun = (): BoardId | null => challengeOf() ?? trialOf();
 /** The timed mode the run is, if it is one (`TrainingOpts.trial`, the host's on every game). */
 export const trialOf = (): TrialId | null => (G.run?.training ? G.run.topts.trial ?? null : null);
 
-/** Whether the war table's battle is the one the lobby holds (its card opened last, not the ghost's or a portal's). */
+/** Whether the war table's battle is the one the lobby holds (its card opened most recently). */
 export const warTableChosen = (): boolean => chosen;
-/** The war table chosen (its card opened) or not (the ghost's, a portal's). */
+/** The War Table sets this on opening its card and a portal clears it. */
 export function chooseWarTable(on: boolean): void { chosen = on; }
 
 /** The knobs the war table holds (kept while the village stands: walked back to, the table is as it was left). */

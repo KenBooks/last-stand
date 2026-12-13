@@ -53,7 +53,7 @@ import { portrait, stepPortraits } from './ui/guide/portraits';
 import { gearOpenBetweenWaves, setGearBetweenWaves, toggleGearBetweenWaves, updateGearBetweenWaves } from './game/gearBetweenWaves';
 import { curiosWaiting } from './ui/curioPicture';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, selectedTrainingOpts, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
-import { initVillageCard, showVillageCard, villageCardOf, refreshTrainingSub } from './ui/villageCard';
+import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
@@ -61,7 +61,6 @@ import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
 import { useOf, villageUse, type UseOf } from './game/villageUses';
 import { initDuel, quitDuel, setupNow, type DuelSetup } from './game/duel';
 import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
-import { standGhost, standGhostInSteps, updateGhost, ghostsWarmed, ghostBiome } from './game/ghost';
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import { HOME_CHEST } from './data/houses/home';
@@ -421,8 +420,8 @@ async function boot() {
   if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
 
   await loadingStep('Conjuring spells', 0.55);
-  enterMenu(false, true);
-  await spawnDummiesInSteps();
+  enterMenu();
+  await painted();
   // a first visit opens on the hero selection screen, no hero chosen yet: the logo's exit gathers into its logo
   const firstVisit = !hasSavedClass();
   if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
@@ -439,7 +438,6 @@ async function boot() {
     updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   }
   await Promise.all([warmingLobby, warmView ? sceneReady(render, undefined, false) : undefined]);
-  ghostsWarmed();
   const { built: fightWarmed } = warmTheRest(loadingLeft);
   if (!firstVisit) void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
   // (on WebGPU the lobby held 66 to 108 frames a second for the 8 s the fight warmed behind it, where under the loading
@@ -570,9 +568,7 @@ let fromDuel = false;
 const EXIT_APART = 1.2;
 
 /** The lobby. `keepSummary`: a co-op run's summary shown as it ended stays over it until closed (`checkRunOver`). */
-/** The lobby entered; its dummies stood up after, by the caller, where `dummiesLater` (the boot's,
- *  `spawnDummiesInSteps`). */
-function enterMenu(keepSummary = false, dummiesLater = false) {
+function enterMenu(keepSummary = false) {
   G.mode = 'menu';
   G.paused = G.menuOpen = G.player.idle = false;
   releaseInput();
@@ -616,25 +612,15 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   if (fromTable) { fromTable = false; backToWarTable(G.player.slot); }
   practising = false;
   setZoom(CAMERA.lobbyZoom);
-  if (!dummiesLater) spawnDummies();
+  spawnDummies();
   renderCoop();
   buildNextRunAhead();
 }
 
-/** The training yard's dummies (the lobby's only foes), and the ghost by its gate (built once, with the village). */
+/** The training yard's dummies are the lobby's only permanent foes. */
 function spawnDummies() {
   clearEnemies();
   for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
-  standGhost(G.arena.groupOf('village'));
-}
-
-/** `spawnDummies` with the ghosts a task each, a frame painted before each, as the boot enters the lobby: at once,
- *  they were one task of 0.9 s in a first visit's boot with the CPU 4 times slower (the ghosts 0.55 s of it). The
- *  dummies stand up in this task, their random numbers drawn as `spawnDummies` draws them. */
-async function spawnDummiesInSteps(): Promise<void> {
-  clearEnemies();
-  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
-  await standGhostInSteps(G.arena.groupOf('village'), painted);
 }
 
 // --- the village ------------------------------------------------------------------
@@ -663,14 +649,6 @@ villageUse('portal', cardUse((o) => {
   // (the portal's battleground the run's, a co-op host's shown its guests; a guest's card waits for the host)
   chooseWarTable(false);
   if (o.biome && !isGuest()) { G.arena.setBiome(o.biome); selectTraining(false); sendLobbyChoice(); }
-  openPanels(null);
-  showVillageCard(o);
-}));
-villageUse('training', cardUse((o) => {
-  // (the training grounds: the battleground's choice on its card, the ghost's own first)
-  chooseWarTable(false);
-  if (!isGuest()) { G.arena.setBiome(ghostBiome()); sendLobbyChoice(); }
-  selectTraining(true);
   openPanels(null);
   showVillageCard(o);
 }));
@@ -937,10 +915,9 @@ function toMenu(keepSummary = false) {
   enterMenu(keepSummary);
 }
 
-/** The host's battleground, starting wave and ghost's options, shown in the guests' lobbies. */
+/** The host's battleground, starting wave and War Table options, shown in the guests' lobbies. */
 function sendLobbyChoice() {
   if (!isGuest()) sendLobby(G.arena.biome, selectedWave(), trainingSelected(), selectedTrainingOpts());
-  refreshTrainingSub();
 }
 
 /** The training fall's Rise: back on his feet, whole, where he fell, and the panel put away. */
@@ -1471,7 +1448,6 @@ function update(dt: number): void {
   updateChallengeVeil();
   updateVillage(dt);
   updateRooms();
-  updateGhost(G.time, dt);
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
   // goTo; in the boot's task it was 120 to 176 ms of a return's loading)
   if (revealed && villageActive()) prepareWalks(HERO_RADIUS);

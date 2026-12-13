@@ -61,11 +61,14 @@ export async function trainingCoop(lab: Lab, command: TrainingStep): Promise<Rep
     saved = JSON.stringify(G.profile);
     G.arena.setBiome(biome);
     renderMenu();
-    // (the ghost's choice, as its card makes it: talked to in `training`; the host's shades harmless and
-    // real-looking here)
-    if (command.host) { selectTraining(true); pickTrainingOpts(false, false, false, false); }
+    if (command.host) {
+      chooseWarTable(true);
+      setWarMode('custom');
+      selectTraining(true);
+      pickTrainingOpts(false, false, false, false);
+    }
   } else if (command.step === 'lobby') {
-    check(element('#btn-start').textContent === 'Enter the Training Grounds' || !command.host,
+    check(element('#btn-start').textContent === 'Begin the Battle' || !command.host,
       'host mode not shown');
     check(element('.wv-val').textContent?.includes('Wave 4') === true, 'host reached wave not shown');
     if (!command.host) {
@@ -111,7 +114,7 @@ export async function trainingCoop(lab: Lab, command: TrainingStep): Promise<Rep
     element('#decision .bank').click();
   } else if (command.step === 'finished') {
     check(G.mode === 'menu', 'training peer did not return to the lobby');
-    check(JSON.stringify(G.profile) === saved, 'training bank changed progression, stash or records');
+    check(JSON.stringify(G.profile) === saved, 'leaving Custom Battle changed progression, stash or records');
   }
   return { text: command.step, problems };
 }
