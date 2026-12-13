@@ -24,7 +24,7 @@ export interface TalkContext {
   questCount: number;
   questNeed: number;
   /** the war table's challenges' reward (game/challengeReward.ts, told by ui/talk.ts): how many challenges are cleared
-   *  of how many, every one cleared and the medallion not yet given, and given */
+   *  of how many, first clear and the medallion not yet given, and given */
   challengeCount: number;
   challengeNeed: number;
   challengeReady: boolean;
@@ -76,7 +76,7 @@ const answers = (replies: TalkReply[], told: Record<string, string>): Record<str
   Object.fromEntries(Object.entries(told).map(([id, line]) => [id, { says: [line], replies }]));
 
 /** Brother Hollis has two things to give, his hunt for the lost pages (issue #929) and the war table's challenges'
- *  reward (from play, Kenneth's: "Complte all challenges once to recuive an artifact from Hollis"), so his talk opens
+ *  reward, so his talk opens
  *  where they stand: a gift to hand over first (the circlet before the medallion, each its own reply and act), else
  *  the hunt offered, under way, done, or not yet to be had. */
 const HOLLIS_REPLIES: TalkReply[] = [
@@ -115,18 +115,22 @@ export const HOLLIS: Speaker = {
       says: ['The circlet rests in your homestead: +2% movement speed for every hero, forever.'],
       replies: HOLLIS_REPLIES,
     },
-    // (every challenge at the war table cleared: his medallion to give, held up in his hand-over once it's taken)
+    // A hero may have cleared several challenges before visiting the library.
     challengeHand: {
-      says: ['Every challenge at the war table won! This is yours: the Marshal\u2019s Medallion, +3% energy for every hero, forever.'],
+      says: [(c) => c.challengeCount === c.challengeNeed
+        ? `Every stone is alight! Take the Marshal’s Medallion. Fully charged, it grants every hero +${c.challengeCount}% max energy.`
+        : `You’ve earned the Marshal’s Medallion. Each new challenge lights a stone and grants every hero +1% max energy. Beat all ${c.challengeNeed} to charge it fully.`],
       replies: HOLLIS_REPLIES,
     },
     // (asked about: how many are cleared, or the medallion waiting, or given)
     challenges: {
       says: [(c) => (c.challengeDone
-        ? 'The Marshal\u2019s Medallion hangs in your homestead: +3% energy for every hero, forever.'
+        ? c.challengeCount === c.challengeNeed
+          ? `Every stone shines. Your medallion is fully charged, granting all heroes +${c.challengeCount}% max energy.`
+          : `${c.challengeCount} of ${c.challengeNeed} stones shine. That’s +${c.challengeCount}% max energy for every hero. Win each remaining challenge to charge it fully.`
         : c.challengeReady
-          ? 'Every one of them won. The Marshal\u2019s Medallion is yours to take.'
-          : `${c.challengeCount} of ${c.challengeNeed} challenges won. Clear each at the war table once, and the Marshal\u2019s Medallion is yours: +3% energy for every hero.`)],
+          ? 'Take the medallion. Each different challenge you win adds another stone’s light, until they all shine.'
+          : 'Win a challenge at the war table in your homestead, then come see me. I’ll have the Marshal’s Medallion for you.')],
       replies: HOLLIS_REPLIES,
     },
     ...answers(HOLLIS_REPLIES, {

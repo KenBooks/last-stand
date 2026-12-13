@@ -55,7 +55,7 @@ type WorldEvent =
   | { k: 'down'; s: number }
   | { k: 'raise'; s: number; end?: 1 }
   | { k: 'over' }
-  | { k: 'trial'; t: number; w: 0 | 1 };
+  | { k: 'trial'; t: number; w: 0 | 1; wave: number; kills: number };
 
 /** run: [wave, phase, timer, waveTime, score, multiplier, kills, remaining, held, a timed mode's clock]; votes: slots that chose
  *  Continue; players: [slot, bleed, revive]; enemies: [id, x, z, facing, life, action, t, dur, flags];
@@ -170,7 +170,7 @@ export function initSync(): void {
   runHooks.down = (p) => push({ k: 'down', s: p.slot });
   runHooks.raised = (p, waveEnd) => push(waveEnd ? { k: 'raise', s: p.slot, end: 1 } : { k: 'raise', s: p.slot });
   runHooks.over = () => push({ k: 'over' });
-  runHooks.trial = (t, won) => push({ k: 'trial', t: r2(t), w: won ? 1 : 0 });
+  runHooks.trial = (t, won, wave, kills) => push({ k: 'trial', t, w: won ? 1 : 0, wave, kills });
 }
 
 export function hostSync(): void { forget(); }
@@ -331,7 +331,7 @@ function onDealt(e: Enemy, hit: DealtHit): void {
   pending.push({ seq: hitSeq, id: e.id, amount: hit.amount });
   const from = hit.from ?? { x: 0, z: 0 };
   outgoing.push([
-    hitSeq, e.id, r2(hit.amount), hit.crit ? 1 : 0, DAMAGE_TYPES.indexOf(hit.type),
+    hitSeq, e.id, r2(hit.roll ?? hit.amount), hit.crit ? 1 : 0, DAMAGE_TYPES.indexOf(hit.type),
     r2(hit.knock ?? 0), r2(from.x), r2(from.z), r2(hit.chill ?? 0), r2(hit.freeze ?? 0), r2(hit.daze ?? 0),
     r2(hit.carry?.seconds ?? 0), r2(hit.carry?.way.x ?? 0), r2(hit.carry?.way.z ?? 0),
     hit.evade?.how ?? 0, r2(hit.evade?.x ?? 0), r2(hit.evade?.z ?? 0), r2(hit.burn ?? 0), r2(hit.root ?? 0),
@@ -454,7 +454,7 @@ function apply(ev: WorldEvent): void {
     }
     case 'over': leaving = null; endRun(); return;
     // (the host's timed mode over: its time, kept here too, and its end shown)
-    case 'trial': trialOver(ev.t, ev.w === 1); return;
+    case 'trial': trialOver(ev.t, ev.w === 1, ev.wave, ev.kills); return;
   }
 }
 

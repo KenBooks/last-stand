@@ -4,6 +4,7 @@
 // ui/screens/artifact), and its blessing as its stats line. A tap pins it till the next tap, as a trophy's. The
 // Marshal's Medallion, the war table's challenges' reward (data/quests/challenges.ts), has its card the same way.
 import { CHALLENGE_REWARD } from '../data/quests/challenges';
+import { challengesCleared, challengesNeed } from '../game/challengeReward';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
 import type { TooltipContent } from './tooltip';
 
@@ -26,8 +27,7 @@ export function medallionCardOf(): TooltipContent {
     + `<div class="tt-name" style="color:#e8b64c">${CHALLENGE_REWARD.rewardItem}</div>`
     + '<div class="tt-type">Challenges&rsquo; reward</div>'
     + '<div class="tt-stat implicit">Kept in the house of records</div>'
-    + '<div class="tt-desc">A marshal&rsquo;s medallion, given by Hollis for every challenge at the war table won: '
-    + 'its blessing on every hero who lives here, from where it hangs.</div>'
+    + `<div class="tt-desc">${challengesCleared().length} of ${challengesNeed()} stones lit. Each new challenge won at the war table lights another.</div>`
     + `<div class="tt-foot">${CHALLENGE_REWARD.rewardShort}</div>`
     + '</div>';
   return { html, color: '#e8b64c' };

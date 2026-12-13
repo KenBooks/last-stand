@@ -18,7 +18,7 @@ import { partyScale } from '../data/balance';
 import { chooseWarTable, setWarChallenge, setWarKnobs, setWarMode, warChallenge, warKnobs, warMode, type WarMode } from '../game/warTable';
 import { CHALLENGES, CHALLENGE_IDS, isChallenge, type ChallengeId } from '../data/challenges';
 import { boardOf } from '../game/trials';
-import { TRIAL, TRIALS, trialClock, type BoardId, type TrialId } from '../data/trials';
+import { TRIAL, TRIALS, recordClock, type BoardId, type TrialId } from '../data/trials';
 import { villageUse } from '../game/villageUses';
 import { isGuest } from '../net/role';
 import { session } from '../net/session';
@@ -216,7 +216,7 @@ function wireChallenges(): void {
 function drawChallenges(held: ChallengeId, biome: BiomeId): void {
   $('#war-chals').querySelectorAll<HTMLButtonElement>('.war-chal').forEach((chip) => {
     const id = chip.dataset.c as ChallengeId, on = id === held, best = boardOf(id, biome)[0];
-    say($('.wc-best', chip), best ? `Best ${trialClock(best.t)}` : 'Not yet cleared');
+    say($('.wc-best', chip), best ? `Best ${recordClock(best.t)}` : 'Not yet cleared');
     if (chip.classList.contains('on') !== on) chip.classList.toggle('on', on);
     if (chip.classList.contains('done') !== !!best) chip.classList.toggle('done', !!best);
     chip.setAttribute('aria-checked', String(on));
@@ -236,7 +236,7 @@ function drawModes(mode: WarMode, biome: BiomeId): void {
       const def = TRIALS[m], best = boardOf(m, biome)[0];
       say($('.wm-name', b), def.name);
       say($('.wm-line', b), def.line);
-      say($('.wm-best', b), best ? `Best ${trialClock(best.t)}` : 'No time yet');
+      say($('.wm-best', b), best ? `Best ${recordClock(best.t)}` : 'No time yet');
     }
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     b.setAttribute('aria-checked', String(on));
@@ -276,7 +276,7 @@ function drawTrial(mode: Exclude<WarMode, 'custom'>, held: ChallengeId, biome: B
     const reached = trial === 'survival' ? `level ${r.reached}` : `${TRIAL.gauntlet.waves} waves`;
     const who = r.with.length ? `${r.hero} with ${r.with.join(' & ')}` : r.hero;
     const when = r.at ? new Date(r.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-    row.append(part('wb-rank', String(i + 1)), part('wb-time', trialClock(r.t)),
+    row.append(part('wb-rank', String(i + 1)), part('wb-time', recordClock(r.t)),
       part('wb-who', who), part('wb-when', [reached, when].filter(Boolean).join(' · ')));
     return row;
   }), ...open);
@@ -297,7 +297,7 @@ function drawFeature(mode: Exclude<WarMode, 'custom'>, held: ChallengeId, biome:
   say($('#wf-name'), chal?.name ?? def.name);
   say($('#wf-line'), chal?.line ?? def.line);
   const rows = boardOf(boardShown(mode, held), biome);
-  say($('#ws-best'), rows[0] ? trialClock(rows[0].t) : '–:––');
+  say($('#ws-best'), rows[0] ? recordClock(rows[0].t) : '–:––');
   say($('#ws-goal'), mode === 'survival' ? 'Outlast' : `${TRIAL.gauntlet.waves} waves`);
   say($('#ws-goal-label'), mode === 'survival' ? `Harder every ${TRIAL.survival.every} s` : 'To clear');
   if (mode === 'challenge') {

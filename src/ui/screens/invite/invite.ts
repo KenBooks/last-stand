@@ -30,7 +30,7 @@ import { dialogOpen } from '../../dialogs';
 import { heroSelectOpen } from '../../heroSelect';
 import { drawnSeen, shownBox } from '../../kit/press';
 import { isJoining } from '../../readying';
-import { TARGET_TOP } from '../../targetFrame';
+import { targetTop } from '../../targetFrame';
 import { screen } from '../../screenKit';
 import { drawInvite } from './inviteSheet';
 
@@ -130,7 +130,7 @@ function runTop(): number {
   }
   // (the foe's frame is the engine's, `ui/targetFrame.ts`: its top read from there, its band kept under it shown or
   // not; it read the page's `#target`, gone with the frame's move to the engine, and kept no band at all)
-  if (G.run && !G.run.duel) top = Math.max(top, (TARGET_TOP + TARGET_BAND) * hudScale());
+  if (G.run && !G.run.duel) top = Math.max(top, (targetTop() + TARGET_BAND) * hudScale());
   return top + GAP;
 }
 

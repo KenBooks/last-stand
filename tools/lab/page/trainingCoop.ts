@@ -4,13 +4,18 @@ import type { Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { BIOME_IDS } from '../../../src/data/biomes';
 import { saveProfile } from '../../../src/loot/profile';
-import { renderMenu, selectedTrainingOpts, selectTraining, pickTrainingOpts } from '../../../src/ui/menus';
+import { lobbyChoiceChanged, renderMenu, selectedTrainingOpts, selectTraining, pickTrainingOpts } from '../../../src/ui/menus';
 import { hurtPlayer, hitEnemy } from '../../../src/combat/damage';
 import { gainLoot } from '../../../src/game/run';
+import { chooseWarTable, setWarChallenge, setWarMode } from '../../../src/game/warTable';
+import { challengeRewardReady } from '../../../src/game/challengeReward';
+import { TRIAL } from '../../../src/data/trials';
+import { boardOf } from '../../../src/game/trials';
 
 /** Steps driven together by the lab's existing co-op link. */
 export interface TrainingStep {
-  step: 'prepare' | 'lobby' | 'fight' | 'spawn' | 'repeat' | 'leave' | 'finished' | 'canary';
+  step: 'prepare' | 'lobby' | 'fight' | 'spawn' | 'repeat' | 'leave' | 'finished' | 'canary'
+    | 'choose' | 'finish' | 'result' | 'retry' | 'again';
   host?: boolean;
 }
 
@@ -23,7 +28,32 @@ export async function trainingCoop(lab: Lab, command: TrainingStep): Promise<Rep
   const check = (condition: boolean, message: string): void => {
     if (!condition) problems.push(message);
   };
-  if (command.step === 'prepare') {
+  if (command.step === 'choose') {
+    if (command.host) {
+      chooseWarTable(true);
+      setWarMode('challenge');
+      setWarChallenge('armoured');
+      selectTraining(true);
+      lobbyChoiceChanged();
+    }
+  } else if (command.step === 'finish') {
+    check(G.run?.topts.challenge === 'armoured' && G.run.wave === 1, 'host challenge missing at start');
+    if (command.host) {
+      G.run!.wave = TRIAL.gauntlet.waves;
+      G.run!.clock = 100.03;
+      G.run!.kills = 31;
+    }
+  } else if (command.step === 'result') {
+    check(!!G.run?.trialEnd?.won && challengeRewardReady(), 'the party clear did not unlock Hollis');
+    const best = boardOf('armoured', G.arena.biome)[0];
+    check(best?.reached === TRIAL.gauntlet.waves && best.kills === 31, 'board missed the final wave or kill');
+    check(!element('#summary').classList.contains('hidden'), 'challenge result never opened');
+  } else if (command.step === 'retry') {
+    if (command.host) element('#btn-fall-restart').click();
+  } else if (command.step === 'again') {
+    check(G.run?.topts.challenge === 'armoured' && G.run.wave === 1 && !G.run.trialEnd, 'retry lost the challenge');
+    check(element('#summary').classList.contains('hidden'), 'retry left the result open');
+  } else if (command.step === 'prepare') {
     const biome = BIOME_IDS[0];
     G.profile.records.bestBanked = { [biome]: 1 };
     G.profile.records.bestReached = { [biome]: command.host ? 4 : 1 };

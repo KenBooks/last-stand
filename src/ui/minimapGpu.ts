@@ -26,6 +26,7 @@ import { hollisHasGift } from '../game/challengeReward';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 import { seenWithin } from '../core/sight';
+import { mistEdge, mistTurn } from '../core/mist';
 
 /** Camera yaw quantization steps per radian for static background caching (~0.11 deg). */
 const YAW_QUANT = 500;
@@ -153,10 +154,9 @@ export class MinimapGpu {
   private readonly swarmDots: Panel;
   private readonly enemyLayer: Panel;
   private readonly markLayer: Panel;
-  /** Limited Vision's black past his circle (data/challenges.ts `sight`): a ring as wide as the round, its hole his
-   *  circle (from play, "minimap dark around that, only see whats in the small raduis") */
+  /** Limited Vision's clearing follows the same drifting banks as the scene. */
   private readonly blind: Panel;
-  private blindAt = { x: Number.NaN, y: Number.NaN, d: -1, b: -1 };
+  private blindKey = '';
   private readonly playerLayer: Panel;
 
   private readonly enemyPool: DotSlot[] = [];
@@ -197,8 +197,7 @@ export class MinimapGpu {
     this.swarmDots.show(false);
     this.enemyLayer = new Panel(map, { position: 'absolute', inset: 0 });
     this.markLayer = new Panel(map, { position: 'absolute', inset: 0 });
-    this.blind = new Panel(map, { position: 'absolute', width: 0, height: 0, inset: [0, 'auto', 'auto', 0] },
-      { fill: 'rgba(0,0,0,0)', border: '#000' });
+    this.blind = new Panel(map, { position: 'absolute', inset: 0 });
     this.blind.show(false);
     this.playerLayer = new Panel(map, { position: 'absolute', inset: 0 });
     this.unsubAtlas = onAfterAtlas((ratio) => this.bindArrows(ratio));
@@ -303,7 +302,7 @@ export class MinimapGpu {
     this.placeBlind(inRun, S, toPanel, half, cos, sin);
   }
 
-  /** The black past his circle under Limited Vision, round him where he is on the round; hidden otherwise. */
+  /** The mist outside his sight radius, centred on the hero. */
   private placeBlind(inRun: boolean, S: number, toPanel: number, half: number, cos: number, sin: number): void {
     const within = inRun ? seenWithin() : null;
     const hero = G.player?.pos;
@@ -315,17 +314,25 @@ export class MinimapGpu {
     const mz = (hero.z - this.middleZ) * S;
     const px = half + (mx * cos - mz * sin) * toPanel;
     const py = half + (mx * sin + mz * cos) * toPanel;
-    // (the ring's band wide enough to cover the whole round from wherever he stands on it)
-    const r = within * S * toPanel, b = quantHalf(half * 4);
-    const d = quantHalf((r + b) * 2);
-    const x = quantHalf(px - d / 2), y = quantHalf(py - d / 2);
+    const r = within * S * toPanel, side = half * 2;
+    const angle = Math.atan2(sin, cos) - mistTurn();
     this.blind.show(true);
-    const at = this.blindAt;
-    if (at.x === x && at.y === y && at.d === d && at.b === b) return;
-    const resized = at.d !== d || at.b !== b;
-    this.blindAt = { x, y, d, b };
-    this.blind.style(resized ? { width: d, height: d, border: b, inset: [y, 'auto', 'auto', x] } : { inset: [y, 'auto', 'auto', x] });
-    if (resized) this.blind.look({ radius: d / 2 });
+    // Repaint only when the boundary has moved by about half a panel pixel.
+    const key = `mist|${side}|${quantHalf(px)}|${quantHalf(py)}|${quantHalf(r)}|${quantHalf(angle * r)}`;
+    if (key === this.blindKey) return;
+    this.blindKey = key;
+    this.blind.picture(key, side, side, (c) => {
+      c.beginPath();
+      c.rect(0, 0, side, side);
+      for (let i = 0; i < 128; i++) {
+        const a = Math.PI * 2 * i / 128, radius = r * mistEdge(a);
+        const x = px + radius * Math.cos(a + angle), y = py + radius * Math.sin(a + angle);
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fillStyle = '#465966';
+      c.fill('evenodd');
+    });
   }
 
   /** The world's point at the round's middle (m): the place's own (`mx`, `mz`) with all of it shown; zoomed in,
@@ -409,12 +416,10 @@ export class MinimapGpu {
       dotSeen.fill(0);
       let dotCount = 0;
       const enemies = G.enemies;
-      // (under Limited Vision, only the foes inside his circle: data/challenges.ts `sight`)
-      const within = seenWithin(), hero = G.player?.pos;
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (!e.alive || e.ally) continue;
-        if (within !== null && hero && Math.hypot(e.pos.x - hero.x, e.pos.z - hero.z) > within) continue;
+        if (e.inMist) continue;
         // (Invisible Threat's foes no dot: hidden on the field, they'd be found by the map, `Enemy.unseen`)
         if (e.unseen && !e.boss) continue;
         const mx = (e.pos.x - this.middleX) * S;

@@ -164,7 +164,7 @@ export const runHooks = {
   raised(_p: Player, _waveEnd = false): void {},
   over(): void {},
   /** a timed mode over on the host: its time, and whether it was won */
-  trial(_t: number, _won: boolean): void {},
+  trial(_t: number, _won: boolean, _wave: number, _kills: number): void {},
 };
 
 let ui: RunUI;
@@ -219,7 +219,8 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
     if (p.local) p.recomputeStats(G.profile.equipped);
     p.reset();
   }
-  G.run = blankRun(wave, training, topts);
+  // A portal can follow a visit to the table. Its real run always has the normal Bank and Continue choices.
+  G.run = blankRun(wave, training, training ? topts : fairTrainingOpts());
   // (a challenge's weak start: each game's own hero begins at its share of his Health, data/challenges.ts)
   const startLife = challengeRules()?.startLife;
   if (startLife) for (const p of G.players) if (p.local) p.life = p.stats.maxLife * startLife;
@@ -250,7 +251,7 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
 export function trialTitle(): string {
   const r = G.run!, trial = trialOf(), challenge = challengeOf();
   const name = challenge ? CHALLENGES[challenge].name : 'Gauntlet';
-  return trial === 'survival' ? `Survival · Level ${r.wave}` : `${name} · Wave ${r.wave} of ${TRIAL.gauntlet.waves}`;
+  return trial === 'survival' ? `Survival · Level ${r.wave}` : `${name} · ${r.wave}/${TRIAL.gauntlet.waves}`;
 }
 
 /** The local hero out of a run joined under way, unseen, watching the others (`game/spectate.ts`); as if his summary
@@ -487,6 +488,7 @@ export function updateRun(dt: number): void {
     if (r.multTimer > RUN.multiplierDecay) { r.multiplier--; r.multTimer = 0; r.multKills = 0; }
   }
   if (r.phase !== 'over') updateDowned(dt);
+  if (r.trialEnd) return;
 
   if (r.phase === 'countdown') {
     // (held while a guest readies the run: its device may take long over the fight's programs, and the wave came
@@ -557,8 +559,7 @@ function updateDowned(dt: number): void {
   for (const p of G.players) {
     if (!p.downed || !p.inRun) continue;
     // (a timed mode's fallen stay down till raised: the party's clock runs on while one stands)
-    if (p.bleed <= 0 && trialOf()) continue;
-    if (p.bleed <= 0) { playerOut(p, 'dead'); continue; }
+    if (p.bleed <= 0 && !trialOf()) { playerOut(p, 'dead'); continue; }
     if (between) { upAtWaveEnd(p, false); continue; }
     const helpers = G.players.filter((q) => raises(q, p)).length;
     if (helpers === 0) p.bleed = Math.max(0, p.bleed - dt);
@@ -612,7 +613,7 @@ function waveCleared(): void {
   const standing = G.players.filter((p) => p.active);
   // down as the wave ends: up again with time left on his clock, the wave's spoils left behind; fallen for good without
   for (const p of G.players) if (p.downed && p.inRun) {
-    if (p.bleed > 0) upAtWaveEnd(p, true);
+    if (p.bleed > 0 || trialOf()) upAtWaveEnd(p, true);
     else playerOut(p, 'dead');
   }
   // the wave's reward, counted in one by one, for everyone still standing
@@ -655,11 +656,12 @@ export function continueRun(): void {
 
 /** The choice after a wave drawn again for the local player, where it shows (a Continue sent, counted or given up). */
 export function refreshDecision(): void {
-  if (G.run?.phase === 'cleared' && G.player.active) ui.showDecision();
+  if (G.run?.phase === 'cleared' && !trialOf() && G.player.active) ui.showDecision();
 }
 
 /** A player's Continue (the host counts them all). */
 export function vote(p: Player): void {
+  if (trialOf()) return;
   G.run!.votes.add(p.slot);
   runHooks.voted(p);
   if (G.player.active) ui.showDecision();   // shows who is still deciding
@@ -759,7 +761,7 @@ function holdTrainingFall(): void {
 /** The training dead rise again, whole, where they fell: the choice they made on the fall's panel. */
 export function reviveTrainingFall(): void {
   const r = G.run;
-  if (!r?.training) return;
+  if (!r?.training || r.topts.trial) return;
   r.trainingHold = false;
   for (const p of G.players) {
     if (p.inRun && !p.active) { p.raise(1); if (p.out) p.out = null; if (!p.local) runHooks.raised(p); }
@@ -785,18 +787,19 @@ function beginTrainingWave(wave: number): void {
 function endTrial(won: boolean): void {
   const r = G.run!;
   if (r.trialEnd || !r.topts.trial) return;
-  r.trialEnd = { t: r.clock, won };
-  r.trainingHold = true;
-  runHooks.trial(r.clock, won);
-  trialOver(r.clock, won);
+  // Round once before the link cuts times to hundredths, so both boards agree on a close finish.
+  const time = Math.round(r.clock * 10) / 10;
+  runHooks.trial(time, won, r.wave, r.kills);
+  trialOver(time, won, r.wave, r.kills);
 }
 
 /** A timed mode's end on this game (the host's, or a guest's on its word): the time kept on the local hero's
  *  profile where it counts, and its result shown (the host's Try again, everyone's way out). */
-export function trialOver(t: number, won: boolean): void {
+export function trialOver(t: number, won: boolean, wave: number, kills: number): void {
   const r = G.run;
   const mode = boardOfRun();
-  if (!r || !mode) return;
+  if (!r || !mode || r.trialEnd) return;
+  r.trainingHold = true;
   r.trialEnd = { t, won };
   r.clock = t;
   r.summarized = true;
@@ -804,8 +807,14 @@ export function trialOver(t: number, won: boolean): void {
   if (fightGuest()) r.watched = true;
   ui.hideDecision();
   if (won) sfx.waveClear();
-  const result = recordTrial(mode, G.arena.biome, t, won, r.wave, r.kills);
-  const show = (): void => { if (G.run === r) ui.showSummary({ training: true, outcome: won ? 'banked' : 'dead', wave: r.wave, score: 0, kills: r.kills, bag: [], trial: { ...result, host: !fightGuest(), free: !fightGuest() || fight.server } }); };
+  // The final event can arrive before the snapshot that counts the last kill.
+  const result = recordTrial(mode, G.arena.biome, t, won, wave, kills);
+  const show = (): void => {
+    if (G.run === r) ui.showSummary({
+      training: true, outcome: won ? 'banked' : 'dead', wave, score: 0, kills, bag: [],
+      trial: { ...result, host: !fightGuest(), free: !fightGuest() || fight.server },
+    });
+  };
   if (won) show(); else schedule(1.6, show);
 }
 
@@ -817,13 +826,13 @@ export function restartTrial(): void {
 /** The training dead's way back: the wave begun again from its countdown. */
 export function restartTrainingWave(): void {
   const r = G.run;
-  if (r?.training) beginTrainingWave(r.wave);
+  if (r?.training && !r.topts.trial) beginTrainingWave(r.wave);
 }
 
 /** The training dead's way on: the next wave from its countdown. */
 export function continueTrainingWave(): void {
   const r = G.run;
-  if (r?.training) beginTrainingWave(r.wave + 1);
+  if (r?.training && !r.topts.trial) beginTrainingWave(r.wave + 1);
 }
 
 /** The link out, set by net/session (game code never imports the session: net/wardTouch.ts). */
@@ -835,7 +844,10 @@ onMessages(['treset'], (m, from) => {
   // (the host's wave alone: a guest's own never leaves it, and it never re-broadcasts)
   if (isGuest() && trainingNet && from === trainingNet.hostId() && G.run?.training) {
     const w = m.w as number;
-    if (Number.isInteger(w) && w >= 1 && w <= 9999) { ui.hideSummary(); startRun(w, true, null, false, G.run.topts); }
+    if (Number.isInteger(w) && w >= 1 && w <= 9999 && (!G.run.topts.trial || w === 1)) {
+      ui.hideSummary();
+      startRun(w, true, null, false, G.run.topts);
+    }
   }
 });
 
@@ -965,7 +977,7 @@ function onEnemyKilled(e: Enemy): void {
   const r = G.run;
   if (!r || fightGuest()) return;
   // (a timed mode counts its foes slain, and nothing else)
-  if (r.training || e.training) { if (r.topts.trial && !e.def.broughtBy) r.kills++; return; }
+  if (r.training || e.training) { if (r.topts.trial && !r.trialEnd && !e.def.broughtBy) r.kills++; return; }
   // (what a boss brings into its fight is no foe: a seed pod popped or hatched counts for nothing)
   if (e.def.broughtBy) return;
   r.kills++;

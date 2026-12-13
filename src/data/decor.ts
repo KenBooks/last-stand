@@ -114,10 +114,10 @@ const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
     cost: [4, 'epic'], spot: 'case-door-4' },
   inkwellSet: { name: 'Inkwell Set', line: 'A pewter inkwell with a quill and a sand pot on a little tray.', cost: [4, 'magic'],
     spot: 'shelf-1' },
-  // (Hollis's gift for every challenge at the war table cleared, game/challengeReward.ts: its energy is the reward's,
+  // (Hollis's gift for the first challenge at the war table, game/challengeReward.ts: its energy is the reward's,
   // wherever it stands or in storage; put away, it hangs on its easel on the Hall of Records' cabinet's top shelf,
   // world/trophies/medallion.ts)
-  medallion: { name: 'The Marshal\u2019s Medallion', line: 'The Marshal\u2019s Medallion: +3% energy for every hero.',
+  medallion: { name: 'The Marshal\u2019s Medallion', line: 'Each new challenge won grants every hero +1% max energy.',
     cost: [1, 'ultimate'], spot: 'mantel-3', special: true },
   meteorite: { name: 'Fallen Star', line: 'A lump of black star-iron, one face sawn and polished, its seams still glowing.',
     cost: [2, 'ascendant'], spot: 'case-trophies-2' },

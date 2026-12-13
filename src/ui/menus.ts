@@ -8,7 +8,7 @@ import { holdToConfirm, resetHold } from './holdButton';
 import { trainingPending } from '../game/training';
 import { warChallenge, warKnobs, warMode, warTableChosen } from '../game/warTable';
 import { CHALLENGES, isChallenge } from '../data/challenges';
-import { TRIAL, TRIALS, trialClock } from '../data/trials';
+import { TRIAL, TRIALS, recordClock } from '../data/trials';
 import { restartTutorial, startStation, stationDone, stationSteps, tutorialStepDone } from '../game/tutorial';
 import { TUTORIAL } from '../data/tutorial';
 import { SLOTS, SLOT_INFO } from '../data/items';
@@ -1750,7 +1750,7 @@ export function showSummary(summary: RunSummary): void {
 function showTrialEnd(trial: NonNullable<RunSummary['trial']>, kills: number): void {
   const box = $('#summary');
   clearReveal();
-  const clock = trialClock(trial.t), where = BIOMES[trial.biome].title;
+  const clock = recordClock(trial.t), where = BIOMES[trial.biome].title;
   const counts = trial.mode === 'survival' || trial.won;
   const challenge = isChallenge(trial.mode) ? CHALLENGES[trial.mode] : null;
   const t = $('.sm-title', box);
@@ -1764,7 +1764,7 @@ function showTrialEnd(trial: NonNullable<RunSummary['trial']>, kills: number): v
     : trial.won ? `All ${TRIAL.gauntlet.waves} waves cleared in <b>${clock}</b> in ${where}.`
       : `Fallen on wave ${trial.reached} of ${TRIAL.gauntlet.waves}. Only a cleared gauntlet sets a time.`;
   const best = trial.before === null ? (counts ? ' The first time on this board.' : '')
-    : trial.record ? ` The best before was ${trialClock(trial.before)}.` : ` The best stands at ${trialClock(trial.before)}.`;
+    : trial.record ? ` The best before was ${recordClock(trial.before)}.` : ` The best stands at ${recordClock(trial.before)}.`;
   $('.sm-sub', box).innerHTML = said + best;
   const reached = trial.mode === 'survival' ? 'Level' : 'Wave';
   $('.sm-stats', box).innerHTML = `<div><b>${clock}</b>Time</div><div><b>${trial.reached}</b>${reached}</div><div><b>${kills}</b>Slain</div>`;

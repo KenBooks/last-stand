@@ -1,10 +1,5 @@
-// The war table's challenges' reward, under the board of best times in the Challenges' right column (from play,
-// Kenneth's: "Also add reward for completeing all challenges, Should say here... Should also say _/_ out of how many
-// left to complete to collect"): the Marshal's Medallion's picture (ui/medallionArt.ts) and name, the line on how it's
-// won, a pip for each challenge lit as it's cleared, and how many are cleared and left; every one cleared, where to
-// collect it (Hollis, in the library: game/challengeReward.ts); collected, what it gives. Written as the lobby renders
-// (ui/menus.ts), shown in the Challenges alone (ui/warTable.ts shows `.war-challenge`), drawn by its sheet
-// (ui/warRewardSheet.ts).
+// The medallion below the Challenges board. Each distinct clear lights one pip and one stone.
+// The first leads to Hollis. After collection show the current bonus and how many challenges remain.
 import { CHALLENGE_REWARD } from '../data/quests/challenges';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../game/challengeReward';
 import { CHALLENGE_IDS } from '../data/challenges';
@@ -28,9 +23,6 @@ function renderWarReward(): void {
   if (!card) return;
   // (its picture and its pips made once)
   const icon = card.querySelector('.wr-icon');
-  if (icon && !icon.firstElementChild) {
-    icon.innerHTML = medallionSvg('wr-med', 'wr-art', false).replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`);
-  }
   const pips = card.querySelector('.wr-pips');
   if (pips && pips.children.length !== CHALLENGE_IDS.length) {
     pips.replaceChildren(...CHALLENGE_IDS.map((id) => {
@@ -44,21 +36,20 @@ function renderWarReward(): void {
   const key = `${cleared.join()}|${done}|${ready}`;
   if (key === said) return;
   said = key;
+  if (icon) icon.innerHTML = medallionSvg('wr-med', 'wr-art', cleared.length, false)
+    .replace('viewBox="0 0 200 120"', `viewBox="${ICON_VIEW}"`);
   card.classList.toggle('done', done);
   card.classList.toggle('ready', ready);
   pips?.querySelectorAll<HTMLElement>('.wr-pip').forEach((pip) => {
     pip.classList.toggle('on', cleared.includes(pip.dataset.challenge as (typeof CHALLENGE_IDS)[number]));
   });
   say(card.querySelector('.wr-name'), CHALLENGE_REWARD.rewardItem);
-  say(card.querySelector('.wr-line'), done
-    ? `Received from Hollis: ${CHALLENGE_REWARD.rewardShort}. It hangs with the trophies in the Hall of Records.`
-    : `Complete every challenge once to receive ${CHALLENGE_REWARD.rewardNamed} from Hollis: +3% energy for all heroes, forever.`);
+  say(card.querySelector('.wr-line'), CHALLENGE_REWARD.rewardShort);
   const left = need - cleared.length;
-  say(card.querySelector('.wr-count'), done
-    ? 'Collected · +3% energy for every hero'
-    : ready
-      ? `${need} / ${need} cleared · see Hollis in the library`
-      : `${cleared.length} / ${need} cleared · ${left} left`);
+  const charge = `+${cleared.length * CHALLENGE_REWARD.energyPerClear}% energy`;
+  const next = done ? `${charge} · ${left ? `${left} left` : 'Fully charged'}`
+    : ready ? 'See Hollis in the library' : 'Clear one to unlock';
+  say(card.querySelector('.wr-count'), `${cleared.length} / ${need} · ${next}`);
 }
 
 onLobbyRender(renderWarReward);

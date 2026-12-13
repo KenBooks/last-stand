@@ -16,6 +16,7 @@ import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
 import { medallionSvg } from '../../medallionArt';
 import { CHALLENGE_REWARD } from '../../../data/quests/challenges';
+import { challengesCleared, challengesNeed } from '../../../game/challengeReward';
 import { HOLLIS_QUEST } from '../../../data/quests/hollis';
 
 const box = (): HTMLElement | null => document.getElementById('artifact');
@@ -33,9 +34,9 @@ const WORDS: Record<ArtifactKind, { name: string; does: string; where: string; q
   },
   medallion: {
     name: CHALLENGE_REWARD.rewardItem,
-    does: 'Hung among the trophies in your homestead, its blessing on every hero who lives here: +3% energy, forever.',
+    does: CHALLENGE_REWARD.rewardShort,
     where: 'Not for wearing: it hangs on its easel in the trophy cabinet, or set it out on any display spot in your house as a curio. It works wherever it stands.',
-    quest: 'Every challenge at the war table cleared',
+    quest: 'War table challenges',
   },
 };
 
@@ -50,7 +51,11 @@ export function openArtifact(kind: ArtifactKind = 'circlet'): void {
   card.querySelector('.af-name')!.textContent = words.name;
   card.querySelector('.af-does')!.textContent = words.does;
   card.querySelector('.af-where')!.textContent = words.where;
-  card.querySelector('.af-quest')!.textContent = words.quest;
+  const count = challengesCleared().length;
+  card.querySelector('.af-quest')!.textContent = kind === 'medallion'
+    ? `${count} / ${challengesNeed()} stones lit · +${count * CHALLENGE_REWARD.energyPerClear}% max energy` : words.quest;
+  if (kind === 'medallion') card.querySelector('.af-medallion')?.replaceWith(
+    document.createRange().createContextualFragment(medallionSvg('af-med', 'af-art af-medallion', count)));
   card.querySelector('.af-circlet')?.classList.toggle('hidden', kind !== 'circlet');
   card.querySelector('.af-medallion')?.classList.toggle('hidden', kind !== 'medallion');
   card.classList.remove('hidden');
@@ -69,9 +74,6 @@ screen({
   init() {
     const card = box();
     if (!card) return;
-    // (the medallion's picture written in before the card is first drawn: the kit draws each picture as it first sees it)
-    card.querySelector('.af-medallion')?.replaceWith(
-      document.createRange().createContextualFragment(medallionSvg('af-med', 'af-art af-medallion hidden')));
     drawArtifact();
     card.querySelector<HTMLButtonElement>('.af-ok')!.addEventListener('click', (e) => {
       e.stopPropagation();

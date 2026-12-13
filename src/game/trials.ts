@@ -32,11 +32,12 @@ export function boardOf(mode: BoardId, biome: BiomeId): BoardRow[] {
 /** The local hero's time `t` on mode `mode` kept (where it counts and makes his own board) and what it came to. */
 export function recordTrial(mode: BoardId, biome: BiomeId, t: number, won: boolean, reached: number, kills: number): TrialResult {
   const before = boardOf(mode, biome)[0]?.t ?? null;
-  const counts = mode === 'survival' ? t >= 1 : won;
+  t = Math.round(t * 10) / 10;
+  const counts = t > 0 && (mode === 'survival' || won);
   if (counts) {
     const rec = G.profile.records, all = readTrialRecords(rec.trials), key = trialKey(mode, biome);
     const partners = G.players.filter((p) => !p.local && p.inRun).map((p) => p.tag || 'A partner');
-    const entry: TrialRecord = { t: Math.round(t * 10) / 10, at: Date.now(), with: partners, reached, kills };
+    const entry: TrialRecord = { t, at: Date.now(), with: partners, reached, kills };
     all[key] = bestFirst(mode, [...(all[key] ?? []), entry]).slice(0, TRIAL.kept);
     rec.trials = all;
     saveProfile(G.profile);

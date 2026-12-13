@@ -224,7 +224,7 @@ function reliefAt(cx: number, cy: number): { h: number; coast: number; peak: num
 
 /** The colours of the land (r, g, b). */
 const TINT = {
-  floor: [0.5, 0.45, 0.35], beach: [0.86, 0.77, 0.56], grass: [0.45, 0.52, 0.27], meadow: [0.6, 0.6, 0.34],
+  floor: [0.5, 0.45, 0.35], beach: [0.86, 0.77, 0.56], grass: [0.21, 0.43, 0.2], meadow: [0.55, 0.63, 0.3],
   wood: [0.2, 0.3, 0.15], crypt: [0.37, 0.32, 0.31], ash: [0.27, 0.24, 0.25], rock: [0.52, 0.47, 0.41],
   crag: [0.34, 0.3, 0.27], snow: [0.93, 0.94, 0.97], road: [0.68, 0.57, 0.4], bank: [0.33, 0.3, 0.2],
 } as const;
@@ -305,13 +305,16 @@ function reliefGeometry(F: MapField, P: Placing): Geometry {
  *  coasts (a line of foam on them) to the deep. */
 function seaGeometry(F: MapField, P: Placing): Geometry {
   const nx = 220, nz = 118, positions: number[] = [], colours: number[] = [], index: number[] = [], R = rasterOf();
-  const [mx, my] = CHART.middle, SHALLOW = [0.32, 0.6, 0.64], DEEP = [0.09, 0.22, 0.38], FOAM = [0.8, 0.88, 0.88];
+  const [mx, my] = CHART.middle, SHALLOW = [0.12, 0.72, 0.83], DEEP = [0.016, 0.14, 0.31], FOAM = [0.8, 0.97, 1];
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = (i / nx - 0.5) * (F.half * 2 - 0.004), z = F.z + (j / nz - 0.5) * (F.deep * 2 - 0.004);
       const cx = mx + (z - F.z) / P.k, cy = my - x / (P.k * STRETCH), off = -sample(R.coast, cx, cy);
       positions.push(x, WATER + 0.0004 * Math.sin(x * 140 + z * 60) * Math.sin(z * 170 - x * 40), z);
-      let c = mix3(SHALLOW, DEEP, smooth(0, 34, off) * (0.9 + 0.2 * valueNoise3(cx / 30, cy / 30, 4, 31)));
+      let c = mix3(SHALLOW, DEEP, smooth(0, 54, off) * (0.87 + 0.13 * valueNoise3(cx / 30, cy / 30, 4, 31)));
+      // Engraved soundings follow the coast, fading into deeper blue.
+      const line = Math.pow(0.5 + 0.5 * Math.cos(off * 0.34), 12);
+      c = mix3(c, SHALLOW, 0.36 * line * (1 - smooth(32, 90, off)));
       c = mix3(c, FOAM, (1 - smooth(0, 3, Math.abs(off - 1))) * 0.7);
       colours.push(...c);
       if (i < nx && j < nz) {
@@ -357,7 +360,7 @@ interface MapMats { relief: Material; sea: Material; river: Material }
 let mapMats: MapMats | undefined;
 const mapMatsOf = (): MapMats => (mapMats ??= {
   relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92 }),
-  sea: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.14, metalness: 0.1, envMapIntensity: 1.4 }),
+  sea: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }),
   river: new LitMaterial({ color: 0x3e7896, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.4 }),
 });
 

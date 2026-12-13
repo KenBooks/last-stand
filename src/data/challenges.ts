@@ -17,11 +17,12 @@ export interface ChallengeRules {
   startLife?: number;
   /** no Health comes back: heals, potions and regeneration give nothing (a partner raised still rises) */
   noHeal?: true;
-  /** the foes' size, Health, speed, and the share of a blow they take (armour) */
+  /** the foes' size, Health, speed, damage multiplier and flat protection per hit */
   size?: number;
   life?: number;
   speed?: number;
   taken?: number;
+  armour?: { block: number; cap: number };
   /** only the basic attack (the left mouse button's skill) can be used */
   basicOnly?: true;
   /** each wave must be cleared within this many seconds: wave `w`'s is `base + per * w`, a boss wave's `boss` more */
@@ -29,9 +30,9 @@ export interface ChallengeRules {
   /** the share of a foe's blow the heroes take (Glass Cannon: theirs land as much harder as the foes take of the heroes',
    *  `taken`) */
   hurt?: number;
-  /** foes come as faint shades, the training ghosts' look */
+  /** foes wear a shimmering cloak */
   unseen?: true;
-  /** the hero sees this far around him (m), the rest black, the foes in it too (ui/sightVeil.ts) */
+  /** how far the hero sees through the mist (m) */
   sight?: number;
 }
 
@@ -43,6 +44,10 @@ export interface ChallengeDef {
   how: readonly string[];
   rules: ChallengeRules;
 }
+
+// A volley of light hits loses more to armour than one heavy strike of the same total.
+const ARMOUR = { block: 80, cap: 0.6 };
+const SIGHT = 6;
 
 export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   weak: {
@@ -82,19 +87,19 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
     rules: { taken: 2, hurt: 2 },
   },
   unseen: {
-    name: 'Invisible Threat', line: 'Foes are half seen',
-    how: ['Foes come as faint shades, hard to make out against the field.'],
+    name: 'Invisible Threat', line: 'Watch for a shimmer',
+    how: ['A ripple in the air betrays a cloaked foe. A hit briefly reveals it. Only bosses appear on the map.'],
     rules: { unseen: true },
   },
   armoured: {
-    name: 'Armoured Foes', line: 'Foes shrug off blows',
-    how: ['Every foe takes 40% less damage from your blows.'],
-    rules: { taken: 0.6 },
+    name: 'Armoured Foes', line: 'Heavy blows work best',
+    how: [`Armour blocks up to ${ARMOUR.block} damage per hit, capped at ${ARMOUR.cap * 100}%. Favour heavy strikes over flurries.`],
+    rules: { armour: ARMOUR },
   },
   sight: {
     name: 'Limited Vision', line: 'See only a few metres',
-    how: ['You see only about 6 m around you. Everything past that is black, foes too, until they step in close.'],
-    rules: { sight: 6 },
+    how: [`Drifting fog leaves about ${SIGHT} m of clear ground. Foes beyond its edge vanish from sight and your map.`],
+    rules: { sight: SIGHT },
   },
 };
 

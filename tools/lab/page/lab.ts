@@ -1021,7 +1021,7 @@ export class Lab {
    * The run's view made `view` as the player makes it, pressing V until it is (the game sets the camera's view from its
    * own every frame: set on the camera alone, it was back top-down a frame later).
    */
-  private async useView(view: renderer.ViewMode): Promise<void> {
+  async useView(view: renderer.ViewMode): Promise<void> {
     // (the glide between views cut to a frame: it isn't what's measured)
     const camera = CAMERA as { switchTime: number };
     const glide = camera.switchTime;

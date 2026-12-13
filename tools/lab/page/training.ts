@@ -15,6 +15,7 @@ import { clearEnemies } from '../../../src/entities/enemy';
 import { loadProfile, saveProfile } from '../../../src/loot/profile';
 import { renderMenu, renderLobbyOptions, selectedWave, selectedTrainingOpts, trainingSelected, pickTrainingOpts } from '../../../src/ui/menus';
 import type { DamageType } from '../../../src/types';
+import { checkWarTable } from './warTable';
 
 /** The command's deliberate fault must be found without leaving it in the game. */
 export interface TrainingOptions {
@@ -172,7 +173,8 @@ export async function training(lab: Lab, options: TrainingOptions): Promise<Repo
   check(!lab.player.sandbox, 'training incorrectly granted free casts');
   const run = G.run!;
   check(run.wave === 4, 'training started a different wave');
-  check(element('.gem-label').textContent === 'Training', 'the wave badge does not say training');
+  check(element('.gem-label').textContent === 'Wave' && element('.gem-mode').textContent === 'Training',
+    'the wave badge lost its training ribbon');
   check(profileText() === before, 'starting training changed the saved profile');
 
   const damageTypes: DamageType[] = ['physical', 'arcane', 'fire', 'cold', 'lightning', 'vitality'];
@@ -303,5 +305,7 @@ export async function training(lab: Lab, options: TrainingOptions): Promise<Repo
   lines.push('migration, failed-wave reload, banked-only Arena and reached-wave Training: checked');
   lines.push('live and harmless shades, projection kill, late loot and wave rewards: checked');
   lines.push('repeat, the fall (revive, restart, continue to the next wave), host disconnect and abandon: no score, loot or profile changes');
+  await checkWarTable(lab, check, moments);
+  lines.push('War Table damage, visibility in three views, timeout, retry and medallion charge: checked');
   return { text: lines.join('\n'), problems, moments };
 }

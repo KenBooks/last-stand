@@ -659,8 +659,7 @@ export class Player {
     this.stats = computeStats(this.cls.base, this.gearless ? {} : equipped);
     // (Hollis's circlet, found by any hero: +2% pace, every hero, forever: game/hollisQuest.ts)
     if (!this.gearless) this.stats.moveSpeed *= 1 + hollisMoveBonus();
-    // (the Marshal's Medallion, the war table's challenges' reward taken by any hero: +3% energy, every hero, forever:
-    // game/challengeReward.ts)
+    // The Marshal's Medallion charges once per distinct challenge across the slot.
     if (!this.gearless) this.stats.maxEnergy *= 1 + challengeEnergyBonus();
     // (the tavern's ale, drunk before the run: his own hero's life's most a share more, game/aleBoost.ts)
     if (this.local) this.stats.maxLife *= aleLifeShare();

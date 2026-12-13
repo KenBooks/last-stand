@@ -16,6 +16,7 @@ import type { TrophyModel } from '../trophyKit';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { fineMats, gemCut, turned } from '../decorKit';
 import { mulberry } from '../../util';
+import { CHALLENGE_IDS } from '../../data/challenges';
 
 /** the disc (m): its radius, its thickness, the field's radius and how far up its face it lies, the beaded wire's
  *  radius on the rim and its beads */
@@ -255,6 +256,10 @@ class Parts {
 
 /** each material's geometry of the medallion, merged (made once) */
 let merged: { mat: Material; geo: Geometry }[] | null = null;
+// Draw the lit stones as a prefix of one shared mesh. The empty sockets remain visible beneath them.
+let stones: Geometry | undefined;
+let charge = 0;
+let lifting = 0;
 
 /** The medallion's parts, laid out round its middle, its face toward +z, its bale up +y. */
 function medallionParts(): { mat: Material; geo: Geometry }[] {
@@ -262,6 +267,15 @@ function medallionParts(): { mat: Material; geo: Geometry }[] {
   const k = kit(), P = new Parts();
   P.put(k.gold, k.disc, 0, 0, 0);
   P.put(k.gold, k.rope, 0, 0, DISC.fieldZ + 0.0003);
+  const lights: Geometry[] = [];
+  for (let i = 0; i < CHALLENGE_IDS.length; i++) {
+    const a = Math.PI / 2 - (i + 0.5) * Math.PI * 2 / CHALLENGE_IDS.length;
+    const x = DISC.beadAt * Math.cos(a), y = DISC.beadAt * Math.sin(a);
+    P.put(k.steel, k.bead, x, y, DISC.thick + 0.0006, 0, 2.35);
+    lights.push(k.sapphire.clone().scale(0.78, 0.78, 0.78).translate(x, y, DISC.thick + 0.0025));
+  }
+  stones = joined(lights);
+  stones.setDrawRange(0, 0);
   // (the beaded wire along the rim's crest)
   for (let i = 0; i < DISC.beads; i++) {
     const a = (i / DISC.beads) * Math.PI * 2;
@@ -322,6 +336,7 @@ function medallionParts(): { mat: Material; geo: Geometry }[] {
   merged = [...P.by].map(([mat, geos]) => ({ mat, geo: joined(geos) }));
   // (and the engraved field, its picture's own uvs kept: alone)
   merged.push({ mat: k.engraved, geo: k.field });
+  merged.push({ mat: stone(0x49e8ff, 3.2), geo: stones });
   return merged;
 }
 
@@ -455,10 +470,12 @@ export function heldMedallionAt(out: Vec3): Vec3 | null {
 /** Its stones' glow: at rest (0) as every medallion's, up to `k` 1 as it rises in Hollis's hand (shared by every
  *  medallion: only his shows while it glows, the one in the cabinet not yet won). */
 export function glowMedallion(k: number): void {
+  lifting = k;
   const m = made;
   if (!m) return;
-  m.rubyMat.emissiveIntensity = 1 + k * 2.2;
-  m.sapphireMat.emissiveIntensity = 1 + k * 1.6;
+  const power = charge / CHALLENGE_IDS.length;
+  m.rubyMat.emissiveIntensity = 0.3 + power * power * 14 + k * 2.2;
+  m.sapphireMat.emissiveIntensity = 0.5 + power * 6 + k * 1.6;
 }
 
 // --- on its easel in the Hall of Records ---
@@ -494,8 +511,13 @@ export function medallionPlaced(): Node | null {
 }
 
 /** show it only while `shows` (the reward taken: the game passes its own) and it isn't out on a display spot */
-export function refreshMedallion(shows: boolean): void {
+export function refreshMedallion(shows: boolean, count: number): void {
   if (placed) placed.visible = shows && !onShow;
+  if (stones && charge !== count) {
+    charge = count;
+    stones.setDrawRange(0, stones.attributes.position.count / CHALLENGE_IDS.length * count);
+    glowMedallion(lifting);
+  }
 }
 
 /** shown for the room's warm-up's draw, so its pipelines are made with the room's (the next refresh hides it again) */

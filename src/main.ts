@@ -69,6 +69,7 @@ import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyFol
 import { inOwnHouseRoom } from './game/home';
 import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
 import { updateChallengeVeil } from './ui/challengeVeil';
+import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
 import { inVillageYard } from './game/yardBounds';
 import {
@@ -586,6 +587,8 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   showMenu(true);
   G.arena.setCalm(1);
   syncAway();
+  // A new challenge clear can charge the medallion before returning to the table.
+  if (fromTable) G.player.recomputeStats(G.profile.equipped);
   for (const p of G.players) p.reset();
   updateDuelHud();
   hideDuelResult();
@@ -658,6 +661,7 @@ const cardUse = (use: (o: VillageObject) => void): UseOf => ({ use, shows: (o) =
 // the lobby's own kinds of object (a talk's and Odo's counter are ui/talk.ts's and ui/merchant.ts's)
 villageUse('portal', cardUse((o) => {
   // (the portal's battleground the run's, a co-op host's shown its guests; a guest's card waits for the host)
+  chooseWarTable(false);
   if (o.biome && !isGuest()) { G.arena.setBiome(o.biome); selectTraining(false); sendLobbyChoice(); }
   openPanels(null);
   showVillageCard(o);
@@ -979,7 +983,7 @@ function hostGone() {
 // --- choices -------------------------------------------------------------------------
 function chooseBank() {
   const r = G.run;
-  if (!r || r.phase !== 'cleared' || !G.player.active) return;
+  if (!r || r.topts.trial || r.phase !== 'cleared' || !G.player.active) return;
   if (fightGuest()) sendFight({ t: 'bank' });
   if (!r.training) noteBank();   // the choice taught until a few banks (ui/choiceLesson.ts)
   bankRun();
@@ -987,7 +991,7 @@ function chooseBank() {
 
 function chooseContinue() {
   const r = G.run;
-  if (!r || r.phase !== 'cleared' || !G.player.active || r.votes.has(G.player.slot) || r.sending) return;
+  if (!r || r.topts.trial || r.phase !== 'cleared' || !G.player.active || r.votes.has(G.player.slot) || r.sending) return;
   // (into a boss wave: its boss loaded and warmed first, under the fight's bar, game/bossReady.ts)
   const next = r.training ? r.wave : r.wave + 1;
   // (the button spins meanwhile; its readying failed: said, the button back, and the next press readies it again)
@@ -1464,8 +1468,8 @@ function update(dt: number): void {
   playSession(dt);
   perfLap('session');
   // (the village: what the hero is near and walks to, and whether he may cast there)
-  updateVillage(dt);
   updateChallengeVeil();
+  updateVillage(dt);
   updateRooms();
   updateGhost(G.time, dt);
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
@@ -1518,6 +1522,7 @@ function update(dt: number): void {
   if (G.mode === 'run') { updateRun(dt); checkRunOver(); }
   updateEnemies(dt);
   separateEnemies(!simulates());
+  placeMist();
   G.player.showAim(dt);
   // co-op pings: Left Shift held and let go, a long press on the minimap (in a run, or the lobby's practice)
   updatePingInput(dt, G.mode === 'run' ? !G.menuOpen : menuStowed() && !savesOpen() && !hallOpen() && !G.menuOpen);

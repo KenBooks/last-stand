@@ -100,3 +100,6 @@ export function trialClock(s: number): string {
   const two = (n: number): string => String(n).padStart(2, '0');
   return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
 }
+
+/** Boards rank to the tenth. Show what separated two finishes in the same second. */
+export const recordClock = (s: number): string => `${trialClock(s)}.${Math.round(s * 10) % 10}`;

@@ -6,6 +6,8 @@
 // short loop of chain, and its pearl drop. Each picture's gradients are named with its own prefix, so two on the page
 // never take each other's.
 
+import { CHALLENGE_IDS } from '../data/challenges';
+
 /** a number written short (one decimal) */
 const n = (v: number): string => (Math.round(v * 10) / 10).toString();
 /** the point at radius `r`, angle `a` (rad, from +x, y down) round (cx, cy) */
@@ -13,12 +15,17 @@ const at = (cx: number, cy: number, r: number, a: number): [number, number] => [
 
 /** The medallion's picture: an `<svg>` of class `cls` (viewBox 200 by 120: the medallion upright in its middle, its
  *  chain up to the top), its gradients named `${prefix}-…`. `halo`: a warm glow behind it (the artifact's card). */
-export function medallionSvg(prefix: string, cls: string, halo = true): string {
+export function medallionSvg(prefix: string, cls: string, charge: number, halo = true): string {
+  const power = charge / CHALLENGE_IDS.length;
   const id = (name: string): string => `${prefix}-${name}`;
   const url = (name: string): string => `url(#${id(name)})`;
   const cx = 100, cy = 64, R = 40;
   const parts: string[] = [];
   const defs = [
+    `<radialGradient id="${id('ice')}"><stop stop-color="#fff"/><stop offset=".32" stop-color="#55faff"/>`
+      + '<stop offset="1" stop-color="#00cdff" stop-opacity="0"/></radialGradient>',
+    `<radialGradient id="${id('fire')}"><stop stop-color="#fffce4"/><stop offset=".3" stop-color="#ffb242"/>`
+      + '<stop offset="1" stop-color="#ff3327" stop-opacity="0"/></radialGradient>',
     `<linearGradient id="${id('gold')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdeaa8"/>`
       + '<stop offset=".45" stop-color="#dcaa50"/><stop offset="1" stop-color="#8a5c1e"/></linearGradient>',
     `<linearGradient id="${id('rim')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/>`
@@ -139,5 +146,15 @@ export function medallionSvg(prefix: string, cls: string, halo = true): string {
     `<circle cx="${cx}" cy="${cy}" r="5.2" fill="${url('ruby')}"/>`,
     `<path d="M${cx - 5.2} ${cy} L${cx} ${cy - 5.2} L${cx + 5.2} ${cy} L${cx} ${cy + 5.2} Z" fill="none" stroke="#ff8a94" stroke-width=".4" opacity=".6"/>`,
     `<ellipse cx="${cx - 1.8}" cy="${cy - 2}" rx="1.6" ry="1.2" fill="#ffe6e8" opacity=".8"/>`);
+  for (let i = 0; i < CHALLENGE_IDS.length; i++) {
+    const a = (i + 0.5) * Math.PI * 2 / CHALLENGE_IDS.length - Math.PI / 2;
+    const [x, y] = at(cx, cy, 37.5, a).map(n);
+    parts.push(`<circle cx="${x}" cy="${y}" r="2.7" fill="#142338" stroke="#fff0b0" stroke-width=".65"/>`);
+    if (i < charge) parts.push(`<circle cx="${x}" cy="${y}" r="6.2" fill="${url('ice')}"/>`);
+  }
+  if (charge) {
+    parts.push(`<circle cx="${cx}" cy="${cy}" r="${n(6 + power * 17)}" opacity="${n(0.3 + power * 0.7)}" fill="${url('fire')}"/>`);
+    if (power === 1) parts.push(`<path d="M100 43l2 19 16 2-16 2-2 19-2-19-16-2 16-2Z" fill="#fffde1"/>`);
+  }
   return `<svg class="${cls}" viewBox="0 0 200 120" aria-hidden="true"><defs>${defs.join('')}</defs>${parts.join('')}</svg>`;
 }

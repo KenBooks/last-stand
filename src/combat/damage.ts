@@ -84,6 +84,8 @@ export interface HitOpts {
 
 /** What the local player dealt a foe, with its effects, as co-op reports it to the host (set by net/sync). */
 export interface DealtHit {
+  /** damage before the host applies the foe's defences, when different from the predicted damage */
+  roll?: number;
   amount: number; crit: boolean; type: DamageType; knock?: number; from?: XZ; chill?: number; freeze?: number; daze?: number;
   /** set alight for this long (s), which deals nothing itself (`igniteEnemy`, combat/burn.ts) */
   burn?: number;
@@ -150,7 +152,8 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   const dealt = enemy.takeDamage(amount, { type, crit, knock, from: opts.from, flight: opts.flight, chill: opts.chill, freeze: opts.freeze, by, blow: opts.blow });
   const fling = enemy.alive ? undefined : enemy.fling ?? undefined;
   // (a duel's rival is no foe of the host's: its hits go to the hero it stands for, entities/rival.ts)
-  if (!enemy.standIn) dealtSink?.(enemy, { amount: dealt, crit, type, knock, from: opts.from, chill: opts.chill, freeze: opts.freeze, fling });
+  // The host calls takeDamage too. Send the roll before armour or Glass Cannon, so each applies only once.
+  if (!enemy.standIn) dealtSink?.(enemy, { amount: dealt, roll: amount, crit, type, knock, from: opts.from, chill: opts.chill, freeze: opts.freeze, fling });
   logSink?.({ dealt: true, skill: opts.skill, foe: enemy, amount: dealt, type, crit, kill: !enemy.alive, head: !!opts.head });
   if (!enemy.ally) countDealt(dealt, !enemy.alive);
   // (what he dealt it uses up his Insight of it, and the foe is met: game/insights.ts)
@@ -196,7 +199,7 @@ export function carryEnemy(enemy: Enemy, by: Player, way: XZ, seconds: number): 
 
 /** Whether the training shades fight back (the ghost's card says so, on): their blows land, and their bosses'
  *  holds and stuns. A training attacker outside a live round (the tutorial's sparring shade) never lands. */
-export const trainingFoesLive = (): boolean => G.run?.training === true && (G.run.topts?.harm ?? true);
+export const trainingFoesLive = (): boolean => G.run?.training === true && !G.run.trialEnd && (G.run.topts?.harm ?? true);
 
 /** Damage a player (after armor / resistance / ward), dealt `by` a foe's attack. Only its own game's: a partner's is
  *  judged where its player sees the blow (net/role). */

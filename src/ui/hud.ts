@@ -76,8 +76,7 @@ import { barReading } from './barReading';
 import { markAutoPickup } from './autoPickupMark';
 import { challengeRules, trainingLabel, trialOf } from '../game/warTable';
 import { waveLimitOf } from '../data/challenges';
-import { trialClock } from '../data/trials';
-import { trialTitle } from '../game/run';
+import { TRIAL, trialClock } from '../data/trials';
 export { MINIMAP_METRES } from './minimapHooks';
 
 /** querySelector that asserts the element exists (HUD markup is static). */
@@ -623,15 +622,16 @@ export function updateHud(): void {
   // objectives
   const ol = h('.obj-line');
   const trial = trialOf();
+  const stage = trial === 'survival' ? `Level ${r.wave}` : `Wave ${r.wave}/${TRIAL.gauntlet.waves}`;
   const txt = r.duel ? duelObjective(r.duel)
     // (a timed mode: where the party is and its clock, which is the point of it)
-    : trial && r.trialEnd ? `${trainingLabel()} over · ${trialClock(r.trialEnd.t)}`
+    : trial && r.trialEnd ? `Final time · ${trialClock(r.trialEnd.t)}`
     : r.phase === 'countdown' && r.held ? waitingFor(readying.guests)
-    : trial && r.phase === 'countdown' ? `${trialTitle()} begins in ${Math.ceil(r.timer)}…`
-    : trial && r.phase === 'fighting' ? `${trialTitle()} · ${trialClock(r.clock)}${limitLeft(r.wave, r.waveTime)}`
-    : trial && r.phase === 'cleared' ? `Wave ${r.wave + 1} comes next · ${trialClock(r.clock)}`
-    : r.phase === 'countdown' ? `${r.training ? `${trainingLabel()} · ` : ''}Wave ${r.wave} begins in ${Math.ceil(r.timer)}…`
-    : r.phase === 'fighting' ? `${r.training ? `${trainingLabel()} · ` : ''}Eliminate all enemies (${r.remaining})`
+    : trial && r.phase === 'countdown' ? `${stage} in ${Math.ceil(r.timer)}…`
+    : trial && r.phase === 'fighting' ? `${trialClock(r.clock)} · ${limitLeft(r.wave, r.waveTime) || stage}`
+    : trial && r.phase === 'cleared' ? `Next wave ${r.wave + 1} · ${trialClock(r.clock)}`
+    : r.phase === 'countdown' ? `Wave ${r.wave} begins in ${Math.ceil(r.timer)}…`
+    : r.phase === 'fighting' ? `Eliminate all enemies (${r.remaining})`
     : r.phase === 'cleared' ? (G.player.active ? (r.training ? 'Leave training or repeat this wave' : 'Bank your spoils or continue') : 'The others decide')
     : G.player.out === 'watching' ? 'Watching your party' : G.player.out === 'banked' ? (r.training ? 'Training complete' : 'Spoils banked') : G.player.out === 'dead' ? 'Fallen' : 'The run is over';
 
@@ -647,7 +647,7 @@ export function updateHud(): void {
 /** A challenge's time limit left on the wave (data/challenges.ts), said after the clock, or nothing. */
 function limitLeft(wave: number, waveTime: number): string {
   const limit = waveLimitOf(challengeRules(), wave, !!bossOfWave(G.arena.biome, wave));
-  return limit === null ? '' : ` · ${trialClock(Math.max(0, limit - waveTime))} left on this wave`;
+  return limit === null ? '' : `${trialClock(Math.ceil(limit - waveTime))} left`;
 }
 
 const _targetNear: Enemy[] = [];
@@ -659,7 +659,7 @@ function updateTarget() {
   const list = G.enemies;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
-    if (x.boss && !x.guard && x.alive) { e = x; break; }
+    if (x.boss && !x.guard && x.alive && !x.inMist) { e = x; break; }
   }
   if (!e) {
     let best = 2.2;
@@ -669,7 +669,7 @@ function updateTarget() {
       const x = _targetNear[i];
       // (a partner's stand-in is no foe: framed, he showed as one with a foe's bar, from play: "in coop sometimes
       // another player appears as enemy with its enemy health bar")
-      if (!x.alive || x.spawning || x.ally) continue;
+      if (!x.alive || x.spawning || x.ally || x.concealed) continue;
       const d = Math.hypot(x.pos.x - gx, x.pos.z - gz) - x.radius;
       if (d < best) { best = d; e = x; }
     }

@@ -31,7 +31,8 @@ const PICK = 320;
 /** what the card holds over and under its middle (its title and line, the modes' tiles, the battle's line, Begin,
  *  Leave; px) */
 const AROUND = 390;
-const AROUND_SHORT = 215;
+// Reserve the title, mode tiles and both actions. At 844×390 the old allowance put the title 42px off screen.
+const AROUND_SHORT = 300;
 
 /** the window's height in px of the lobby's scale */
 const tall = (): number => innerHeight / uiScales.ui;

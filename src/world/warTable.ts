@@ -17,6 +17,7 @@ import { model as inkwellSet } from './decor/inkwellSet';
 import { model as spyglass } from './decor/spyglass';
 import { box, candle, DISPLAY, drum, type Mats, writing } from './rooms';
 import { buildKnownLands } from './warTableMap';
+import { Kit } from './warTableModels';
 
 /** The table's size (m): its top's half width and half depth, the rim's top over the floor, the sand's, the legs' top. */
 export const WAR_TABLE = { half: 1.1, deep: 0.75, top: 0.88, sand: 0.82, legs: 0.7 };
@@ -41,6 +42,66 @@ function put(g: Node, geo: Geometry, mat: Material, x: number, y: number, z: num
   mesh.castShadow = mesh.receiveShadow = true;
   g.add(mesh);
   return mesh;
+}
+
+/** Brass stringing, garnet corner settings and an oxblood frieze inlaid with the map's compass motif.
+ *  Both long faces use the same artwork. Batch the fittings with the miniature kit. */
+function dressFrame(t: Node, M: Mats, O: Own): void {
+  const { half, deep, legs, top } = WAR_TABLE;
+  const kit = new Kit(t);
+  const gold = new LitMaterial({ color: 0xe7b75b, metalness: 0.64, roughness: 0.34, emissive: 0x381d06 });
+  const strip = (w: number, h: number, d: number, x: number, y: number, z: number): void =>
+    kit.add(gold, shapes.box(w, h, d).translate(x, y, z));
+  const band = writing(M, 768, 48, 1.82, 0.104, true);
+  band.write((c, w, h) => {
+    const leather = c.createLinearGradient(0, 0, 0, h);
+    leather.addColorStop(0, '#37181b');
+    leather.addColorStop(0.5, '#903332');
+    leather.addColorStop(1, '#43171c');
+    c.fillStyle = leather;
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ebbd64';
+    c.lineWidth = 1.8;
+    c.strokeRect(3, 3, w - 6, h - 6);
+    for (let x = 24; x < w; x += 48) {
+      c.beginPath();
+      c.moveTo(x - 24, 24); c.lineTo(x, 8); c.lineTo(x + 24, 24); c.lineTo(x, 40);
+      c.closePath(); c.stroke();
+      c.fillStyle = '#ffda83';
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 ? 3 : 10, a = i * Math.PI / 4;
+        c.lineTo(x + r * Math.cos(a), 24 + r * Math.sin(a));
+      }
+      c.fill();
+    }
+  });
+  for (const s of [-1, 1]) {
+    const face = new Mesh(band.mesh.geometry, band.mesh.material);
+    face.position.set(0, legs - 0.065, s * (deep - 0.104));
+    face.rotation.y = s < 0 ? Math.PI : 0;
+    t.add(face);
+    strip(2 * half, 0.009, 0.012, 0, legs + 0.026, s * (deep + 0.002));
+    strip(0.012, 0.009, 2 * deep, s * (half + 0.002), legs + 0.026, 0);
+    strip(2 * half - 0.06, 0.003, 0.008, 0, top, s * (deep - 0.031));
+    strip(0.008, 0.003, 2 * deep - 0.06, s * (half - 0.031), top, 0);
+    // A pair of scales along the ends, with a longer graduation every fifth mark.
+    for (let i = -20; i <= 20; i++) {
+      const w = i % 5 === 0 ? 0.049 : 0.021;
+      strip(w, 0.003, 0.006, s * (FIELD.half + w / 2), top, FIELD.z + i * 0.024);
+    }
+    for (const end of [-1, 1]) {
+      const x = s * (half - 0.13), z = end * (deep - 0.13);
+      for (const [y, r, h] of [[0.037, 0.066, 0.018], [0.483, 0.054, 0.024], [0.55, 0.049, 0.012]]) {
+        kit.add(gold, shapes.cylinder(r, r, h, 16).translate(x, y, z));
+      }
+      const cx = s * (half - 0.064), cz = end * (deep - 0.064);
+      kit.add(gold, shapes.box(0.094, 0.01, 0.094).rotateY(Math.PI / 4).translate(cx, top + 0.005, cz));
+      kit.add(O.cord, shapes.cylinder(0.023, 0.04, 0.012, 8).translate(cx, top + 0.016, cz));
+      strip(0.043, 0.13, 0.014, s * (half - 0.064), top - 0.065, end * (deep + 0.012));
+    }
+  }
+  kit.finish();
 }
 
 /** The table's frame: four turned legs, an apron with brass bosses, stretchers, the top's board, the rim and its
@@ -78,11 +139,6 @@ function buildFrame(t: Node, M: Mats): void {
   const inZ0 = FIELD.z - FIELD.deep, inZ1 = FIELD.z + FIELD.deep;
   for (const z of [inZ0, inZ1]) box(t, FIELD.half * 2 + 0.012, 0.004, 0.012, 0, top, z, M.brass, false).castShadow = false;
   for (const sx of [-1, 1]) box(t, 0.012, 0.004, FIELD.deep * 2, sx * FIELD.half, top, FIELD.z, M.brass, false).castShadow = false;
-  // (brass caps on the rim's four corners, studded)
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    box(t, 0.1, 0.004, 0.1, sx * (half - 0.05), top, sz * (deep - 0.05), M.brass, false).castShadow = false;
-    put(t, shapes.sphere(0.012, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.brass, sx * (half - 0.05), top + 0.004, sz * (deep - 0.05));
-  }
 }
 
 /** What lies on the ledges: on the far one the hourglass the trials are timed by, a spyglass and a candle in a brass
@@ -168,6 +224,7 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
   t.position.set(x, 0, z);
   g.add(t);
   buildFrame(t, M);
+  dressFrame(t, M, O);
   buildKnownLands(t, M, { ...FIELD, sand: WAR_TABLE.sand });
   buildLedges(t, M, O);
   buildPlate(t, M);

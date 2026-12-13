@@ -43,6 +43,18 @@ export async function runTrainingCoop(side, options) {
     await checkPages('leave');
     await pair.until((host, other) => host.mode === 'menu' && other.mode === 'menu', 600, 'training return');
     await checkPages('finished');
+    await checkPages('choose');
+    await pair.run(40);
+    await callPage(side.page, 'coopStart');
+    await pair.until((host, other) => host.mode === 'run' && other.mode === 'run', 600, 'challenge starts');
+    await checkPages('finish');
+    await Promise.all(pages.map((page) => callPage(page, 'coopClearWave')));
+    await pair.run(50);
+    await checkPages('result');
+    await checkPages('retry');
+    await pair.run(40);
+    await checkPages('again');
+    lines.push('War Table: both games start Armoured Foes, earn the first stone and retry together');
     lines.push('100 ms link: guest with wave 1 follows host training at reached wave 4, harmless and real-looking by its choice');
     lines.push('both peers: harmless real-looking foes, no loot, score or profile changes; repeat and leave checked');
     return { text: lines.join('\n'), problems };

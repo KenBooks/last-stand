@@ -143,6 +143,21 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   var dn = 0.0;
   if (max(dissolve, char) > 0.0) { dn = kit_noise3(at * 7.0) * 0.65 + kit_noise3(at * 19.0) * 0.35; }
   if (dissolve > 0.0 && dn < dissolve) { return false; }
+  // Invisible Threat. A negative highlight cap marks a cloaked body. Keep mostly the background, with
+  // broken glints on grazing faces and a slowly travelling wave across the skin. A hit breaks the cloak.
+  if (in.own1.w < 0.0 && hit < 0.65) {
+    let eye = normalize(g.cam_pos.xyz - in.world);
+    let rim = 1.0 - clamp(abs(dot(eye, (*s).normal)), 0.0, 1.0);
+    let ripple = kit_noise3(in.world * 3.4 + vec3f(0.0, -g.cam_pos.w * 0.72, 0.0));
+    let wave = sin(in.world.y * 24.0 + ripple * 10.0 - g.cam_pos.w * 2.6);
+    let glint = rim * rim * (0.45 + ripple) + 0.32 * smoothstep(0.7, 1.0, wave);
+    let grain = fract(52.982 * fract(dot(floor(in.clip.xy), vec2f(0.06711056, 0.00583715))));
+    if (grain > 0.018 + glint * 0.32 + hit * 0.85 + frozen * 0.18) { return false; }
+    (*s).base = vec4f(0.05, 0.09, 0.11, 1.0);
+    (*s).emissive = vec3f(0.37, 0.63, 0.74) * (0.09 + glint * 0.48 + hit);
+    (*s).specular = 0.0;
+    return true;
+  }
   // (a painted face's hair in another colour: read t_orm only for painted faces, skipping a fetch on 99% of kit pixels)
   if (m.c[5].w > 0.5) {
     let hair_share = textureSampleGrad(t_orm, samp, in.uv, uv_dx, uv_dy).b * 4.0;
@@ -173,7 +188,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
     + vec3f(1.0, 0.32, 0.06) * char * smoothstep(0.6, 0.78, dn) * 1.6 * near
     + vec3f(1.0, 0.9, 0.85) * hit * 0.45 * near;
   // (the most a highlight on it gives: a blade held before the eyes)
-  (*s).shine_most = in.own1.w;
+  (*s).shine_most = max(0.0, in.own1.w);
   // (a worn item's glow in its rarity's colour, black for none)
   let aura = m.c[5].xyz;
   if (aura.r + aura.g + aura.b > 0.0) {

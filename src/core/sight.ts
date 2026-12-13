@@ -10,6 +10,7 @@ import {
   RedFormat, RepeatWrapping, RGBAFormat, Texture, toHalfFloat, UnsignedByteType, Vec2, Vec4,
 } from '../engine/api/index.ts';
 import { onWholeView, wholeView } from './wholeView';
+import { mistEdge, mistReach, mistTurn } from './mist';
 
 /** A wall as a line on the floor, from (x0, z0) to (x1, z1). */
 export interface SightWall { x0: number; z0: number; x1: number; z1: number }
@@ -280,9 +281,9 @@ export function holdSightStep(metres: number | null): void {
   heldStep = metres;
 }
 
-/** how far he sees in a run under the war table's Limited Vision (data/challenges.ts `sight`, m), or null: the
- *  village's fog laid round him there, every ray that far and no wall, door or building of the village's counted */
+/** Nominal visibility in metres under Limited Vision. The rays follow the banks of mist instead of village walls. */
 let within: number | null = null;
+let lastTurn = 0;
 /** How far he sees under Limited Vision (m), or null where the fog is the village's. */
 export const seenWithin = (): number | null => within;
 /** The fog laid round him `metres` out wherever he is (a challenge's run), or as the village has it (null). */
@@ -294,7 +295,7 @@ export function seeWithin(metres: number | null): void {
 
 /** How far a ray from (x, z) along (dx, dz) goes before a wall. */
 function rayReach(x: number, z: number, dx: number, dz: number): number {
-  if (within !== null) return within;
+  if (within !== null) return mistReach(within, dx, dz);
   let nearest = FAR;
   for (const wall of walls) {
     const ex = wall.x1 - wall.x0;
@@ -325,7 +326,7 @@ function castRays(x: number, z: number, ox: number, oz: number): void {
   for (let i = 0; i < RAYS; i++) {
     // (as the shader reads them: an angle by `atan(z, x)`, from -pi to pi over the strip, a ray at a texel's middle)
     const angle = ((i + 0.5) / RAYS - 0.5) * Math.PI * 2;
-    const now = rayReach(x, z, Math.cos(angle), Math.sin(angle));
+    const now = within === null ? rayReach(x, z, Math.cos(angle), Math.sin(angle)) : within * mistEdge(angle + lastTurn);
     const change = now - to[i];
     if (jumped) {
       from[i] = now;
@@ -483,8 +484,10 @@ export function seeFrom(x: number, z: number, wanted: boolean, rate: number, dt:
   // (none of it drawn in a whole view, the game's own eased on underneath: `core/wholeView.ts`)
   SIGHT.uSightOn.value = wholeView() ? 0 : fogAsked;
   if (fogAsked <= 0) return;
-  const moved = !castFrom || Math.hypot(castFrom.x - x, castFrom.z - z) > (heldStep ?? MOVED);
+  const moved = !castFrom || Math.hypot(castFrom.x - x, castFrom.z - z) > (heldStep ?? MOVED)
+    || (within !== null && Math.abs(mistTurn() - lastTurn) > 0.003);
   if (moved) {
+    if (within !== null) lastTurn = mistTurn();
     castRays(x, z, castFrom?.x ?? x, castFrom?.z ?? z);
     castFrom = { x, z };
   }

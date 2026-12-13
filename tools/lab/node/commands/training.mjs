@@ -1,5 +1,5 @@
 // `npm run lab -- training`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /**
@@ -15,7 +15,7 @@ async function runTrainingCoop(...args) {
 export default {
   summary: 'Training grounds (#405): attempted-wave persistence/migration, the village\'s ghost talked to and its '
     + 'card\'s battleground, wave and shade options, live and harmless shades, real-looking foes, the fall\'s revive, '
-    + 'restart and continue, no rewards or records, repeat and leave; `--canary` plants ordinary damage and a solid ghost.',
+    + 'restart and continue, no rewards or records, repeat and leave. War Table damage, fog, cloaking, retries and medallion charge; `--canary` plants ordinary damage and a solid ghost.',
   help: 'training grounds: reached-wave saves and migration, host choices, live and harmless shades, real-looking foes, '
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
@@ -30,7 +30,7 @@ export default {
   // (its moments written: the ghost's card at the yard's gate, the projections, the wave cleared)
   finish(results, options, session) {
     if (options.coop) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
-    return textWithMoments(results, session.outFor('training'), session.browser);
+    return textWithPictureFiles(results, session.outFor('training/frames'));
   },
   textOf: asText,
   problemsOf: problemsIn,
