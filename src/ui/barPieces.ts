@@ -109,16 +109,25 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
   }, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
 };
 
+/** The low seat is burnished bronze. Give the fronds a brighter alloy so
+ *  the leaflets still catch light at a single screen pixel. */
+const FERN_LOOKS = {
+  ...METAL_LOOKS,
+  [METAL.gold]: { ...METAL_LOOKS[METAL.gold], key: 1.08, bounce: 0.24, room: 0.1, gloss: 1.7 },
+  [METAL.iron]: { ...GOLD, key: 0.72, room: 0.055, bounce: 0.14, gloss: 0.44 },
+  [METAL.jewel]: { ...METAL_LOOKS[METAL.gold], key: 2, room: 0.29, bounce: 0.55, gloss: 1.75 },
+};
+
 /** `forms` lit as a picture `box` px of the HUD at `ratio` pixels a px, mirrored for the energy's side; `sculpt`
  *  px of the HUD to a px of its art. */
-function metal(box: Size, ratio: number, side: Side, forms: Forms, sculpt = SCULPT): Piece {
+function metal(box: Size, ratio: number, side: Side, forms: Forms, sculpt = SCULPT, looks = METAL_LOOKS): Piece {
   const w = Math.ceil(box.w * ratio);
   const h = Math.ceil(box.h * ratio);
   const k = ratio * sculpt * FINE;
   // (a relief of exactly the picture's samples: its size in px of the art, a hair under)
   const sculpted = forms((w * FINE - 0.5) / k, (h * FINE - 0.5) / k, k);
   const turned = side === 'L' ? sculpted : mirrored(sculpted);
-  return { w, h, pixels: shrunk(lit(turned, METAL_LOOKS), turned.w, turned.h, FINE) };
+  return { w, h, pixels: shrunk(lit(turned, looks), turned.w, turned.h, FINE) };
 }
 
 /** An orb's metalwork in `box`, for `side`; `bare`, with no drop. */
@@ -192,7 +201,7 @@ export function sculptPiece(name: PieceName, ratio: number): Piece {
   if (part.kind === 'neck') {
     const { cx, cy } = NECK_PIECE;
     return metal(NECK_PIECE, ratio, part.side,
-      (w, h, k) => fernFrame(w, h, k, cx, cy), 1);
+      (w, h, k) => fernFrame(w, h, k, cx, cy), 1, FERN_LOOKS);
   }
   return glass(part.kind, ratio, part.side);
 }

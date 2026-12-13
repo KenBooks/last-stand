@@ -1,10 +1,8 @@
-// The chevron beside the bottom bar's keys with the bag open (`bottomBar.ts`, `#hud.bag #bb-toggle`): it opens the
-// skill book over the keys (`bagBook.ts`). It stands on a dark plate. Its arrow is painted ahead
-// of the bag's opening and its glow beckons while the book is shut.
+// The gold catch between the draught and the energy orb opens the skill book.
 import { Panel } from './kit/panel';
 import { pressable, type PressState } from './kit/press';
 import { HIGHLIGHT, alpha } from './kit/theme';
-import { accent } from './diagFrame';
+import { catchPlate } from './fernTrim';
 import { ease, keyframed, now, reducedMotion } from './kit/motion';
 import type { PanelStyle } from '../engine/ui';
 import { BAR_TALL, ORB } from './barPieces.ts';
@@ -38,22 +36,19 @@ function paintChevron(color: string, down: boolean) {
   };
 }
 
-/** The chevron made in `row`, standing for the page's `#bb-toggle` (shown with the bag open): over its `room` in the
- *  row after the keys, the energy's side's width from the row's right edge (`followToggle`). Made after the
- *  energy's side and laid over its room, where the energy's rails run on under it: made in the row before it, their
- *  shadow fell across it. */
+/** Keep the full hit area of the old chevron around the diamond. */
 export function makeToggle(row: Panel, room: Panel): Toggle {
   const page = document.getElementById('bb-toggle');
   const panel = new Panel(row, {
     position: 'absolute', inset: [(ORB - BAR_TALL) / 2, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
-    padding: [0, 0, 0, TOGGLE.lapped], border: 1,
-  }, { fill: ['#282322', '#0b0909'], border: '#a58655', radius: 5 });
-  // (between the rails: brighter under the mouse, and the glow that beckons)
-  const between: PanelStyle = { position: 'absolute', inset: [3, 0, 3, TOGGLE.lapped] };
-  const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0 });
+  });
+  new Panel(panel, { position: 'absolute', width: 40, height: 42, inset: 0 })
+    .picture('fernCatch', 40, 42, catchPlate, true);
+  const between: PanelStyle = { position: 'absolute', inset: 8 };
+  const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0, radius: 15 });
   const glow = new Panel(panel, between, {
-    border: alpha(HIGHLIGHT, 0.5), shadow: { blur: 12, color: alpha(HIGHLIGHT, 0.75) }, opacity: 0,
+    radius: 15, shadow: { blur: 9, color: alpha(HIGHLIGHT, 0.45) }, opacity: 0,
   });
   const arrow = new Panel(panel, { width: CHEVRON.w, height: CHEVRON.h });
   if (page instanceof HTMLButtonElement) {
@@ -81,7 +76,7 @@ export function followToggle(toggle: Toggle, bag: boolean, right: number): void 
   // (with the bag shut its arrow is painted once, ahead: the bag's opening painted it)
   if (!bag && toggle.arrow.said) return;
   const open = bag && !!document.getElementById('hud')?.classList.contains('book-open');
-  const color = accent();
+  const color = open ? '#ffdfa4' : '#fff4cb';
   toggle.arrow.picture(`chevron${color}${open ? 'down' : 'up'}`, CHEVRON.w, CHEVRON.h, paintChevron(color, open));
   if (!bag) return;
   const phase = (now() / BECKON.period) % 2;

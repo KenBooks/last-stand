@@ -19,6 +19,7 @@ import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
 import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
+import { castTrim } from './fernTrim';
 import { SculptedPictures } from './barSculptArt';
 
 /** the slot's side (its face and a 1 px black border), the frame's moulding between two slots and round a group
@@ -37,8 +38,6 @@ if (BEVEL !== SLOT + MOULDING * 2) throw new Error(`a slot of ${SLOT} px doesn't
 /** Lower the strip a little to meet the swept branches at the base of each orb. */
 const HANG = (ORB - BEVEL) / 2 + 6;
 const GROUND = { inset: 3.5, radius: 5, fill: '#050405' };
-/** a cast's glow round its slot (`.slot.active`'s `0 0 12px rgba($highlight, .6)`) */
-const CAST_GLOW = { blur: 12, color: 'rgba(240,200,96,.6)' };
 const COOLDOWN = 'rgba(0,0,0,.78)';
 const SECONDS: TextStyle = {
   face: 'display', size: 20, weight: 700, color: '#fff', shadows: [{ x: 0, y: 0, blur: 4, color: '#000' }],
@@ -57,6 +56,7 @@ interface DrawnSlot {
   face: Panel;
   cooldown: Panel;
   seconds: Panel;
+  cast: Panel;
   key: Panel;
   cdEl: HTMLElement | null;
   cdtEl: HTMLElement | null;
@@ -167,13 +167,15 @@ function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
   const cooldown = new Panel(root, inner, { fill: COOLDOWN, radius: 2, sweep: 0 });
   const middle = new Panel(root, { ...inner, alignItems: 'center', justify: 'center' });
   const seconds = new Panel(middle, {});
+  const cast = new Panel(cell, { position: 'absolute', inset: [3.5, -3, 3.5, -3] }, { opacity: 0 });
+  cast.picture('fernCast', 68, 69, castTrim, true);
   const tab = new Panel(cell, {
     position: 'absolute', inset: ['auto', 0, 4, 0], height: 15, alignItems: 'center', justify: 'center',
   }, { fill: ['rgba(4,3,6,0)', '#040306'] });
   const key = new Panel(tab, {});
   tips(root, page);
   return {
-    page, cell, root, face, cooldown, seconds, key,
+    page, cell, root, face, cooldown, seconds, key, cast,
     cdEl: page.querySelector<HTMLElement>('.cd'),
     cdtEl: page.querySelector<HTMLElement>('.cdt'),
     keyEl: page.querySelector<HTMLElement>('.key'),
@@ -282,7 +284,7 @@ function followSlot(slot: DrawnSlot): void {
     // (loaded, it's painted at the next frame's follow)
     const image = face.art ? artLoaded(face.art, NOTHING) : null;
     slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale), true);
-    slot.root.look({ shadow: face.active ? CAST_GLOW : undefined });
+    slot.cast.look({ opacity: face.active ? 1 : 0 });
     slot.lastIconEl = icon;
     slot.lastIconClass = iconClass;
     slot.lastIconBg = iconBg;

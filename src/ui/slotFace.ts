@@ -108,7 +108,7 @@ function cachedInset(scale: number, nomana: boolean, round: boolean, radius: num
 /** The slot's inset shadows over what's painted: the frame's 1 px line (or a cast's 2 px gold ring) and its shade. */
 function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number, round = false): void {
   const size = FACE;
-  if (face.active) {
+  if (face.active && round) {
     c.lineWidth = 2;
     c.strokeStyle = HIGHLIGHT;
     roundedPath(c, 1, 1, size - 2, size - 2, Math.max(0, radius - 1));
@@ -146,7 +146,7 @@ function paintGlyph(c: CanvasRenderingContext2D, face: SlotFace, scale: number, 
 // A tiny downsample of the painted icon supplies its own coloured spill.
 // Reuse one canvas, without a blur filter or reading pixels back from the GPU.
 let spill: HTMLCanvasElement | undefined;
-function bloom(c: CanvasRenderingContext2D, art: CanvasImageSource): void {
+function bloom(c: CanvasRenderingContext2D, art: CanvasImageSource, active: boolean): void {
   if (!spill) {
     spill = document.createElement('canvas');
     spill.width = spill.height = 9;
@@ -156,7 +156,7 @@ function bloom(c: CanvasRenderingContext2D, art: CanvasImageSource): void {
   tiny.drawImage(art, 0, 0, 9, 9);
   c.globalCompositeOperation = 'screen';
   c.imageSmoothingEnabled = true;
-  c.globalAlpha = 0.29;
+  c.globalAlpha = active ? 0.78 : 0.29;
   c.drawImage(spill, -5, -5, FACE + 10, FACE + 10);
 }
 
@@ -183,7 +183,7 @@ export function paintFace(c: CanvasRenderingContext2D, face: SlotFace, image: HT
         const h = image.naturalHeight * fit;
         c.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
       }
-      if (!round && !face.nomana && !face.busy) bloom(c, baked ?? image);
+      if (!round && !face.nomana && !face.busy) bloom(c, baked ?? image, face.active);
       c.restore();
     }
     paintInset(c, face, scale, radius, round);
