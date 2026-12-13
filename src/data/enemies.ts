@@ -42,7 +42,7 @@ export const ENEMIES = Object.fromEntries(
  *  `apart` rad between them, the second aimed ahead of the hero), `volleyCooldown` times its cooldown before the next. */
 export const BOSS_AI = {
   summonFirst: 6, summonEvery: 14, summonCount: 4, summonRing: 3.5, crowd: 14,
-  slamReach: 1.5, volleyReach: 18, volleyCooldown: 1.3,
+  slamReach: 1.5, volleyReach: 18, volleyCooldown: 1.3, lastVolleyShare: 0.75,
   volleys: [{ bolts: 7, apart: 0.14 }, { bolts: 5, apart: 0.2 }],
 };
 

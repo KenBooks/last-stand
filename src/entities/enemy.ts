@@ -6,7 +6,7 @@ import { mistReach } from '../core/mist';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
-import { ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
+import { BOSS_AI, ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
 import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
 import { groundHeight } from '../world/ground';
@@ -134,6 +134,8 @@ export interface EnemyAction {
   name: string;
   dur: number;
   t: number;
+  /** Once per ranged action, even when frozen during recovery. */
+  shotRevealed?: boolean;
   events: { at: number; fn: () => void; done: boolean }[];
   cleanup: (() => void) | null;
 }
@@ -210,7 +212,28 @@ export class Enemy {
     const dx = this.pos.x - G.player.pos.x, dz = this.pos.z - G.player.pos.z;
     return Math.hypot(dx, dz) > mistReach(this.sight, dx, dz);
   }
-  get concealed(): boolean { return this.inMist || (this.unseen && this.hitT <= 0); }
+  private aiming = false;
+  private afterShot = 0;
+  get revealedShooter(): boolean { return this.alive && (this.aiming || this.afterShot > 0); }
+  get concealed(): boolean { return !this.revealedShooter && (this.inMist || (this.unseen && this.hitT <= 0)); }
+
+  // Both the host and copies see the action clock. Count from release, not the end of recovery.
+  // An interrupted windup has no lingering reveal. A late snapshot may already be in recovery.
+  private updateShotReveal(dt: number): void {
+    this.afterShot = Math.max(0, this.afterShot - dt);
+    this.aiming = false;
+    const a = this.action;
+    if (!a || a.shotRevealed) return;
+    const name = a.name;
+    if (!(name === 'attack' && this.def.ai === 'ranged') && name !== 'throw' && name !== 'cast'
+      && name !== 'volley' && name !== 'bomb' && name !== 'poison') return;
+    const since = a.t - a.dur * (name === 'cast' ? BOSS_AI.lastVolleyShare : this.hitShare(name));
+    if (since < 0) this.aiming = true;
+    else {
+      a.shotRevealed = true;
+      this.afterShot = Math.max(this.afterShot, 1 - since);
+    }
+  }
   /** stands in for a hero in a duel (entities/rival.ts): no foe of the fight's, never reported as one */
   readonly standIn: boolean;
   readonly boss: boolean;
@@ -1053,12 +1076,13 @@ export class Enemy {
   private applyProjection(): void {
     const u = this.model.kit.u;
     // Negative shine selects the cloak in the kit shader. Keep the ordinary fade for a blink or death.
-    if (this.unseen) { u.uShine.value = -1; return; }
+    if (this.unseen) { u.uShine.value = this.revealedShooter ? 0 : -1; return; }
     u.uDissolve.value = Math.max(0.28, u.uDissolve.value);
     u.uEdge.value.set(0x67edff).multiplyScalar(0.18);
   }
 
   private updateLooks(dt: number, t: number, frozen: boolean): boolean {
+    if (this.unseen || this.sight !== undefined) this.updateShotReveal(dt);
     if (this.pooled && !this.rig) {
       // Pure data-only ECS swarm looks: zero kit.u uniform writes, lazy HP bar only when damaged inside 32-bar cap.
       if (this.def.evade) this.fxDissolve = this.goneTo ? 1 : this.forming / BLINK_FORM;

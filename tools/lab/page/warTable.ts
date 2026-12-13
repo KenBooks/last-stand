@@ -12,6 +12,7 @@ import { recordTrial } from '../../../src/game/trials';
 import { challengeEnergyBonus, challengeRewardReady, claimChallengeReward } from '../../../src/game/challengeReward';
 import { loadProfile } from '../../../src/loot/profile';
 import { hideSummary } from '../../../src/ui/menus';
+import { outlinedLook } from '../../../src/ui/overlay/outline';
 import { closeArtifact, openArtifact } from '../../../src/ui/screens/artifact/artifact';
 import { hurtPlayer } from '../../../src/combat/damage';
 
@@ -62,6 +63,28 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
       check(!near.concealed, 'a hit never revealed the foe');
     }
     await lab.useView('top');
+    const witch = lab.spawnFoe('witch', new Vec3(4, 0, -7));
+    Object.assign(witch, { speed: 0, spawning: 0.01, cd: 100 });
+    await lab.step(3);
+    const hidden = () => witch.concealed && (id === 'sight'
+      ? witch.inMist && !witch.obj.visible && outlinedLook()?.root !== witch.obj
+      : witch.model.kit.u.uShine.value < 0);
+    const visible = () => !witch.concealed && witch.obj.visible && (id === 'sight'
+      ? witch.inMist && outlinedLook()?.root === witch.obj
+      : witch.model.kit.u.uShine.value >= 0);
+    check(hidden(), `${id} showed an idle shooter`);
+    witch.cd = 0;
+    await lab.until(() => witch.action?.name === 'attack', 120, 'witch never started aiming');
+    witch.cd = 100;
+    await lab.step(12);
+    check(visible() && far.concealed, `${id} revealed the wrong foes while aiming`);
+    moments.push(await lab.screen(`war-${id}-shot`));
+    await lab.until(() => !!witch.action?.events[0]?.done, 60, 'witch never fired');
+    const shot = G.time;
+    await lab.until(() => G.time - shot >= 0.92, 90, 'shot clock stopped');
+    check(visible() && far.concealed, `${id} hid the shooter too soon`);
+    await lab.until(() => G.time - shot >= 1.05, 20, 'shot clock stopped');
+    check(hidden(), `${id} kept the shooter beyond one second`);
   }
 
   const timed = begin('timed');

@@ -4,7 +4,7 @@
 // table's Survival mode; its third, random gear, is left for later (a run's gear is the hero's own, kept and saved).
 // What each rule does is read where it acts: the foes' size, life, speed and armour (entities/enemy.ts), the hero's
 // start, healing and skills (game/run.ts, entities/player.ts), a wave's time (game/run.ts) and what the screen shows
-// (ui/challengeVeil.ts). game/warTable.ts holds the one picked; ui/warTable.ts offers them.
+// (ui/sightVeil.ts). game/warTable.ts holds the one picked; ui/warTable.ts offers them.
 
 /** A challenge's id. Not one of data/trials.ts `TRIAL_IDS`: a board is kept under either. */
 export type ChallengeId =
@@ -88,7 +88,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   },
   unseen: {
     name: 'Invisible Threat', line: 'Watch for a shimmer',
-    how: ['A ripple in the air betrays a cloaked foe. A hit briefly reveals it. Only bosses appear on the map.'],
+    how: ['Hits briefly break the cloak. Shooters appear as they aim and stay visible for 1 second after firing.'],
     rules: { unseen: true },
   },
   armoured: {
@@ -98,7 +98,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   },
   sight: {
     name: 'Limited Vision', line: 'See only a few metres',
-    how: [`Drifting fog leaves about ${SIGHT} m of clear ground. Foes beyond its edge vanish from sight and your map.`],
+    how: [`Fog hides foes beyond about ${SIGHT} m. Shooters appear as they aim and for 1 second after firing.`],
     rules: { sight: SIGHT },
   },
 };

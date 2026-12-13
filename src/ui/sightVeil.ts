@@ -9,6 +9,7 @@ import { onWholeView, wholeView } from '../core/wholeView';
 import { seenWithin } from '../core/sight';
 import { mistEdge, mistTurn } from '../core/mist';
 import { G } from '../state';
+import { outlineShooters } from './overlay/outline';
 
 // Keep the edges past the corners of the widest overhead view even as the layers rotate.
 const SPAN = 14;
@@ -70,12 +71,17 @@ function build() {
 }
 
 let mist: ReturnType<typeof build> | undefined;
+const shooters: Node[] = [];
 
 /** Also called when photo mode takes or returns a frozen view. */
 export function placeMist(): void {
   const radius = seenWithin();
   if (radius === null || !G.player) {
     if (mist) mist.root.visible = false;
+    if (shooters.length) {
+      shooters.length = 0;
+      outlineShooters(shooters);
+    }
     return;
   }
   const { root, low, high } = mist ??= build();
@@ -88,9 +94,14 @@ export function placeMist(): void {
   const layers = (high.visible ? high : low).children;
   // Keep the densest bank on the visibility boundary. Wisps drift across it independently.
   for (let i = 1; i < layers.length; i++) layers[i].rotation.y = 0.16 * Math.sin(0.4 * G.time + i * 3);
+  shooters.length = 0;
   for (const foe of G.enemies) {
-    if (!foe.ally && foe.hasRig) foe.obj.visible = wholeView() || !foe.inMist;
+    if (foe.ally || !foe.hasRig) continue;
+    const beyond = root.visible && foe.inMist;
+    foe.obj.visible = !beyond || foe.revealedShooter;
+    if (beyond && foe.revealedShooter) shooters.push(foe.obj);
   }
+  outlineShooters(shooters);
 }
 
 onWholeView(placeMist);

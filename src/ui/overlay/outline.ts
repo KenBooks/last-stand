@@ -41,6 +41,23 @@ interface Outlined {
 }
 let current: Outlined | null = null;
 
+// Mist can cover even a fully visible model. Keep its shooters on the same mask as the
+// player's selection so aiming a skill doesn't erase the warning (the engine has one ink).
+const firing: OutlineTarget[] = [];
+const warning = { targets: firing, color: new Color().setHex(0xffb65a, LinearSRGBColorSpace), strength: 0.9 };
+export function outlineShooters(roots: readonly Node[]): void {
+  for (let i = 0; i < roots.length; i++) {
+    if (firing[i]?.root !== roots[i]) firing[i] = { root: roots[i] };
+  }
+  firing.length = roots.length;
+}
+
+function activeOutline() {
+  if (!firing.length) return current;
+  if (!current || current.targets.some((t) => !t.root.parent)) return warning;
+  return { ...current, targets: current.targets.concat(firing) };
+}
+
 const targetOf = (what: Outlinable): OutlineTarget =>
   ((what as Node).isNode ? { root: what as Node } : what as OutlineTarget);
 
@@ -62,9 +79,10 @@ export function outline(what: Outlinable | readonly Outlinable[] | null, color =
 
 /** What's outlined now, its colour (as a hex) and how strongly, if anything (tools/lab measures it). */
 export function outlinedLook(): { root: Node; color: number; strength: number } | null {
-  if (!current) return null;
-  const root = current.targets[0].root;
-  return { root, color: current.color.getHex(LinearSRGBColorSpace), strength: current.strength };
+  const look = activeOutline();
+  if (!look) return null;
+  const root = look.targets[0].root;
+  return { root, color: look.color.getHex(LinearSRGBColorSpace), strength: look.strength };
 }
 
 /** how much of a thing a ghost may drop all over and its outline still be drawn (a wall's ghost drops 0.65 at most,
@@ -166,14 +184,15 @@ export const outlineSent = () => sent;
 
 /** Whether anything is outlined now. */
 export function outlineShown(): boolean {
-  return !!current && !current.targets.some((target) => !target.root.parent);
+  const look = activeOutline();
+  return !!look && !look.targets.some((target) => !target.root.parent);
 }
 
 /** What's outlined handed to the engine for its next frame (none where `shown` is false: photo mode, the free
  *  camera's World labels off), its foes' unseen pieces placed first. */
 export function sendOutline(shown: boolean): void {
-  // (the thing the page names comes first; idle, the party members hidden from the camera: overlay/partyOutline.ts)
-  const look = shown ? current ?? partyOutlineLook() : current;
+  // Party outlines use the idle mask when no shooter or selected object needs it.
+  const look = shown ? activeOutline() ?? partyOutlineLook() : null;
   if (!shown || !look || look.targets.some((target) => !target.root.parent)) {
     sent = null;
     outlineForEngine(null);

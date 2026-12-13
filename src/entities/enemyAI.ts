@@ -559,7 +559,7 @@ const CORE_AI: Record<string, (e: Enemy, dt: number) => void> = {
         e.cd = d.cooldown * BOSS_AI.volleyCooldown;
         e.startAction('cast', 1.3, [
           [0.45, () => { volley(e, BOSS_AI.volleys[0], 0, false); fx('cast'); }],
-          [0.75, () => { volley(e, BOSS_AI.volleys[1], 0.07, true); }],
+          [BOSS_AI.lastVolleyShare, () => { volley(e, BOSS_AI.volleys[1], 0.07, true); }],
         ]);
         return;
       }

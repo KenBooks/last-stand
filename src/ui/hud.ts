@@ -659,7 +659,7 @@ function updateTarget() {
   const list = G.enemies;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
-    if (x.boss && !x.guard && x.alive && !x.inMist) { e = x; break; }
+    if (x.boss && !x.guard && x.alive && (!x.inMist || x.revealedShooter)) { e = x; break; }
   }
   if (!e) {
     let best = 2.2;
