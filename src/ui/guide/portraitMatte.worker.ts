@@ -12,14 +12,14 @@ function pixelsOf(snapshot: ImageBitmap, side: number): ImageData {
 }
 
 self.onmessage = (event: MessageEvent<MatteAsk>) => {
-  const { id, onBlack, onWhite, side, center } = event.data;
+  const { id, onBlack, onWhite, side, center, preview } = event.data;
   let picture: ImageBitmap | null = null;
   try {
     const dark = pixelsOf(onBlack, side);
     const light = pixelsOf(onWhite, side);
     matte(dark.data, light.data);
-    const canvas = new OffscreenCanvas(side, side);
-    const [x, y] = center ? portraitOffset(dark) : [0, 0];
+    const [x, y, width] = center ? portraitOffset(dark, preview) : [0, 0, side];
+    const canvas = new OffscreenCanvas(width, side);
     canvas.getContext('2d')!.putImageData(dark, x, y);
     picture = canvas.transferToImageBitmap();
   } catch {

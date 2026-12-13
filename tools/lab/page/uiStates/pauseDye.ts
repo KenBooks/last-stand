@@ -45,6 +45,23 @@ const STATE: Steps = {
       if (canary) panel.show(false);
       if (!panel.seen || !panel.said.endsWith('purple')) problems.push(hidden.name);
       if (rect.x < 0 || rect.x + rect.w > box.left) problems.push('preview outside the left margin');
+      if (panel.opacity !== 1) problems.push('dim preview');
+      if (!canary) {
+        const front = panel.said;
+        const a = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+        const b = { ...a, x: a.x + rect.w * .48 };
+        await lab.mouseTo(a);
+        await lab.step(3);
+        if (!panel.inside.some(p => p.seen)) problems.push('rotation hint missing');
+        await lab.mouseDown(a);
+        await lab.mouseTo(b);
+        await lab.mouseUp(b);
+        for (let i = 0; i < 100 && panel.said === front; i++) {
+          await lab.step(1);
+          await realWait(6);
+        }
+        if (panel.said === front) problems.push('preview did not rotate');
+      }
       await lab.clickOn(swatch('blue'));
       await waitForPicture(lab, 'blue');
       await lab.reduceMotion(false);
@@ -70,7 +87,23 @@ const STATE: Steps = {
       await lab.clickOn(menu().querySelector('[data-colour="purple"]')!);
       await waitForPicture(lab, 'purple');
       await lab.step(4);
+      const rect = preview()!.rect()!;
+      const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+      await lab.mouseTo(middle);
+      await lab.step(3);
       const picture = await lab.screenNow('pause-colour');
+      const side = { x: middle.x - rect.w / 2, y: middle.y };
+      const front = preview()!.said;
+      await lab.mouseDown(middle);
+      await lab.mouseTo(side);
+      await lab.mouseUp(side);
+      for (let i = 0; i < 90 && preview()?.said === front; i++) {
+        await lab.step(1);
+        await realWait(6);
+      }
+      if (preview()?.said === front) throw Error('colour preview did not turn');
+      await lab.step(3);
+      const turned = await lab.screenNow('pause-turned');
       const wheel = menu().querySelector<HTMLElement>('.cc-wheel-open')!;
       await lab.clickOn(wheel);
       await lab.step(6);
@@ -79,7 +112,7 @@ const STATE: Steps = {
       finishMotion();
       await lab.step(3);
       if (preview()) throw Error('preview remained after its timeout');
-      return [picture, open];
+      return [picture, turned, open];
     } finally {
       chooseColour(colour);
     }

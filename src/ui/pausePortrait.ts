@@ -1,4 +1,4 @@
-// A still of the hero in the space beside Settings. Keep the scene only
+// A turnable portrait of the hero in the space beside Settings. Keep the scene only
 // while comparing colours. Neither the live player nor the guide's cached
 // portraits are posed, dyed or replaced for this.
 import { sceneApart } from '../core/renderer';
@@ -6,13 +6,14 @@ import { hairColour } from '../data/heroLooks';
 import { headOfPreset } from '../entities/models/head';
 import { modelSteps } from '../entities/models/index';
 import { G } from '../state';
+import { groundHeight } from '../world/ground';
 import type { Model } from '../types';
 import { TOUCH } from './controlsSheet';
-import { drawnNow, staged, SIZE, type Framed } from './guide/portraitDraw';
+import { drawnNow, staged, type Framed } from './guide/portraitDraw';
 import { handedOver } from './guide/portraits';
 import { now, reducedMotion } from './kit/motion';
 import { onFrame, Panel } from './kit/panel';
-import { drawnAt } from './kit/press';
+import { drawnAt, pressable, unpressable } from './kit/press';
 import { TALLEST_SLOT } from './overlay/atlas';
 import { uiScales } from './scale';
 
@@ -30,10 +31,14 @@ function* prepare(): Generator<void, Sitter | undefined, undefined> {
     model.setGear?.(gear);
     yield;
     // Face the cloth towards the viewer, clear of a raised shield.
-    const { scene, camera } = staged(model, -.12);
+    // The feet and robe solve against the current world's floor even in
+    // this separate scene. At the origin the arena has a raised dais.
+    model.root.position.y = groundHeight(0, 0);
+    model.reset?.();
+    const { scene, camera } = staged(model, .32, 1 / 60);
     yield* handedOver(`hero:${cls.id}`, model.root);
     ready = true;
-    return { model, scene, camera, center: true, fov: camera.fov };
+    return { model, scene, camera, center: true, fov: camera.fov, preview: true };
   } finally {
     if (!ready) model.dispose();
   }
@@ -48,8 +53,27 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
   let building: ReturnType<typeof prepare> | undefined;
   let sitter: Sitter | undefined;
   let painted: string | null | undefined;
+  let applied: string | null | undefined;
   let deadline = 0, fade = 0, tries = 0;
   let drawing = false;
+  let angle = 0, shownAngle = 0, aspect = .56;
+  let dragging = false, previousX = 0;
+  const handle = document.createElement('button');
+  handle.type = 'button';
+  handle.setAttribute('aria-label', 'Turn the colour preview');
+  const begin = (event: PointerEvent) => {
+    if (dragging && !event.button) previousX = event.clientX;
+  };
+  const turn = (event: PointerEvent) => {
+    if (!dragging || event.pointerType !== 'mouse') return;
+    const delta = event.clientX - previousX;
+    previousX = event.clientX;
+    angle += delta * Math.PI / Math.max(100, margin() * uiScales.ui - 12);
+  };
+  const release = () => {
+    if (dragging) deadline = now() + STAY;
+    dragging = false;
+  };
   const here = () => !menu.classList.contains('hidden') && !menu.classList.contains('covered');
   const margin = () => TOUCH() ? 0 : (drawnAt(box)?.x ?? 0) / uiScales.ui;
   const show = () => {
@@ -58,6 +82,18 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     fade = 0;
     if (!panel) {
       panel = new Panel(room, { position: 'absolute' }, {}, 'ui').show(false);
+      const hint = new Panel(panel, { position: 'absolute', inset: ['auto', 0, -22, 0],
+        height: 27, alignItems: 'center', justify: 'center' }, {}, 'ui').show(false);
+      const key = new Panel(hint, { padding: [4, 10], border: 1 },
+        { fill: ['#34210ff4', '#100904f4'], border: '#ac7d43', radius: 6 }, 'ui');
+      new Panel(key).say('LMB  ·  Drag to rotate',
+        { face: 'body', color: '#ffe5ad', weight: 700, size: 14 });
+      pressable({ panel, mirror: handle, keepsFocus: true,
+        shows: state => hint.show(state === 'hover'),
+        held: on => { if (on) dragging = true; else release(); } });
+      window.addEventListener('pointerdown', begin, true);
+      window.addEventListener('pointermove', turn, true);
+      window.addEventListener('blur', release);
       building = prepare();
     }
   };
@@ -77,11 +113,17 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     building = undefined;
     sitter?.model.dispose();
     sitter = undefined;
+    if (panel) unpressable(panel);
+    window.removeEventListener('pointerdown', begin, true);
+    window.removeEventListener('pointermove', turn, true);
+    window.removeEventListener('blur', release);
+    dragging = false;
+    angle = shownAngle = 0;
     panel?.remove();
     panel = undefined;
     drawing = false;
     tries = 0;
-    painted = undefined;
+    painted = applied = undefined;
   }
 
   const draw: NonNullable<typeof sceneApart.take> = (width, height, grade) => {
@@ -89,7 +131,12 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     if (!subject || !here() || settings.classList.contains('off')) return;
     const colour = G.player.colour;
     try {
-      subject.model.dye?.apply(subject.model.root, colour);
+      const yaw = angle;
+      subject.model.root.rotation.y = yaw;
+      if (colour !== applied) {
+        subject.model.dye?.apply(subject.model.root, colour);
+        applied = colour;
+      }
       const shot = drawnNow(subject, width, height, grade);
       if (!shot) {
         if (++tries > 60) stop();
@@ -102,17 +149,13 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
         tries = 0;
         if (colour !== G.player.colour || fade) return;
         painted = colour;
+        shownAngle = yaw;
         deadline = now() + STAY;
-        const side = Math.min(SIZE, Math.floor((TALLEST_SLOT - 8) / (G.renderer.getPixelRatio() * uiScales.ui)));
-        panel.picture('pause-colour-' + colour, side, side, (c) => {
+        aspect = canvas.width / canvas.height;
+        const side = Math.min(canvas.height, Math.floor((TALLEST_SLOT - 8) / (G.renderer.getPixelRatio() * uiScales.ui)));
+        panel.picture('pause-colour-' + yaw + '-' + colour, Math.round(side * aspect), side, (c) => {
           c.save();
-          c.scale(side / SIZE, side / SIZE);
-          const glow = c.createRadialGradient(160, 145, 2, 160, 145, 145);
-          glow.addColorStop(0, '#f8bd6360');
-          glow.addColorStop(1, 'transparent');
-          c.fillStyle = glow;
-          c.fillRect(0, 0, SIZE, SIZE);
-          c.drawImage(canvas, 0, 0);
+          c.drawImage(canvas, 0, 0, Math.round(side * aspect), side);
           c.restore();
         }).show(true);
       }).catch(() => { if (subject === sitter) stop(); });
@@ -127,11 +170,11 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
     const space = margin();
     if (!here() || space < 150) return stop();
     const time = now();
-    if (!fade && (settings.classList.contains('off') || time >= deadline)) fade = time;
+    if (!fade && (settings.classList.contains('off') || (!dragging && time >= deadline))) fade = time;
     if (fade && (painted === undefined || reducedMotion() || time - fade >= FADE)) return stop();
-    const side = Math.min(space - 8, innerHeight / uiScales.ui * .65, 460);
-    panel.style({ inset: [(innerHeight / uiScales.ui - side) / 2, 'auto', 'auto', (space - side) / 2],
-      width: side, height: side });
+    const side = Math.min((space - 12) / aspect, innerHeight / uiScales.ui * .77, 675);
+    panel.style({ inset: [(innerHeight / uiScales.ui - side) / 2, 'auto', 'auto', (space - side * aspect) / 2],
+      width: side * aspect, height: side });
     panel.look({ opacity: fade ? 1 - (time - fade) / FADE : 1 });
     if (fade || drawing) return;
     if (building) {
@@ -152,6 +195,6 @@ export function colourPreview(menu: HTMLElement, room: Panel): void {
         stop();
       }
     }
-    if (sitter && painted !== G.player.colour && !sceneApart.take) sceneApart.take = draw;
+    if (sitter && (painted !== G.player.colour || angle !== shownAngle) && !sceneApart.take) sceneApart.take = draw;
   });
 }
