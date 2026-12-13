@@ -5,8 +5,8 @@ import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 /** `lab decor`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
   summary: "Odo's curios (a hero with gear of every rung walks into his shop: every spot showing a piece, none twice, "
-    + 'each on its spot and tagged with its price in gear of one rarity; E at one opening the card within the window at its '
-    + "price; Buy taking the least of the stash that pays, the curio his and saved, the card's size held, the spot "
+    + 'each tagged with its price. E inspects it up close. Talk to Odo leads to his counter and the buy card '
+    + '(`--shop` for just the shop). Buy takes the least gear that pays, the curio his and saved, the spot '
     + "bare and unusable; gear of the rarity a piece is priced in paying its count exactly; back just before its restock still bare, back after it "
     + "stocked with a piece the slot doesn't own; in the house of records the piece bought shown on its display spot, "
     + "then every piece owned, the most shown on the room's own furniture (the mantel, the bookcases' tops, the desk, "
@@ -66,6 +66,10 @@ export default {
       help: 'only every piece turned round in the house as the view turns, on a spot of each kind of furniture, its '
         + 'flicker read (`--only` some; `--canary` lays a plate level on its top)',
     },
+    shop: {
+      kind: 'switch',
+      help: 'only the shop, from inspecting a stand through buying at the counter and restocking',
+    },
     spot: {
       kind: 'switch',
       help: "only the display spots in the player's house: their (E) Inspect and the dialog to place, swap or put away a "
@@ -99,7 +103,7 @@ export default {
     return side.command('decor', { canary: Boolean(options.canary), pieces: Boolean(options.pieces),
       faces: Boolean(options.faces), lineup: Boolean(options.lineup), orbit: Boolean(options.orbit),
       spot: Boolean(options.spot), turn: Boolean(options.turn), ease: Boolean(options.ease),
-      frames: Boolean(options.frames), only: options.only,
+      frames: Boolean(options.frames), shop: Boolean(options.shop), only: options.only,
       tune });
   },
   // (its moments written: the shop, the card, the house of records each way, the menu, each piece close up)

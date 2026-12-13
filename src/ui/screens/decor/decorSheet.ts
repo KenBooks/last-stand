@@ -82,7 +82,7 @@ const FRAMEWORK: Sheet = [
 ];
 
 /** His price as his tag says it: the gem, its count in the rarity's colour. */
-const TAG: Sheet = [
+export const TAG: Sheet = [
   { at: '.db-tag', flex: true, box: { direction: 'row', alignItems: 'center', gap: 6 },
     text: (element) => ({ color: rarityOf(element), whole: true }) },
   { at: '.db-tag b', text: (element) => ({ size: element.closest('.db-card') ? 12 : 14, color: rarityOf(element),

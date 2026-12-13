@@ -1,6 +1,6 @@
 // Odo's curios bought through him (`#decor-buy`, the Curios page of his window, ui/screens/merchant, beside its Gear
 // page; game/decorShop.ts, data/decor.ts): never from the bare stand (from
-// Victor's review of #1076: "buying goes through Odo"). A curio on his stand used walks the hero to his counter and
+// Victor's review of #1076: "buying goes through Odo"). Talk to Odo in the close-up walks the hero to his counter and
 // opens his talk about it (ui/screens/talk: its line and his price, then I'll take it), and his talk's Show me your
 // curios lists the day's pieces here, as the window's Curios tab does. Over them how long till the next lot, kept to
 // the minute while it shows; a lot turned over under it is listed afresh. Two views, laid in one cell so the page keeps
@@ -14,10 +14,9 @@
 // change; an empty stash says so. Buy takes what's picked and the curio goes to the player's house. Its rows keep
 // their places whatever it shows: the stash's area is three rows tall however many pieces, and Buy keeps its room once
 // bought.
-import { closedFrom, goUse, villageObject } from '../../../game/village';
-import { villageUse } from '../../../game/villageUses';
-import { askAbout, msToNewLot, shopShows, soldFrom } from '../../../game/decorShop';
-import { DECOR, FAR_OVER, newLotIn, rarityCount, SHOP_SPOTS, type DecorId } from '../../../data/decor';
+import { closedFrom, villageObject } from '../../../game/village';
+import { msToNewLot, shopShows, soldFrom } from '../../../game/decorShop';
+import { DECOR, FAR_OVER, newLotIn, rarityCount, type DecorId } from '../../../data/decor';
 import { buyDecor, curioWorth, payableFor, payFor, worthOf } from '../../../loot/decor';
 import { rarityOf } from '../../../loot/items';
 import { G } from '../../../state';
@@ -73,7 +72,7 @@ function tile(item: Item): HTMLElement {
 }
 
 /** His price for `id` as his tag says it: a gem of the rarity's colour, the count of that rarity in its colour. */
-function priceTag(tag: HTMLElement, id: DecorId): void {
+export function priceTag(tag: HTMLElement, id: DecorId): void {
   const [count, rarity] = DECOR[id].cost;
   const colour = rarityOf(rarity).color;
   tag.style.setProperty('--rc', colour);
@@ -234,19 +233,6 @@ function buy(): void {
 }
 
 dialog({ open: decorCardOpen, close: () => closeBox() });
-// (a curio on Odo's stand used: the hero walks to his counter and asks him of it there, his talk opening on it;
-// game/villageUses.ts. Never bought from the bare stand)
-villageUse('decor', {
-  use(o) {
-    const spot = Number(o.id.replace('shopDecor', ''));
-    if (!(spot >= 0 && spot < SHOP_SPOTS)) return;
-    closedFrom(o);
-    askAbout(spot);
-    const counter = villageObject('shopCounter');
-    if (counter) goUse(counter);
-  },
-  shows: () => false,
-});
 
 // (a screen of its own, started by ui/screens.ts: Leave or Done puts it away)
 screen({

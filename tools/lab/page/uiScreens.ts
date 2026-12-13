@@ -14,6 +14,7 @@ import { makeItem } from '../../../src/loot/items';
 import { RARITIES } from '../../../src/data/items';
 import { villageObject } from '../../../src/game/village';
 import { holdShopClock, shopShows, stockShop } from '../../../src/game/decorShop';
+import { shopDecor } from '../../../src/world/shopDecor';
 import { drinkChoice } from '../../../src/game/drinkChoice';
 import { aleBoost } from '../../../src/game/aleBoost';
 import { fairTrainingOpts } from '../../../src/types';
@@ -298,6 +299,23 @@ export async function closeMerchantState(lab: Lab): Promise<void> {
   showMerchant(false);
   restore();
   await lab.step(KIT_FRAMES);
+}
+
+/** The small box at the east stand, inspected before going to the counter. */
+export const DECOR_LOOK: ScreenShown = {
+  named: 'the curio close-up', root: '#decor-look', box: '.dl-box', controls: '.dl-box .btn', least: 2,
+  also: ['#dl-name', '#dl-story', '.dl-price'],
+};
+
+/** Inspect a small curio by E, keeping the shop clock still while the camera moves. */
+export async function openDecorLook(lab: Lab): Promise<void> {
+  keepProfile();
+  holdShopClock(SHOP_DAY);
+  await intoHouse(lab, 'merchant');
+  shopDecor()!.show(1, 'snuffBox');
+  await useObject(lab, 'shopDecor1');
+  await untilShown(lab, DECOR_LOOK);
+  await lab.step(60);
 }
 
 /** a curio's buy card */

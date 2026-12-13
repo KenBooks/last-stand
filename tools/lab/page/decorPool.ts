@@ -219,8 +219,6 @@ export async function menuListsRead(lab: Lab, f: Findings, canary: boolean): Pro
 export function poolCanaries(f: Findings): Record<string, boolean> {
   return {
     'a piece too big for its spot': f.problems.some((p) => p.includes('past the smallest spot')),
-    'a buying place inside an obstacle': f.problems.some((p) => p.includes('inside an obstacle')),
-    'the day\'s stock frozen': f.problems.some((p) => p.includes('showed only')),
     'a menu card out of line': f.problems.some((p) => p.includes('cards aren\'t all one size')),
   };
 }
