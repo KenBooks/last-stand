@@ -74,8 +74,6 @@ interface Drawn {
   toggle: Toggle | null;
   /** the row of the bars and the keys, and the Frenzy's room over it */
   row: Panel;
-  /** the keys' room over the row (none on touch) */
-  over: Panel | null;
   frenzyAt: Panel;
   frenzy: Panel;
   /** the pips' picture over their box, reaching past it by their ring and glow */
@@ -129,13 +127,12 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
   // gap of the column's between them, 5 px of the touch HUD where the kit's stood closer)
   const between = touch ? () => new Panel(row, { height: 0 }) : undefined;
   const pair = makePair(lifeAt, energyAt, fit, touch, ahead, between);
-  const toggle = toggleRoom ? makeToggle(row, toggleRoom, pair.pictures) : null;
   let hotbar: Hotbar | null = null;
-  let over: Panel | null = null;
   if (!touch) {
-    over = new Panel(row, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
+    const over = new Panel(row, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
     hotbar = makeHotbar(over);
   }
+  const toggle = toggleRoom ? makeToggle(row, toggleRoom, pair.pictures) : null;
   const frenzyAt = touch ? root : new Panel(row, {
     position: 'absolute', inset: ['auto', 0, '100%', 0], margin: [0, 0, 6, 0], justify: 'center',
   });
@@ -152,7 +149,7 @@ function make(touch: boolean, w: number, ahead: boolean): Drawn {
   if (chevron && toggle) standIn(chevron, toggle.panel);
   return {
     touch, root, shown: pair, life: pair.life, energy: pair.energy, lifeAt, energyAt,
-    hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt, over,
+    hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt,
   };
 }
 
@@ -278,15 +275,13 @@ function follow(): void {
   plantGlass(d.shown);
   const bar = cachedId('hotbar');
   if (d.hotbar && d.spacer && bar) {
-    followHotbar(d.hotbar, bar);
+    followHotbar(d.hotbar, bar, bag, TOGGLE.width);
     groundsShown(d.hotbar, !BAR_ORNAMENTS.slotsBare);
     followBinding(d.hotbar, bag);
     d.spacer.style({ width: hotbarWidth(d.hotbar) - KEYS_OVER * 2 });
   }
-  // (with the bars left out of the row the chevron's room is the row's end)
-  if (d.toggle) followToggle(d.toggle, bag, bare ? 0 : sideWide(d.energy));
-  // (the keys centred over their own room: the chevron after them takes its width less its overlap from the row)
-  d.over?.style({ inset: [0, bag ? TOGGLE.width : 0, 0, 0] });
+  // The clasp replaces the stud in the gap immediately before Q.
+  if (d.toggle) followToggle(d.toggle, bag, (bare ? 0 : sideWide(d.energy)) - KEYS_OVER);
   const rowAt = d.touch || !shows ? null : holdLayout(() => d.row.rect());
   barTopIs(rowAt?.y ?? null);
   // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)

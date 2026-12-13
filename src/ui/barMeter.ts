@@ -20,7 +20,8 @@ const FRAME_DARK = '#a57a3c';
 const WELL: [string, string] = ['#0a0808', '#1a1414'];
 const LIFE = ['#ff6a52', '#c8161f', '#5a0307'];
 const ENERGY = ['#86f6ec', '#14a39a', '#053c3a'];
-export const ORB_ROOM = NECK_PIECE.w;
+// The socket overlaps the key frame. Only the glass and fern reserve space.
+export const ORB_ROOM = FAN_OUT + ORB;
 const LAG = 'rgba(255,210,140,.45)';
 /** the bottom bar's drop shadow (`filter: drop-shadow(0 6px 14px rgba(0,0,0,.85))`) */
 const DROP = { blur: 14, y: 6, color: 'rgba(0,0,0,.85)' };

@@ -1,11 +1,11 @@
-// The gold catch between the draught and the energy orb opens the skill book.
+// The gold catch between the skills and the draught opens the skill book.
 import { Panel } from './kit/panel';
 import { pressable, type PressState } from './kit/press';
 import { HIGHLIGHT, alpha } from './kit/theme';
 import type { SculptedPictures } from './barSculptArt';
 import { ease, keyframed, now, reducedMotion } from './kit/motion';
 import type { PanelStyle } from '../engine/ui';
-import { BAR_TALL, ORB } from './barPieces.ts';
+import { BAR_TALL, ORB, SLOT_FRAME, SLOT_GAP } from './barPieces.ts';
 import { TOGGLE } from './barMeter';
 
 /** The chevron drawn: its panel, its beckoning glow, its arrow, and its room in the row after the keys. */
@@ -25,7 +25,11 @@ function paintChevron(color: string, down: boolean) {
     }
     c.scale(CHEVRON.w / 20, CHEVRON.h / 12);
     if (down) { c.shadowBlur = 5 * _scale; c.shadowColor = '#ff9500'; }
-    c.strokeStyle = color;
+    const edge = c.createLinearGradient(0, 0, 0, 12);
+    edge.addColorStop(0, '#fff');
+    edge.addColorStop(0.48, color);
+    edge.addColorStop(1, '#bf782b');
+    c.strokeStyle = edge;
     c.lineWidth = CHEVRON.line;
     c.lineCap = 'square';
     c.lineJoin = 'miter';
@@ -45,7 +49,7 @@ export function makeToggle(row: Panel, room: Panel, art: SculptedPictures): Togg
     position: 'absolute', inset: [TOP, 0, 'auto', 'auto'],
     width: TOGGLE.width, height: BAR_TALL, alignItems: 'center', justify: 'center',
   });
-  const clasp = new Panel(panel, { position: 'absolute', width: 44, height: 42, inset: [0, 'auto', 'auto', -4] });
+  const clasp = new Panel(panel, { position: 'absolute', width: 56, height: 52, inset: [(BAR_TALL - 52) / 2, 'auto', 'auto', -8] });
   art.show(clasp, 'clasp', false);
   const between: PanelStyle = { position: 'absolute', inset: 8 };
   const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0, radius: 15 });
@@ -74,7 +78,7 @@ const TOGGLE_HOVER = 'rgba(255, 226, 180, .09)';
 export function followToggle(toggle: Toggle, bag: boolean, right: number): void {
   toggle.panel.show(bag);
   toggle.room.show(bag);
-  toggle.panel.style({ inset: [TOP, right, 'auto', 'auto'] });
+  toggle.panel.style({ inset: [TOP, right + SLOT_FRAME + SLOT_GAP / 2, 'auto', 'auto'] });
   // (with the bag shut its arrow is painted once, ahead: the bag's opening painted it)
   if (!bag && toggle.arrow.said) return;
   const open = bag && !!document.getElementById('hud')?.classList.contains('book-open');

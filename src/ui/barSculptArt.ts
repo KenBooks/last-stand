@@ -33,7 +33,8 @@ function wantAll(ratio: number): void {
     const kinds = ['neck', 'empty', 'plain', 'crown', 'surface', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
-  want(slotsName(USUAL_SLOTS), ratio);
+  for (const count of USUAL_SLOTS) want(slotsName([count]), ratio);
+  want('stud', ratio);
   want('laurel', ratio);
   want('clasp', ratio);
 }

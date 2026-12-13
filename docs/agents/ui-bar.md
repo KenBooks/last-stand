@@ -42,8 +42,17 @@ are children of the frame. Grow the pair from its shared root by opening
 a clip around the fixed picture, hold it through the cast, then fade both.
 A skill with no casting state gets its opening from `skillUsed`.
 Reduced motion goes straight to full growth and skips the fade.
-The octagonal clasp beside Q keeps the whole button
-hit area. `lab ui --states bagBar --class warrior` exercises both directions
+Busy and out-of-energy icons keep a colour picture underneath the grey one.
+Ease its opacity and the reflected light for 250 ms from the last shown mix,
+so a short cast reverses smoothly without repainting the picture every frame.
+The inventory clasp replaces the narrow fluted stud between 4 and Q.
+Its shoulders extend past the button. Keep the hit box clear of both slots.
+The socket on each glass runs under the rail. Reserve only the glass and fern
+in the row (`ORB_ROOM`), since reserving the whole sculpture shifts the
+energy glass away from its rim. The village signpost's square foot sometimes
+lies behind the cut corner of 4 in `bagBarClosed`. Check the alpha in
+`barOrnaments.test.mjs` and compare `skillBar` on the crypt floor.
+`lab ui --states bagBar --class warrior` exercises both directions
 and pictures both states of the clasp.
 
 ## Earlier rail and emblem design

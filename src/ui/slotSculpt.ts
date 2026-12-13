@@ -1,12 +1,10 @@
-// A single gold outer frame per group with fine partitions, the draught linked by a studded wire.
+// A single gold outer frame per group with fine partitions, the draught linked by a fluted stud.
 import { dome, leaf, METAL } from './barSculpt.ts';
 import { plate, relief, round, stamp, type Relief } from './sculpt/relief.ts';
 import { Trace, sweep } from './sculpt/sweep.ts';
 
 const NEAR = 4;
 const WIRE = { material: METAL.gold, half: 1.5, base: 0.6, thick: 1.4, profile: round };
-const WIRE_UNDER = 0.45;
-const EDGE = NEAR - 1.1;
 
 /** How the slots' frame is laid (px of the art): from one slot's start to the next's, the gap between two groups'
  *  frames, the frame's height. */
@@ -68,18 +66,37 @@ function sculptGroup(into: Relief, left: number, count: number, plan: StripPlan)
   }
 }
 
-/** Same tooling as the long rail, with a short pin to Q and four folded leaves. */
+/** The short connector visible in combat. */
+export function sculptStud(w: number, h: number, k: number): Relief {
+  const into = relief(w, h, k);
+  stud(into, 0, w, h / 2);
+  return into;
+}
+
+/** Flared shoulders carry the rails into the raised catch. Cut a concave
+ *  waist in the seat and run a pair of burnished folds along each return. */
 export function sculptClasp(w: number, h: number, k: number): Relief {
   const into = relief(w, h, k);
-  const cx = w - 20, cy = h / 2;
-  sweep(into, new Trace().to(0, cy).to(cx - 16, cy).done(), WIRE);
-  plate(into, METAL.iron, [cx - 16, cy - 10, cx - 10, cy - 16, cx + 10, cy - 16, cx + 16, cy - 10,
-    cx + 16, cy + 10, cx + 10, cy + 16, cx - 10, cy + 16, cx - 16, cy + 10], 5, 0.15, 0.28);
-  rim(into, cx - 15, cy - 16, cx + 15, cy + 16, 6);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    leaf(into, METAL.gold, cx + sx * 6, cy + sy * 12, cx + sx * 11, cy + sy * 7,
-      -0.1 * sx * sy, 0, 2.4, 1.55, 0.2);
+  const cx = w / 2, cy = h / 2;
+  stamp(into, { x0: 0, y0: 0, x1: w, y1: h }, METAL.iron, (x, y, hit) => {
+    const u = (Math.abs(x - cx) - 16) / 12;
+    const reach = 12 + 10 * Math.max(-0.6, u) ** 2;
+    hit.d = Math.abs(y - cy) - reach;
+    hit.z = 0.3 + Math.min(1, -hit.d / 3) + 0.35 * Math.cos((y - cy) * 0.39);
+  });
+  for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+    const x = (d: number) => cx + side * d, y = (d: number) => cy + sign * d;
+    for (const [reach, rise, tip, base] of [[22, 7, 14, 1.4], [13, 4, 13, 1.7]]) {
+      const path = new Trace().to(x(cx), y(reach)).bend(x(21), y(rise), x(10), y(tip));
+      sweep(into, path.done(), {
+        ...WIRE, base, half: t => 0.54 + 0.86 * Math.sin(t * Math.PI),
+      });
+    }
+    leaf(into, METAL.gold, x(27), y(6), x(12), y(11), -0.17 * side * sign, 0, 3.5, 1.65, 0.15);
   }
+  plate(into, METAL.iron, [cx - 16, cy - 10, cx - 10, cy - 16, cx + 10, cy - 16, cx + 16, cy - 10,
+    cx + 16, cy + 10, cx + 10, cy + 16, cx - 10, cy + 16, cx - 16, cy + 10], 5, 1.8, 0.28);
+  rim(into, cx - 15, cy - 16, cx + 15, cy + 16, 6);
   return into;
 }
 
@@ -103,30 +120,32 @@ export function sculptLaurel(w: number, h: number, k: number): Relief {
   return into;
 }
 
-/** The wire from the frame whose box ends at `from` to the one whose box starts at `to`, on the row `middle`: a
- *  straight length of the wire's moulding, its ends square. */
-function sculptWire(into: Relief, from: number, to: number, middle: number): void {
+/** In combat the narrow join has the same flared returns, with a small
+ *  rivet in place of the inventory button. */
+function stud(into: Relief, from: number, to: number, middle: number): void {
   const mid = (from + to) / 2;
-  dome(into, METAL.gold, mid, middle, 5, 1.6, 4.6);
-  const { half, base, thick, profile, material } = WIRE;
-  const box = {
-    x0: from - EDGE - WIRE_UNDER, y0: middle - half - 1, x1: to + EDGE + WIRE_UNDER, y1: middle + half + 1,
-  };
-  stamp(into, box, material, (_x, y, hit) => {
-    const off = y - middle;
-    hit.d = Math.abs(off) - half;
-    hit.z = hit.d < 0 ? base + thick * profile(off / half, 0) : base;
+  const box = { x0: from, y0: middle - 15, x1: to, y1: middle + 15 };
+  stamp(into, box, METAL.iron, (x, y, hit) => {
+    const t = (x - mid) / (mid - from);
+    hit.d = Math.abs(y - middle) - 6 - 7 * t * t;
+    hit.z = 0.4 + Math.min(0.85, -hit.d / 3);
   });
+  for (const s of [-1, 1]) {
+    const edge = middle + s * 13;
+    const path = new Trace().to(from, edge).bend(mid, middle - s, to, edge);
+    sweep(into, path.done(), { ...WIRE, half: 1, base: 1.2 });
+  }
+  dome(into, METAL.gold, mid, middle, 4.2, 1.6, 4.6);
 }
 
 /** The frame of `groups` of slots in a row as a relief `wide` by `plan.tall` px of the art (`stripWide`, or a
- *  picture's own width a hair off it): each group in one frame, a wire across the gap from each to the next at half
+ *  picture's own width a hair off it): each group in one frame, a stud across the gap from each to the next at half
  *  its height. */
 export function sculptSlotStrip(groups: readonly number[], plan: StripPlan, k: number, wide?: number): Relief {
   const into = relief(wide ?? stripWide(groups, plan), plan.tall, k);
   let left = 0;
   groups.forEach((count, group) => {
-    if (group > 0) sculptWire(into, left - plan.gap, left, plan.tall / 2);
+    if (group > 0) stud(into, left - plan.gap - 3, left + 3, plan.tall / 2);
     sculptGroup(into, left, count, plan);
     left += groupWide(count, plan) + plan.gap;
   });

@@ -110,28 +110,29 @@ function socket(c: Context): void {
 export function skillTrim(hue: string, active: boolean, empty: boolean) {
   return (c: Context): void => {
     c.save();
-    // Sloping floor of the socket. Its back edge picks up the colour of
-    // the icon while the front lip reflects the rail just below the key.
-    c.save();
+    // Keep all layers inside the mitres, including the dark ceiling.
     c.beginPath();
-    c.moveTo(0, 38);
-    c.lineTo(68, 38);
-    c.lineTo(68, 64);
-    c.lineTo(62, 70);
-    c.lineTo(6, 70);
-    c.lineTo(0, 64);
+    c.moveTo(0, 13);
+    c.lineTo(8, 5);
+    c.lineTo(60, 5);
+    c.lineTo(68, 13);
+    c.lineTo(68, 63);
+    c.lineTo(60, 71);
+    c.lineTo(8, 71);
+    c.lineTo(0, 63);
     c.closePath();
     c.clip();
-    const ledge = c.createLinearGradient(0, 38, 0, 70);
-    ledge.addColorStop(0, '#07050500');
-    ledge.addColorStop(0.37, '#17130ff0');
-    ledge.addColorStop(0.51, '#090705fa');
-    ledge.addColorStop(0.87, '#211a12');
-    ledge.addColorStop(0.96, '#312518');
-    ledge.addColorStop(1, '#0e0a06');
-    c.fillStyle = ledge;
-    c.fillRect(1, 38, 66, 32);
-    c.restore();
+    // A shallow concave well behind the art. Its polished lower return
+    // bends forward, catching a band of reflected light under the key.
+    const floor = c.createRadialGradient(34, 30, 12, 34, 30, 49);
+    floor.addColorStop(0, '#00000000');
+    floor.addColorStop(0.39, '#00000012');
+    floor.addColorStop(0.56, '#050403ce');
+    floor.addColorStop(0.8, '#1a150eee');
+    floor.addColorStop(0.95, '#372918');
+    floor.addColorStop(1, '#0e0a06');
+    c.fillStyle = floor;
+    c.fillRect(0, 6, 68, 65);
     const shade = c.createLinearGradient(0, 0, 68, 0);
     for (const p of [0, 1]) {
       shade.addColorStop(p, '#000000ec');
@@ -145,6 +146,21 @@ export function skillTrim(hue: string, active: boolean, empty: boolean) {
     roof.addColorStop(1, '#00000000');
     c.fillStyle = roof;
     c.fillRect(0, 6, 68, 9);
+    // Curved highlights on opposite sides of the well leave a dark
+    // centre behind the text, like a burnished dish seen obliquely.
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(34, 0);
+      c.scale(side, 1);
+      const lip = c.createLinearGradient(0, 41, 0, 71);
+      lip.addColorStop(0, '#00000000');
+      lip.addColorStop(0.49, hue + '18');
+      lip.addColorStop(0.82, '#e5ac5e38');
+      lip.addColorStop(1, '#edc78900');
+      c.fillStyle = lip;
+      c.fill(new Path2D('M33 40Q34 69 6 70Q36 70 33 40'));
+      c.restore();
+    }
     if (empty) socket(c);
     // A few fixed flecks of light on the dark shelf, clear of the key.
     c.fillStyle = hue;
@@ -157,11 +173,14 @@ export function skillTrim(hue: string, active: boolean, empty: boolean) {
     }
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'screen';
-    if (!empty) pool(c, 34, 42, 30, 19, hue, active ? 0.23 : 0.09);
-    pool(c, 34, 51, 34, 18, hue, active ? 0.67 : 0.34);
-    pool(c, 34, 51, 25, 1.45, hue, active ? 1 : 0.84);
-    pool(c, 34, 51, 8, 0.86, '#fff7d5', empty ? 0.08 : 0.72);
-    if (active) pool(c, 34, 29, 35, 35, hue, 0.25);
+    if (!empty) {
+      pool(c, 34, 49, 33, 14, hue, active ? 0.55 : 0.28);
+      pool(c, 34, 51, 28, 3.7, hue, 0.55);
+      pool(c, 34, 51, 24, 1.1, hue, 0.91);
+      pool(c, 34, 51, 9, 0.65, '#fff7d5', 0.75);
+      for (const x of [2, 66]) pool(c, x, 38, 3.7, 32, hue, active ? 0.57 : 0.15);
+    }
+    if (active) pool(c, 34, 34, 34, 35, hue, 0.26);
     c.restore();
   };
 }
@@ -171,7 +190,9 @@ export function castLight(hue: string) {
   return (c: Context): void => {
     c.save();
     for (const y of [4, 72]) {
-      pool(c, 34, y, 34, 3.6, hue, 1);
+      pool(c, 34, y, 34, 13, hue, 0.55);
+      pool(c, 34, y, 45, 3.1, hue, 0.96);
+      pool(c, 34, y, 34, 1, '#fff1c7', 0.87);
       pool(c, 34, y, 12, 8, hue, 1);
       c.fillStyle = '#fff5cc';
       c.fill(new Path2D(`M28 ${y}l4 -1 2 -2 2 2 4 1 -4 1 -2 2 -2 -2Z`));

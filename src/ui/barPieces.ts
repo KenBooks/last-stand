@@ -11,7 +11,7 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptClasp, sculptLaurel, sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
+import { sculptClasp, sculptLaurel, sculptSlotStrip, sculptStud, type StripPlan } from './slotSculpt.ts';
 
 /** Room for the exposed glass, its cradle and the small tip below it. */
 export const ORB = 120;
@@ -38,7 +38,7 @@ const FAN_UNDER = sized(16);
  *  inside it. */
 export const ORB_PIECE = { w: sized(200), h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The two fronds and cradle. The glass is drawn separately. */
-export const NECK_PIECE = { w: FAN_OUT + ORB, h: ORB, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
+export const NECK_PIECE = { w: FAN_OUT + ORB + 16, h: ORB, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The rails' rows in an orb's piece, from its top: the upper with its shadow on the glass under it, the lower with
  *  its shadow on the ground. A bar's rails are these rows of the piece's last column, drawn along it. */
 export const RAILS = {
@@ -53,7 +53,7 @@ export const BAR_TALL = sized(48);
 export const BAR_TUCKED = sized(31);
 /** The slots' frame: how tall it is (a slot alone has a square one), from one slot's start to the next's (a
  *  slot's 62 px and the one moulding, 7 px, between it and its neighbour), and the gap between two groups' frames,
- *  which a wire crosses (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
+ *  which a stud bridges (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
 export const SLOT_FRAME = 76;
 export const SLOT_PITCH = 69;
 export const SLOT_GAP = 10;
@@ -69,7 +69,7 @@ export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surfa
 /** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
 export type SlotsName = `slots${string}`;
 /** A piece's name: a sided one's kind and side, or the slots' frame. */
-const FITTINGS = { clasp: { w: 44, h: 42 }, laurel: { w: 68, h: 28 } };
+const FITTINGS = { stud: { w: 18, h: 32 }, clasp: { w: 56, h: 52 }, laurel: { w: 68, h: 28 } };
 export type PieceName = keyof typeof FITTINGS | `${SidedKind}${Side}` | SlotsName;
 
 /** The name of the frame of `groups` of slots. */
@@ -132,7 +132,31 @@ function metal(box: Size, ratio: number, side: Side, forms: Forms, sculpt = SCUL
   // (a relief of exactly the picture's samples: its size in px of the art, a hair under)
   const sculpted = forms((w * FINE - 0.5) / k, (h * FINE - 0.5) / k, k);
   const turned = side === 'L' ? sculpted : mirrored(sculpted);
-  return { w, h, pixels: shrunk(lit(turned, looks), turned.w, turned.h, FINE) };
+  const pixels = lit(turned, looks);
+  if (looks === STRIP_LOOKS) reflectRail(turned, pixels);
+  return { w, h, pixels: shrunk(pixels, turned.w, turned.h, FINE) };
+}
+
+/** A long rounded rail mirrors bright windows separated by dark gaps.
+ *  Keep this in the worker, before subpixel samples are averaged. */
+function reflectRail(form: Relief, pixels: Uint8ClampedArray): void {
+  const { material, w, h, k } = form;
+  for (let j = 0; j < h; j++) {
+    const edge = Math.min(j, h - 1 - j) / k;
+    for (let i = 0; i < w; i++) {
+      const at = j * w + i;
+      if (material[at] !== METAL.gold) continue;
+      const x = (i + j * 0.47) / k;
+      const along = Math.min(i, w - 1 - i) / k;
+      const sky = 0.5 + 0.27 * Math.sin(x * 0.117) + 0.23 * Math.sin(x * 0.049 + 2);
+      const rim = edge < 8 || along < 9;
+      const glint = rim ? 0.45 + sky * 0.8 + 0.31 * Math.pow(sky, 6) : 0.45;
+      const gain = glint * (0.96 + 0.04 * Math.sin(x * 2.7));
+      pixels[at * 4] *= gain;
+      pixels[at * 4 + 1] *= gain;
+      pixels[at * 4 + 2] *= gain * 0.91;
+    }
+  }
 }
 
 /** An orb's metalwork in `box`, for `side`; `bare`, with no drop. */
@@ -181,7 +205,7 @@ function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
-  if (name === 'clasp' || name === 'laurel') return FITTINGS[name];
+  if (name === 'stud' || name === 'clasp' || name === 'laurel') return FITTINGS[name];
   const part = sided(name);
   if (!part) return slotsBox(slotsOf(name) ?? [1]);
   if (part.kind === 'metal') return ORB_PIECE;
@@ -192,6 +216,7 @@ export function pieceSize(name: PieceName): Size {
 
 /** The piece `name` made at `ratio` pixels a px of the HUD. */
 export function sculptPiece(name: PieceName, ratio: number): Piece {
+  if (name === 'stud') return metal(FITTINGS.stud, ratio, 'L', sculptStud, 1);
   if (name === 'clasp' || name === 'laurel') {
     return metal(FITTINGS[name], ratio, 'L', name === 'clasp' ? sculptClasp : sculptLaurel, 1);
   }
