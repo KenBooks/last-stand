@@ -34,6 +34,7 @@ import { livesRead } from './trophyLives';
 export interface TrophiesOptions {
   canary: boolean;
   earned: boolean;
+  preview?: boolean;
 }
 
 /** the frames a stand settles for, and the most a door may take to open (the rooms' warm-up under its bar) */
@@ -277,8 +278,33 @@ async function earnedTrophy(lab: Lab, canary: boolean): Promise<Report> {
   return { text: lines.join('\n'), problems, moments: [reference, mount] };
 }
 
+/** Reloaded with no kills. Check the actual arrival before moving the camera or rewriting the boards. */
+async function previewHall(lab: Lab, canary: boolean): Promise<Report> {
+  lab.drawing = true;
+  await lab.until(() => G.arena.room === 'records', DOOR_FRAMES, 'the trophy preview never entered the hall');
+  await lab.step(SETTLE);
+  const read = () => G.arena.rooms.records.trophyPlaces!();
+  const problems: string[] = [], moments = [await lab.screen('preview-arrival')];
+  for (const boss of Object.keys(TROPHIES)) {
+    if (!read().some(p => p.boss === boss && p.shown && p.label)) problems.push(`missing ${boss} on arrival`);
+  }
+  writeRecords();
+  await standIn(lab, STANDS.wall.at, STANDS.wall.facing, 'third');
+  if (canary) hidePlaque(read());
+  const places = placesRead(read(), true), plates = plaquesRead(read(), true);
+  problems.push(...places.problems, ...plates.problems);
+  moments.push(await lab.screen('preview-walls'));
+  await standIn(lab, STANDS.cabinet.at, STANDS.cabinet.facing, 'first');
+  moments.push(await lab.screen('preview-cabinet'));
+  for (const p of [G.profile, loadProfile(G.profile.classId)]) {
+    if (Object.values(p.records.chronicle?.bosses ?? {}).some(n => n > 0)) problems.push('sample defeats entered the profile');
+  }
+  return { text: [...places.lines, ...plates.lines].join('\n'), problems, moments };
+}
+
 /** `lab trophies`. */
 export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Report> {
+  if (options.preview) return previewHall(lab, options.canary);
   if (options.earned) return earnedTrophy(lab, options.canary);
   const lines: string[] = [];
   const problems: string[] = [];

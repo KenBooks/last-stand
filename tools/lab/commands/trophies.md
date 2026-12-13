@@ -1,5 +1,9 @@
 # `lab trophies`
 
+`npm run lab -- trophies --preview` reloads an unbeaten hero with PR 1424's display seed. It checks arrival
+in the Homestead, every trophy and plaque after the ledger refresh, and zero kills in memory and on reload.
+`--canary` hides the Cantor's plaque. The preview itself accepts `?trophies=earned` for normal progression.
+
 The default check inspects every trophy place with empty and completed records and pictures the hall in both
 states. Its canary shows an unearned trophy and moves a different trophy off its place.
 The close-ups also show the writing desk beside the cabinet from the stool and at drawer height.
