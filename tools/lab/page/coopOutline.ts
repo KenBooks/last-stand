@@ -3,7 +3,8 @@
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { groundHeight } from '../../../src/world/ground';
-import { faceCamera, settleCamera } from '../../../src/core/renderer';
+import { faceCamera, settleCamera, setZoom, viewMode } from '../../../src/core/renderer';
+import { behindProp } from '../../../src/ui/floaters';
 import { PARTY_OUTLINE, partyOutlineLook, partyOutlined, setPartyOutline } from '../../../src/ui/overlay/partyOutline';
 import { outlineSent } from '../../../src/ui/overlay/outline';
 import { spawnEnemy } from '../../../src/entities/spawner';
@@ -46,6 +47,21 @@ export function coopOutlineStand(_lab: Lab, { who, camera }: { who: 'watcher' | 
   stand(at, facing);
   if (who === 'watcher') { faceCamera(facing); settleCamera(G.player.pos); }
   return { prop: { x: o.x, z: o.z, r: o.r, h: o.h }, camera: { x: G.camera.position.x, z: G.camera.position.z } };
+}
+
+/** Look across the swarm at the other player. Check that scenery cannot account for the outline. */
+export function coopOutlineBattle(_lab: Lab, { aim }: { aim?: boolean }) {
+  const partner = G.players.find((p) => !p.local && p.active)!;
+  if (aim) {
+    // Keep the host's damage numbers clear of the guest in the two views that show both.
+    if (viewMode() === 'top') setZoom(0.25);
+    const turn = viewMode() === 'first' ? 0 : 0.62;
+    faceCamera(Math.atan2(partner.pos.x - G.player.pos.x, partner.pos.z - G.player.pos.z) + turn);
+    settleCamera(G.player.pos);
+  }
+  const { x, z } = partner.pos;
+  const prop = PARTY_OUTLINE.samples.some((h) => behindProp(new Vec3(x, groundHeight(x, z) + h, z)));
+  return { ...partyOutlined(), prop, slot: partner.slot, dye: partner.colour, sent: outlineSent(), life: G.player.life, view: viewMode() };
 }
 
 /** This game's Outline hidden partners setting. */

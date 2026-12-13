@@ -46,10 +46,11 @@ export default {
         'hitches', 'slow',
         'watch-join',
         'wave-down',
-        'swarm',
+        'swarm', 'outline-battle',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
+        + 'outline-battle alone (the partner through a swarm, with the outline on and off), '
         + 'down, down-host (the host down, the guest raising it), '
         + 'down-touch (the host raising the guest on a touch screen, a finger held on the drawn revive button; its '
         + 'canary the button let go before every frame), blink (a mage), rush and strike (a warrior), throws, rootmother (her branches and vines at the '

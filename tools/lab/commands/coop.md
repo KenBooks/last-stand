@@ -1,5 +1,12 @@
 # `coop`
 
+`coop --scenarios outline-battle --pictures` puts two heroes in the Crypt with 72 attacking husks.
+The guest chooses white. The host looks at the guest over the shoulder, in first person and from above
+at close zoom. For each view the lab checks that foes block at least two body points, no prop blocks any,
+and the engine gets the guest's outline at full strength. It switches the setting off for the next frame
+and checks the outline is gone. Compare `out/coop/battle-*-on-host.png` with the matching `-off-host.png`.
+`--canary` prevents the host from counting the guest as hidden and must catch the missing outline.
+
 `coop --scenarios colours` checks live colour changes without running the combat suite: host and guest picker changes,
 competing requests for the same colour, Any, and agreement of the colours actually drawn on every game across the
 delayed link. `--party 3|4` includes the remaining party members; `--canary` deliberately puts the guest in the
