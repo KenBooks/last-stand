@@ -1,7 +1,7 @@
 // Panel cuts and embroidery travel in the existing cloth UVs. A single
 // shared map per cut and motif keeps the thread on the cloth through every skirt fold.
 import { type Geometry, type Texture } from '../../engine/api/index.ts';
-import { textureFromCanvas, wool } from '../../core/textures';
+import { textureFromCanvas, oiled, wool } from '../../core/textures';
 import { TAU } from '../../util';
 
 type Cut = 'body' | 'tails' | 'quiver';
@@ -176,12 +176,44 @@ export function needlework(cut: Cut, finish: Finish = 'fern'): Texture {
   return map;
 }
 
+/** Embossed branches and saddle stitch in the curved shoulder's own UVs. */
+export function mantleLeather(): Texture {
+  const cached = maps.get('mantle');
+  if (cached) return cached;
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 256;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#674331'; c.fillRect(0, 0, 512, 256);
+  c.strokeStyle = '#321d18'; c.lineWidth = 11;
+  c.strokeRect(6, 6, 500, 244);
+  c.setLineDash([6, 4]); c.strokeStyle = '#f2c37d'; c.lineWidth = 2;
+  c.strokeRect(14, 14, 484, 228); c.setLineDash([]);
+  for (const sign of [-1, 1]) {
+    c.save(); c.translate(256, 0); c.scale(sign, 1);
+    c.strokeStyle = '#dda360'; c.lineWidth = 2.8;
+    c.beginPath(); c.moveTo(0, 214); c.bezierCurveTo(67, 162, 151, 240, 224, 170); c.stroke();
+    for (let i = 0; i < 9; i++) {
+      c.save(); c.translate(19 + i * 23, 201 - 7 * Math.sin(i));
+      c.rotate(i % 2 ? -0.89 : 0.54);
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(18, -12, 29, 0);
+      c.quadraticCurveTo(15, 11, 0, 0); c.stroke(); c.restore();
+    }
+    c.restore();
+  }
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = c.createPattern(oiled().albedo, 'repeat')!;
+  c.globalAlpha = 0.55; c.fillRect(0, 0, 512, 256);
+  const map = textureFromCanvas(cv);
+  maps.set('mantle', map);
+  return map;
+}
+
 /** The cut's two halves meet at the front and rear plackets. */
-export function bodyUV(g: Geometry, waist = false) {
+export function bodyUV(g: Geometry) {
   const { position: p, uv } = g.attributes;
   for (let i = 0; i < p.count; i++) {
     const a = Math.abs(Math.atan2(p.getX(i), p.getZ(i)));
-    uv.setXY(i, a * 2 / TAU, waist ? (p.getY(i) + 0.05) * 0.72 : (p.getY(i) + 0.12) / 0.42);
+    uv.setXY(i, a * 2 / TAU, (p.getY(i) + 0.12) / 0.42);
   }
   return g;
 }

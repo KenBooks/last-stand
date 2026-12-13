@@ -13,15 +13,15 @@ import { leather, oiled, wool as woolMaps, felt as feltMaps, wood, bowWood as bo
 import { SKIRT_TUCK, WRIST_INSIDE, floorUnder, freeHands, onFloor, restHands, satBy, sitPose, type RestTurn } from './sit';
 import { tunable } from '../../core/tuning';
 import { buildHumanoid, joint, part, resetPose, reachArm, walkCycle, idle, heroFall, groundFeet, disposeGeometries, ramp, updateJoints } from './rig';
-import { Sculpt, stripRig, limb, lathe } from './shapes';
+import { Sculpt, stripRig, lathe } from './shapes';
 import { ovalTube, wristBent, wristOf } from './wrist';
 import { belt, buckle, strap, plate, edgeTube, taperTube, Skirt, SkirtLimbs, armOffThigh, lod, type JointPoint } from './armor';
-import { onTunic, tunicFront, tunicBack, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
+import { tunicFront, tunicBack, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type Head, type HeadSpec } from './head';
 import { EYE } from './face';
 import { sameKitMaterial } from './kitTwin';
 import { RARITIES } from '../../data/items';
-import { finishOf, needlework, bodyUV, tailUV } from './trailcoat';
+import { finishOf, mantleLeather, needlework, bodyUV, tailUV } from './trailcoat';
 import { trailGear } from './rangerDress';
 import { bare, buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
 import { LegIK } from './ik';
@@ -353,34 +353,59 @@ function buildHat(head: Head, cap: Node, felt: Material, leather: Material, edge
   // (a superellipse's quarter up the crown: its sides rise near upright from the band, its top a full dome)
   const crown = (u: number, v: number, out: Vec3) => { const f = v * Math.PI / 2; foot(u * TAU + Math.PI, Math.cos(f) ** (2 / 2.6), out); out.y = yB + H * Math.sin(f) ** (2 / 2.6); return out; };
   const inside = new Vec3(cx, yB + H * 0.4, cz);
-  part(plate(crown, N, 14, 0, undefined, inside), felt, cap);
-  const band = (u: number, v: number, out: Vec3) => { foot(u * TAU + Math.PI, 1.03, out); out.y = yB + v * (HAT.band[1] - HAT.band[0]) * mm; return out; };
-  part(plate(band, N, 2, 0.003, undefined, inside), leather, cap);
-  // the brim: out from the band's foot, widest in front, turned down most at the back (the ends blended through the sides)
-  const by3 = (v3: number[], a: number) => { const c = Math.cos(a); return c >= 0 ? lerp(v3[1], v3[0], c) : lerp(v3[1], v3[2], -c); };
-  const _f = new Vec3();
-  const brim = (u: number, v: number, out: Vec3) => {
-    // (u from the back: its seam behind)
-    const a = u * TAU + Math.PI; foot(a, 1.02, out); _f.set(out.x - cx, 0, out.z - cz).normalize();
-    out.addScaledVector(_f, by3(HAT.brim, a) * mm * v); out.y = yB - by3(HAT.droop, a) * mm * v ** 1.6; return out;
+  // Keep the fitted band from the skull measurement. Change the cut above
+  // and below it. Each hat is made once, with only the selected one shown.
+  const band = (u: number, v: number, out: Vec3) => {
+    foot(u * TAU + Math.PI, 1.03, out);
+    out.y = yB + v * (HAT.band[1] - HAT.band[0]) * mm;
+    return out;
   };
-  part(plate(brim, N, 5, HAT.thick * mm, undefined, new Vec3(cx, yB + 0.2, cz)), leather, cap);
-  part(edgeTube(brim, 'v1', 2.6 * mm, N), edge, cap);
-  const pin = joint(cap);
-  foot(1.03, 1.07, pin.position).y += 0.014;
-  pin.rotation.y = 1.03;
-  part(shapes.octahedron(0.019), gold, pin).scale.z = 0.4;
-  const plumes = [0, 1, 2].map(i => {
-    const feather = (u: number, v: number, p: Vec3) => {
-      const notch = Math.round(v * 12) % 3 === 1 ? 0.57 : 1;
-      const w = (u - 0.5) * Math.sin(v * Math.PI) * 0.045 * notch;
-      return p.set(v * (0.08 + 0.041 * i) + w, v * (0.18 - i * 0.044) - w, 0.031 * v * v - 0.32 * Math.abs(w));
+  part(plate(band, N, 2, 0.003, undefined, inside), leather, cap);
+  const cuts = ['scout', 'bycocket', 'rider', 'tricorne'] as const;
+  const hats = cuts.map(cut => {
+    const hat = joint(cap);
+    const scout = cut === 'scout', peak = cut === 'bycocket', rider = cut === 'rider';
+    const dome = (u: number, v: number, p: Vec3) => {
+      crown(u, v, p);
+      const a = u * TAU + Math.PI;
+      if (peak) {
+        p.z -= 0.063 * v * v;
+        p.y += 0.022 * v * v;
+      } else if (!scout) {
+        const crease = Math.exp(-((Math.sin(a) * 3) ** 2) - ((v - 0.67) ** 2) * 16);
+        p.y += (rider ? 0.015 : 0.032) * v - 0.014 * crease;
+      }
+      return p;
     };
-    return part(plate(feather, 2, 12, 0.001), i === 1 ? felt : gold, pin);
+    part(plate(dome, N, 10, 0, undefined, inside), felt, hat);
+    const brim = (u: number, v: number, out: Vec3) => {
+      const a = u * TAU + Math.PI, front = Math.cos(a), side = Math.sin(a);
+      const up = scout ? 0 : peak ? (1 - front) * 0.5 : rider ? side ** 4 : 0.5 - 0.5 * Math.cos(3 * a);
+      const arc = up * (peak ? 1.85 : rider ? 1.28 : 2.08);
+      const reach = scout ? (front >= 0 ? lerp(HAT.brim[1], HAT.brim[0], front) : lerp(HAT.brim[1], HAT.brim[2], -front)) * mm
+        : peak ? 0.057 + 0.039 * Math.max(0, front) ** 6 : rider ? 0.092 : 0.109;
+      const r = reach * v * Math.cos(arc * v * 0.73);
+      foot(a, 1.02, out);
+      out.x += side * r; out.z += front * r;
+      out.y += v * v * (reach * Math.sin(arc * 0.7) - 0.011);
+      return out;
+    };
+    part(plate(brim, N, 5, HAT.thick * mm, undefined, new Vec3(cx, yB + 0.2, cz)), scout ? leather : felt, hat);
+    part(edgeTube(brim, 'v1', 2.3 * mm, N), scout ? edge : gold, hat);
+    return hat;
   });
+  const pin = joint(cap);
+  foot(0, 1.08, pin.position).y += 0.016;
+  part(shapes.octahedron(0.019), gold, pin).scale.z = 0.42;
+  const wings = joint(pin);
+  for (const side of [-1, 1]) {
+    const wing = part(shapes.octahedron(0.026), gold, wings, 0.027 * side, 0.004, -0.004);
+    wing.scale.set(1, 0.32, 0.2); wing.rotation.set(0, 0.23 * side, 0.35 * side);
+  }
   return (rank: number) => {
-    pin.visible = rank >= 1;
-    plumes.forEach((o, i) => { o.visible = rank >= 2 + 2 * i; });
+    pin.visible = rank === 1 || rank === 3 || rank >= 5;
+    wings.visible = rank >= 5;
+    hats.forEach((hat, i) => { hat.visible = i === Math.floor(rank / 2); });
   };
 }
 
@@ -392,7 +417,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const kit = createKit(0xc9d993);
   yield;
   // (the colours his reference sheet's, measured in a studio render against it)
-  const coat = kit.rim({ color: 0x363a37, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
+  const coat = kit.rim({ color: 0x354535, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
   yield;
   // (the coat's hem turned up inside it, a shade darker)
   const coatHem = kit.rim({ color: 0x253b31, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
@@ -442,9 +467,21 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   {
     const [L, R] = yield* tunicCutSteps(around, lod(22, 12));
     yield;
-    S.skinChain(withArm(bodyUV(R), -1), jacket, j.chest, chainOf(-1));
-    yield;
-    S.skinChain(withArm(bodyUV(L), 1), jacket, j.chest, chainOf(1));
+    // One continuous front. Blend the lower rows onto the spine, leaving
+    // the two shoulder chains intact above the belt.
+    for (const side of [-1, 1]) {
+      const cut = withArm(bodyUV(side < 0 ? R : L), side);
+      const { position, skinK } = cut.attributes, arm = chainOf(side);
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i), x = position.getX(i), z = position.getZ(i);
+        const waist = smooth(clamp((y + 0.103) / 0.126, 0, 1));
+        skinK.setX(i, (waist + skinK.getX(i) * (arm.length - 1)) / arm.length);
+        const gather = Math.sin(Math.atan2(x, z) * 14 + y * 24) * 0.026 * (1 - waist);
+        position.setXYZ(i, x * (1 + gather + 0.177 * (1 - waist)), y, z * (1 + gather + 0.152 * (1 - waist)));
+      }
+      S.skinChain(cut, jacket, j.chest, [j.spine, ...arm]);
+      yield;
+    }
   }
   yield;
   // (a standing collar round the neckline, as the sheet's coat has, open down the front in a short slit closed by two buttons;
@@ -463,43 +500,45 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const ring = (rx: number, rz: number, y: number) => Array.from({ length: 32 }, (_, i) => { const a = i / 32 * TAU; return V(Math.sin(a) * rx, collarUp(Math.sin(a), y, Math.cos(a)), Math.cos(a) * rz * 0.935 - 0.0125); });
   const stitched = 0.0812 + COLLAR_EASE;
   S.add(taperTube(ring(stitched, stitched, 0.326).concat(ring(stitched, stitched, 0.326)[0]), () => 0.0017, 32, 4), brass, j.chest);
-  // Add leather leaves from the quiver shoulder across to the other one, then gold caps. Use the same
-  // shoulder weights as the wool so they follow the reach for a fresh arrow.
+  // Leather follows the deltoid in an arch. Overlapping shorter leaves
+  // stand proud of the first, with a narrow rolled edge on the free side.
   const yoke: { meshes: Mesh[]; tier: number }[] = [];
-  const gilding = kit.std({ color: 0xe7b75b, metalness: 0.68, roughness: 0.32 });
+  const tooled = kit.std({ ...pbrMaterialMaps(oiled(), 1), map: mantleLeather(), roughness: 0.67 });
   for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
     const layer = new Sculpt();
     const cover = (u: number, v: number, p: Vec3) => {
-      const a = side * (0.42 + u * (Math.PI - 0.84));
-      const y = 0.296 - 0.027 * Math.sin(u * Math.PI) - (1 - v) * (k === 2 ? 0.035 : 0.059 + 0.032 * k);
-      onTunic(a, y, k === 2 ? 0.027 : k ? 0.012 : 0.019, p);
-      p.x += side * (k === 2 ? 0.052 : 0.021) * Math.sin(u * Math.PI) * (1 - v);
-      p.y += 0.007 + 0.004 * v + (k === 2 ? 0.013 : k ? 0 : 0.006);
-      return p;
+      const a = 0.37 + u * (Math.PI - 0.74);
+      const outer = Math.sin(a), drop = 1 - outer;
+      const t = (1 - v) * (1 - 0.215 * k);
+      const arc = Math.sin(1.5 * t), rim = Math.pow(t, 3);
+      const x = 0.084 + 0.196 * arc + 0.008 * k;
+      const z = 0.079 + 0.07 * arc + 0.006 * k;
+      const y = 0.305 + 0.008 * k - 0.045 * t - 0.093 * rim
+        - drop * (0.042 + 0.11 * t) + 0.013 * t * Math.cos(4 * a);
+      const lateral = side * x * outer;
+      const front = Math.cos(a);
+      const reach = front > 0 ? tunicFront : tunicBack;
+      const surface = reach(lateral, y, 0.012 + k * 0.005);
+      const depth = Math.max(z * Math.abs(front), (Math.abs(surface.z) + 0.004 * k) * smooth(clamp(Math.abs(front) * 3, 0, 1)));
+      return p.set(lateral, y, Math.sign(front) * depth);
     };
-    layer.skinChain(withArm(plate(cover, 16, 4, 0.003), side), k === 2 ? gilding : k ? hide : strapLeather, j.chest, chainOf(side));
-    layer.skinChain(withArm(edgeTube(cover, 'v0', 0.0017, 16), side), brass, j.chest, chainOf(side));
-    yoke.push({ meshes: layer.build(), tier: k === 2 ? 6 : (side < 0 ? 1 : 4) + k });
+    const cloth = plate(cover, 16, 6, 0.004, (u, v) => [u, v], V(0, 0.17, 0));
+    layer.skinChain(withArm(cloth, side), tooled, j.chest, chainOf(side));
+    layer.skinChain(withArm(edgeTube(cover, 'v0', k === 2 ? 0.003 : 0.0018, 16), side), brass, j.chest, chainOf(side));
+    yoke.push({ meshes: layer.build(), tier: (side < 0 ? [0, 2, 5] : [3, 4, 6])[k] });
     yield;
   }
-  {
-    // (gathered under the belt in soft folds, and bloused a little over it)
-    const g = lathe([[0.148, -0.05], [0.149, 0.0], [0.15, 0.06], [0.151, 0.1], [0.152, 0.14], [0.153, 0.2], [0.155, 0.26]], 48), q = g.attributes.position;
-    for (let i = 0; i < q.count; i++) {
-      const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(x, z);
-      const under = clamp((BELT_Y - 0.01 - y) / 0.09, 0, 1) * clamp((y + 0.05) / 0.04, 0, 1), over = Math.exp(-(((y - BELT_Y - 0.035) / 0.025) ** 2));
-      const k = 1 + under * (0.035 * Math.sin(a * 14 + 0.6 * Math.sin(a * 3)) + 0.012 * Math.sin(a * 23)) + over * 0.02 * (1 + Math.sin(a * 9));
-      q.setXYZ(i, x * k, y, z * k);
-    }
-    g.computeVertexNormals();
-    S.add(bodyUV(g, true), jacket, j.spine, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.9]);
-  }
+  // Only an inset under the belt. A second cylinder over the chest cut
+  // across the placket and restarted the embroidery partway down.
+  S.add(lathe([[0.132, -0.046], [0.143, 0.08], [0.142, 0.122]], 32), dark, j.spine,
+    [0, 0, 0], [0, 0, 0], [1.03, 1, 0.83]);
   yield;
   // (hanging straight from the belt to mid-thigh as the sheet's does: flared like a bell, it stood out half as deep again)
   // (slit at the sides, as the sheet's: the hem rising to the slit's top there; the back a little shorter)
   // (from under the belt, falling straight as the sheet's does: hung from the hips it narrowed to a waist under the belt and
   // flared out below it)
-  const tunic = new Skirt({ r0: 0.16, r1: 0.25, len: 0.375, depth: 0.68, folds: 13, foldAmp: 0.028, push: 1.25, flare: 0.5, rows: 10, radial: 64, trim: 0.035,
+  const tunic = new Skirt({ r0: 0.16, r1: 0.25, len: 0.394, slit: { from: 0.14, gap: 0.041 },
+    belt: { x: 0.168, z: 0.14, bottom: a => -0.062 + 0.033 * Math.sin(a) }, depth: 0.68, folds: 13, foldAmp: 0.028, push: 1.25, flare: 0.5, rows: 10, radial: 64, trim: 0.035,
     hem: (a) => -0.12 * Math.max(0, -Math.cos(a)) - 0.4 * Math.exp(-(((Math.abs(Math.sin(a)) - 1) / 0.006) ** 2)) });
   tailUV(tunic.geo, 64, 11);
   const hem = new Mesh(tunic.geo, [tails, coatHem]); hem.castShadow = hem.receiveShadow = true; j.hips.add(hem); hem.position.y = 0.06 + BELT_Y - 0.025;
@@ -511,13 +550,20 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   S.add(buckle(0.05, 0.05, 0.008), brass, j.spine, [0, BELT_Y, 0.16]);
   S.add(shapes.box(0.012, 0.056, 0.012), strapLeather, j.spine, [0.06, BELT_Y, 0.152], [0, 0.38, 0]);
   yield;
+  const hip = Array.from({ length: 32 }, (_, i) => {
+    const a = i * TAU / 32;
+    return V(0.176 * Math.sin(a), 0.052 + 0.033 * Math.sin(a), 0.15 * Math.cos(a));
+  });
+  S.add(strap(hip, 0.027, 0.006, true), hide, j.spine);
+  S.add(buckle(0.033, 0.031, 0.005), brass, j.spine, [-0.034, 0.046, 0.154], [0, -0.17, 0.18]);
   // the baldric the quiver hangs from: over the right shoulder, across the chest and the back to the left hip, buckled on
   // the chest
   // Each half follows the cut from the shoulder down to his belt.
   const run = Array.from({ length: 14 }, (_, i) => i / 13);
   const cling = (t: number, back: boolean) => {
-    const x = lerp(-0.113, 0.142, t), y = lerp(0.256, -0.115, t);
-    const lift = 0.008 + 0.021 * smooth(clamp((0.33 - t) / 0.2, 0, 1));
+    const x = lerp(-0.113, 0.116, t), y = lerp(0.256, -0.106, t);
+    const lift = 0.009 + 0.028 * smooth(clamp((0.38 - t) / 0.23, 0, 1))
+      + 0.021 * smooth(clamp((t - 0.66) / 0.34, 0, 1));
     return (back ? tunicBack : tunicFront)(x, y, lift);
   };
   // Turn over the shoulder and round the hip, without twisting the strap's
@@ -529,6 +575,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   }
   S.add(buckle(0.042, 0.05, 0.007), brass, j.chest, tunicFront(-0.052, 0.167, 0.027).toArray(), [-0.16, -0.22, -0.61]);
   yield;
+  S.add(buckle(0.042, 0.035, 0.005), brass, j.chest, tunicFront(-0.008, 0.102, 0.016).toArray(), [0, -0.06, -0.61]);
   // each wrist's part-turned joints (`wrist.ts`; the middle of the bow hand's turns on its forearm is -135, of the draw
   // hand's 135: given as 225, the bow hand's cuff twisted the long way round its wrist and pinched in under the bracer)
   const wrists = [wristOf(j.handL, true), wristOf(j.handR, false)];
@@ -539,12 +586,19 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     const sa = sh === j.shoulderL ? 1 : -1;
     // (made, then skinned, each a step of its own: in one with the wrists' joints, a hero's picture held a frame 15 to
     // 20 ms, `lab guide`)
-    const madeSleeve = sets.sleeve(sa, { len: 0.38, r0: 0.06, r1: 0.056, bulge: 0.04, at: 0.24, cap: lod(10, 6), tube: lod(14, 8) });
+    const madeSleeve = sets.sleeve(sa, { len: 0.38, r0: 0.06, r1: 0.056, bulge: 0.04, at: 0.24, cap: lod(10, 6), tube: lod(22, 14),
+      shape(t, a) {
+        const phase = 16 * t + 0.64 * Math.sin(a + sa * t * 7);
+        const gather = smooth(clamp((t - 0.44) * 4, 0, 1));
+        return 1 + gather * (0.048 + 0.066 * Math.sin(Math.PI * phase)) + (t < 0.5 ? 0.05 : 0);
+      } });
+    S.add(belt(0.064, 0.064, -0.185, 0.013, 0.004, 0, 16), thread, sh);
     yield;
     S.skinChain(madeSleeve, coat, sh, [...chainOf(sa), el]);
     yield;
     // (the sleeve on down the forearm into a bracer from the wrist, a brass band round the bracer's top)
-    S.add(lathe([[0.052, -0.12], [0.055, -0.04], [0.056, 0]], 14), coat, el);
+    S.add(lathe([[0.052, -0.12], [0.057, -0.101], [0.065, -0.088], [0.058, -0.073],
+      [0.068, -0.058], [0.057, -0.04], [0.064, -0.026], [0.056, 0]], 14), coat, el);
     // (tapering down the forearm as one does, to the wrist's flattened oval: round and as wide at the wrist as below the
     // elbow, 30 cm round where a wrist is 17, it stood out from the hand as a pipe)
     S.add(ovalTube([[-0.25, 0.04, 0.029], [-0.2, 0.043, 0.035], [-0.16, 0.048, 0.043], [-0.13, 0.055, 0.054], [-0.095, 0.058, 0.058]], 18), hide, el);
@@ -559,9 +613,20 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     yield;
   }
   for (const [th, kn, an] of [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]]) {
-    // wool trousers, loose (round in section, as deep as wide), into the boots below the knee
-    S.add(limb(0.46, 0.088, 0.084, 0.02, 0.28, 12), wool, th);
-    S.add(lathe([[0.068, -0.1], [0.076, -0.03], [0.08, 0.02]], 12), wool, kn);
+    // One trouser leg across the joint. A soft kneecap in front,
+    // diagonal compression folds behind, and the cuff tucked into the boot.
+    const leg = lathe([[0.061,-0.574], [0.066,-0.542], [0.076,-0.519], [0.072,-0.502],
+      [0.077,-0.487], [0.078,-0.463], [0.08,-0.442], [0.078,-0.423], [0.083,-0.401],
+      [0.08,-0.378], [0.086,-0.33], [0.094,-0.17], [0.088,0]], 16);
+    const p = leg.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), y = p.getY(i), t = y + j.P.thighL;
+      const knee = Math.exp(-((t / 0.051) ** 2)), front = Math.max(0, z / 0.08);
+      const fold = 0.055 * Math.sin(155 * t + x * 28) * Math.exp(-((t / 0.092) ** 2)) * (1 - front);
+      p.setXYZ(i, x * (1 - 0.085 * knee + fold), y, z * (1 + fold) + 0.014 * knee * front ** 3);
+    }
+    leg.computeVertexNormals();
+    S.skin(leg, wool, th, kn, 0.378, 0.537);
     // tall riding boots to just below the knee (boot.ts)
     buildBoot(S, { leather: boot, sole: soleLeather, strap: strapLeather, metal: brass }, kn, an, th === j.thighL ? 1 : -1);
     yield;
@@ -598,15 +663,16 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   for (const y of [0.155, 0.101, -0.101, -0.445]) S.add(belt(0.057, 0.057, y, 0.006, 0.002, 0, 16), brass, quiver);
   S.add(lathe([[0.045, -0.525], [0.055, -0.51], [0.056, -0.45]], 18), strapLeather, quiver);
   for (const y of [-0.36, -0.08, 0.12]) { S.add(belt(0.056, 0.056, y, 0.02, 0.005), strapLeather, quiver); for (const a of [0.6, 1.8, 3, 4.2]) S.add(shapes.sphere(0.004, 5, 3), brass, quiver, [Math.sin(a) * 0.061, y, Math.cos(a) * 0.061]); }
-  for (let i = 0; i < 6; i++) {
-    const x = Math.sin(i * 2.4) * 0.042, z = Math.cos(i * 2.4) * 0.042;
+  for (let i = 0; i < 10; i++) {
+    const spread = 0.046 * Math.sqrt((i + 1) / 10);
+    const x = Math.sin(i * 2.4) * spread, z = Math.cos(i * 2.4) * spread;
     const y = 0.021 * Math.sin(i * 7);
     S.add(shapes.cylinder(0.004, 0.004, 0.5, 5), bowWood, quiver, [x, 0.19 + y, z]);
     for (let vane = 0; vane < 3; vane++) {
       const feather = (u: number, v: number, p: Vec3) => {
         const a = i + TAU * vane / 3 + v * 0.18;
-        const r = 0.003 + 0.015 * u * (0.15 + 0.85 * Math.sin(2.3 * v));
-        return p.set(x + Math.sin(a) * r, 0.322 + y + v * 0.09 + 0.016 * u, z + Math.cos(a) * r);
+        const r = 0.003 + 0.019 * u * (0.15 + 0.85 * Math.sin(2.3 * v));
+        return p.set(x + Math.sin(a) * r, 0.307 + y + v * 0.105 + 0.016 * u, z + Math.cos(a) * r);
       };
       S.add(plate(feather, 1, 4, 0), vanes[Number(vane === 0)], quiver);
     }
@@ -1132,6 +1198,13 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     free = damp(free, gesture || drinking ? 1 : 0, 14, dt);
     // carrying the bow: the arm a little out from the side and the elbow a little bent (the walk swings it)
     j.shoulderL.rotation.z += CARRY_RAISE; j.elbowL.rotation.x -= CARRY_BEND;
+    const resting = (1 - st.move) * (1 - aim) * (1 - free) * (1 - satBy(st.sit));
+    j.shoulderR.rotation.z -= 0.096 * resting;
+    j.shoulderR.rotation.x += 0.11 * resting;
+    j.elbowR.rotation.x -= 0.21 * resting;
+    j.handR.rotation.y -= 1.1 * resting;
+    j.shoulderL.rotation.z -= 0.068 * resting;
+    j.elbowL.rotation.x -= 0.085 * resting;
     hook(handR, 0, 0);
     const drinkOut = drinking ? drink(j, a.t, mouth, handR, flask, fp ? undefined : body, a.ale, fp) : 0;
     flaskOut = damp(flaskOut, drinkOut, 16, dt); flask.visible = flaskOut > 0.02; flask.scale.setScalar(Math.max(0.02, flaskOut));
@@ -1147,8 +1220,8 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     else {
       if (!fp) legs.captureArms();
       // (each foot on its own side of the pelvis's middle as the leg IK sees it: across it, it was moved back out and stepped again, over and over)
-      if (aim > 0.4) { legs.stance(0, 0.07, 0.2, -1.1); legs.stance(1, -0.07, -0.22, -1.45); }
-      else { legs.stance(0, 0.134, 0.035, 0.13); legs.stance(1, -0.144, -0.069, -0.26); }
+      if (aim > 0.4) { legs.stance(0, 0.07, 0.2, -1.1); legs.stance(1, -0.07, -0.22, -1.39); }
+      else { legs.stance(0, 0.13, 0.06, 0.2); legs.stance(1, -0.13, -0.04, -0.24); }
       legs.update(dt, st.phase, st.dead, legW, fp ? 0 : 1);
       if (!fp) standTall(smooth(clamp(1 - st.move * 2, 0, 1)) * (1 - aim) * legW);
       groundFeet(j, 0.07);
@@ -1450,7 +1523,8 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       // (the gestures' and the draught's arm brought within its ranges, the hand where they put it)
       if (!fp) { updateJoints(root); fitArm(j, false, undefined, body); }
     }
-    hook(handR, hk, pinch);
+    hook(handR, hk + (1 - hk) * 0.11 * resting, pinch);
+    handR.thumb.j[0].rotation.z += handR.s * 0.32 * resting * (1 - hk);
     // (the draught's fist over the hook: the draw hand has let go of the string)
     if (flaskOut > 0.01) holdFlask(handR, flask, flaskOut);
     j.chest.worldToLocal(j.handR.getWorldPosition(lastHandC));

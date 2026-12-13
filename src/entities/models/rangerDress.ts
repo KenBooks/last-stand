@@ -40,8 +40,8 @@ export function* trailGear(j: Joints, left: Hand, kit: MaterialKit, leather: Mat
   yield;
   const coat = mount('chest', 'Trailcoat', j.chest);
   const pin = joint(coat);
-  pin.position.copy(tunicFront(-0.098, 0.231, 0.04)); pin.rotation.set(-0.43, -0.34, -0.26);
-  sprig(s, pin, gold, 0.044);
+  pin.position.copy(tunicFront(-0.098, 0.231, 0.056)); pin.rotation.set(-0.43, -0.34, -0.26);
+  sprig(s, pin, gold, 0.057);
   // The pouch turns around the hip, inside the resting arm's sweep.
   const bag = mount('chest', 'Trailcoat', j.spine);
   bag.position.set(-0.118, 0.053, 0.137); bag.rotation.y = -0.62;
@@ -92,8 +92,8 @@ export function* trailGear(j: Joints, left: Hand, kit: MaterialKit, leather: Mat
       }
       for (const crest of crests) crest.visible = guards >= 3;
       for (const jewel of jewels) jewel.visible = guards >= 5;
-      pin.visible = rank >= 3;
-      badge.visible = rank >= 2;
+      pin.visible = gear.chest;
+      badge.visible = rank >= 1;
     },
   };
 }

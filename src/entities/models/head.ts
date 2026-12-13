@@ -409,7 +409,7 @@ export function headShapes(who: FaceId, o: HeadStyle = {}): HeadShapes {
   if (F.beardFull) {
     beard = once(`${key}:beard`, () => {
       const { volume, lifts } = beardVolume(g, F);
-      return { volume, tufts: beardTufts(volume, lifts, g, rng) };
+      return { volume, tufts: beardTufts(volume, lifts, g, rng, !!F.rangerFeatures) };
     });
   }
   return { skin, eye, lashes, ears, cap, crop, locks, beard };
@@ -800,7 +800,7 @@ const BEARD_HANG = 1.2;
  * Tufts over a full beard's volume (`cap`, its lifts along the rays in mm): short cards rooted in its lower part, lying
  * along it down the way it grows and out past its edge, in the beard's colour, darker at the root.
  */
-function beardTufts(cap: Geometry, lifts: Float32Array, g: HeadGrid, rng: () => number): Geometry {
+function beardTufts(cap: Geometry, lifts: Float32Array, g: HeadGrid, rng: () => number, ranger: boolean): Geometry {
   const P = cap.attributes.position, N = cap.attributes.normal, roots: number[] = [];
   // (where it stands well off the skin, below the cheeks)
   // (not round the mouth: tufts at its corners hung over the lips like fangs)
@@ -818,14 +818,16 @@ function beardTufts(cap: Geometry, lifts: Float32Array, g: HeadGrid, rng: () => 
     if (t.lengthSq() < 0.1) t.copy(down).addScaledVector(nr, 0.6);
     t.normalize();
     // (short: longer ones hung from the beard's edge as drips)
-    const len = (8 + rng() * 7 + 6 * low) * HEAD_MM, w = (7 + rng() * 4) * HEAD_MM, curl = (rng() - 0.5) * 6 * HEAD_MM, pts: Vec3[] = [];
+    const len = (ranger ? 5 + rng() * 5 - 2 * low : 8 + rng() * 7 + 6 * low) * HEAD_MM;
+    const w = (7 + rng() * 4) * HEAD_MM, curl = (rng() - 0.5) * 6 * HEAD_MM, pts: Vec3[] = [];
+    if (ranger) t.x -= Math.sign(p.x) * (0.16 + 0.3 * low);
     for (let i = 0; i <= 4; i++) {
       const s = i / 4;
       pts.push(p.clone().addScaledVector(nr, (-1.5 + 2.5 * s * (1 - 0.4 * s)) * HEAD_MM).addScaledVector(t, len * s).addScaledVector(down, len * 0.25 * s * s)
         .add(new V(curl * s * s, 0, 0)));
     }
     const shade = 0.6 + 0.25 * rng();
-    out.push(hairCard(pts, (s) => w * (1 - 0.7 * s), centre, lod(4, 2), (rng() - 0.5) * 0.8, (s) => shade * (0.75 + 0.25 * s), (_s, O) => { O.copy(nr); }));
+    out.push(hairCard(pts, (s) => w * (1 - (ranger ? 0.94 : 0.7) * s), centre, lod(4, 2), (rng() - 0.5) * 0.8, (s) => shade * (0.75 + 0.25 * s), (_s, O) => { O.copy(nr); }));
   }
   const geo = mergeGeometries(out)!;
   for (const x of out) x.dispose();
@@ -1054,7 +1056,7 @@ function looseLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
 function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number, mane = false, mage = false): void {
   // (`mane`: the locks run on past the nape to the collar and behind the ears down the neck, stand fuller off the head and
   // wave more along their length, as the mage's sheet's: swept to the nape, his read as a slick black helmet)
-  const n = lod(mane ? 480 : 400, 120), V = Vec3, fall = mane ? 1 : F.rangerFeatures ? 0.45 : 0;
+  const n = lod(mane ? 480 : 400, 120), V = Vec3, fall = mane ? 1 : F.rangerFeatures ? 0.66 : 0;
   const { dirOf, hairEl, clear, pushOut } = hairTools(surface, F, drop, temple), q = new V();
   const d0 = new V(), d1 = new V(), d = new V(), pts: Vec3[] = [];
   const slerp = (A: Vec3, B: Vec3, t: number) => {
@@ -1089,7 +1091,19 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
       top = 6 + rng() * 4 + fall * 4; w = 18 + rng() * 9;
     }
     pts.length = 0;
-    const N = mane ? 16 : 12, wave = mane ? 2.4 : F.rangerFeatures ? 1.85 : 1;
+    if (F.rangerFeatures) {
+      // Break the continuous shell at the temples and crown. Shorter,
+      // finer top locks rise early, then turn back into the darker mass.
+      w *= layer > 1 ? 0.51 : 0.88;
+      top += layer * 0.82;
+      if (kind < 0.3 || (kind >= 0.5 && kind < 0.75)) {
+        // Let a few locks cross the centre rather than parting like two shells.
+        az1 += 0.18 * Math.sin(ph);
+        if (layer === 2 && Math.abs(az0) < 0.51) az1 = -az1;
+      }
+      if (kind >= 0.75) el1 -= 0.09 * (1 + Math.cos(ph));
+    }
+    const N = mane ? 16 : 12, wave = mane ? 2.4 : F.rangerFeatures ? 2.15 : 1;
     dirOf(az0, el0, d0); dirOf(az1, el1, d1);
     for (let k = 0; k <= N; k++) {
       // (along the great circle between the two: combed, a gentle wave across it and in and out; settling onto the neck
@@ -1098,7 +1112,8 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
       slerp(d0, d1, t);
       const az = Math.atan2(d.x, d.z) + 0.03 * wave * Math.sin(ph + t * Math.PI * 2 * wave) * sm(0.2, 0.6, t), el = Math.asin(clamp(d.y, -1, 1));
       const lift = lerp(1, top + layer * 2.5, sm(0, 0.4, t)) * (1 - 0.65 * sm(0.75, 1, t)) + 1.5 * wave * Math.sin(ph * 1.3 + t * Math.PI * 2 * wave) * sm(0.25, 0.6, t) + (4 + 3 * rng()) * (1 + fall * 0.6) * sm(0.9, 1, t);
-      pts.push(surface(az, el, lift));
+      const ridge = F.rangerFeatures ? Math.sin(Math.PI * t) * (1.6 * Math.sin(ph + 12 * t) + 4 * sm(0.55, 0.1, t)) : 0;
+      pts.push(surface(az, el, lift + ridge));
     }
     if (mage) {
       // Comb the temple locks over the helix before they turn down to the
@@ -1117,13 +1132,13 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
     const occ = pts.map((p) => { toFace(p, q); return 0.6 + 0.4 * sm(2, 24, clear(q.x, q.y, q.z)); });
     const occAt = (t: number) => { const f = t * (occ.length - 1), j = Math.min(occ.length - 2, Math.floor(f)); return lerp(occ[j], occ[j + 1], f - j); };
     const shade = (t: number) => tone * (0.7 + 0.3 * sm(0, 0.2, t)) * (0.8 + 0.07 * layer) * (1 + 0.2 * Math.sin(ph + t * Math.PI * 3)) * occAt(t);
-    const wm = w * HEAD_MM * (mage ? 0.86 : 1);
+    const wm = w * HEAD_MM * (F.rangerFeatures ? 0.78 : mage ? 0.86 : 1);
     // (the strands' texture's body along the lock and its tip only at the end: stretched over the lock, its tip, a third
     // of it, narrowing and fading, was the back of the head, and the hair seemed to stop at the crown's back)
     const vAt = (t: number) => (t < 0.88 ? 0.7 * t / 0.88 : 0.7 + 0.3 * (t - 0.88) / 0.12);
     // (narrow at the root, so its end never shows as a block)
-    const card = hairCard(pts, (t) => wm * (0.35 + 0.65 * sm(0, 0.1, t)) * (1 - 0.4 * t ** 2), skullC, lod(mage ? (mane ? 32 : 24) : 40, 12), (rng() - 0.5) * 0.6, shade, undefined, vAt);
-    if (mage) massNormals(card, skullC, mane ? 0.62 : 0.48);
+    const card = hairCard(pts, (t) => wm * (F.rangerFeatures ? sm(0, 0.13, t) : 0.35 + 0.65 * sm(0, 0.1, t)) * (1 - 0.4 * t ** 2), skullC, lod(mage ? (mane ? 32 : 24) : 40, 12), (rng() - 0.5) * 0.6, shade, undefined, vAt);
+    if (mage) massNormals(card, skullC, F.rangerFeatures ? 0.61 : mane ? 0.62 : 0.48);
     else if (mane) massNormals(card, skullC);
     out.push(card);
   }
