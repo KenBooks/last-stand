@@ -41,7 +41,7 @@ export interface ModelMats {
 }
 let made: ModelMats | undefined;
 export const modelMats = (): ModelMats => (made ??= {
-  leaf: new LitMaterial({ color: 0x35532a, roughness: 0.9 }),
+  leaf: new LitMaterial({ color: 0x437342, roughness: 0.9 }),
   leafDeep: new LitMaterial({ color: 0x24401f, roughness: 0.9 }),
   bark: new LitMaterial({ color: 0x4a3626, roughness: 0.9 }),
   dead: new LitMaterial({ color: 0x3a3230, roughness: 0.95 }),
@@ -89,7 +89,7 @@ export function pine(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, z: 
   const tiers = [[0.0086, 0.013, 0.006], [0.0071, 0.012, 0.0115], [0.0054, 0.011, 0.017], [0.0034, 0.0095, 0.0225]];
   tiers.forEach(([r, h, foot], k) => {
     const lean = (rng() - 0.5) * 0.12;
-    m.put(deep, shapes.cone(r * (0.92 + rng() * 0.16), h, 8).rotateZ(lean).rotateY(k * 0.7 + rng()).translate(0, foot + h / 2, 0));
+    m.put(k >= 2 ? O.leaf : deep, shapes.cone(r * (0.92 + rng() * 0.16), h, 8).rotateZ(lean).rotateY(k * 0.7 + rng()).translate(0, foot + h / 2, 0));
   });
   m.into(kit, x, y - 0.0008, z, rng() * 6.3, size);
 }
@@ -167,6 +167,11 @@ export function cottage(kit: Kit, O: ModelMats, rng: Rng, x: number, y: number, 
   for (const sz of [-1, 1]) {
     m.put(roofMat, shapes.box(W + over * 2, thick, slope).translate(0, thick / 2, sz * slope / 2).rotateX(sz * PITCH)
       .translate(0, eave + rise, 0));
+    // Raised courses catch the light from above the table.
+    for (let i = 1; i < 4; i++) {
+      m.put(roofMat, shapes.box(W + over * 2, 0.00045, 0.0008).translate(0, thick, sz * slope * i / 4)
+        .rotateX(sz * PITCH).translate(0, eave + rise, 0));
+    }
   }
   m.put(roofMat === O.thatch ? O.thatch : O.beam, shapes.cylinder(0.0011, 0.0011, W + over * 2, 6).rotateZ(Math.PI / 2).translate(0, eave + rise + thick * 0.6, 0));
   // (the chimney at one end, through the roof's back slope, a cap on it)

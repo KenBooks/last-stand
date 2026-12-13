@@ -233,16 +233,20 @@
         </div>
         </div>
         <div class="war-board vc-war war-trial hidden" id="war-board">
-          <button id="war-record" aria-expanded="false">
+          <button id="war-record" aria-expanded="false" aria-controls="war-results">
             <span id="war-laurels"></span>
             <span id="war-best"></span>
           </button>
-          <div class="war-head" id="war-board-head">Best times</div>
-          <div class="war-rows" id="war-rows"></div>
-          <div class="wf-stats">
-            <div class="wf-stat"><span class="ws-val" id="ws-best"></span><span class="ws-label">Best time</span></div>
-            <div class="wf-stat"><span class="ws-val" id="ws-goal"></span><span class="ws-label" id="ws-goal-label"></span></div>
-            <div class="wf-stat"><span class="ws-val" id="ws-third"></span><span class="ws-label" id="ws-third-label"></span></div>
+          <div id="war-results">
+            <div id="war-times">
+              <div class="war-head" id="war-board-head">Best times</div>
+              <div class="war-rows" id="war-rows"></div>
+              <div class="wf-stats">
+                <div class="wf-stat"><span class="ws-val" id="ws-best"></span><span class="ws-label">Best time</span></div>
+                <div class="wf-stat"><span class="ws-val" id="ws-goal"></span><span class="ws-label" id="ws-goal-label"></span></div>
+                <div class="wf-stat"><span class="ws-val" id="ws-third"></span><span class="ws-label" id="ws-third-label"></span></div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="war-host vc-war war-custom hidden">

@@ -2,6 +2,10 @@
 // choosing on a touchscreen where there's no hover. Keep the hit area fixed
 // as the contents unfold so the pointer can cross from the badge to its list.
 import { sfx } from '../core/audio';
+import { easeInOut, now, reducedMotion } from './kit/motion';
+import { drawnFor } from './kit/press';
+import { runsOnTheClock } from './kit/sheetDirty';
+import { uiScales } from './scale';
 
 const badges = [
   { side: '#war-reward', button: '#war-reward', open: 'war-gift' },
@@ -9,6 +13,23 @@ const badges = [
   { side: '#war-board', button: '#war-record', open: 'war-east' },
 ];
 const card = () => document.getElementById('vcard')!;
+
+// Only the clip grows. Measure the intact contents during the transition so
+// rows reveal in sequence without squashing text or moving the trigger.
+let opening = false, from = 0, changed = 0;
+function progress(): number {
+  if (reducedMotion()) return opening ? 1 : 0;
+  const elapsed = (now() - changed) / 0.24;
+  return opening ? Math.min(1, from + elapsed) : Math.max(0, from - elapsed);
+}
+
+export function recordHeight(clip: Element) {
+  const t = progress();
+  if (t === Number(opening)) return opening ? { height: 'auto' as const } : { display: 'none' as const };
+  runsOnTheClock();
+  const full = drawnFor(clip.firstElementChild!)?.rect()?.h ?? 0;
+  return { height: easeInOut(t) * full / uiScales.ui };
+}
 
 function inspect(on: boolean): void {
   const button = document.getElementById('war-inspect')!;
@@ -25,6 +46,11 @@ function expand(badge: typeof badges[number], open: boolean, pin = false): void 
     }
   }
   const button = document.querySelector(badge.button)!;
+  if (badge.open === 'war-east' && opening !== open) {
+    from = progress();
+    changed = now();
+    opening = open;
+  }
   card().classList.toggle(badge.open, open);
   button.classList.toggle('pinned', pin);
   button.setAttribute('aria-expanded', String(open));
@@ -33,6 +59,7 @@ function expand(badge: typeof badges[number], open: boolean, pin = false): void 
 export function resetBadges(): void {
   inspect(false);
   for (const badge of badges) expand(badge, false);
+  from = 0;
 }
 
 export function bindBadges(): void {

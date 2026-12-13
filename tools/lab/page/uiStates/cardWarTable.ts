@@ -114,7 +114,50 @@ const STATE: Steps = {
     const empty = () => !warChallenge() && begin.disabled && !document.querySelector('.war-chal.on')
       && !boxOf(document.querySelector('#war-board')!).width && !boxOf(document.querySelector('#war-chals')!).width;
     if (!empty()) found.problems.push('Expected a closed, unselected Challenges badge and disabled Begin');
+    // Only the rules below the board should travel. Check every frame through
+    // the reveal and return, including the first frame where a gap used to jump.
+    const checkBoardHover = async (label: string, emptyBoard: boolean, animated = false) => {
+      const rows = document.querySelector('#war-rows')!;
+      if (rows.classList.contains('empty') !== emptyBoard) found.problems.push(label + ' wrong test board');
+      const anchors = ['#war-record', '#war-laurels', '#war-best', '#btn-start'];
+      const rules = () => boxOf(document.querySelector('.war-how')!);
+      const start = rules().top;
+      const bounds = () => anchors.flatMap(selector => {
+        const b = boxOf(document.querySelector(selector)!);
+        return [b.left, b.top, b.right, b.bottom];
+      });
+      const before = bounds();
+      let shift = 0, moved = '', travel = 0, largest = 0, last = start;
+      for (const open of [true, false]) {
+        await lab.mouseTo(centre(open ? '#war-best' : '#war-modes'));
+        for (let i = 0; i < (animated ? 19 : 3); i++) {
+          await lab.step(1);
+          const y = rules().top;
+          largest = Math.max(largest, Math.abs(y - last));
+          travel = Math.max(travel, y - start);
+          last = y;
+          bounds().forEach((x, j) => {
+            const delta = Math.abs(x - before[j]);
+            if (delta > shift) { shift = delta; moved = anchors[Math.floor(j / 4)]; }
+          });
+        }
+        if ((boxOf(rows).width > 0) !== open) found.problems.push(label + ' hover did not toggle records');
+        if (open && warMode() === 'challenge' && (boxOf(rows).bottom > rules().top + 0.5 || !inView('#war-lines'))) {
+          found.problems.push(label + ' records overlap or displace the rules off screen');
+        }
+      }
+      if (Math.abs(last - start) > 0.5) found.problems.push(label + ' rules did not return');
+      if (animated) {
+        found.lines.push(`Rule travel ${travel.toFixed(1)} px, biggest step ${largest.toFixed(1)} px`);
+        if (travel < 20 || largest > travel * 0.3) found.problems.push('Rules jumped instead of sliding');
+      }
+      const line = `${label} record hover moved ${moved || 'anchors'} ${shift.toFixed(1)} px`;
+      found.lines.push(line);
+      if (shift > 0.5) found.problems.push(line);
+    };
     document.querySelector<HTMLButtonElement>('.war-mode[data-m="gauntlet"]')!.click();
+    await lab.step(3);
+    await checkBoardHover('Gauntlet', true);
     pin('war-feature');
     await lab.step(3);
     if (begin.disabled) found.problems.push('Empty challenge blocked Gauntlet');
@@ -124,10 +167,23 @@ const STATE: Steps = {
     pin('war-feature');
     await lab.step(3);
     if (!begin.disabled || warChallenge()) found.problems.push('Browsing alone started a challenge');
+    document.querySelector<HTMLButtonElement>('.war-chal[data-c="weak"]')!.click();
+    resetBadges();
+    await lab.step(3);
+    await lab.reduceMotion(false);
+    try {
+      finishMotion();
+      await lab.step(2);
+      await checkBoardHover('No time yet', true, true);
+    } finally {
+      await lab.reduceMotion(true);
+    }
+    pin('war-feature');
     document.querySelector<HTMLButtonElement>('.war-chal[data-c="armoured"]')!.click();
     resetBadges();
     await lab.step(3);
     if (begin.disabled || warChallenge() !== 'armoured') found.problems.push('Choosing a challenge did not enable Begin');
+    await checkBoardHover('Best time', false);
     const rulesShown = () => {
       const rules = boxOf(document.querySelector('#war-lines')!);
       return rules.width > 0 && rules.height > 0 && inView('#war-lines');

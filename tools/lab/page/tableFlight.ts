@@ -68,6 +68,27 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   // The plaque stops horizontally at the controls. It should still track the forest down the map.
   lines.push(`Thornwood y: ${initialForest.y.toFixed(1)} → ${forest.y.toFixed(1)}`);
   if (forest.y < initialForest.y + 5 || forest.y >= innerHeight) problems.push('Thornwood did not track the lens');
+  await lab.wheel(map, -200);
+  await lab.wheel(map, -200);
+  await play(24);
+  const zoomPos = G.camera.position.clone();
+  if (!film) moments.push(await lab.screenNow('map-close'));
+  await lab.mouseDown(map);
+  const drag = (i: number) => ({ x: map.x - i * 9, y: map.y - i * 3 });
+  for (let i = 1; i <= 18; i++) {
+    await lab.mouseTo(drag(i));
+    await play(2);
+  }
+  await lab.mouseUp(drag(18));
+  await play(9);
+  const released = G.camera.position.clone();
+  lines.push(`Pan: ${(released.x - zoomPos.x).toFixed(3)} m across, ${(released.z - zoomPos.z).toFixed(3)} m down`);
+  if (released.x < zoomPos.x + 0.06 || released.z < zoomPos.z + 0.02) problems.push('Map did not follow the drag');
+  await lab.mouseTo(map);
+  await play(6);
+  if (released.distanceTo(G.camera.position) > 0.001) problems.push('Map kept dragging after release');
+  await lab.wheel(map, 200);
+  await lab.wheel(map, 200);
   await lab.wheel(map, 180);
   await play(26);
   lines.push(`Map FOV: ${fov.toFixed(1)} → ${close.toFixed(1)} → ${G.camera.fov.toFixed(1)}`);
@@ -77,6 +98,14 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   await lab.wheel(centre('#war-chals'), -100);
   await play(6);
   if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Scrolling choices zoomed the map');
+  await lab.click(centre('.war-chal[data-c="weak"]'));
+  await play(9);
+  await lab.mouseTo(centre('#war-record'));
+  await play(30);
+  if (!boxOf(document.querySelector('#war-rows.empty')!).width) problems.push('No time yet missed the first hover');
+  if (!film) moments.push(await lab.screenNow('empty-records'));
+  await lab.mouseTo(centre('#war-feature'));
+  await play(20);
   const chip = centre('.war-chal[data-c="glass"]');
   await lab.mouseTo(chip);
   await play(9);

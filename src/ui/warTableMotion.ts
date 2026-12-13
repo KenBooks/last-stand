@@ -29,6 +29,23 @@ export function switchWarTab(card: HTMLElement, mode: WarMode): void {
 let framed: { hero: typeof G.player; idle: boolean; shown: boolean; w: number; h: number } | null = null;
 const centre = new Vec3(), point = new Vec3(), eye = new Vec3();
 let zoom = 1, focusX = 0, focusZ = 0, targetFov = 0;
+let metresAcross = 0, metresDown = 0;
+export const canPanTable = (): boolean => !!framed && zoom > 1.001;
+
+// The board follows the hand. Reduce the available travel with magnification
+// so zooming back to the overview always lands at the original centre.
+function focus(x: number, z: number): void {
+  const reach = Math.max(0, 1 - 1 / zoom);
+  const dx = 0.94 * reach, dz = 0.54 * reach;
+  focusX = Math.max(-dx, Math.min(dx, x));
+  focusZ = Math.max(-dz, Math.min(dz, z));
+}
+
+export function panTable(dx: number, dy: number): void {
+  if (!canPanTable()) return;
+  focus(focusX - dx * metresAcross, focusZ - dy * metresDown);
+  fitTable('pan');
+}
 
 export function zoomTable(factor: number, x: number, y: number): void {
   if (!framed || !Number.isFinite(factor)) return;
@@ -41,10 +58,9 @@ export function zoomTable(factor: number, x: number, y: number): void {
   const u = (x / innerWidth - 0.5) * (stacked() ? 1.68 : 2.3);
   const delta = 1 / Math.max(zoom, 1) - 1 / Math.max(next, 1);
   const keep = next >= zoom ? 1 : Math.max(0, 1 - 1 / next) / Math.max(0.0001, 1 - 1 / zoom);
-  focusX = Math.max(-0.52, Math.min(0.52, focusX * keep + u * Math.max(delta, 0)));
-  focusZ = Math.max(-0.28, Math.min(0.28, focusZ * keep + v * Math.max(delta, 0)));
   zoom = next;
-  fitTable(true);
+  focus(focusX * keep + u * Math.max(delta, 0), focusZ * keep + v * Math.max(delta, 0));
+  fitTable('zoom');
 }
 
 export function frameTable(table: VillageObject | null): void {
@@ -71,8 +87,8 @@ export function frameTable(table: VillageObject | null): void {
 
 /** A portrait device puts the island above the two lists. Tilt the lens down to
  *  shift the island up, keeping the same north edge and both markers in shot. */
-export function fitTable(zooming = false): void {
-  if (!framed || (!zooming && framed.w === innerWidth && framed.h === innerHeight)) return;
+export function fitTable(action?: 'pan' | 'zoom'): void {
+  if (!framed || (!action && framed.w === innerWidth && framed.h === innerHeight)) return;
   framed.w = innerWidth;
   framed.h = innerHeight;
   const w = wide(), h = tall(), portrait = stacked();
@@ -82,10 +98,13 @@ export function fitTable(zooming = false): void {
   const distance = 1.72, pitch = (portrait ? 48 : 63) * Math.PI / 180;
   const y = portrait ? header() + field / 2 : (h + header() - footer()) / 2;
   const tilt = pitch + Math.atan((0.5 - y / h) * span / distance);
+  metresAcross = span * Math.cos(tilt - pitch) / innerHeight;
+  metresDown = metresAcross * Math.cos(tilt - pitch) / Math.sin(pitch);
   eye.copy(centre).add(new Vec3(focusX, 0.86 + distance * Math.sin(pitch), 0.04 + focusZ + distance * Math.cos(pitch)));
   const look = eye.clone().add(new Vec3(0, -Math.sin(tilt), -Math.cos(tilt)).multiplyScalar(distance));
   targetFov = 360 / Math.PI * Math.atan(span / (2 * distance));
-  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: zooming ? 0.32 : 1.15, leave: 0.95,
+  stageCamera({ pos: eye.clone(), look, fov: targetFov, ease: action === 'pan' ? 0.085 : action === 'zoom' ? 0.32 : 1.15,
+    straight: action === 'pan', leave: 0.95,
     arc: { out: 0.08, outMost: 0.24, up: 0.14, upMost: 0.38 } }, reducedMotion());
 }
 

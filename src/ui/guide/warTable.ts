@@ -15,7 +15,7 @@ export const WAR_TABLE_TIP: Tip = {
   id: 'warTable', title: 'The War Table',
   html: () => para('The <b>war table</b> stands in the middle of your Homestead. Click or tap the <b>Crypt</b> or <b>Thornwood</b> banner on the map to choose a battleground. Pick a mode along the top. In a party the host chooses for everyone. No mode stakes loot or score.')
     + para('Click or tap the brass hourglass, or look at it from beside the table and press <b>E</b> at <b>Flip hourglass</b>. Your hero walks around to pick it up. You can flip it while the sand is falling. This timer is separate from battle records.')
-    + para('Use the mouse wheel or pinch the map to zoom. Hover over the Challenges badge to browse, your best time for records or the medallion for its charge and bonus. Click or tap to keep details open. Use <b>View map</b> to put the controls away and <b>Show controls</b> to bring them back.')
+    + para('Use the mouse wheel or pinch the map to zoom. When zoomed in, drag with the left mouse button or one finger to pan. Hover over the Challenges badge to browse, your best time for records or the medallion for its charge and bonus. Click or tap to keep details open. Use <b>View map</b> to put the controls away and <b>Show controls</b> to bring them back.')
     + points('Its modes', [
       `<b>Survival</b>: foes never stop coming and grow stronger every ${TRIAL.survival.every} seconds. Your record is the longest you hold out.`,
       `<b>Gauntlet</b>: the battleground's first ${TRIAL.gauntlet.waves} waves back to back, bosses and all. Your record is the fastest clear.`,

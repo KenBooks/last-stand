@@ -16,6 +16,7 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import { rustLook } from '../engine/custom';
 import { warTableSea } from '../engine/looks/warTableSea';
 import { tablePins } from './warTablePins';
+import { reliefInk } from './warTableInk';
 import { valueNoise3 } from '../core/patterns';
 import { mulberry } from '../util';
 import type { Mats } from './rooms';
@@ -236,7 +237,7 @@ const TINT = {
 function tintAt(cx: number, cy: number, r: ReturnType<typeof reliefAt>, up: number): number[] {
   if (r.coast < -1) return [...TINT.floor];
   const R = rasterOf(), n = valueNoise3(cx / 13, cy / 13, 3, 23), fine = valueNoise3(cx / 3.5, cy / 3.5, 3, 29);
-  let c = mix3(TINT.grass, TINT.meadow, smooth(0.35, 0.85, n) * 0.8);
+  let c = mix3(TINT.grass, TINT.meadow, smooth(0.21, 0.9, n) * 0.68);
   c = mix3(c, TINT.wood, 0.85 * sample(R.wood, cx, cy) * (0.8 + 0.2 * fine));
   const crypt = sample(R.crypt, cx, cy);
   c = mix3(c, mix3(TINT.crypt, TINT.ash, smooth(0.3, 0.8, fine)), crypt);
@@ -295,7 +296,9 @@ function reliefGeometry(F: MapField, P: Placing): Geometry {
   }
   const g = new Geometry();
   g.setAttribute('position', floats(positions, 3));
-  g.setAttribute('uv', floats(new Array((positions.length / 3) * 2).fill(0), 2));
+  const uv: number[] = [];
+  for (const [cx, cy] of charts) uv.push(cx / CHART.w, 1 - cy / CHART.h);
+  g.setAttribute('uv', floats(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   const normal = g.getAttribute('normal'), colours: number[] = [];
@@ -338,20 +341,29 @@ function seaGeometry(F: MapField, P: Placing): Geometry {
 /** The river's water: a ribbon along its line over its cut bed, falling to the sea at its mouth. */
 function riverGeometry(F: MapField, P: Placing): Geometry {
   const R = rasterOf(), line = pairs(RIVER).map((c) => { const [x, z] = P.at(c); return new Vec3(x, 0, z); });
-  const curve = new CatmullRom3(line), N = 420, half = RIVER_HALF * P.k * 1.08, positions: number[] = [], index: number[] = [];
+  const curve = new CatmullRom3(line), N = 420, positions: number[] = [], index: number[] = [], colours: number[] = [];
+  const across = [-1, -0.76, 0, 0.76, 1];
   const [mx, my] = CHART.middle;
   for (let k = 0; k <= N; k++) {
     const s = k / N, p = curve.getPointAt(s), d = curve.getTangentAt(s), side = new Vec3(-d.z, 0, d.x).normalize();
     const coast = sample(R.coast, mx + (p.z - F.z) / P.k, my - p.x / (P.k * STRETCH));
     const y = coast < 0 ? WATER + 0.0002 : WATER + Math.max(0.0002, riverLevel(coast));
-    positions.push(p.x - side.x * half, y, p.z - side.z * half, p.x + side.x * half, y, p.z + side.z * half);
-    if (k > 0) {
-      const a = (k - 1) * 2;
-      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    // A narrow spring widening into a blue channel with glints along its shallows.
+    const half = RIVER_HALF * P.k * (0.08 + 0.93 * smooth(0, 0.08, s)) * (0.85 + 0.15 * Math.sin(s * 79));
+    for (let j = 0; j < across.length; j++) {
+      const t = across[j], glint = 0.5 + 0.5 * Math.sin(0.42 * k + t * 2);
+      positions.push(p.x + side.x * half * t, y, p.z + side.z * half * t);
+      const light = Math.abs(t) === 1 ? 0.24 + glint * 0.63 : Math.abs(t) * (0.19 + glint * 0.12);
+      colours.push(...mix3([0.025, 0.32, 0.65], [0.62, 0.98, 1], light));
+      if (k && j) {
+        const a = (k - 1) * across.length + j - 1, b = a + across.length;
+        index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
     }
   }
   const g = new Geometry();
   g.setAttribute('position', floats(positions, 3));
+  g.setAttribute('color', floats(colours, 3));
   g.setAttribute('uv', floats(new Array((positions.length / 3) * 2).fill(0), 2));
   g.setIndex(index);
   g.computeVertexNormals();
@@ -362,9 +374,9 @@ function riverGeometry(F: MapField, P: Placing): Geometry {
 interface MapMats { relief: Material; sea: Material; river: Material }
 let mapMats: MapMats | undefined;
 const mapMatsOf = (): MapMats => (mapMats ??= {
-  relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92 }),
+  relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92, map: reliefInk() }),
   sea: rustLook(new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }), warTableSea),
-  river: new LitMaterial({ color: 0x3e7896, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.4 }),
+  river: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, envMapIntensity: 1.4 }),
 });
 
 /** A mesh of `geo` in `mat` at the sand's height in `t`. */
@@ -394,6 +406,7 @@ function buildWar(kit: Kit, P: Placing): void {
     const body = shapes.lathe([[0.0001, 0], [0.0085, 0], [0.0085, 0.0028], [0.0056, 0.0052], [0.0034, 0.015], [0.006, 0.017],
       [0.0006, 0.018]].map(([r, h]) => new Vec2(r, h)), 14);
     kit.add(mat, body.scale(size, size, size).translate(x, y, z));
+    kit.add(O.gilt, shapes.torus(0.0079 * size, 0.00065 * size, 4, 14).rotateX(Math.PI / 2).translate(x, y + 0.003 * size, z));
     kit.add(mat, shapes.sphere(0.0048, 12, 8).scale(size, size, size).translate(x, y + 0.0215 * size, z));
     if (size > 1.2) {
       const crown = y + 0.026 * size;
@@ -409,15 +422,16 @@ function buildWar(kit: Kit, P: Placing): void {
   pawn([246, 650], O.theirs, 1.6);
   const arrow = (course: readonly ChartAt[], mat: Material): void => {
     const curve = new CatmullRom3(course.map((c) => { const [x, z] = P.at(c); return new Vec3(x, 0, z); }));
-    const N = 40, HEAD = 0.22, SHAFT = 0.0048, WIDE = 0.013, positions: number[] = [], index: number[] = [];
+    const length = curve.getLength(), N = Math.ceil(length / 0.002), HEAD = 0.021 / length;
+    const SHAFT = 0.0023, WIDE = 0.008, positions: number[] = [], index: number[] = [];
     for (let k = 0; k <= N; k++) {
       const s = k / N, p = curve.getPointAt(s), d = curve.getTangentAt(s), side = new Vec3(-d.z, 0, d.x).normalize();
       const head = s > 1 - HEAD ? (1 - s) / HEAD : -1, w = head >= 0 ? WIDE * head : SHAFT * Math.min(1, 0.6 + s * 3);
       const y = P.ground(p.x, p.z) + 0.0015;
       positions.push(p.x - side.x * w, y, p.z - side.z * w, p.x + side.x * w, y, p.z + side.z * w);
-      if (k > 0) {
+      if (k > 0 && (s > 1 - HEAD || (N - k) % 11 < 7)) {
         const a = (k - 1) * 2;
-        index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     }
     const g = new Geometry();
@@ -426,9 +440,9 @@ function buildWar(kit: Kit, P: Placing): void {
     g.computeVertexNormals();
     kit.add(mat, g);
   };
-  arrow([[290, 660], [300, 610], [318, 570], [338, 548]], O.theirs);
-  arrow([[232, 640], [216, 560], [250, 500], [300, 486]], O.theirs);
-  arrow([[372, 556], [352, 590], [322, 612]], O.ours);
+  arrow([[316, 635], [322, 613], [321, 591], [316, 570]], O.theirs);
+  arrow([[232, 640], [216, 560], [237, 505], [277, 482]], O.theirs);
+  arrow([[410, 581], [396, 599], [391, 628], [384, 650]], O.ours);
 }
 
 /** The Known Lands built onto the war table `t` over `F`, its sea, its relief, its river and all on it. */

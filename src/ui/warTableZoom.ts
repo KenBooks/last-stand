@@ -5,7 +5,7 @@ import { now } from './kit/motion';
 import { onFrame } from './kit/panel';
 import { wantCursor } from './kit/press';
 import { hideTooltip, moveTooltip, showTooltipAt } from './tooltip';
-import { header, mapHeight, stacked, zoomTable } from './warTableMotion';
+import { canPanTable, header, mapHeight, panTable, stacked, zoomTable } from './warTableMotion';
 import { uiScales } from './scale';
 
 const lens = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'
@@ -28,6 +28,11 @@ export function bindTableZoom(refresh: () => void): void {
   }
   let over: At | null = null, since = 0, showing = false, used = false;
   const fingers = new Map<number, At>();
+  let dragging: PointerEvent | null = null;
+  function drag(old: At, at: At): void {
+    panTable(at.clientX - old.clientX, at.clientY - old.clientY);
+    refresh();
+  }
   function leave(): void {
     if (over) wantCursor('');
     over = null;
@@ -53,14 +58,24 @@ export function bindTableZoom(refresh: () => void): void {
   window.addEventListener('pointerdown', e => {
     if (!e.isTrusted || !open()) return;
     leave();
-    if (e.pointerType === 'touch' && onMap(e)) fingers.set(e.pointerId, e);
+    if (!onMap(e)) return;
+    if (e.pointerType === 'touch') fingers.set(e.pointerId, e);
+    else if (e.button === 0 && canPanTable()) {
+      dragging = e;
+      wantCursor('grabbing');
+    }
   }, true);
   window.addEventListener('pointermove', e => {
     if (!e.isTrusted || !open()) return;
-    if (e.pointerType === 'touch') {
+    if (dragging?.pointerId === e.pointerId && (e.buttons & 1)) {
+      drag(dragging, e);
+      dragging = e;
+      wantCursor('grabbing');
+    } else if (e.pointerType === 'touch') {
       const old = fingers.get(e.pointerId);
       if (!old) return;
       fingers.set(e.pointerId, e);
+      if (fingers.size === 1 && canPanTable()) drag(old, e);
       if (fingers.size !== 2) return;
       const other = [...fingers.values()].find(p => p !== e)!;
       const gap = (p: At) => Math.max(12, Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY));
@@ -77,21 +92,32 @@ export function bindTableZoom(refresh: () => void): void {
     }
   }, true);
   for (const type of ['pointercancel', 'pointerup'] as const) {
-    window.addEventListener(type, e => fingers.delete(e.pointerId), true);
+    window.addEventListener(type, e => {
+      if (!e.isTrusted) return;
+      fingers.delete(e.pointerId);
+      if (dragging?.pointerId !== e.pointerId) return;
+      dragging = null;
+      wantCursor(type === 'pointerup' && open() && onMap(e) ? glass : '');
+    }, true);
   }
-  const clear = () => { leave(); fingers.clear(); };
+  const clear = () => {
+    if (dragging) wantCursor('');
+    dragging = null;
+    leave();
+    fingers.clear();
+  };
   window.addEventListener('blur', clear);
   document.documentElement.addEventListener('pointerleave', clear);
   onFrame(() => {
     if (!open()) {
-      if (over || fingers.size) clear();
+      if (over || fingers.size || dragging) clear();
       used = false;
     } else if (over && !used && !showing && now() - since >= 2) {
       if (!onMap(over)) { leave(); return; }
       showing = true;
       showTooltipAt({ color: '#e6c37b', html: '<div class="tt-card" data-kit-keyed="" style="--c:#e6c37b">'
         + '<div class="tt-type">War Table</div><div class="tt-name">Inspect the map</div>'
-        + '<div class="tt-desc">Scroll up to zoom in or down to zoom out.</div></div>' }, over);
+        + '<div class="tt-desc">Scroll up to zoom in or down to zoom out. When zoomed in, hold the left mouse button and drag to pan.</div></div>' }, over);
     }
   });
 }

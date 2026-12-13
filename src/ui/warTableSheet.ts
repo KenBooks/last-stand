@@ -8,6 +8,7 @@ import { uiScales } from './scale';
 import { bannerPosition, footer, header, large, mapHeight, rail, stacked, tall, wide } from './warTableMotion';
 import { badgeTrim, gildedChoice, giltTab, headingLine, inkWash, orderButton, rosterStone, selection, standard, tableShade } from './warTableTrim';
 import { paintCrest } from './warTableEmblems';
+import { recordHeight } from './warTableBadges';
 
 const CREAM = '#ffe7b0';
 const NOTE = '#f0c875';
@@ -42,6 +43,8 @@ export const WAR_TABLE_SHEET: Sheet = [
       gap: compact() ? 10 : 16, padding: compact() ? [10, 10] : [16, 14] }),
     enters: { time: 0.72, opacity: 0, shift: [32, 0], curve: reveal } },
   { at: '#vcard[data-war="on"] .vc-field', enters: { time: 0.72, opacity: 0, shift: [-32, 0], curve: reveal } },
+  // The first selection reveals this badge after the flight. It must already be a stable target.
+  { at: '#vcard[data-mode="challenge"] #war-board', enters: { time: 0.14, opacity: 0.5 } },
 
   // The battleground buttons are children of the screen, not either scrolling side.
   { at: '#opt-biome', flex: true, hits: false, box: { position: 'absolute', inset: 0 },
@@ -115,13 +118,16 @@ export const WAR_TABLE_SHEET: Sheet = [
     text: { size: 17, line: 1.18, color: '#f3e0bf', align: 'center' } },
   { at: '#vcard[data-mode="challenge"] #war-sum', box: { display: 'none' } },
   { at: '.war-how, .war-pick', paint: inkWash, box: { padding: [10, 9] } },
-  { at: '#war-rows, #war-board-head', paint: inkWash },
+  { at: '#war-rows.empty, .wb-row:not(.first), #war-board-head', paint: inkWash },
   { at: '.war-how, #war-lines', flex: true, box: { direction: 'column', gap: 14 } },
   { at: '.wh-line', text: { size: 15, line: 1.35, color: '#d7d6d1', align: 'start' },
     before: { says: '◆   ', text: { size: 9, color: NOTE } } },
 
   // Completed attempts alone get rows. Keep a long co-op roster inside the records area.
-  { at: '#war-board', flex: true, box: { direction: 'column', gap: 12 } },
+  { at: '#war-board', flex: true, box: () => ({ direction: 'column', gap: 0, height: 'auto', maxHeight: sideHeight() }) },
+  { at: '#war-results', flex: true, box: el => ({ direction: 'column', overflow: 'hidden', shrink: 0, ...recordHeight(el) }) },
+  { at: '#vcard:not(.war-east) #war-results', shut: true },
+  { at: '#war-times', flex: true, box: { direction: 'column', gap: 8, padding: [8, 0, 0, 0], shrink: 0 } },
   { at: '#war-rows', flex: true, scrolls: true, box: { direction: 'column', height: 204, overflow: 'scroll' } },
   { at: '#war-rows.empty', box: { justify: 'center', alignItems: 'center', gap: 9, padding: [0, 12] } },
   { at: '.wb-row, .wb-wreath', enters: { time: 0.18, opacity: 0.3, shift: [0, 3], curve: easeOut } },
@@ -206,13 +212,13 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.wf-icon, #war-laurels', when: compact, box: { width: 43, height: 43 } },
   { at: '.wf-crest', when: compact, box: { width: 171, height: 41 } },
   { at: '#war-laurels svg', when: compact, picture: [40, 36] },
-  { at: '#vcard[data-war="on"]:not(.war-west):not([data-mode="custom"]) .vc-field, #vcard:not(.war-east) #war-board',
+  { at: '#vcard[data-war="on"]:not(.war-west):not([data-mode="custom"]) .vc-field',
     box: { height: 'auto', overflow: 'hidden' } },
-  { at: '#vcard:not(.war-west) .war-pick, #vcard:not(.war-east) #war-board > :not(#war-record, .war-how)',
+  { at: '#vcard:not(.war-west) .war-pick',
     box: { display: 'none' } },
-  { at: '.war-pick, .war-how, #war-rows, .wf-stats',
+  { at: '.war-pick, .war-how',
     enters: { time: 0.2, opacity: 0, shift: [0, -6], curve: easeOut } },
-  { at: '#vcard[data-mode="challenge"] :is(.vc-field, .war-board)', box: { gap: 9, padding: [10, 12] } },
+  { at: '#vcard[data-mode="challenge"] .vc-field', box: { gap: 9, padding: [10, 12] } },
   { at: '.war-pick', box: { gap: 5 } },
   { at: '#vcard[data-mode="challenge"] .wh-line', text: { size: 15, line: 1.22 } },
   { at: '.war-how, #war-lines', box: { gap: 10 } },
@@ -247,7 +253,8 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.wc-line', when: compact, text: { size: 13, line: 1.1 } },
   { at: '.wh-line', when: compact, text: { size: 14 } },
   { at: '#war-rows', when: compact, box: { height: 140 } },
-  { at: '#war-rows:not(.empty)', box: () => ({ height: 'auto', maxHeight: compact() ? 140 : 204 }) },
+  // Keep the height of a full board when switching challenges with the list pinned.
+  { at: '#vcard[data-mode="timed"] #war-rows:not(.empty)', box: () => ({ height: 'auto', maxHeight: compact() ? 140 : 204 }) },
   { at: '.wf-stats', when: compact, box: { padding: [10, 0] } },
   { at: '.war-kind', when: compact, box: { padding: [2, 4], minHeight: 32 } },
   { at: '#vcard[data-mode="custom"] .war-host', when: SHORT, box: { padding: [7, 12], gap: 4 } },
@@ -257,9 +264,11 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '#vcard[data-mode="challenge"] :is(.war-how, .war-pick, #war-rows)', when: compact, box: { padding: [4, 2] } },
   { at: '.wb-row', when: compact, box: { padding: [1.5, 4] } },
   { at: '.wb-when', when: compact, box: { display: 'none' } },
-  { at: '#vcard[data-mode="challenge"].war-east #war-board', box: () => ({ gap: 6, height: sideHeight() - (SHORT() ? 60 : 110) }) },
+  { at: '#vcard[data-mode="challenge"] #war-board', box: () => ({ padding: [10, 12], maxHeight: sideHeight() - (SHORT() ? 60 : 110) }) },
+  { at: '#war-board .war-how', box: () => ({ margin: [SHORT() ? 2 : 9, 0, 0, 0] }) },
   { at: '#vcard[data-mode="challenge"] :is(#war-lines, .war-how)', box: { gap: 7 } },
-  { at: '#vcard[data-mode="challenge"] #war-board', when: SHORT, box: { gap: 2, padding: [0, 10] } },
+  { at: '#vcard[data-mode="challenge"] #war-board', when: SHORT, box: { padding: [0, 10] } },
+  { at: '#war-times', when: SHORT, box: { gap: 2, padding: [2, 0, 0, 0] } },
   { at: '#vcard[data-mode="challenge"] #war-record', when: SHORT, box: { height: 60 } },
   { at: '#vcard[data-mode="challenge"] #war-board .war-head', when: SHORT, box: { padding: [0, 2, 7, 2] }, text: { size: 13 } },
   { at: '#vcard[data-mode="challenge"] :is(#war-lines, .war-how)', when: SHORT, box: { gap: 4 } },

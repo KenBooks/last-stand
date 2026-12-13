@@ -365,7 +365,7 @@ function renderWarTable(): void {
   card.querySelectorAll<HTMLElement>('.war-challenge').forEach((e) => e.classList.toggle('hidden', mode !== 'challenge'));
   switchWarTab(card, mode);
   const rules = $('.war-how'), side = $(mode === 'challenge' ? '#war-board' : '.vc-field');
-  if (rules.parentElement !== side) side.insertBefore(rules, mode === 'challenge' ? $('#war-board-head') : null);
+  if (rules.parentElement !== side) side.append(rules);
   for (const button of document.querySelectorAll<HTMLButtonElement>('#opt-biome button')) {
     button.setAttribute('aria-pressed', String(button.dataset.b === biome));
   }
