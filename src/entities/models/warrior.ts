@@ -23,7 +23,7 @@ import { backcloth, fittings, guardHairs, sun } from './warriorDress';
 import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
-import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
+import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, seatHeld, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
 import { sheetHeld } from './sheetHold';
 import { axe, greataxe, greatsword, mace, maul, sword, STRIKES_WITH, type WeaponMaterials } from './weapons';
 import { clamp, lerp, mulberry, damp } from '../../util';
@@ -1423,7 +1423,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   const restAt = new Vec3(), restTurn = new Quat(), parentTurn = new Quat();
   const faceUp = new Quat().setFromEuler(new Euler(-Math.PI / 2, 0, 0));
   const flat = new Quat().setFromEuler(new Euler(Math.PI / 2, MOUNT, 0));
-  function restGear(node: Node, amount: number): void {
+  const gatherAt = new Vec3(), gatherDir = new Vec3(), gatherUp = new Vec3(), gatherWrist = new Vec3();
+  const gatherTurn = new Quat(), wristAim = new Quat(), wasShoulder = new Quat(), wasElbow = new Quat();
+  function restGear(node: Node, amount: number, reach: number): void {
     const buckler = node === shield, left = node === gripL;
     const item = left ? offHeld : held;
     if (!node.parent || !node.visible || (!buckler && (!item || item.off != null || (left && sheathed)))) return;
@@ -1433,8 +1435,49 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     restAt.y = groundHeight(restAt.x, restAt.z) + high * root.scale.y;
     root.getWorldQuaternion(restTurn).multiply(buckler ? faceUp : flat);
     if (sword) restTurn.multiply(parentTurn.setFromAxisAngle(_hw1.set(0, 0, 1), -sword.pitch));
-    node.position.lerp(node.parent.worldToLocal(restAt), amount);
-    node.quaternion.slerp(restTurn.premultiply(node.parent.getWorldQuaternion(parentTurn).invert()), amount);
+    // The gesture has already moved his wrists. The item still has its ungestured
+    // world pose. Work there until both arms have been solved, then reattach it.
+    node.updateWorldMatrix(false, false);
+    node.getWorldPosition(gatherAt).lerp(restAt, amount);
+    // Bring the fist above the knee before swinging a long item across the lap.
+    node.getWorldQuaternion(gatherTurn).slerp(restTurn, !buckler && reach === 1 ? 1 - (1 - amount) ** 2 : amount);
+    if (!buckler) gatherAt.y += 0.12 * root.scale.y * reach * Math.sin(Math.PI * amount);
+    if (reach) {
+      const { shoulder, elbow, hand } = buckler || left ? ARM_L : ARM_R;
+      const fingers = buckler || left ? handL : handR;
+      const side = buckler || left ? 1 : -1;
+      const k = reach * smooth(ramp(amount, 0, 0.32));
+      if (buckler) {
+        // Lift the near rim first. The centre rises as the face rolls upright.
+        const normal = gatherDir.set(0, 0, 1).applyQuaternion(gatherTurn);
+        gatherAt.y = Math.max(gatherAt.y, restAt.y + 0.33 * root.scale.y * Math.hypot(normal.x, normal.z));
+        // Follow that rim as it rises, sliding in behind the face to the seated grip.
+        gatherWrist.copy(gatherAt).addScaledVector(normal, (0.085 * amount - SIDE_POS.x * (1 - amount)) * root.scale.y);
+        gatherUp.set(-0.3, 0, -0.1).applyQuaternion(root.getWorldQuaternion(parentTurn)).projectOnPlane(normal);
+        gatherWrist.addScaledVector(gatherUp, amount * root.scale.x);
+      } else if (item) {
+        // Approach the handle from above, closing the fingers before it moves.
+        gatherDir.set(0, 1, 0).applyQuaternion(gatherTurn);
+        gatherUp.copy(shoulder.getWorldPosition(gatherWrist)).sub(gatherAt).normalize();
+        fistReach(fingers, gatherDir, gatherUp, item.r, gatherWrist).negate().add(gatherAt);
+        fistTurn(fingers, gatherDir, gatherUp, wristAim);
+        fingers.vis.quaternion.slerp(IDENT, k);
+      }
+      wasShoulder.copy(shoulder.quaternion);
+      wasElbow.copy(elbow.quaternion);
+      reachArm(shoulder, elbow, j.P.upperL, j.P.foreL, j.chest.worldToLocal(gatherWrist), gatherUp.set(side, -0.4, -1));
+      shoulder.quaternion.slerp(wasShoulder, 1 - k);
+      elbow.quaternion.slerp(wasElbow, 1 - k);
+      elbow.updateWorldMatrix(true, false);
+      if (buckler) hand.quaternion.slerp(IDENT, k * amount);
+      else hand.quaternion.slerp(wristAim.premultiply(elbow.getWorldQuaternion(parentTurn).invert()), k);
+      loosen(fingers, 0.72 * k * (1 - smooth(ramp(reach, 0.82, 1))));
+      hand.updateWorldMatrix(true, false);
+    }
+    node.position.copy(node.parent.worldToLocal(gatherAt));
+    node.quaternion.copy(gatherTurn.premultiply(node.parent.getWorldQuaternion(parentTurn).invert()));
+    if (!buckler && item && reach === 1 && amount < 1) seatHeld(left ? handL : handR, node, item.r);
+    node.updateMatrixWorld(true);
   }
 
   /** Where a blow coming down at (`x`, `z`) lands: the top of the foe it strikes (`AnimState.strike`) within its body,
@@ -4519,7 +4562,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, arm: ARM, animate, tip, palm, height: 2.05, setGear, dye,
     ...heads,
-    carried: [grip, gripL, shield], restGear,
+    carried: [grip, gripL, shield],
+    // A two-hander has its own pickup in the seat's hand stages.
+    get restGear() { return (held && held.off == null) || offHeld || shield.visible ? restGear : undefined; },
     get swing() { return side; },
     swung: struck,
     get swingKeyed() { return keyed; },

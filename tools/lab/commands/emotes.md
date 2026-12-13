@@ -22,6 +22,8 @@ again. Sit uses the game's own floor sit and checks that walking gets the hero b
 it checks the arms and equipment against the body every frame going down and back up with the
 same 3 cm tolerance as `sit`. Closed fists must stay within 3 cm of the handle.
 The seated Sword and Greatsword must touch the floor at both hilt and blade within 3 mm.
+For one-handed Warrior gear, interrupt a seated Clap with a one-frame W tap and Dance with a click.
+The hands must have time to reach the gear, then lift it before the hips rise. Check for jumps and grip gaps.
 For the Archer and Mage, check closed hands on the grip, and flag gear moving over 9 cm or turning
 over 14 degrees in one frame. Use `--pictures` to see the reach, pickup and return to standing.
 `--pictures` shows two moments from the front, right and game camera, plus four frames of gear returning after Clap

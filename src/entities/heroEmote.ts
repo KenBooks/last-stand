@@ -10,4 +10,6 @@ export const heroEmote: {
   over(p: Player, dt: number, under: AnimState['over']): AnimState['over'];
   /** How much of the equipped item's light remains as the hero puts it away. */
   gearLight(p: Player, hand?: boolean): number;
-} = { over: (_p, _dt, under) => under, gearLight: () => 1 };
+  /** End a seated gesture and keep the seat until the hands are free to stand. */
+  gathering(p: Player): boolean;
+} = { over: (_p, _dt, under) => under, gearLight: () => 1, gathering: () => false };

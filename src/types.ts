@@ -774,8 +774,8 @@ export interface Model {
   setGear?(gear: Gear): void;
   /** Hand-held groups, each rooted at its grip. Emotes can tuck these away without changing the equipped pose. */
   carried?: readonly Node[];
-  /** Set down gear still in a seated hero's hands while those hands gesture. */
-  restGear?(node: Node, amount: number): void;
+  /** Set down gear for a seated gesture. On return, reach it before lifting it. */
+  restGear?(node: Node, amount: number, reach: number): void;
   /** direction of the current melee swing: +1 sweeps right to left, -1 left to right */
   readonly swing?: number;
   /** the weapons a strike is swinging this frame (none between strikes): what the swing's trail follows

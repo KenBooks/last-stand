@@ -499,6 +499,10 @@ export class Player {
     return this.model.sitHands?.(floor) ?? NO_HANDS;
   }
 
+  gathering(): boolean {
+    return heroEmote.gathering(this);
+  }
+
   framedHeight(): number {
     const neck = this.model.joints?.neck;
     if (!neck) return this.model.height;
@@ -851,7 +855,8 @@ export class Player {
     // (sat or getting up: any key gets him up, and nothing else is done until he's up; a key still held then acts)
     // (a click that took the tavern's mug is the mug's: sat at the bar, he stays sat)
     const clickedThing = clickTaken();
-    const acted = sitKey || len > 0 || SKILL_KEYS.some((k) => !(k === 'mouse0' && clickedThing) && (isDown(k) || wasPressed(k)));
+    const acted = sitKey || len > 0 || (this.sitting.placed && !!this.walkTo) ||
+      SKILL_KEYS.some((k) => !(k === 'mouse0' && clickedThing) && (isDown(k) || wasPressed(k)));
     if (this.sitting.update(this, dt, this.freeToSit(), acted)) {
       this.goal.set(0, 0, 0);
       this.vel.set(0, 0, 0);

@@ -97,6 +97,8 @@ export interface Sitter {
   readonly slot: number;
   /** how long his hands take before he goes down and once he's sat, on a seat or the floor (`Model.sitHands`) */
   sitHands(floor: boolean): SitHands;
+  /** While seated, lower gesturing hands and collect anything they put down. */
+  gathering(): boolean;
 }
 
 export class Sitting {
@@ -398,6 +400,9 @@ export class Sitting {
   }
 
   private rise(me: Sitter, dt: number): boolean {
+    // Already in 'up', so even a one-frame tap commits to standing. Leave the
+    // hips and the seat's own hand stages untouched until the gesture releases them.
+    if (this.state.after === 1 && me.gathering()) return true;
     // (each back in turn, his hands quicker, `handsUp`, and readied again near the end of the way up: in turn, a greatsword
     // swung back onto his shoulder in time went 45 cm a frame, and he took 2.6 s to be up)
     const st = this.state, hands = me.sitHands(!!this.spot!.seat.ground), [before, after] = SIT.handsUp;

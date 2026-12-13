@@ -215,6 +215,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
       await lab.step(40);
       const sit = lab.player.sitting;
       const two = !!lab.model.lowerGrip;
+      const pickup = !!lab.model.restGear;
       const places = lab.player.cls.id === 'ranger' || lab.player.cls.id === 'mage';
       const follow = async (up: boolean) => {
         const phase = up ? 'getting up' : 'sitting down';
@@ -315,11 +316,43 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
           } else lines.push(`seated ${id}: held the seat`);
           if (options.pictures) moments.push(lab.picture('sat-' + id, ['front', 'top', 'third'], [], { focus: 'hips', distance: 5.6 }));
           stopEmote();
-          await lab.step(40);
+          await lab.step(pickup ? 65 : 40);
         }
       }
       await follow(true);
       if (sit.under) problems.push('sit: still seated after moving');
+      if (pickup) for (const click of [false, true]) {
+        const id = click ? 'dance' : 'clap', label = click ? 'click during Dance' : 'W during Clap';
+        if (!playEmote('sit')) { problems.push(label + ': could not sit'); break; }
+        await lab.step(100);
+        if (!playEmote(id)) { problems.push(label + ': could not start'); break; }
+        await lab.step(50);
+        // The unused off-hand grip still follows the wrist, even with no item in it.
+        const gear = lab.model.carried!.filter(n => n.visible && (n.userData.strapped || n.children.some(c => c.visible && c.name))).map(node => ({
+          node, start: node.getWorldPosition(new Vec3()), prev: node.getWorldPosition(new Vec3()), lifted: -1,
+        }));
+        let lifted = -1, rose = -1, jump = 0, gap = 0, frame = -1;
+        await lab.step(135, f => click ? { m0: f === 0 } : { keys: f === 0 ? ['w'] : [] }, f => {
+          if ((sit.pose?.w ?? 0) < 1 && rose < 0) rose = f;
+          if (rose >= 0) return;
+          for (const g of gear) {
+            const now = g.node.getWorldPosition(_a);
+            if (now.distanceTo(g.prev) > jump) { jump = now.distanceTo(g.prev); frame = f; }
+            if (now.y > g.start.y + 0.015 && g.lifted < 0) {
+              g.lifted = f;
+              if (lifted < 0) lifted = f;
+            }
+            g.prev.copy(now);
+          }
+          if (lifted >= 0) for (const fist of closedFists(lab)) gap = Math.max(gap, fist.off);
+          if (!click && options.pictures && [12, 22, 27, 35, 44, 54].includes(f)) {
+            moments.push(lab.picture('pickup ' + f, ['front', 'right', 'left'], [], { focus: 'hips', distance: 4.5 }));
+          }
+        });
+        const note = `${label}: lift ${lifted}, rise ${rose}, largest move ${(jump * 100).toFixed(1)} cm at ${frame}, grip gap ${(gap * 100).toFixed(1)} cm`;
+        lines.push(note);
+        if (!gear.length || sit.under || rose < 0 || gear.some(g => g.lifted < 18 || g.lifted >= rose) || jump > 0.09 || gap > 0.03) problems.push(note);
+      }
       lab.player.sits = false;
     }
   } finally {

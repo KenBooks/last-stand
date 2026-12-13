@@ -23,17 +23,26 @@ import type { Player } from '../entities/player';
 
 /** The hands start down first. The equipment unfolds from the grips as the fingers close around them. */
 const LOWER = 0.46, DRAW = 0.32, STOW = 0.17;
+const PICKUP = 0.48;
 interface Playing {
   id: EmoteId; t: number; w: number; ending: boolean; next?: EmoteId;
   /** Fraction of the draw remaining, independent of the arms so a repeat keeps both hands empty. */
   hidden: number;
   offHand: number;
+  /** Reach from the current gesture to the floor, even if interrupted halfway into it. */
+  reach: number;
   gear: { scale: Vec3; position: Vec3; turn: Quat; world: Mat4 }[];
   pinned: boolean;
 }
 
 /** every hero playing an emote on this game: its own and its partners' copies */
 const playing = new Map<Player, Playing>();
+
+heroEmote.gathering = p => {
+  if (!playing.has(p) || !emotesHere()) return false;
+  endEmote(p, true);
+  return true;
+};
 
 heroEmote.gearLight = (p, hand) => {
   const e = playing.get(p);
@@ -98,7 +107,7 @@ function begin(p: Player, id: EmoteId): void {
   const gear = p.model.carried?.map(n => ({
     scale: n.scale.clone(), position: n.position.clone(), turn: n.quaternion.clone(), world: new Mat4(),
   })) ?? [];
-  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, offHand: 0, gear, pinned: false });
+  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, offHand: 0, reach: 0, gear, pinned: false });
 }
 
 /** Hero `p`'s emote ended: eased out, or at once (`now`: his weapon back with no wait); `tell`: his own, the party told. */
@@ -144,12 +153,20 @@ function step(p: Player, e: Playing, dt: number): void {
   e.t += dt;
   // (gone from the village or gone to sit, his weapon back at once: a run's hero holds it from its first frame, and the
   // sit's hands take it up as he goes down)
-  if (p.local && (p.sitting.staged || !emotesHere())) { endEmote(p, true, true); return; }
+  if (p.local && ((p.sitting.staged && p.sitting.pose?.after !== 1) || !emotesHere())) { endEmote(p, true, true); return; }
   const lasts = emoteOf(e.id)?.lasts;
   if (!e.ending && ((!e.next && lasts && e.t >= lasts) || (p.local ? endsLocal(p, e) : endsPartner(p, e)))) endEmote(p, true);
   e.w = Math.max(0, Math.min(1, e.w + (e.ending ? -dt / LOWER : (e.next ? -dt : dt) / EMOTE.ease)));
-  if (!e.ending) e.hidden = Math.min(1, e.hidden + dt / STOW);
-  else if (e.w < 0.55) e.hidden = Math.max(0, e.hidden - dt / DRAW);
+  // A seated warrior first reaches the items at rest. Lifting them during
+  // the arm blend would bring them up to meet two hands still clapping.
+  const pickup = p.model.restGear && (p.local ? p.sitting.placed : p.remote.sit.w > 0);
+  if (!e.ending) {
+    e.reach = Math.max(0, e.reach - dt / EMOTE.ease);
+    e.hidden = Math.min(1, e.hidden + dt / STOW);
+  } else if (pickup) {
+    e.reach = Math.min(1, e.reach + dt / LOWER);
+    if (e.reach === 1) e.hidden = Math.max(0, e.hidden - dt / PICKUP);
+  } else if (e.w < 0.55) e.hidden = Math.max(0, e.hidden - dt / DRAW);
   if (e.next && e.w === 0) {
     e.id = e.next;
     e.next = undefined;
@@ -191,7 +208,7 @@ heroEmote.over = (p, dt, under) => {
       if (!seated) n.scale.multiplyScalar(Math.max(0.001, 1 - away));
       else if (n.parent && away > 0) {
         local.copy(n.parent.matrixWorld).invert().multiply(g.world).decompose(n.position, n.quaternion, n.scale);
-        p.model.restGear?.(n, away);
+        p.model.restGear?.(n, away, smooth(e.reach));
       }
     });
     e.pinned = seated;
