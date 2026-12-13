@@ -1400,7 +1400,16 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
     // (the map in his hands, `st.over`: neither hand lit, as no spell is near. Lit alike, two green outlines framed the
     // sheet through his eyes, the loudest thing on the screen by day: from play, "mage hands are the worst")
-    if (st.over) { handGlow.setScalar(0); handBody.setScalar(0); }
+    // Draw the light out of the skin into a cool rim, then let that last outline
+    // die away. Reverse from the current brightness if he leaves partway through.
+    const quiet = st.chessQuiet ?? 0;
+    if (quiet) {
+      const edge = smooth(ramp(quiet, 0, 0.55));
+      handBody.multiplyScalar(1 - edge);
+      handGlow.b *= 1 + 0.65 * edge;
+      handGlow.multiplyScalar(1 - smooth(ramp(quiet, 0.25, 1)));
+    }
+    if (st.over && !st.chessQuiet) { handGlow.setScalar(0); handBody.setScalar(0); }
     if (armed && !st.over) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
     // (held at rest by a cutscene his arcana lets go, both hands: it read as a green outlined hand, round 23)
     const calm = 1 - (st.calm ?? 0);
