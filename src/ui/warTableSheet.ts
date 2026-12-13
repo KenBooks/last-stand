@@ -38,6 +38,9 @@ export const WAR_TABLE_SHEET: Sheet = [
     box: (el) => ({ width: bodyWidth(el), shrink: 0, direction: 'row', wrap: true, gap: [24, 20], alignItems: 'start', overflow: 'scroll',
       minHeight: 0, maxHeight: room(), padding: [0, 5, 0, 0] }) },
   { at: '#vcard[data-mode="challenge"] .vc-body', box: () => ({ height: Math.min(421, room()) }) },
+  // Survival's last rule can wrap. Reserve the same space on both timed tabs so only their contents fade.
+  { at: '#vcard[data-mode="timed"] .vc-body',
+    box: () => ({ height: Math.min(SHORT() ? 268 : large() ? 390 : 360, room()) }) },
   { at: '#vcard[data-war="on"] :is(.vc-field, .war-host, .war-board)', box: { basis: 286, grow: 1, minWidth: 0, gap: 14 } },
   { at: '#vcard[data-mode="challenge"] .vc-field', box: { basis: 326, gap: 14 } },
   { at: '.war-host', flex: true, box: { direction: 'column' } },

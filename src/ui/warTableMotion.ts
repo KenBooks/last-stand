@@ -12,13 +12,16 @@ let resize: { at: number; w: number; h: number } | null = null;
 
 /** A second switch mid-animation starts at the frame the player actually sees. */
 export function switchWarTab(card: HTMLElement, mode: WarMode): void {
-  if (card.dataset.mode === mode) return;
+  // The two timed tabs share a layout. Keep the frame and its cached sheet rules intact
+  // between them, even if a resize from another tab is still finishing.
+  const layout = mode === 'survival' || mode === 'gauntlet' ? 'timed' : mode;
+  if (card.dataset.mode === layout) return;
   resize = null;
   if (card.dataset.mode && !reducedMotion()) {
     const frame = drawnFor(card)?.rect(), body = drawnFor(card.querySelector('.vc-window')!)?.rect();
     if (frame && body) resize = { at: now(), w: frame.w / uiScales.ui, h: body.h / uiScales.ui };
   }
-  card.dataset.mode = mode;
+  card.dataset.mode = layout;
 }
 
 function progress(): number {

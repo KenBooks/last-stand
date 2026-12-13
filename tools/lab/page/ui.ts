@@ -197,6 +197,7 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
     runSetUp.ready = true;
   }
   asked.canary = canary;
+  asked.cost = options.cost;
   asked.reports = options.reports;
   stepSaid(state, 'opening');
   await steps.open(lab);

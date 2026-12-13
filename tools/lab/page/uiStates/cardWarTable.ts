@@ -8,7 +8,7 @@ import { drawnFor } from '../../../../src/ui/kit/press';
 import { boxOf, scrollMoreOf } from '../lab';
 import { renderLobbyOptions, selectTraining } from '../../../../src/ui/menus';
 import { cardCanary, cardChecked, closeCard, openCard } from '../uiVillageCard';
-import type { Steps } from '../uiKit';
+import { asked, type Steps } from '../uiKit';
 
 let previous: ReturnType<typeof warChallenge>;
 let records: TrialRecords | undefined;
@@ -86,12 +86,31 @@ const STATE: Steps = {
       await lab.step(14);
       if (!during || during >= 1 || activeOpacity() !== 1) found.problems.push('War Table selection did not fade in and settle');
       const frame = () => boxOf(document.querySelector('#vcard')!);
-      const sizes = [frame()];
-      document.querySelector<HTMLButtonElement>('.war-mode[data-m="survival"]')!.click();
-      for (let i = 0; i < 20; i++) {
-        await lab.step(1);
-        sizes.push(frame());
-      }
+      // A settled screen misses the work on a click and during the 240 ms resize. Measure
+      // those separately with the browser's clock, leaving the animation on the lab clock.
+      const switchTo = async (mode: ReturnType<typeof warMode>) => {
+        const sizes = [frame()], times: number[] = [];
+        const button = document.querySelector<HTMLButtonElement>(`.war-mode[data-m="${mode}"]`)!;
+        const now = window.__labClock.realNow;
+        const start = now();
+        button.click();
+        const click = now() - start;
+        for (let i = 0; i < 20; i++) {
+          const began = now();
+          await lab.step(1);
+          times.push(now() - began);
+          sizes.push(frame());
+        }
+        if (warMode() !== mode) found.problems.push(`War Table never switched to ${mode} with motion enabled`);
+        if (asked.cost) {
+          const first = times.shift()!;
+          times.sort((a, b) => a - b);
+          found.lines.push(`War Table to ${mode} (ms): click ${click.toFixed(1)}, first frame ${first.toFixed(1)}, `
+            + `next 19 median ${times[9].toFixed(1)}, max ${times[18].toFixed(1)}`);
+        }
+        return sizes;
+      };
+      const sizes = await switchTo('survival');
       for (const axis of ['width', 'height'] as const) {
         const start = sizes[0][axis], end = sizes[sizes.length - 1][axis];
         const lo = Math.min(start, end), hi = Math.max(start, end);
@@ -100,6 +119,21 @@ const STATE: Steps = {
         if (hi - lo > 6 && (middle.length < 2 || sizes.some((s) => s[axis] < lo - 1 || s[axis] > hi + 1))) {
           found.problems.push(`War Table ${axis} jumped: ${sizes.map((s) => Math.round(s[axis])).join(' ')}`);
         }
+      }
+      const timed = frame();
+      let movement = 0;
+      for (const mode of ['gauntlet', 'survival'] as const) {
+        for (const box of await switchTo(mode)) {
+          movement = Math.max(movement, Math.abs(box.width - timed.width), Math.abs(box.height - timed.height),
+            Math.abs(box.left - timed.left), Math.abs(box.top - timed.top));
+        }
+      }
+      const line = `War Table moved ${movement.toFixed(1)} px between Survival and Gauntlet`;
+      found.lines.push(line);
+      if (movement > 0.5) found.problems.push(line);
+      if (asked.cost) {
+        await switchTo('custom');
+        await switchTo('challenge');
       }
     } finally {
       await lab.reduceMotion(true);

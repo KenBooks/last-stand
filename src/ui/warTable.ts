@@ -221,24 +221,24 @@ function wireChallenges(): void {
 
 /** The challenges' chips marked: the one held lit, each with the slot's best clear on the battleground. */
 function drawChallenges(held: ChallengeId, biome: BiomeId): void {
+  let cleared = 0;
   $('#war-chals').querySelectorAll<HTMLButtonElement>('.war-chal').forEach((chip) => {
     const id = chip.dataset.c as ChallengeId, on = id === held, best = boardOf(id, biome)[0];
+    if (best) cleared++;
     say($('.wc-clock', chip), best ? recordClock(best.t) : '');
     if (chip.classList.contains('on') !== on) chip.classList.toggle('on', on);
     if (chip.classList.contains('done') !== !!best) chip.classList.toggle('done', !!best);
     chip.setAttribute('aria-checked', String(on));
     if (chip.disabled !== isGuest()) chip.disabled = isGuest();
   });
+  say($('#war-progress'), `${cleared} / ${CHALLENGE_IDS.length}`);
 }
 
-/** Mode tabs and the number of challenges cleared on this battleground. */
-function drawModes(mode: WarMode, biome: BiomeId): void {
+/** Mark the current tab without reading any of the hidden leaderboards. */
+function drawModes(mode: WarMode): void {
   $('#war-modes').querySelectorAll<HTMLButtonElement>('.war-mode').forEach((b) => {
     const m = b.dataset.m as WarMode, on = m === mode;
-    if (m === 'challenge') {
-      const cleared = CHALLENGE_IDS.filter((id) => boardOf(id, biome).length).length;
-      say($('#war-progress'), `${cleared} / ${CHALLENGE_IDS.length}`);
-    } else if (m !== 'custom') {
+    if (m === 'survival' || m === 'gauntlet') {
       say($('.wm-name', b), TRIALS[m].name);
     }
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
@@ -264,6 +264,7 @@ function drawTrial(mode: Exclude<WarMode, 'custom'>, held: ChallengeId, biome: B
   }
   say($('#war-board-head'), `${def.board} · ${BIOMES[biome].title}`);
   const rows = boardOf(board, biome);
+  if (mode !== 'challenge') say($('#ws-best'), rows[0] ? recordClock(rows[0].t) : '–:––');
   const key = board + JSON.stringify(rows.map((r) => [r.t, r.at, r.hero]));
   const box = $('#war-rows');
   if (box.dataset.key === key) return;
@@ -311,8 +312,6 @@ function drawFeature(mode: WarMode, held: ChallengeId, biome: BiomeId): void {
   }
   say($('#wf-name'), TRIALS[mode].name);
   say($('#wf-line'), TRIALS[mode].line);
-  const rows = boardOf(boardShown(mode, held), biome);
-  say($('#ws-best'), rows[0] ? recordClock(rows[0].t) : '–:––');
   const survival = mode === 'survival';
   say($('#ws-goal'), survival ? `${TRIAL.survival.every}s` : String(TRIAL.gauntlet.waves));
   say($('#ws-goal-label'), survival ? 'Per level' : 'Waves');
@@ -334,7 +333,7 @@ function renderWarTable(): void {
   const guest = isGuest(), k = knobsShown(), t = waveTerms(k);
   const biome = (guest ? session.biome : null) ?? G.arena.biome;
   const mode = modeShown(), trial = mode !== 'custom';
-  drawModes(mode, biome);
+  drawModes(mode);
   const card = $('#vcard');
   card.querySelectorAll<HTMLElement>('.war-trial').forEach((e) => e.classList.toggle('hidden', !trial));
   card.querySelectorAll<HTMLElement>('.war-custom, .vc-wave').forEach((e) => e.classList.toggle('hidden', trial));
