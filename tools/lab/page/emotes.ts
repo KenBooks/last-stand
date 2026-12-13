@@ -108,7 +108,7 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
         j.root.updateMatrixWorld(true);
         for (const name of e.id === 'dance' ? DANCE_JOINTS : ARM_JOINTS) {
           const turn = was.has(name) ? between(was.get(name)!, j[name].quaternion) : 0;
-          if (turn > worst.turn) Object.assign(worst, { turn, joint: name });
+          if (turn > worst.turn) Object.assign(worst, { turn, joint: `${name} at frame ${frame + 1}` });
           was.set(name, new Quat().copy(j[name].quaternion));
         }
         const hands = lab.model.hands ? { L: lab.model.hands.L.vis, R: lab.model.hands.R.vis } : undefined;
@@ -193,10 +193,21 @@ export default async function emotes(lab: Lab, options: EmotesOptions): Promise<
         if (options.pictures) moments.push(lab.picture('sit', PICTURE_VIEWS, [], { focus: 'chest', distance: 4.6 }));
         if (playEmote('sit')) problems.push('sit: accepted a second seat');
         const hips = lab.joints.hips.getWorldPosition(new Vec3());
+        const resting = lab.model.carried?.map(node => ({
+          node, size: node.scale.length(), at: node.getWorldPosition(new Vec3()), turn: node.getWorldQuaternion(new Quat()),
+        })) ?? [];
         for (const id of ['wave', 'cheer', 'clap', 'dance'] as const) {
           const started = playEmote(id);
           await lab.step(50);
           const fault = reached(lab, id);
+          if (!resting.length) problems.push(`seated ${id}: missing gear`);
+          for (const g of resting) {
+            const drift = g.node.getWorldPosition(_a).distanceTo(g.at);
+            const turn = between(g.turn, g.node.getWorldQuaternion(new Quat()));
+            // The warrior's resting shield turns with his idle wrist (8.4 degrees over this sequence).
+            if (Math.abs(g.node.scale.length() - g.size) > 0.01 || drift > 0.03 || turn > 10)
+              problems.push(`seated ${id}: gear ${resting.indexOf(g)} changed size or moved ${drift.toFixed(3)} m, ${turn.toFixed(1)} deg`);
+          }
           if (!started || emotePlaying() !== id || !sit.placed || sit.staged || fault ||
               lab.joints.hips.getWorldPosition(_a).distanceTo(hips) > 0.03) {
             problems.push(`seated ${id}: ${fault ?? 'gesture or seat lost'}`);

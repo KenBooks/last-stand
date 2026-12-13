@@ -1562,6 +1562,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (the draught's fist over the hook: the draw hand has let go of the string)
     if (flaskOut > 0.01) holdFlask(handR, flask, flaskOut);
     j.chest.worldToLocal(j.handR.getWorldPosition(lastHandC));
+    st.over?.legs?.();
     root.updateMatrixWorld(true);
     legBodies.place(hem);
     // Solve the carry before blending away from it. Otherwise the hidden bow

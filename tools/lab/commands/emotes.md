@@ -13,7 +13,8 @@ options every command takes).
 - shoulders, elbows, trunk and head turn at most 14 degrees per frame. Dance also checks the hips, knees and ankles.
 - Wave reaches head height and Cheer raises both fists overhead. Clap makes seven separate contacts after entry.
 - Dance shifts the hips at least 0.15 rig units and raises each boot at least 8 cm, keeping one within 2 cm of its plant.
-- Each carried group shrinks below 1% and returns to full size without a jump of 18% or more in one frame at 60 fps.
+- Standing, each carried group shrinks below 1% and returns to full size without a jump of 18% or more in one frame at 60 fps.
+- Seated, all four gestures keep the gear at its resting size and within 3 cm and 10 degrees of its resting pose.
 
 `--emotes wave,cheer` runs some alone. Cheer is also repeated while playing, checking the hands lower and rise
 again. Sit uses the game's own floor sit and checks that walking gets the hero back up.
@@ -23,4 +24,4 @@ The camera stands 4.6 m away to keep raised hands in frame. Look at it as the pl
 pose is decided as a person would hold it and only then measured. `--canary` plants three faults one after another (an
 elbow bent past its range, a forearm through the chest, a snap of a shoulder) and each must be caught.
 
-The weapon and the shield go away on his model while an emote plays, as in the game, so the sheet shows his hands.
+Compare both raised knees in the Dance views. The robe should drape over each knee throughout the step.

@@ -10,11 +10,11 @@
 // What a partner who joins later never hears of: an emote begun before he came.
 import { G } from '../state';
 import { smooth } from '../util';
-import type { Vec3 } from '../engine/api/index.ts';
+import { Mat4, type Quat, type Vec3 } from '../engine/api/index.ts';
 import { EMOTE, emoteOf, type EmoteId } from '../data/emotes';
 import { heroEmote } from '../entities/heroEmote';
 import { heroReading } from '../entities/heroReading';
-import { emotePose } from '../entities/models/emotePose';
+import { danceSteps, emotePose } from '../entities/models/emotePose';
 import { input, isDown, wasPressed } from '../core/input';
 import { SKILL_KEYS } from '../loot/loadoutFit';
 import { onMessages } from '../net/messages';
@@ -27,7 +27,8 @@ interface Playing {
   id: EmoteId; t: number; w: number; ending: boolean; next?: EmoteId;
   /** Fraction of the draw remaining, independent of the arms so a repeat keeps both hands empty. */
   hidden: number;
-  scales: Vec3[];
+  gear: { scale: Vec3; position: Vec3; turn: Quat; world: Mat4 }[];
+  pinned: boolean;
 }
 
 /** every hero playing an emote on this game: its own and its partners' copies */
@@ -85,7 +86,10 @@ function begin(p: Player, id: EmoteId): void {
     was.ending = false;
     return;
   }
-  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, scales: p.model.carried?.map(n => n.scale.clone()) ?? [] });
+  const gear = p.model.carried?.map(n => ({
+    scale: n.scale.clone(), position: n.position.clone(), turn: n.quaternion.clone(), world: new Mat4(),
+  })) ?? [];
+  playing.set(p, { id, t: 0, w: 0, ending: false, hidden: 0, gear, pinned: false });
 }
 
 /** Hero `p`'s emote ended: eased out, or at once (`now`: his weapon back with no wait); `tell`: his own, the party told. */
@@ -101,7 +105,15 @@ function endEmote(p: Player, tell: boolean, now = false): void {
 /** Start each solve with the original signed scales (the other fist is mirrored). Equipment and the
  *  pose underneath stay live, including changes made while dancing. */
 function restore(p: Player, e: Playing): void {
-  p.model.carried?.forEach((n, i) => n.scale.copy(e.scales[i]));
+  p.model.carried?.forEach((n, i) => {
+    const g = e.gear[i];
+    n.scale.copy(g.scale);
+    if (e.pinned) {
+      n.position.copy(g.position);
+      n.quaternion.copy(g.turn);
+    }
+  });
+  e.pinned = false;
 }
 
 /** Whether the local hero does something that ends an emote: walks (a key, the stick, a click's walk), casts or
@@ -137,6 +149,7 @@ function step(p: Player, e: Playing, dt: number): void {
   if (e.ending && !e.w && !e.hidden) playing.delete(p);
 }
 
+const local = new Mat4();
 heroEmote.over = (p, dt, under) => {
   const e = playing.get(p);
   if (!e) return under;
@@ -146,16 +159,29 @@ heroEmote.over = (p, dt, under) => {
   if (under || !j || !playing.has(p)) return under;
   // Keep the seat's hips and feet even for Dance. Remote sit weights arrive separately from gestures.
   const { id, t, w } = e, hands = p.model.hands;
-  const still = p.local ? p.eyes || p.sitting.under : p.remote.sit.w > 0 || p.remote.sit.before > 0;
-  return () => {
+  const seated = p.local ? p.sitting.under : p.remote.sit.w > 0 || p.remote.sit.before > 0;
+  const still = seated || (p.local && p.eyes);
+  const over = () => {
+    // Even on the ground, the gear is parented to the hands. Preserve the seat's placement across the gesture.
+    if (seated) p.model.carried?.forEach((n, i) => {
+      const g = e.gear[i];
+      g.position.copy(n.position);
+      g.turn.copy(n.quaternion);
+      g.world.copy(n.matrixWorld);
+    });
     emotePose(j, hands, id, t, w, still);
     // Keep transforms invertible even when the whole item fits inside the fist.
     const scale = Math.max(0.001, smooth(1 - e.hidden));
     p.model.carried?.forEach((n, i) => {
-      e.scales[i].copy(n.scale);
-      n.scale.multiplyScalar(scale);
+      const g = e.gear[i];
+      g.scale.copy(n.scale);
+      if (!seated) n.scale.multiplyScalar(scale);
+      else if (n.parent) local.copy(n.parent.matrixWorld).invert().multiply(g.world).decompose(n.position, n.quaternion, n.scale);
     });
+    e.pinned = seated;
   };
+  if (id === 'dance' && !still) over.legs = () => danceSteps(j, t, w);
+  return over;
 };
 
 /** Heroes no longer in the game let go of (a partner gone, the local hero built again for another class): their

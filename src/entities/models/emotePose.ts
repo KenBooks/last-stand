@@ -7,7 +7,7 @@
 // in from his own pose by the emote's weight (`w`, 0 to 1). The sit isn't posed here: it's a sit on the floor
 // (`entities/sitting.ts`, `models/sit.ts`).
 import { Mat4, Quat, Vec3, type Node } from '../../engine/api/index.ts';
-import { solveArm } from './armIK';
+import { recall, remembered, solveArm } from './armIK';
 import { bodyShape, wristAngles, wristTurn, type BodyShape } from './anatomy';
 import { poseHand, type Hand } from './hands';
 import { reachArm, type Joints } from './rig';
@@ -30,7 +30,7 @@ export const EMOTE_POSE = tunable('emote', {
    *  his fists before him (from each shoulder), rolled up and down each in turn (`roll`) and swung with his back */
   danceBeat: 2, danceBend: 0.14, danceTwist: 0.22, danceChest: 0.05, danceNod: 0.07,
   /** weight over the planted boot, the free boot up, out and forward (rig units) */
-  shift: 0.105, dip: 0.055, hipTurn: 0.13, lift: 0.125, out: 0.075, step: 0.14,
+  shift: 0.095, dip: 0.048, hipTurn: 0.12, lift: 0.11, out: 0.065, step: 0.125,
   dance: [0.24, 0.02, 0.43], danceRoll: 0.28, danceSwing: 0.09, danceHand: [0.9, 0.05],
 });
 
@@ -39,7 +39,9 @@ const shin = new Quat(), pitch = new Quat(), across = new Vec3(1, 0, 0);
 
 /** Keep the gait's actual floor contacts, including on steps. Sink on the beat and transfer the weight
  *  before the other foot comes up. Solve in the new pelvis frame, then give each boot its heading back. */
-function danceSteps(j: Joints, sway: number, k: number): void {
+export function danceSteps(j: Joints, t: number, w: number): void {
+  if (w <= 0) return;
+  const sway = Math.sin(Math.PI * t * EMOTE_POSE.danceBeat), k = smooth(w);
   const P = EMOTE_POSE;
   j.root.updateMatrixWorld(true);
   for (const f of feet) {
@@ -173,7 +175,6 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       j.neck.rotation.x -= P.cheerLook;
     } else if (id === 'dance') {
       const beat = t * P.danceBeat, sway = Math.sin(Math.PI * beat);
-      danceSteps(j, sway, k);
       j.spine.rotation.z += P.danceBend * sway;
       j.spine.rotation.y += P.danceTwist * sway;
       j.chest.rotation.z -= P.danceChest * sway;
@@ -220,8 +221,12 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       const beat = t * P.danceBeat, sway = Math.sin(Math.PI * beat), [side, up, ahead] = P.dance;
       for (const s of [1, -1]) {
         const roll = P.danceRoll * Math.sin(Math.PI * beat + (s > 0 ? 0 : Math.PI));
+        // A change of grip underneath the dance mustn't pull its elbow around.
+        const shoulder = s > 0 ? j.shoulderL : j.shoulderR, grip = remembered(shoulder);
+        recall(shoulder, {});
         from(_h, s > 0 ? _sL : _sR, s * side + P.danceSwing * sway, up + roll, ahead);
         reach(j, s > 0, _h, way(_fingers, 0, 0.4, 1), way(_palm, -s, 0, 0), way(_e, 0.5 * s, -1, -0.5));
+        recall(shoulder, grip);
       }
       break;
     }

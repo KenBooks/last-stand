@@ -1714,6 +1714,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
 
     // the skirts swing with the legs; the panels hanging over them follow the leg on their side
+    st.over?.legs?.();
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
     root.updateMatrixWorld(true);
     legBodies.place(tunicSkirt);

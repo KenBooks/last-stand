@@ -4295,6 +4295,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     if (fp && st.dead < 0 && two && held && viewHold < 1) drawnInView(eyesR, grip);
 
     // the mail skirt swings with the legs, draped over them and the hands; the tassets on each side ride their own thigh
+    st.over?.legs?.();
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
     // (the cloth round each armhole part of the way with its arm, as posed)
     sets.bend();
