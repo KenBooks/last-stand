@@ -6,6 +6,9 @@
 // talked, is kept in the hero's profile (`Profile.talk`).
 import { discovered } from '../../../game/discovered';
 import { scrollToTop } from '../../kit/drawn';
+import { PLAYERS, villagerFor, offDuty } from '../../../chess/villagers';
+import { requestGame } from '../chess/visit';
+import { banner } from '../../hud';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
 import { BREW_IDS, type BrewId } from '../../../data/tavern';
@@ -81,6 +84,13 @@ export const talkNode = (): string => node;
 
 /** A talk with `id` (data/talk.ts `SPEAKERS`) begun: a first meeting's start, or a later visit's. */
 export function openTalk(id: string, replayGift?: () => void): void {
+  const person = villagerFor(id);
+  if (person && offDuty(person)) {
+    if (id === 'shopCounter') takeAsked();
+    banner(PLAYERS[person].name, 'Away playing chess');
+    closedFrom(villageObject(id));
+    return;
+  }
   speaker = SPEAKERS[id] ?? null;
   if (!speaker) return;
   replay = replayGift;
@@ -160,7 +170,7 @@ function go(to: string): void {
   node = to;
   // The medallion stays in the vault until the hero accepts.
   const circlet = context.questFound && !context.questDone;
-  scholarTalk.offer = speaker.id === 'scholar' && circlet;
+  scholarTalk.offer = speaker.id === 'scholar' && to !== 'chess' && circlet;
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own
@@ -242,7 +252,12 @@ function pick(i: number): void {
   }
   if (!r.to) {
     const play = replay;
+    const person = villagerFor(speaker?.id ?? '');
     closeTalk();
+    if (person && (r.act === 'chessHere' || r.act === 'chessInn')) {
+      requestGame(person, r.act === 'chessInn' ? 'tavern' : PLAYERS[person].home);
+      return;
+    }
     if (play && r.act === 'challengeReward') play();
     else if (r.act) acted(r.act);
     return;
