@@ -16,6 +16,7 @@ import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON 
 import { SKILL_KEYS } from '../loot/loadout';
 import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, roomOf, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
 import { placesOff, slotToSwap, takenOff } from '../loot/wear';
+import { dragCompare, dragCompareEnd } from './dragCompare';
 import { hoveredAt, liftEnd, liftFollow, liftStart } from './dragLift';
 import { floatText } from './floaters';
 import { tradeLocked } from '../loot/trade';
@@ -432,6 +433,7 @@ export function initMenus(h: MenuHooks): void {
   document.addEventListener('dragover', (e) => {
     if (!drag) return;
     liftFollow(e, moverFor);
+    if (drag.from === 'equip') dragCompare(swapsWith(e), drag.item, e);
     // (a slot or an item whose place another's drawn in meanwhile still takes the drop)
     const away = awayFrom(e);
     if (away && takesAt(away)) { e.preventDefault(); return; }
@@ -1610,9 +1612,18 @@ function moverFor(hovered: HTMLElement): HTMLElement | null {
   return first ? document.querySelector<HTMLElement>(`#menu .eslot[data-slot="${first}"]`) : null;
 }
 
+/** The stored piece the worn one dragged now is over and would swap with (`swapSlot`), or null. */
+function swapsWith(e: DragEvent): Item | null {
+  const hovered = hoveredAt(e);
+  const id = hovered?.closest('.store') ? hovered.dataset.item : undefined;
+  if (!id || !swapSlot(id)) return null;
+  return [...G.profile.inventory, ...G.profile.stash].find((it) => it.id === id) ?? null;
+}
+
 // Also called from drop handlers: a re-render may remove the dragged node before 'dragend' fires.
 function endDrag(dropped = false): void {
   drag = null;
+  dragCompareEnd();
   liftEnd(dropped);
   document.querySelectorAll('.store.picks').forEach((grid) => grid.classList.remove('picks'));
   previewDrop(null);
