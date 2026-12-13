@@ -22,7 +22,8 @@ const STATE: Steps = {
     const trials = G.profile.records.trials = { ...records };
     for (const id of ['glass', 'unseen', 'armoured'] as const) {
       trials[trialKey(id, G.arena.biome)] = Array.from({ length: id === 'armoured' ? 5 : 1 }, (_, i) =>
-        ({ t: 214.7 + i * 9.6, reached: 10, kills: 100, with: [], at: Date.UTC(2026, 10, 23 - i) }));
+        ({ t: (id === 'unseen' ? 3714.7 : id === 'glass' ? 674.5 : 214.7) + i * 9.6,
+          reached: 10, kills: 100, with: [], at: Date.UTC(2026, 10, 23 - i) }));
     }
     setWarChallenge('armoured');
     chooseWarTable(true);
@@ -76,6 +77,13 @@ const STATE: Steps = {
       const outer = boxOf(chip), words = boxOf(chip.querySelector('.wc-text')!);
       const icon = boxOf(chip.querySelector('.wc-icon')!), title = boxOf(chip.querySelector('.wc-name')!);
       const hint = boxOf(chip.querySelector('.wc-line')!);
+      const time = boxOf(chip.querySelector('.wc-best')!);
+      if (chip.classList.contains('done')) {
+        if (!time.width || title.height > icon.height * 1.5 || time.left < title.right || Math.abs(time.right - words.right) > 1
+          || Math.abs(time.top + time.height / 2 - title.top - title.height / 2) > 1 || time.bottom > hint.top + 1) {
+          found.problems.push(`War Table best time misplaced for ${chip.getAttribute('data-c')}`);
+        }
+      } else if (time.width) found.problems.push('War Table showed a time for an uncleared challenge');
       if (!hint.height || Math.abs(hint.left - title.left) > 1) found.problems.push('War Table lost or misaligned a challenge hint');
       if (Math.abs(icon.top + icon.height / 2 - title.top - title.height / 2) > 1) {
         found.problems.push('War Table challenge icon is off its title line');

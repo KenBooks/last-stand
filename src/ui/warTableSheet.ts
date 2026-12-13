@@ -17,7 +17,7 @@ const FINGER = 40;
 // Space in reference pixels, including a fixed footer and the village card's lower margin.
 const tall = (): number => innerHeight / uiScales.ui;
 const room = (): number => Math.max(112, tall() - (SHORT() ? 204 : 300));
-// Leave enough width for a completed challenge to show its hint and time on separate lines.
+// Leave enough width for a completed challenge to show its time beside the title.
 const large = (): boolean => !SHORT() && innerWidth / uiScales.ui >= 1360;
 
 export const WAR_TABLE_SHEET: Sheet = [
@@ -68,17 +68,18 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-chal.on', look: { fill: ['#42331f', '#2c241c'], border: '#d7ad6b' },
     enters: { time: 0.16, opacity: 0.55, curve: easeOut } },
   { at: '.war-chal:not(:disabled):not(.on)', hover: { look: { fill: '#242a2e', border: '#686254' } } },
-  { at: '.wc-heading', flex: true, box: { direction: 'row', alignItems: 'center', gap: 9 } },
+  { at: '.wc-heading', flex: true, box: { direction: 'row', alignItems: 'center', width: '100%', gap: 9 } },
   { at: '.wc-icon', flex: true, box: { width: 24, height: 24, shrink: 0 } },
   { at: '.wc-icon svg', picture: [24, 24] },
-  { at: '.wc-line, .wc-best', box: { margin: [0, 0, 0, 33] } },
+  { at: '.wc-line', box: { margin: [0, 0, 0, 33] } },
   { at: '.wc-text', flex: true, box: { direction: 'column', alignItems: 'start', gap: 3, grow: 1, minWidth: 0 } },
-  { at: '.wc-name', text: { size: 16, weight: 600, color: INK } },
+  { at: '.wc-name', box: { shrink: 1, minWidth: 0 }, text: { size: 16, weight: 600, color: INK } },
   { at: '.war-chal.on .wc-name', text: { color: '#ffdb97' } },
   { at: '.wc-line', text: { size: 12.5, color: MUTED } },
   { at: '.wc-best', box: { display: 'none' } },
-  { at: '.war-chal.done .wc-best', box: { display: 'flex' }, text: { size: 11, color: CLEARED },
-    before: { says: '✓  ', text: { color: CLEARED } } },
+  { at: '.war-chal.done .wc-best', box: { display: 'flex', shrink: 0, margin: [0, 0, 0, 'auto'] },
+    text: { size: 11, color: CLEARED, whole: true, weight: 600 },
+    before: { says: '✓ ', text: { color: CLEARED } } },
 
   // A painted seal over the selected challenge and its one special rule.
   { at: '.war-feature', flex: true, box: { direction: 'column', gap: 6, padding: [4, 12, 8, 12], border: 1 },
@@ -188,10 +189,12 @@ export const WAR_TABLE_SHEET: Sheet = [
   { at: '.war-mode', when: SHORT, box: { padding: [8, 4] } },
   { at: '#vcard[data-war="on"] .vc-body', when: SHORT, box: { gap: [12, 18] } },
   { at: '#vcard[data-war="on"] :is(.vc-field, .war-host, .war-board)', when: SHORT, box: { gap: 8 } },
+  { at: '.war-pick', when: SHORT, box: { basis: 424 } },
   { at: '.war-chal', when: SHORT, box: { height: 53, padding: [2, 6] } },
+  { at: '.wc-heading', when: SHORT, box: { gap: 6 } },
   { at: '.wc-icon', when: SHORT, box: { width: 20, height: 20 } },
   { at: '.wc-icon svg', when: SHORT, picture: [20, 20] },
-  { at: '.wc-line, .wc-best', when: SHORT, box: { margin: [0, 0, 0, 29] } },
+  { at: '.wc-line', when: SHORT, box: { margin: [0, 0, 0, 26] } },
   { at: '.wc-text', when: SHORT, box: { gap: 1 } },
   { at: '.wc-name', when: SHORT, text: { size: 17, line: 1.05 } },
   { at: '.wc-line', when: SHORT, text: { size: 13.5, line: 1.05 } },

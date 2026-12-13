@@ -201,9 +201,9 @@ function wireChallenges(): void {
     const icon = part('wc-icon', '');
     icon.innerHTML = CHALLENGE_ICONS[id];
     const heading = part('wc-heading', '');
-    heading.append(icon, part('wc-name', CHALLENGES[id].name));
+    heading.append(icon, part('wc-name', CHALLENGES[id].name), part('wc-best', ''));
     const text = part('wc-text', '');
-    text.append(heading, part('wc-line', CHALLENGES[id].line), part('wc-best', ''));
+    text.append(heading, part('wc-line', CHALLENGES[id].line));
     chip.append(text);
     chip.onclick = () => {
       if (isGuest() || id === warChallenge()) return;
@@ -219,7 +219,11 @@ function wireChallenges(): void {
 function drawChallenges(held: ChallengeId, biome: BiomeId): void {
   $('#war-chals').querySelectorAll<HTMLButtonElement>('.war-chal').forEach((chip) => {
     const id = chip.dataset.c as ChallengeId, on = id === held, best = boardOf(id, biome)[0];
-    say($('.wc-best', chip), best ? `Best ${recordClock(best.t)}` : '');
+    const time = $('.wc-best', chip);
+    const clock = best ? recordClock(best.t) : '';
+    say(time, clock);
+    if (clock) time.setAttribute('aria-label', `Best time ${clock}`);
+    else time.removeAttribute('aria-label');
     if (chip.classList.contains('on') !== on) chip.classList.toggle('on', on);
     if (chip.classList.contains('done') !== !!best) chip.classList.toggle('done', !!best);
     chip.setAttribute('aria-checked', String(on));
