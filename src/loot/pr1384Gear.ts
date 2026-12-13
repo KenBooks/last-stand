@@ -1,3 +1,4 @@
+// PR 1406 shows the Orb at every rarity. A new Mage wears the first one.
 // PR 1405 gives the Mage the full wardrobe, including the Ultimate Raiment.
 // PR 1402 uses the same layout for the Ranger, with all three bow bases.
 // PR 1401 reuses this wardrobe only for the Warrior in its own preview.
@@ -16,10 +17,11 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
   const warrior = location.hostname === 'pr-1401.ls.wellscoped.dev' && p.classId === 'warrior';
   const ranger = location.hostname === 'pr-1402.ls.wellscoped.dev' && p.classId === 'ranger';
   const outfits = location.hostname === 'pr-1405.ls.wellscoped.dev' && p.classId === 'mage';
-  if (!outfits && !warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
+  const orbs = location.hostname === 'pr-1406.ls.wellscoped.dev' && p.classId === 'mage';
+  if (!orbs && !outfits && !warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
   const cls = CLASSES[p.classId];
   if (!cls) return false;
-  const key = saveKey(`last-stand.pr${outfits ? 1405 : ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
+  const key = saveKey(`last-stand.pr${orbs ? 1406 : outfits ? 1405 : ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
   try {
     if (!fresh && localStorage.getItem(key)) return false;
   } catch { return false; }
@@ -33,9 +35,12 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
     const into = room(first) ? first : other;
     if (!room(into)) return;
     const bases = basesFor(slot, cls);
-    const base = outfits && slot === 'chest' && RARITIES[tier].id === 'ultimate'
-      ? 'Raiment' : bases[(tier + variant) % bases.length];
-    into.push(makeItem({ cls, slot, base, school, rarity: RARITIES[tier].id, ilvl: 10 }));
+    const base = orbs && slot === 'offhand' ? 'Orb'
+      : outfits && slot === 'chest' && RARITIES[tier].id === 'ultimate' ? 'Raiment'
+      : bases[(tier + variant) % bases.length];
+    const item = makeItem({ cls, slot, base, school, rarity: RARITIES[tier].id, ilvl: 10 });
+    if (orbs && fresh && slot === 'offhand' && !p.equipped.offhand) p.equipped.offhand = item;
+    else into.push(item);
     added = true;
   }
 

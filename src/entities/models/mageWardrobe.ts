@@ -2,7 +2,6 @@
 // Merge the static parts of each variant by material, then switch its mount.
 import { type Geometry, type Material, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import type { Gear, Slot } from '../../types';
 import { clamp, lerp, smooth, TAU } from '../../util';
 import { belt, gem, plate, taperTube, type SurfaceFn } from './armor';
@@ -14,42 +13,8 @@ import { joint, type Joints } from './rig';
 import { lathe, Sculpt } from './shapes';
 import { tunicBack, tunicFront } from './tunic';
 
-// Latitude bands meet at the same longitude on either side of the seam.
-// Build the star field once. The polished surface supplies moving highlights.
-let sky: ReturnType<typeof textureFromCanvas> | undefined;
-export function orbSky() {
-  if (sky) return sky;
-  const canvas = canvasOf(256, 128), c = ctx2d(canvas);
-  const fill = c.createLinearGradient(0, 0, 0, 128);
-  for (const [t, color] of [[0, '#111332'], [0.28, '#433691'], [0.59, '#107592'],
-    [0.8, '#0c214b'], [1, '#060e22']] as const) fill.addColorStop(t, color);
-  c.fillStyle = fill;
-  c.fillRect(0, 0, 256, 128);
-  c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 32; i++) {
-    c.beginPath();
-    for (let x = 0; x <= 256; x++) {
-      const a = TAU * x / 256;
-      c.lineTo(x, 47 + i * 0.88 + 12 * Math.sin(3 * a + i * 0.07) + 6 * Math.cos(7 * a - i * 0.13));
-    }
-    c.strokeStyle = i % 3 === 0 ? '#7298ec25' : '#15a8e20d';
-    c.lineWidth = i % 5 === 0 ? 1 : 4;
-    c.stroke();
-  }
-  for (let i = 1; i <= 96; i++) {
-    const x = i * 97 % 251, y = 25 + i * i * 17 % 73;
-    c.fillStyle = '#badfff';
-    c.fillRect(x, y, 1.6, 1.3);
-    if (i % 11) continue;
-    c.fillRect(x - 3, y, 8, 1);
-    c.fillRect(x, y - 3, 1, 7);
-  }
-  sky = textureFromCanvas(canvas);
-  return sky;
-}
-
 interface Fabrics {
-  orb: Material;
+  orb: Node;
   gold: Material; brass: Material; silver: Material; stone: Material; bezel: Material;
   steel: Material; amber: Material; crimson: Material; paper: Material; brocade: Material; leather: Material; coat: Material; wood: Material;
 }
@@ -83,8 +48,6 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
 
   // Tome uses the existing bound volume. Alternatives pivot about the same
   // hanging point when he sits, leaving the casting hand free.
-  const skyPivot = new Node();
-  skyPivot.name = 'orb sky';
   for (const base of ['Orb', 'Focus', 'Codex', 'Lantern']) {
     const node = mount('offhand', base, book);
     node.position.copy(bookTop);
@@ -110,9 +73,8 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       // A bail over the globe, with four talons rising from the cup.
       // The feet land on a stepped rim instead of a solid pedestal.
       const z = 0.036;
-      skyPivot.position.set(0, -0.112, z);
-      node.add(skyPivot);
-      s.add(shapes.sphere(0.066, 20, 14), m.orb, skyPivot);
+      m.orb.position.set(0, -0.112, z);
+      node.add(m.orb);
       s.add(lathe([[0.035, -0.056], [0.031, -0.047], [0.015, -0.043], [0.009, -0.034]], 12), brass, node, [0, 0, z]);
       s.add(shapes.torus(0.019, 0.004, 5, 12), gold, node, [0, -0.029, 0.018], [0, Math.PI / 2, 0]);
       s.add(lathe([[0.006, -0.179], [0.037, -0.174], [0.059, -0.148], [0.063, -0.14]], 16), brass, node, [0, 0, z]);
@@ -123,7 +85,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
         const a = i * Math.PI / 2;
         const point = (r: number, y: number, turn = 0) => new Vec3(r * Math.sin(a + turn), y, z + r * Math.cos(a + turn));
         s.add(taperTube([point(0.054, -0.195), point(0.044, -0.166), point(0.064, -0.14),
-          point(0.068, -0.108, 0.2), point(0.057, -0.075, 0.44)], t => 0.009 * (1 - t) + 0.001, 7, 5), gold, node);
+          point(0.068, -0.115, 0.08), point(0.063, -0.088, 0.17)], t => 0.009 * (1 - t) + 0.001, 7, 5), gold, node);
         s.add(shapes.octahedron(0.012), gold, node, point(0.067, -0.14).toArray(), [0, a, 0], [1, 1.55, 0.55]);
         s.add(shapes.octahedron(0.007), m.amber, node, point(0.072, -0.14).toArray(), [0, a, 0], [1, 1.4, 0.55]);
       }
@@ -309,13 +271,6 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   }
   s.build();
   return {
-    // Only the sky turns. The mount, cup and reflections stay in place.
-    // Use the hero clock, including after an inventory swap or a pause.
-    turnOrb(t: number) {
-      if (!skyPivot.parent?.visible) return;
-      const phase = t * TAU / 4;
-      skyPivot.rotation.set(0.16 * Math.sin(phase), phase, 0.12 * Math.cos(phase));
-    },
     parts: (slot: Slot) => mounts.get(slot) ?? [],
     set(gear: Gear, gloved: boolean, overShoulders: boolean) {
       for (const [slot, nodes] of mounts) {
