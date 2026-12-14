@@ -76,7 +76,7 @@ export const FOLK: Record<FolkId, Folk> = {
           b.joints.neck.rotation.x += KEEPER_PORTRAIT.neck.pitch;
           b.joints.head.rotation.x += KEEPER_PORTRAIT.head.pitch;
         };
-        return { root: b.root, head: b.joints.head, eyes: eyesOf(b.root), look };
+        return { root: b.root, head: b.joints.head, eyes: eyesOf(b.root), say: b.say, look };
       })();
     },
     backdrop: { glow: ['#6a4a1c', '#26180a', '#0a0705'], shelf: (x) => (x % 3 ? `rgba(${40 + ((x * 7) % 30)}, ${80 + ((x * 11) % 50)}, 40, .16)` : `rgba(${140 + ((x * 13) % 60)}, ${90 + ((x * 5) % 40)}, 30, .16)`) },

@@ -21,10 +21,11 @@ import { articulation, clips, speechPose, type HollisLine } from '../../../src/a
 import { portraitIndex, portraitPoses, rest } from '../../../src/audio/hollis/poses';
 import { audioContext } from '../../../src/core/audio';
 import { scholarPhoto, speakingPhoto } from '../../../src/ui/guide/portraits';
+import { bertramLines, recording as bertramRecording } from '../../../src/audio/bertram/poses';
 import { odoLines, recording } from '../../../src/audio/odo/poses';
 import { shopStep } from '../../../src/audio/odo';
-import { hush, speaking } from '../../../src/audio/speech';
-import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { hush, speaking, type Recording } from '../../../src/audio/speech';
+import { closeTalk, openTalk, talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { peekProfile } from '../../../src/loot/profile';
 import { saveSlot } from '../../../src/loot/saveSlots';
 import type { Scholar } from '../../../src/entities/models/scholar';
@@ -301,6 +302,84 @@ async function hollisTrials(lab: Lab, him: VillageObject, problems: string[]): P
   return { lines, moment };
 }
 
+async function checkRecordings<T extends string>(lab: Lab, who: 'odo' | 'bertram', ids: readonly T[],
+  get: (line: T) => Recording, problems: string[], moments: Pictured[]): Promise<number> {
+  const ctx = audioContext()!;
+  const poses = new Set<number>();
+  const urls = new Set<string>();
+  for (const id of ids) {
+    const clip = get(id);
+    urls.add(clip.url);
+    const buffer = await ctx.decodeAudioData(await (await fetch(clip.url)).arrayBuffer());
+    const read = clip.pose(buffer);
+    let peak = 0, expression = 0;
+    for (let i = 0; i < buffer.duration * 100; i++) {
+      const pose = read(i / 100);
+      if (!Object.values(pose).every(Number.isFinite)) throw new Error(who + ': invalid pose on ' + id);
+      peak = Math.max(peak, pose.open);
+      expression = Math.max(expression, Math.abs(pose.brow));
+      poses.add(portraitIndex(pose));
+    }
+    if (peak < 0.35 || expression < 0.25 || read(buffer.duration).open) problems.push(who + ': missing articulation on ' + id);
+  }
+  if (urls.size !== ids.length || ids.length <= 40 || poses.size !== portraitPoses.length) problems.push(who + ': missing lines or expressions');
+  await portraitWaited(lab, who);
+  const tiles = portraitPoses.flatMap((_, i) => {
+    const pic = speakingPhoto(who, i);
+    return pic ? [{ view: String(i), png: pic.toDataURL(), width: pic.width, height: pic.height }] : [];
+  });
+  if (new Set(tiles.map(t => t.png)).size !== portraitPoses.length) problems.push(who + ': duplicate or missing lip shapes');
+  moments.push({ label: 'talk-' + who + '-syllables', tiles, notes: [who + ' at rest and speaking'] });
+  return poses.size;
+}
+
+/** Three chapters per topic. Return between chapters so reopening the card cannot reset the tale. */
+async function bertramVoice(lab: Lab, problems: string[], lines: string[], moments: Pictured[]): Promise<void> {
+  const poses = await checkRecordings(lab, 'bertram', bertramLines, bertramRecording, problems, moments);
+  const keeper = G.arena.rooms.tavern.keeper?.()!;
+  const mouth = keeper.root.getObjectByName('bertram mouth'), jaw = keeper.root.getObjectByName('bertram jaw');
+  const moving = () => mouth?.visible && jaw && jaw.rotation.x > 0 && speechPose('bertram').open > 0;
+  const greetings = new Set<string>(), replies = new Set<string>();
+  const chapters = [
+    ['Your first shift?', 'The Ember & Oak', 'Any advice?'],
+    ['Your father?', 'And the fire?', 'Another tip?'],
+    ['Heard it since?', 'What did it cost?', 'One last tip?'],
+  ];
+  for (const prompts of [...chapters, []]) {
+    openTalk('keeper');
+    greetings.add(saysText());
+    if (greetings.size === 1) {
+      const oval = document.querySelector<HTMLElement>('#talk .tk-portrait')!;
+      const shown = new Set<string>();
+      for (let i = 0; i < 100 && shown.size < 2; i++) {
+        await realWait(16);
+        await lab.step(1);
+        if (moving()) shown.add(oval.dataset.shown ?? '');
+      }
+      if (shown.size < 2) problems.push('Bertram did not speak in the tavern and portrait');
+    }
+    for (const prompt of prompts) {
+      replyNamed(prompt, problems)?.click();
+      replies.add(saysText());
+    }
+    if (prompts.length) {
+      replyNamed('Chess', problems)?.click();
+      replies.add(saysText());
+    }
+    closeTalk();
+    await lab.step(1);
+    if (mouth?.visible || speechPose('bertram') !== rest) problems.push('Bertram kept talking after closing');
+  }
+  openTalk('keeper');
+  replyButtons()[0].click();
+  for (let i = 0; i < 70 && !moving(); i++) { await realWait(16); await lab.step(1); }
+  if (talkOpen() || !moving()) problems.push('Bertram did not answer the drink order after the card closed');
+  hush('order');
+  await lab.step(1);
+  if (greetings.size !== 4 || replies.size !== 12) problems.push('Bertram repeated a greeting, story or invitation');
+  lines.push(`Bertram: ${bertramLines.length} clips, ${poses} poses, ${greetings.size} greetings and ${replies.size} different replies`);
+}
+
 /** The first greeting is automatic. Check the actual shop rig and a reply after his hands are free,
  *  plus every recording (including the chess reactions) against its own decoded audio clock. */
 async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: Pictured[], canary: boolean): Promise<void> {
@@ -324,30 +403,7 @@ async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: 
   }
   if (!seen) problems.push('Odo never spoke while working in the shop');
   hush('shop');
-  const ctx = audioContext()!;
-  const poses = new Set<number>();
-  for (const id of odoLines) {
-    const clip = recording(id);
-    const buffer = await ctx.decodeAudioData(await (await fetch(clip.url)).arrayBuffer());
-    const read = clip.pose(buffer);
-    let peak = 0, expression = 0;
-    for (let i = 0; i < buffer.duration * 100; i++) {
-      const pose = read(i / 100);
-      if (!Object.values(pose).every(Number.isFinite)) throw new Error('invalid Odo pose on ' + id);
-      peak = Math.max(peak, pose.open);
-      expression = Math.max(expression, Math.abs(pose.brow));
-      poses.add(portraitIndex(pose));
-    }
-    if (peak < 0.35 || expression < 0.25 || read(buffer.duration).open) problems.push('Odo: missing articulation on ' + id);
-  }
-  if (odoLines.length <= 40 || poses.size !== portraitPoses.length) problems.push('Odo: missing lines or expressions');
-  await portraitWaited(lab, 'odo');
-  const tiles = portraitPoses.flatMap((_, i) => {
-    const pic = speakingPhoto('odo', i);
-    return pic ? [{ view: String(i), png: pic.toDataURL(), width: pic.width, height: pic.height }] : [];
-  });
-  if (new Set(tiles.map(t => t.png)).size !== portraitPoses.length) problems.push('Odo: duplicate or missing lip shapes');
-  moments.push({ label: 'talk-odo-syllables', tiles, notes: ['Odo at rest and speaking'] });
+  const poses = await checkRecordings(lab, 'odo', odoLines, recording, problems, moments);
   const counter = villageObject('shopCounter')!;
   await stand(lab, counter.stand, Math.PI);
   o.life.holdWaiting = 'rest';
@@ -368,7 +424,7 @@ async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: 
   }
   o.life.holdWaiting = null;
   if (shown.size < 2 || !lifted) problems.push('Odo: silent face or missing gesture at the counter');
-  lines.push(`Odo: ${odoLines.length} clips, ${poses.size} poses, ${shown.size} live portrait poses, gestured ${lifted}`);
+  lines.push(`Odo: ${odoLines.length} clips, ${poses} poses, ${shown.size} live portrait poses, gestured ${lifted}`);
   await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(5);
   if (mouth?.visible || speechPose('odo') !== rest) problems.push('Odo kept talking after Escape');
@@ -703,6 +759,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     enterRoom('tavern');
     await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
     await lab.step(15);
+    await bertramVoice(lab, problems, lines, moments);
     faces.push(faceChecked('bertram', 'Bertram'));
     for (const f of faces) { lines.push(f.line); problems.push(...f.problems); }
     // (their pictures as the cards show them, side by side, each one's colour held to the others')

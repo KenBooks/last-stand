@@ -16,7 +16,7 @@ A 3D wave-survival action RPG that runs in your browser, alone or with up to thr
 | --- | --- |
 | ![Four players, each in a colour of their own, fighting in the Crypt](docs/screenshots/party.jpg) | ![A downed partner being revived in the middle of a fight](docs/screenshots/down.jpg) |
 
-Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`), Hollis’s and Odo’s recorded lines (`src/audio/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
+Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`), Bertram’s, Hollis’s and Odo’s recorded lines (`src/audio/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
 
 ## How to play
 
@@ -56,7 +56,7 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 
 ### Chess
 
-Brother Hollis and Odo speak in the library and shop and react to captures, checks and the end of a game. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
+Bertram, Brother Hollis and Odo speak in their own rooms and react to captures, checks and the end of a game. Ask Bertram about his first shift or the Ember & Oak. His follow-up questions pick up where you left off on that save. His 44 lines include drink orders and chess banter. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
 
 Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns the highest-power gear your hero can roll at that rarity and progress. If you already have something stronger in that tier equipped, in your bag or in your stash, the prize matches it. You see only the rarity before the match. The Victory popup reveals the item and it goes straight into your bag.
 

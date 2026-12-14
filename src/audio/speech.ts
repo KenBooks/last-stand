@@ -28,8 +28,8 @@ export function articulate(buffer: AudioBuffer, pose: ReturnType<typeof performa
   };
 }
 
-type Scene = 'talk' | 'chess' | 'shop' | 'farewell';
-type Speaker = 'scholar' | 'odo';
+type Scene = 'talk' | 'chess' | 'shop' | 'farewell' | 'order';
+type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;
   pose: (buffer: AudioBuffer) => (seconds: number) => SpeechPose;

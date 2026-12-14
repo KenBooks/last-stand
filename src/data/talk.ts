@@ -7,6 +7,7 @@
 // none leads further in or back, and no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
 // and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
 // (`Profile.talk`).
+import type { BertramLine } from '../audio/bertram/poses';
 import { PLAYERS, type Villager } from '../chess/villagers';
 import { RARITIES } from './items';
 import type { FolkId } from '../ui/guide/folkPortraits';
@@ -73,7 +74,11 @@ export interface TalkReply {
 }
 /** A node of a talk: what's said, a paragraph each (`again` instead when it was heard before), the replies, and
  *  the heading of its follow-ups' row (`label`, the talk card's default `Ask about`: drawn by #1332's card). */
-export interface TalkNode { says: Said[]; again?: Said[]; replies: TalkReply[]; label?: string }
+export interface TalkNode {
+  says: Said[]; again?: Said[]; replies: TalkReply[]; label?: string;
+  /** A sequence of voiced stories, one per visit to this topic. Keep the text and clip together. */
+  takes?: [clip: BertramLine, text: string, followUp?: string][];
+}
 /** Someone talked to: his name, what he is, the node his talk starts at, and his nodes. */
 export interface Speaker {
   id: string; name: string; title: string;
@@ -283,9 +288,9 @@ export const HOLLIS: Speaker = {
 const BEERS: TalkReply[] = BREW_IDS.map((id) => ({ text: BREWS[id].def.name, note: BREWS[id].gives, to: null, act: id }));
 const TUNWELL_REPLIES: TalkReply[] = [
   ...BEERS,
-  ask('Yourself', 'self'),
-  ask('This place', 'house'),
-  ask('Advice', 'advice'),
+  ask('Your first shift?', 'self'),
+  ask('The Ember & Oak', 'house'),
+  ask('Any advice?', 'advice'),
   ask('Chess', 'chess'),
 ];
 export const TUNWELL: Speaker = {
@@ -297,16 +302,49 @@ export const TUNWELL: Speaker = {
   start: () => 'start',
   nodes: {
     start: {
-      says: [`On the house! It lasts the first ${ALE_BOOST.waves} waves of your next run.`],
+      says: [`Free drinks · Lasts the first ${ALE_BOOST.waves} waves of your next run.`],
+      takes: [
+        ['start1', 'Welcome to the Ember and Oak! First mug’s on the house. Which’ll it be?'],
+        ['start2', 'Oh, there you are! I kept your place. Had to sit in it myself for a bit.'],
+        ['start3', 'Come in, come in. You can tell me where you’ve been once your teeth stop rattling.'],
+        ['start4', 'Elbows on the bar, please. I’ve just scrubbed the tables.'],
+      ],
       replies: TUNWELL_REPLIES,
     },
-    ...answers(TUNWELL_REPLIES, {
-      self: 'Bertram Tunwell. Twenty winters behind this bar, and my father thirty before me.',
-      house: 'The Ember & Oak. The fire’s never once gone out, and the oak is the bar you’re leaning on.',
-      advice: 'Bank before you get greedy. The fallen bring nothing home, and they don’t drink.',
-    }),
+    self: {
+      says: [],
+      takes: [
+        ['self1', 'Bertram Tunwell. Twenty winters behind this bar. Dad did thirty. First time he let me serve, I had to stand on a keg. Served the whole room before I worked out why I was getting shorter.', 'Your father?'],
+        ['self2', 'Dad used to whistle down the cellar stairs. Three notes, and I’d send up another barrel. First night on my own, I caught myself waiting down there in the dark.', 'Heard it since?'],
+        ['self3', 'That little tune of Dad’s? I heard it last market day. A lad was whistling it to his dog. I gave him an apple. The lad, I mean.', 'Retell your story'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
+    house: {
+      says: [],
+      takes: [
+        ['house1', 'The oak was a tree right here in the taproom. Mum wanted it cut down. Dad wanted a tavern. You’re leaning on the compromise.', 'And the fire?'],
+        ['house2', 'Folks say this fire’s never gone out. True enough. The winter the roof fell in, Mum carried the last coal to the bakehouse in a soup ladle.', 'What did it cost?'],
+        ['house3', 'Know what the baker charged us for keeping that coal alive? A seat by the fire, for life. That’s why I keep the stool nearest it free.', 'Retell the tale'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
+    advice: {
+      says: [],
+      takes: [
+        ['advice1', 'Had a fellow come in with a sack of gold once. Went back for the matching sack. I’m still looking after his hat. Bank your haul when it’s good.', 'Another tip?'],
+        ['advice2', 'If you start naming the things you’ll buy when you get home, that’s your cue. Bank what you’ve got. Go home and buy them.', 'One last tip?'],
+        ['advice3', 'When you’re down to your last breath, ask yourself who’s going to tell the tale if you stay. I’d rather hear it from you.', 'Advice again?'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
     chess: {
-      says: ['I can leave the bar for a game. Take a stool at the round table.'],
+      says: [],
+      takes: [
+        ['chess1', 'A game? Aye, take a stool. Odo carved those knights to pay off a tab. One’s got my nose.'],
+        ['chess2', 'Hollis told you about the glass horses, did he? I put them facing the wall. Come morning, there they were, looking right at me. We’ll use the wooden ones.'],
+        ['chess3', 'I learnt to play on this bar with buttons and bottle corks. Mum took my queen and sewed it back on my coat. Shall we?'],
+      ],
       replies: [{ text: 'Play Bertram', note: chessNote('bertram'), act: 'chessHere', to: null }],
     },
   },

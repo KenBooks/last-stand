@@ -1,7 +1,7 @@
 // Local commentary only. Remember the last board to tell which piece just came off it.
 import type { ChessGame, Colour, Position } from './rules.ts';
 
-type ChessLine = 'white' | 'black' | 'check' | 'checked' | 'mate' | 'lost' | 'draw' | 'brilliant' | 'castle'
+export type ChessLine = 'white' | 'black' | 'check' | 'checked' | 'mate' | 'lost' | 'draw' | 'brilliant' | 'castle'
   | 'queen' | 'promote' | 'take' | 'trade' | 'resign';
 
 export class ChessCommentary {

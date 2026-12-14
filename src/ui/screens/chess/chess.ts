@@ -41,6 +41,8 @@ import { markSquares, pickSquares, squareNear, type Mark } from './chessMarks';
 import { chessBox, drawChess } from './chessSheet';
 import { ghostGone, ghostGrasp, ghostReaching, stepGhost } from './ghostHand';
 import { PLAYERS } from '../../../chess/villagers';
+import { saveProfile } from '../../../loot/profile';
+import { atBoard } from '../../../audio/bertram';
 import { ChessCommentary } from '../../../chess/hollis';
 import { recording } from '../../../audio/odo/poses';
 import { playVoice } from '../../../audio/speech';
@@ -89,11 +91,14 @@ function hearVisitor(m: Match | null): void {
     commentary = null;
   }
   const who = m?.visitor?.id;
-  if (!chessOpen() || (who !== 'hollis' && who !== 'odo') || !m?.me || piecesMoving()) return;
+  if (!chessOpen() || !who || !m?.me || piecesMoving()) return;
   commentary ??= { match: m, voice: new ChessCommentary() };
   const line = commentary.voice.hear(m.game, m.me);
   if (!line) return;
-  if (who === 'odo') playVoice('odo', 'chess', recording(`board${line}`), m.game.ending ? recording('boardagain') : undefined);
+  if (who === 'bertram') {
+    atBoard(G.profile, line, !!m.game.ending);
+    if (m.game.ending) saveProfile(G.profile);
+  } else if (who === 'odo') playVoice('odo', 'chess', recording(`board${line}`), m.game.ending ? recording('boardagain') : undefined);
   else speak('chess', line, m.game.ending ? 'again' : undefined);
 }
 let heroReach: ReturnType<typeof seatReach>;

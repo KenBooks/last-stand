@@ -4,7 +4,7 @@
 // from E to the card whole: its replies must come with it (`AT_ONCE`), what he says short (`MOST_CHARS`), the card and
 // replies within the window and none under the ×, on touch (`--touch`) each reply and the × a finger's size. Under
 // what's got, each offers things to ask about; the card must show no blank band taller than `MOST_BLANK` and no reply
-// stretched past `TALLEST`; the last is asked, and every reply must still be offered, where it was.
+// stretched past `TALLEST`; ask a story question and check that only its follow-up label changes.
 // It reads the page alone past opening the talk, so it runs on a tree whose lines still come one by one, for its
 // pictures beside this one's. `--canary` holds the replies back, which must be found.
 import { boxOf, realWait, type Lab, type Pictured, type Report } from './lab';
@@ -97,12 +97,12 @@ async function shown(lab: Lab, name: string, frames: number, touch: boolean, out
   await asked(lab, name, out, lines);
 }
 
-/** The card's blank: bands from its top to its foot with none of his face, name, words or a reply in them, and replies
+/** The card's blank: bands from its top to its foot with none of his face, name, words, headings or a reply in them, and replies
  *  stretched tall. */
 function blankProblems(): string[] {
   const card = boxOf(document.querySelector('#talk .tk-box')!);
-  const parts = [...document.querySelectorAll('#talk .tk-portrait, #talk .tk-name, #talk .tk-says p, #talk .tk-reply')]
-    .map((e) => boxOf(e)).sort((a, b) => a.top - b.top);
+  const parts = [...document.querySelectorAll('#talk .tk-portrait, #talk .tk-name, #talk .tk-says p, #talk .tk-label, #talk .tk-reply')]
+    .map((e) => boxOf(e)).filter(r => r.height > 0).sort((a, b) => a.top - b.top);
   let filled = card.top, blank = 0;
   for (const r of parts) {
     blank = Math.max(blank, r.top - filled);
@@ -116,14 +116,15 @@ function blankProblems(): string[] {
   return found;
 }
 
-/** The last thing to ask asked: its answer shown, every reply still offered and none moved. */
+/** Ask a story question. Chess opens its own menu and Leave closes the card. */
 async function asked(lab: Lab, name: string, out: Report & { moments: Pictured[] }, lines: string[]): Promise<void> {
-  const chat = replies().filter((b) => b.classList.contains('chat'));
+  const chat = replies().filter((b) => b.classList.contains('chat') && !b.classList.contains('leave') && !words(b).startsWith('Chess'));
   if (chat.length < FEWEST_CHAT) {
     out.problems.push(`folktalk: ${name} offers ${chat.length} things to ask (at least ${FEWEST_CHAT})`);
     return;
   }
-  const before = { says: says().join(' '), offered: offered(), tops: replies().map((b) => boxOf(b).top) };
+  const expected = name === 'bertram' ? offered().replace('Any advice?', 'Another tip?') : offered();
+  const before = { says: says().join(' '), offered: expected, tops: replies().map((b) => boxOf(b).top) };
   chat[chat.length - 1].click();
   await lab.step(30);
   const moved = Math.max(0, ...replies().map((b, i) => Math.abs(boxOf(b).top - (before.tops[i] ?? Infinity))));
@@ -178,7 +179,6 @@ export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Repo
     const him = villageObject(f.id)!;
     await stand(lab, him.stand, Math.PI);
     await lab.step(180);
-    await portraitWaited(lab, f.face);
     await realWait(50);
     const quest = questOf();
     Object.assign(quest, { started: !!f.pages, done: !!f.done, collected: [] });
@@ -198,6 +198,8 @@ export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Repo
       waited = 30 + await untilOffered(lab);
     }
     if (hold) hold.replaceChildren(...held);
+    // An open dialogue has priority over the lobby warmup. Measure replies before waiting for the photo.
+    await portraitWaited(lab, f.face);
     await shown(lab, f.name, waited, options.touch, out, lines);
     await lab.step(1, () => ({ keys: ['escape'] }));
     await lab.step(10);

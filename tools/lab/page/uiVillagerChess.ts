@@ -249,8 +249,9 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         return;
       }
       if (side === 'b') document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
-      if ((id === 'hollis' || id === 'odo') && side === 'w') {
-        const mouth = id === 'odo' ? G.arena.rooms.merchant.odo?.()?.root.getObjectByName('odo mouth')
+      if (side === 'w') {
+        const mouth = id === 'bertram' ? G.arena.rooms.tavern.keeper?.()?.root.getObjectByName('bertram mouth')
+          : id === 'odo' ? G.arena.rooms.merchant.odo?.()?.root.getObjectByName('odo mouth')
           : G.arena.rooms.library.folk?.()?.root.getObjectByName('scholar mouth');
         for (let i = 0; i < 60 && !mouth?.visible; i++) {
           await realWait(20);
@@ -361,6 +362,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         document.querySelector<HTMLElement>('#chess .ch-close')!.click();
         await lab.step(6);
         if (id === 'hollis' && mouthOpen()) throw new Error('Hollis still speaking after leaving chess');
+        if (id === 'bertram' && speechPose('bertram').open) throw new Error('Bertram still speaking after leaving chess');
         if (id === 'odo' && speechPose('odo').open) throw new Error('Odo still speaking after leaving chess');
         if (!offDuty(id) || !G.player.sitting.under || !piecesMoving()) throw new Error('Skipped return or board reset');
       }

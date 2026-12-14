@@ -210,7 +210,7 @@ let keptRead: Promise<void> | null = null;
 function readKept(): Promise<void> {
   keptRead ??= kept<Who>((id, picture) => {
     if (made.has(id)) return;
-    if (id !== 'scholar' && id !== 'odo') { settle(id, copied(picture)); return; }
+    if (!isFolk(id)) { settle(id, copied(picture)); return; }
     if (picture.width !== SIZE * poses.length) return;
     const photos = poses.map((_, i) => {
       const pic = document.createElement('canvas');
