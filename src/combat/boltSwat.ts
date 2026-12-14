@@ -1,6 +1,5 @@
-// Only a released Savage Fists punch checks for a bolt, on the same beat as its melee hit (#982).
-// Co-op replays that cast on each game, where it can meet that game's copy of the incoming bolt.
-// The owner deals the returned shot's damage through hitEnemy.
+// A free, bare-handed Warrior automatically returns bolts from a caster he faces (#982).
+// Each game guards its own copy of the bolt. Only the owner deals the return damage.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { hitEnemy } from './damage';
@@ -9,15 +8,16 @@ import { burst } from '../fx/particles';
 import { flashFree } from '../fx/lights';
 import { addShake } from '../core/renderer';
 import { sfx } from '../core/audio';
-import { FRENZY, PUNCH_WIDE } from '../data/balance';
+import { FRENZY } from '../data/balance';
 import { emptyHanded } from '../loot/loadoutFit';
+import { heatOf } from './skills/savageFists';
 import type { Projectile } from './projectiles';
 import type { Enemy } from '../entities/enemy';
 import type { Player } from '../entities/player';
-import type { SkillDef } from '../types';
+import type { ActionState, SkillDef } from '../types';
 
-/** Minimum interval between returns (s), damage, minimum speed (m/s), Frenzy gained and unarmed pace bonus. */
-export const BOLT_SWAT = { every: 0.5, damage: 140, speed: 20, frenzy: 1, pace: 0.1 } as const;
+/** Full horizontal angle in degrees, contact distance in metres and minimum interval in seconds. */
+export const BOLT_SWAT = { cone: 10, reach: 1.15, every: 0.5, damage: 140, speed: 20, frenzy: 1, pace: 0.1 } as const;
 
 /** what a bolt turned back strikes as, for the battle log and his damage stats (no key, no book: it's his fists') */
 const KNOCKED_BACK: SkillDef = {
@@ -28,42 +28,60 @@ const KNOCKED_BACK: SkillDef = {
 /** how long a bolt turned back flies at the most (s), and the least it's given to reach its foe */
 const FLIGHT = { most: 2.5, least: 0.6 };
 
-/** when each hero last swatted a bolt (game time) */
-const swatted = new WeakMap<Player, number>();
+const HALF_TAN = Math.tan(BOLT_SWAT.cone * Math.PI / 360);
+const LEAD = 0.11, RECOVER = 0.23;  // seconds for the jab to go out and come home
+const swatted = new WeakMap<Player, { at: number; y: number }>();
 const _way = new Vec3();
 
-/** Empty hands give the Warrior his pace bonus even between punches. */
+/** Empty hands give the Warrior his pace bonus even while attacking. */
 export const bareWarrior = (p: Player): boolean => p.cls.id === 'warrior' && emptyHanded(p.gear);
 
-/** Closest incoming bolt touching the punch line. Look ahead only for the arm pose.
- *  A steering spell without a shooter (the Twins' skulls) would turn back towards him again. */
-export function incomingBolt(player: Player, dir: { x: number; z: number }, reach: number, aheadBy = 0): Projectile | undefined {
-  if (!player.active || !bareWarrior(player)) return;
-  if (G.time - (swatted.get(player) ?? -Infinity) < BOLT_SWAT.every) return;
-  let nearest: Projectile | undefined, best = Infinity;
-  for (const proj of G.projectiles) {
-    if (!proj.alive || !proj.hostile || !proj.shooter) continue;
-    const dx = proj.pos.x - player.pos.x + proj.vel.x * aheadBy;
-    const dz = proj.pos.z - player.pos.z + proj.vel.z * aheadBy;
-    if (dx * proj.vel.x + dz * proj.vel.z >= 0) continue;
-    const ahead = dx * dir.x + dz * dir.z;
-    if (ahead <= 0 || ahead >= best) continue;
-    const across = dx * dir.z - dz * dir.x;
-    if (across ** 2 + Math.max(0, ahead - reach) ** 2 > (proj.radius + PUNCH_WIDE) ** 2) continue;
-    const height = proj.pos.y - player.obj.position.y;
-    if (height < -proj.radius || height > player.model.height + proj.radius) continue;
-    nearest = proj;
-    best = ahead;
-  }
-  return nearest;
+/** The caster's current bearing, measured from the hero's facing in the ground plane.
+ * Include both edges. A bolt can leave a staff well off the line between the two actors. */
+function facingCaster(player: Player, caster: Enemy, fx: number, fz: number): boolean {
+  const x = caster.pos.x - player.pos.x, z = caster.pos.z - player.pos.z;
+  const forward = fx * x + fz * z;
+  return forward > 0 && Math.abs(fz * x - fx * z) <= forward * (HALF_TAN + 1e-12);
 }
 
-/** Only the actual contact at the instant of impact can turn a shot. */
-export function swatBolt(player: Player, dir: { x: number; z: number }, reach: number, heat: number): void {
-  const bolt = incomingBolt(player, dir, reach);
-  if (!bolt) return;
-  knockBack(player, bolt, heat);
-  swatted.set(player, G.time);
+/** The jab is just a pose. Check eligibility afresh on contact, even if the fist has begun to move.
+ * A cast (including its wind-up and recovery), channel or dash always takes priority. */
+export function tickFistGuard(player: Player): ActionState | null {
+  if (!player.active || !bareWarrior(player) || player.casting || player.channel || player.dash
+    || player.staggered || player.held || player.aiming || !player.armed) return null;
+  const last = swatted.get(player);
+  if (last && G.time - last.at < BOLT_SWAT.every) {
+    const elapsed = G.time - last.at;
+    return elapsed < RECOVER ? jab(0.52 + 0.48 * elapsed / RECOVER, last.y) : null;
+  }
+  if (!G.projectiles.length) return null;
+  const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+  let bolt: Projectile | undefined, soonest = Infinity;
+  for (const p of G.projectiles) {
+    if (!p.alive || !p.hostile || !p.shooter?.alive) continue;
+    const x = p.pos.x - player.pos.x, z = p.pos.z - player.pos.z;
+    const closing = -(x * p.vel.x + z * p.vel.z);
+    if (closing <= 0 || x * fx + z * fz <= 0) continue;
+    const height = p.pos.y - player.obj.position.y;
+    if (height < -p.radius || height > player.model.height + p.radius) continue;
+    // Ignore passing shots. Only anticipate one on course to hit this Warrior.
+    const speedSq = p.vel.x ** 2 + p.vel.z ** 2;
+    if ((x * p.vel.z - z * p.vel.x) ** 2 > (player.radius + p.radius) ** 2 * speedSq) continue;
+    const distance = Math.hypot(x, z);
+    const until = (distance - BOLT_SWAT.reach) * distance / closing;
+    if (until > LEAD || until >= soonest || !facingCaster(player, p.shooter, fx, fz)) continue;
+    bolt = p;
+    soonest = until;
+  }
+  if (!bolt) return null;
+  if (soonest > 0) return jab(0.52 - 0.22 * soonest / LEAD, bolt.pos.y);
+  swatted.set(player, { at: G.time, y: bolt.pos.y });
+  knockBack(player, bolt, heatOf(player.frenzy));
+  return jab(0.52, bolt.pos.y);
+}
+
+function jab(t: number, boltY: number): ActionState {
+  return { name: 'punch', hand: 1, t, boltY };
 }
 
 /** Knock `proj` back: at its shooter where it still stands, else on along his facing. */

@@ -36,17 +36,27 @@ function shot(lab: Lab, close: boolean): string {
 export async function recordBolt(lab: Lab, options: BoltTake) {
   const { timing, film, close } = options;
   const equipped = timing === 'equipped', charged = timing === 'charged';
-  const succeeds = timing === 'timed' || charged;
-  await lab.setup({ gear: equipped ? 'oneHanded' : 'bare', at: [-3.8, 3], facing: Math.PI / 2 });
+  // Independent fixtures. Positive is to the Warrior's right, negative to his left.
+  const targets: Partial<Record<typeof timing, number>> = {
+    idle: 0, equipped: 0, turnIn: 4.9, turnOut: 5.1, away: 180, leftIn: -4.9, leftEdge: -5, leftOut: -5.1, rightIn: 4.9, rightEdge: 5, rightOut: 5.1,
+  };
+  const degrees = targets[timing];
+  const succeeds = !equipped && degrees !== undefined && Math.abs(degrees) <= 5;
+  const initial = timing === 'turnIn' ? 5.1 : timing === 'turnOut' ? 4.9 : degrees ?? 0;
+  const facing = Math.PI / 2 + initial * Math.PI / 180;
+  await lab.setup({ gear: equipped ? 'oneHanded' : 'bare', at: [-3.8, 3], facing });
   window.__labSeed(982);
   const caster = lab.spawnFoe('witch', new Vec3(3.8, 0, 3));
   // setup resets the clock. Two casts on the same frame with one foe otherwise share
   // enemyById's cached shooter from the previous case. Read the new one at spawn.
   if (enemyById(caster.id) !== caster) throw new Error('Witch missing from the bolt shooter lookup');
   caster.cd = 0;
+  caster.rooted = 5;  // Hold the bearing fixed. The Witch can still cast.
   await lab.until(() => !caster.spawning, 120, 'witch never appeared');
   const hero = lab.player, life = caster.life;
-  const aim = timing === 'away' ? new Vec3(-10, 0, 3) : caster.pos.clone();
+  const aim = lab.aim.clone();
+  if (equipped && !hero.gear.weapon) throw new Error('Missing weapon in equipped control');
+  let bearing = NaN, attacking = false;
   let bolt: (typeof G.projectiles)[number] | undefined;
   let cast = -1, press = -1, release = -1, turn = -1, hit = -1, hurt = -1;
   let drew = false, flurry = false;
@@ -55,9 +65,14 @@ export async function recordBolt(lab: Lab, options: BoltTake) {
     // A tap has a short wind-up. A charged punch only needs time for the fist to travel after release.
     const gap = bolt ? bolt.pos.distanceTo(hero.pos) : Infinity;
     const at = timing === 'early' ? 5.8 : timing === 'late' ? 2 : 3.7;
-    if (press < 0 && timing !== 'idle' && (charged || gap <= at)) press = i;
+    if (press < 0 && degrees === undefined && (charged || gap <= at)) press = i;
     const down = press >= 0 && (timing === 'held' || (charged ? release < 0 && gap > 2.25 : i === press));
     const right = timing === 'rampage' && press >= 0 && i < press + 30;
+    // Turn across the edge late in the flight, after a guard jab could already have begun.
+    if (i === 70 && initial !== degrees && degrees !== undefined) {
+      if (!bolt?.hostile || Math.abs(hero.facing - facing) > 1e-6) problems.push(timing + ': missed initial bearing');
+      hero.facing = Math.PI / 2 + degrees * Math.PI / 180;
+    }
     await lab.step(1, () => ({ aim, m0: down && timing !== 'rampage', m2: right }));
     if (hero.casting?.skill.def.impl === 'savageFists') {
       drew = true;
@@ -68,6 +83,11 @@ export async function recordBolt(lab: Lab, options: BoltTake) {
       bolt = G.projectiles.find(p => p.shooter === caster && p.hostile);
       if (bolt) cast = i;
     }
+    if (bolt && turn < 0 && hurt < 0) {
+      const delta = hero.facing - Math.atan2(caster.pos.x - hero.pos.x, caster.pos.z - hero.pos.z);
+      bearing = Math.atan2(Math.sin(delta), Math.cos(delta)) * 180 / Math.PI;
+      attacking = !!(hero.casting || hero.channel);
+    }
     if (bolt && !bolt.hostile && turn < 0) turn = i;
     if (caster.life < life && hit < 0) hit = i;
     if (hero.hitT > 0 && hurt < 0) hurt = i;
@@ -75,11 +95,15 @@ export async function recordBolt(lab: Lab, options: BoltTake) {
   }
   if (!bolt) problems.push(timing + ': no hostile bolt');
   if (timing === 'rampage' && !flurry) problems.push('Rampage never started');
-  if (!equipped && timing !== 'idle' && timing !== 'rampage' && (!drew || (timing === 'held' ? release >= 0 : release < 0))) {
+  if (!Number.isFinite(bearing)) problems.push(timing + ': missing contact bearing');
+  if (degrees !== undefined && (attacking || Math.abs(Math.abs(bearing) - Math.abs(degrees)) > 0.001
+    || (timing !== 'away' && Math.abs(bearing - degrees) > 0.001))) problems.push(timing + ': missed facing fixture');
+  if (degrees === undefined && (!attacking || Math.abs(bearing) > 0.01)) problems.push(timing + ': missing head-on attack');
+  if (degrees === undefined && timing !== 'rampage' && (!drew || (timing === 'held' ? release >= 0 : release < 0))) {
     problems.push(timing + ': missing punch or wrong release');
   }
   if (succeeds ? turn <= release || turn <= cast || hit <= turn || hurt >= 0 || hero.frenzy < 1
     : turn >= 0 || hit >= 0 || hurt < 0) problems.push(timing + ': unexpected return or impact');
-  const text = JSON.stringify({ timing, cast, press, release, turn, hit, hurt, remaining: caster.life, frenzy: hero.frenzy });
+  const text = JSON.stringify({ timing, degrees: +bearing.toFixed(4), attacking, cast, press, release, turn, hit, hurt, remaining: caster.life, frenzy: hero.frenzy });
   return { text, frames, problems };
 }

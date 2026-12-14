@@ -17,7 +17,6 @@ import { dazeEnemy } from '../damage';
 import { strikesBody, type Struck } from '../strikes';
 import type { SkillDef } from '../../types';
 import { gainFrenzy } from '../frenzy';
-import { incomingBolt, swatBolt } from '../boltSwat';
 import { sweep } from './cleave';
 import type { InstantSkill, Needs } from './types';
 import type { Enemy } from '../../entities/enemy';
@@ -49,8 +48,6 @@ const chargeOf = (def: SkillDef, power: number): number => {
 const turning = new WeakMap<Player, { at: number; facing: number; rate: number }>();
 /** the hand each cast is thrown with, where his turning chose it (`handOf`) */
 const hands = new WeakMap<object, number | undefined>();
-/** Height to aim for through this cast, including the follow-through after the bolt has gone. */
-const boltHeights = new WeakMap<object, number>();
 
 /** His turning now, read once a frame of a punch (`dt` s). */
 function readTurning(player: Player, dt: number): void {
@@ -169,7 +166,6 @@ const skill: InstantSkill = {
     const after = Math.min(1, (c.t - c.fireAt) / Math.max(1e-3, c.dur - c.fireAt));
     action.t = GATHER + (1 - GATHER) * after;
     action.draw = cockOf(def, c.power ?? 0);
-    action.boltY = boltHeights.get(c);
   },
   charging(player, def, k, dt) {
     handOf(player);
@@ -184,11 +180,6 @@ const skill: InstantSkill = {
   },
   cast(player, rawDef, _target, power = 0) {
     // (let go: the fist is thrown, and lands a moment on)
-    if (player.casting && !player.eyes) {
-      const dir = { x: Math.sin(player.facing), z: Math.cos(player.facing) };
-      const bolt = incomingBolt(player, dir, (rawDef as Def).range, STRIKE);
-      if (bolt) boltHeights.set(player.casting, bolt.pos.y);
-    }
     sfx.punch(STRIKE, -(player.model.swing ?? 1));
     schedule(STRIKE, () => land(player, rawDef as Def, chargeOf(rawDef, power)));
   },
@@ -288,8 +279,6 @@ function land(player: Player, def: Def, charge: number): void {
     const wx = dir.x + Math.cos(facing) * across, wz = dir.z - Math.sin(facing) * across, wl = Math.hypot(wx, wz) || 1;
     const way = { x: wx / wl, z: wz / wl };
     const edge = punchSharp(drive);
-    // A bolt can be the only thing the fist meets. Check once, even when the melee sweep misses.
-    swatBolt(player, dir, def.range, heatOf(heat));
     // (and by its charge, a modifier of its own over those; charged to the full it dazes what it hits)
     const hits = sweep(player, def, facing, {
       knock: def.knock * (1 + charge), blow: { dir: way, lift: 0.2 + 0.2 * charge, force: driven * (1 + charge) },

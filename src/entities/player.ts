@@ -31,7 +31,7 @@ import { combatAllowedAt, inVillageYard, yardBinds, yardDashLen } from '../game/
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { aloftHaste, aloftSlow } from '../combat/aloft';
-import { BOLT_SWAT, bareWarrior } from '../combat/boltSwat';
+import { BOLT_SWAT, bareWarrior, tickFistGuard } from '../combat/boltSwat';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
 import { ALE_DRINK, BREWS, type BrewId } from '../data/tavern';
 import { recorder } from '../perf/recorder';
@@ -1873,6 +1873,8 @@ export class Player {
       (ch.skill.impl as ChannelSkill).pose?.(this, ch.skill.def, ch.state, action);
     }
     if (dashed && action && action !== dashed && !this.staggered) action.under = dashed;
+    // Both the local hero and co-op partners reach here, after input and before visibility culling.
+    if (!action) action = tickFistGuard(this);
     // (a hero not shown isn't posed: the lobby's hidden under the hall of heroes, a partner away in a run or banked;
     // each was posed all the same, his cloth draped, 1.2 to 1.6 ms a frame a hero: `lab coop`'s heroes' update)
     if (this.obj.visible) this.pose(dt, t, Math.min(1, speed / this.stats.moveSpeed), 1, side / this.stats.moveSpeed, action);

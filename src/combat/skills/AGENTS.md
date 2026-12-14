@@ -6,7 +6,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
 See [Trials and skill notes](../../../docs/agents/trials-modules.md#skills) for the skill list by class, the retired skills and the Colossus Form guide.
 
-A timed Savage Fists impact can knock a bolt back (`combat/boltSwat.ts`, #982).
+Attacks suppress the automatic 10° bolt guard (`combat/boltSwat.ts`, #982).
 - **Shared:** `potion.ts` (the healing draught), `ale.ts` (the tavern's ale: a cast every hero knows off his bar, `Player.skillOf`, cast by the keeper's mug reaching him, `Player.drinkAle`; `still`, he stands through its 5 s whatever is pressed and nothing is cast over it, whatever his casting speed; drunk by the draught's move with its own beats and a mug, `models/flask.ts`, the `ale` flag on the action; it grants nothing), `readiness.ts` (a held skill's preview while a release would cast nothing).
 
 A skill runs on every game for its visuals: its damage goes through `hitEnemy` and its hits on players through `hurtPlayer` (the root's Co-op rule). Each of its hits passes its own `def` as `skill`, which the battle log lists it under (`npm run lab -- log` holds every skill's hits to it). A skill with materials of its own returns sample meshes from its `warm()` hook (the root's shader rule). An area skill calls `hurtPropsIn` next to its `hitEnemy` loop (Breakable props in `docs/agents/props.md`). Its effect is held to the light budget: its materials wrapped in `nearGlow()`, and measured with `npm run lab -- cast <skill>` (Bright effects in `src/core/AGENTS.md`). A held skill gives its preview a `Readiness` and a reader in the lab's `held`. Its icon: `src/ui/skillArt/AGENTS.md`.

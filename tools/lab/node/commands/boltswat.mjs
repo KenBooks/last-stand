@@ -4,21 +4,21 @@ import { join } from 'node:path';
 import { asText, problemsIn } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
-const timings = ['timed', 'early', 'late', 'idle', 'held', 'charged', 'away', 'rampage', 'equipped'];
+const timings = ['timed', 'early', 'late', 'idle', 'leftIn', 'leftEdge', 'leftOut', 'rightIn', 'rightEdge', 'rightOut', 'turnIn', 'turnOut', 'held', 'charged', 'away', 'rampage', 'equipped'];
 
 export default {
-  help: 'test timed punches against a Rift Witch, or record one timing',
-  summary: 'check that only a well-timed Savage Fists punch returns the Rift Witch’s bolt (commands/boltswat.md)',
+  help: 'test the Warrior’s automatic guard against a Rift Witch or record one case',
+  summary: 'check the Warrior’s 10° automatic guard and its attack exclusions (commands/boltswat.md)',
   options: {
     ...COMMON_OPTIONS,
     class: { ...COMMON_OPTIONS.class, default: 'warrior' },
-    timing: { kind: 'choice', choices: timings, usage: timings.join('|'), help: 'run just one case' },
+    timing: { kind: 'choice', choices: timings, usage: 'case', help: 'run a single case: ' + timings.join(', ') },
     close: { kind: 'switch', help: 'camera closer to the warrior' },
     film: { kind: 'switch', help: 'write 60 fps JPEG frames of the cast and return' },
     canary: { kind: 'switch', help: 'equip the Warrior and check that the bolt stays hostile' },
   },
   async each(side, options) {
-    const one = options.canary ? 'equipped' : options.timing ?? (options.film ? 'timed' : undefined);
+    const one = options.canary ? 'equipped' : options.timing ?? (options.film ? 'idle' : undefined);
     const lines = [], problems = [];
     for (const timing of one ? [one] : timings) {
       const result = await side.command('boltswat', { film: !!options.film, close: !!options.close, timing });
@@ -32,7 +32,7 @@ export default {
     return results.map(([side, result], i) => {
       if (!result.frames.length) return side.name + '\n' + result.text;
       const angle = options.close ? 'close' : 'wide';
-      const dir = join(session.outFor('boltswat'), (options.canary ? 'equipped' : options.timing ?? 'timed') + '-' + angle + i);
+      const dir = join(session.outFor('boltswat'), (options.canary ? 'equipped' : options.timing ?? 'idle') + '-' + angle + i);
       mkdirSync(dir, { recursive: true });
       for (const [index, frame] of result.frames.entries()) {
         if (frame) writeFileSync(join(dir, index + '.jpg'), Buffer.from(frame.split(',')[1], 'base64'));
