@@ -97,4 +97,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1422 The Marshal’s Medallion now has an engraved brass nameplate',
   '2026-12-13 1424 New boss trophies and a writing desk in the Hall of Records',
   '2026-12-13 1432 Scenery and shadows no longer show through portals',
+  '2026-12-13 1434 The Warrior’s eyes, nose and stubble look smoother up close',
 ];
