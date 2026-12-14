@@ -2,8 +2,8 @@
 // travelling trader, drawn to read nothing like the library's Brother Hollis (from review: "why Odo looks like
 // librarian?": both had a grey beard, spectacles, a felt cap and an oxblood front over brown): a saffron shirt with its
 // sleeves rolled to the elbow over bare forearms, a teal waistcoat with brass buttons, a wide belt hung with pouches, a
-// coin purse and a ring of keys, a short tan apron, a broad teal hat with a yellow plume, and a dark beard. Built on the
-// heroes' own rig, head and hands (the ranger's bearded face), so he holds up as close as they do.
+// coin purse and a ring of keys, a short tan apron, a broad teal hat with two plumes, and a curled moustache.
+// His fuller face is shaped over the ranger's sculpt. His rig and hands are the heroes' own.
 // What he does is his day (`odoLife.ts`: his tasks round the shop behind his counter, his glances, serving whoever
 // comes in, where he goes and stands); here he's posed from it each frame: walked on the heroes' gait as every folk
 // figure is (folkGait.ts: the walk cycle swings his body and the leg IK plants his feet), his trunk bent and turned,
@@ -12,13 +12,15 @@
 // A trade made earns a nod (`odoNods`).
 import {
   CatmullRom3, Color, DoubleSide, Ellipse, floats, Geometry, LitMaterial, Mat4, Material, Mesh, Node, Outline, Quat,
-  Vec2, Vec3,
+  Vec2, Vec3, mergeGeometries,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
 import { cloth as clothMaps, felt as feltMaps, leather as leatherMaps, wool as woolMaps, pbrMaterialMaps } from '../../core/textures';
 import { buildHumanoid, reachArm, updateJoints, type Joints } from './rig';
 import { FolkGait } from './folkGait';
+import { groomOdo } from './odoFace';
+import { odoBrocade } from './odoBrocade';
 import type { LegIK } from './ik';
 import { stripRig } from './shapes';
 import { buildNeck, handSkin, headSteps, toGroup, HERO_HEADS, type Head } from './head';
@@ -247,7 +249,7 @@ export function inHead(g: Geometry): Geometry {
 interface Mats {
   shirt: Material; waistcoat: Material; apron: Material; belt: Material; pouch: Material;
   arm: Material; brass: Material; iron: Material; trousers: Material; boot: Material;
-  bootCuff: Material; sole: Material; thread: Material;
+  bootCuff: Material; sole: Material; thread: Material; gold: Material; stone: Material; silk: Material; trim: Material;
 }
 type Add = (g: Geometry, m: Material, on: Node, name: string, cast?: boolean) => Mesh;
 
@@ -274,7 +276,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   };
   // (his palette is a market's, not the library's: saffron, teal and tan, where Hollis wears brown and oxblood)
   const shirt = kit.rim({ color: 0xd8962a, roughness: 1, ...tex(clothMaps(), 1.2), side: DoubleSide }, 0xf0b850, 0.3);
-  const waistcoat = kit.rim({ color: 0x1f5a62, roughness: 0.85, ...tex(feltMaps(), 0.9) }, 0x3a8a90, 0.3);
+  const waistcoat = kit.rim({ roughness: 0.85, ...tex(feltMaps(), 0.9), map: odoBrocade() }, 0x3a8a90, 0.3);
   // (a soft, worn leather: its grain faint, the full map read as noise from across the room)
   const apron = kit.std({ color: 0x9a6234, roughness: 0.62, ...tex(leatherMaps(), 0.45), side: DoubleSide });
   const belt = kit.std({ color: 0x3a2412, roughness: 0.55, ...tex(leatherMaps(), 1) });
@@ -290,7 +292,9 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   const sole = kit.std({ color: 0x1c140e, roughness: 0.8 });
   const thread = kit.std({ color: 0xcdb88a, roughness: 0.9 });
   const hatFelt = kit.rim({ color: 0x1f5a62, roughness: 1, ...tex(feltMaps(), 0.8), side: DoubleSide }, 0x3a8a90, 0.3);
-  const band = kit.std({ color: 0xd8962a, roughness: 0.9, ...tex(clothMaps(), 1) });
+  const silk = kit.std({ color: 0xa42936, roughness: 0.66, ...tex(clothMaps(), 0.6), side: DoubleSide });
+  const trim = kit.std({ color: 0x388781, roughness: 0.75, ...tex(feltMaps(), 0.6), side: DoubleSide });
+  const stone = kit.std({ color: 0x29cbb6, roughness: 0.21, metalness: 0.38, emissive: 0x06342e });
   const feather = kit.rim({ color: 0xf0c020, roughness: 0.85, side: DoubleSide }, 0xffe060, 0.4);
   // (bright enough to read in the candlelight: at full metalness it took the room's dark and showed nothing)
   const gold = kit.std({ color: 0xf2c454, metalness: 0.75, roughness: 0.35, emissive: 0x3a2a08 });
@@ -317,9 +321,10 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   for (const b of head.beards.slice(1)) darken(b.material, 0.7);
   // (a ruddy, weathered face: a man on the roads)
   (head.face.material as LitMaterial).color.multiply(new Color(1.04, 0.94, 0.86));
-  dressHead(head, hatFelt, band, feather, brass);
+  yield* groomOdo(head);
+  yield* dressHead(head, hatFelt, silk, feather, gold, stone, thread);
   yield;
-  seatEars(head);
+  seatEars(head, gold);
   yield;
 
   // --- the hands: the heroes' own, bare ---
@@ -338,7 +343,8 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     parts.push(m);
     return m;
   };
-  yield* dressBody(j, add, { shirt, waistcoat, apron, belt, pouch, arm, brass, iron, trousers, boot, bootCuff, sole, thread });
+  yield* dressBody(j, add, { shirt, waistcoat, apron, belt, pouch, arm, brass, iron, trousers, boot, bootCuff, sole, thread,
+    gold, stone, silk, trim });
 
   yield;
   // --- what he holds of his own: a coin from his scale, a quill as he writes (at no size while not held: a hidden mesh
@@ -685,7 +691,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
 }
 
 /** His clothes on the rig: a teal waistcoat over a stocky chest and belly, buttoned in brass, his saffron shirt's
- *  collar open at the neck; a wide belt with a brass buckle, two pouches, a coin purse and a ring of keys; a short tan
+ *  collar bound with a silk cravat; a wide belt with a brass buckle, two pouches, a coin purse and a ring of keys; a short tan
  *  leather apron from the belt to above his knees; knee breeches and tall riding boots under; his shirt's sleeves rolled
  *  up to just above the elbow, round elbows and bare forearms below. Nothing hangs past his hips but the apron: no coat
  *  skirt, no bib (both read as a habit). */
@@ -711,14 +717,27 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     [0.181, 0.25, 0.147, 0.004, 0], [0.209, 0.231, 0.127, 0.003, 0],
     [0.228, 0.194, 0.109, 0.002, 0], [0.242, 0.155, 0.098, 0, 0], [0.258, 0.105, 0.085, 0, 0],
   ];
-  add(rowsSurface(chestRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 1.3)), 1.2), M.waistcoat, j.chest, 'waistcoat chest');
-  // (the shirt from the waistcoat's top up round his neck)
-  // (snug, open at the throat in the waistcoat's V: a ring of collar round it read as a monk's cowl)
+  // A constant number of repeats around him keeps the front seam closed as the panels taper.
+  const panel = (rows: typeof chestRows, seed: number, up: number) => {
+    const g = rowsSurface(rows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, seed)));
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, 5 * (i % (N + 1)) / N, (g.attributes.position.getY(i) + up) * 3.6);
+    }
+    return g;
+  };
+  add(panel(chestRows, 1.3, j.chest.position.y), M.waistcoat, j.chest, 'waistcoat chest');
+  // Gather the neckcloth over the waistcoat. Close the weave on the nape so it runs across the front folds.
   const neckRows: [number, number, number, number, number][] = [
-    [0.248, 0.119, 0.089, 0, 0], [0.259, 0.108, 0.087, 0.01, 0],
-    [0.272, 0.084, 0.08, 0.016, 0], [0.294, 0.077, 0.075, 0.012, 0], [0.299, 0.065, 0.068, 0, 0],
+    [0.232, 0.127, 0.106, 0, 0], [0.242, 0.123, 0.113, 0.016, 0], [0.253, 0.118, 0.112, 0.02, 0],
+    [0.261, 0.103, 0.093, 0.01, 0], [0.267, 0.104, 0.096, 0.023, 0], [0.273, 0.092, 0.089, 0.01, 0],
+    [0.288, 0.081, 0.082, 0.016, 0], [0.294, 0.077, 0.075, 0.012, 0], [0.299, 0.065, 0.068, 0, 0],
   ];
-  add(rowsSurface(neckRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 0.4)), 1.2), M.shirt, j.chest, 'shirt neck');
+  const neck = neckRows.map(([y, w, d, f, b]) => {
+    const row = ring(y, w, d, f, b, 0.4);
+    return [...row.slice(N / 2, N), ...row.slice(0, N / 2 + 1)];
+  });
+  add(rowsSurface(neck, 1.2), M.silk, j.chest, 'neckcloth');
   const waistRows: [number, number, number, number, number][] = [
     [-0.128, 0.225, 0.19, 0.004, 0.027], [-0.127, 0.239, 0.207, 0.006, 0.032],
     [-0.126, 0.244, 0.209, 0.006, 0.034], [-0.119, 0.249, 0.214, 0.008, 0.037],
@@ -728,7 +747,7 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     [0.092, 0.23, 0.188, 0.009, 0.083], [0.134, 0.221, 0.177, 0.01, 0.073],
     [0.175, 0.216, 0.169, 0.008, 0.06], [0.21, 0.207, 0.154, 0.005, 0.044],
   ];
-  add(rowsSurface(waistRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 2.1)), 1.2), M.waistcoat, j.spine, 'waistcoat belly');
+  add(panel(waistRows, 2.1, 0), M.waistcoat, j.spine, 'waistcoat belly');
   const front = (rows: [number, number, number, number, number][], y: number) => {
     const at = rows.findIndex((r) => r[0] >= y), hi = rows[Math.max(0, at)], lo = rows[Math.max(0, at - 1)];
     const t = hi === lo ? 0 : (y - lo[0]) / (hi[0] - lo[0]);
@@ -741,39 +760,78 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     return V(x, y, z + b * Math.cos(a) ** 2 + lift);
   };
   yield;
-  // --- the waistcoat's front: its open V over the shirt at the chest, buttoned in brass down to the belt ---
-  {
-    const rows: Vec3[][] = [];
-    for (let k = 0; k <= 6; k++) {
-      const y = lerp(0.12, 0.25, k / 6), half = lerp(0.005, 0.07, k / 6), row: Vec3[] = [];
-      for (let i = 0; i <= 6; i++) row.push(onFront(chestRows, lerp(-half, half, i / 6), y, 0.004));
-      rows.push(row);
+  // A gathered silk neckcloth drawn through a jewelled slide. The folds widen above the knot.
+  const chestAt = (x: number, y: number, lift = 0.008) => onFront(chestRows, x, y, lift);
+  const braid: Geometry[] = [], facings: Geometry[] = [];
+  const folds: Vec3[][] = [];
+  for (let k = 0; k <= 13; k++) {
+    const t = k / 13, y = lerp(0.11, 0.253, t), w = 0.012 + 0.068 * t;
+    const row: Vec3[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = (i - 12) / 12;
+      const roll = Math.sin(u * 11 + t * 2) * 0.005 + Math.cos(t * 17 + u * 4) * 0.003;
+      row.push(chestAt(w * u, y, 0.009 + (0.011 + roll) * (1 - u * u)));
     }
-    add(rowsSurface(rows, 2), M.shirt, j.chest, 'shirt front');
-    for (const s of [1, -1]) {
-      const edge: Vec3[] = [];
-      const facing: Vec3[][] = [];
-      for (let k = 0; k <= 12; k++) {
-        const t = k / 12, y = lerp(0.12, 0.25, t), x = s * lerp(0.005, 0.07, t);
-        const width = 0.006 + 0.026 * Math.sin(t * Math.PI * 0.82);
-        edge.push(onFront(chestRows, x, y, 0.008));
-        const row = [onFront(chestRows, x, y, 0.008), onFront(chestRows, x + s * width * 0.5, y, 0.012),
-          onFront(chestRows, x + s * width, y, 0.004)];
-        facing.push(s < 0 ? row.reverse() : row);
-      }
-      add(rowsSurface(facing, 1.2), M.waistcoat, j.chest, 'lapel facing');
-      add(cord(edge, 0.006, false, 20), M.waistcoat, j.chest, 'lapel');
-      add(cord(edge.map(p => p.clone().add(V(0, 0, 0.006))), 0.0014, false, 20),
-        M.thread, j.chest, 'lapel stitching', false);
-    }
-    const button = shapes.sphere(0.009, 10, 6).scale(1, 1, 0.5);
-    for (const y of [0.1, 0.03]) add(button.clone(), M.brass, j.chest, 'button', false).position.copy(onFront(chestRows, 0, y, 0.008));
-    for (const y of [0.16, 0.08]) add(button.clone(), M.brass, j.spine, 'button', false).position.copy(onFront(waistRows, 0, y, 0.008));
+    folds.push(row);
   }
+  add(rowsSurface(folds, 1.4), M.silk, j.chest, 'cravat');
+  const pin = chestAt(0, 0.19, 0.027);
+  const pinned = (g: Geometry) => g.rotateX(-0.36).translate(pin.x, pin.y, pin.z);
+  braid.push(pinned(shapes.torus(0.019, 0.004, 5, 8).scale(1, 1.18, 1)));
+  add(pinned(shapes.sphere(0.017, 10, 6).scale(1, 1.22, 0.55)), M.stone, j.chest, 'cravat pin', false);
+  // Broad folded revers, piped on both edges. The tip of the notch turns over the shoulder into the collar.
+  for (const s of [-1, 1]) {
+    const lapel = [
+      [0.087, 0.002, 0.015], [0.115, 0.006, 0.05], [0.14, 0.018, 0.089], [0.169, 0.033, 0.125],
+      [0.186, 0.042, 0.147], [0.188, 0.044, 0.107], [0.199, 0.05, 0.14], [0.221, 0.062, 0.131],
+      [0.243, 0.073, 0.1], [0.254, 0.077, 0.09],
+    ];
+    const rows = lapel.map(([y, a, b]) => Array.from({ length: 7 }, (_, i) =>
+      chestAt(s * lerp(a, b, i / 6), y, 0.011 + 0.009 * Math.sin(Math.PI * i / 6))));
+    braid.push(cord(rows.map(r => r[0]), 0.003, false, 17));
+    braid.push(cord(rows.map(r => r[6]), 0.0025, false, 29));
+    facings.push(rowsSurface(s < 0 ? rows.map(r => r.reverse()) : rows, 1.7));
+    const welt = (u: number, dy: number) => chestAt(s * (0.083 + u * 0.101), 0.068 + u * 0.023 + dy, 0.011);
+    const pocket = [-0.013, -0.009, 0.006, 0.009].map(dy =>
+      Array.from({ length: 7 }, (_, i) => welt(i / 6, dy)));
+    braid.push(cord(pocket[3], 0.002, false, 8));
+    facings.push(rowsSurface(s < 0 ? pocket.map(r => r.reverse()) : pocket));
+  }
+  add(mergeGeometries(facings), M.trim, j.chest, 'lapels and pocket welts');
+  yield;
+  // A double watch chain from the button to the pocket, the drop of each link following his chest.
+  for (const drop of [0.036, 0.058]) {
+    const link = (t: number) => chestAt(0.144 * t, 0.083 + 0.003 * t - drop * Math.sin(t * Math.PI), 0.017);
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18;
+      const p = link(t), d = link(t + 0.002).sub(p);
+      braid.push(shapes.torus(0.0047, 0.00155, 4, 8).scale(1.32, 0.8, 1).rotateX(i % 2 ? 0.8 : -0.3)
+        .rotateZ(Math.atan2(d.y, d.x)).translate(p.x, p.y, p.z));
+    }
+  }
+  const button = shapes.sphere(0.011, 10, 6).scale(1, 1, 0.58);
+  for (const y of [0.083, 0.021]) {
+    const p = chestAt(0, y, 0.015);
+    braid.push(button.clone().translate(p.x, p.y, p.z));
+  }
+  add(mergeGeometries(braid), M.gold, j.chest, 'watch chain, braid and buttons', false);
+  // The lower fastenings span the overlap so the waist can twist independently of the chest.
+  const toggles: Geometry[] = [];
+  for (const y of [0.155, 0.081]) {
+    const tab = [-0.04, 0, 0.04].map(x => onFront(waistRows, x, y, 0.008));
+    toggles.push(cord(tab, 0.0035, false, 6));
+    for (const p of [tab[0], tab[2]]) toggles.push(button.clone().translate(p.x, p.y, p.z));
+  }
+  add(mergeGeometries(toggles), M.gold, j.spine, 'waist clasps', false);
   yield;
   // --- the belt: wide, stitched along both edges, a brass buckle with its tongue and a keeper; two pouches, a coin
   // purse and a ring of keys hung from it ---
   const BELT = -0.02;
+  const hem = [-0.117, -0.098].map(y => {
+    const { w, d, b } = front(waistRows, y);
+    return cord(ring(y, w + 0.003, d + 0.003, 0.009, b, 2.1).slice(0, -1), 0.0023, true, 56);
+  });
+  add(mergeGeometries(hem), M.gold, j.spine, 'hem braid', false);
   // Bind the leather and stitching to the same waist section, including the turned edges.
   const strap = (dy: number, lift: number) => {
     const { w, d, b } = front(waistRows, BELT + dy);
@@ -960,13 +1018,19 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
   for (const [shoulder, elbow, s] of [[j.shoulderL, j.elbowL, 1], [j.shoulderR, j.elbowR, -1]] as const) {
     const U = j.P.upperL;
     add(sleeve([[0.056, -U + 0.045], [0.072, -U + 0.066], [0.078, -U + 0.08], [0.074, -U + 0.093],
-      [0.082, -0.178], [0.084, -0.132], [0.081, -0.094], [0.087, -0.049], [0.089, -0.008],
-      [0.081, 0.033], [0.063, 0.058], [0.034, 0.074], [0, 0.079]], 0.069, 5 + s),
+      [0.082, -0.178], [0.084, -0.154], [0.076, -0.137], [0.081, -0.118], [0.079, -0.094],
+      [0.084, -0.049], [0.085, -0.008], [0.077, 0.026], [0.061, 0.047], [0.034, 0.058], [0, 0.061]], 0.084, 5 + s),
       M.shirt, shoulder, 'sleeve');
     add(sleeve([[0.036, -U + 0.025], [0.041, -U + 0.012], [0.053, -U + 0.01], [0.066, -U + 0.017],
       [0.07, -U + 0.028], [0.068, -U + 0.034], [0.074, -U + 0.042], [0.073, -U + 0.057],
       [0.062, -U + 0.069]], 0.04, 7 + s),
       M.shirt, shoulder, 'sleeve roll');
+    // A narrow garter holds the linen above each elbow. Both bands sit in the gathered part of the sleeve.
+    const garter = sleeve([[0.075, -0.158], [0.087, -0.153], [0.086, -0.148], [0.082, -0.134],
+      [0.085, -0.123], [0.078, -0.119]], 0.084, 5 + s);
+    add(garter, M.trim, shoulder, 'sleeve garter', false);
+    const edging = [-0.15, -0.126].map(y => sleeve([[0.087, y - 0.002], [0.088, y], [0.087, y + 0.002]], 0.084, 5 + s));
+    add(mergeGeometries(edging), M.gold, shoulder, 'garter braid', false);
     // (the elbow: the upper arm's end under the roll, a small round filling the bend's crease, and the point of the
     // elbow behind, the forearm's own bone, so it turns with the forearm. A ball the arm's width round the joint read as
     // a ball stuck on the arm, from play)
@@ -992,6 +1056,16 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
       forearm.computeVertexNormals();
     }
     add(forearm, M.arm, elbow, 'forearm');
+    if (s === -1) {
+      const wrap = sleeve([[0.03, fore + 0.031], [0.035, fore + 0.033], [0.036, fore + 0.05],
+        [0.038, fore + 0.054], [0.039, fore + 0.068], [0.034, fore + 0.071]], 0, 0);
+      add(wrap.scale(1, 1, 0.86), M.bootCuff, elbow, 'wrist wrap');
+      const studs = Array.from({ length: 10 }, (_, i) => {
+        const a = i * Math.PI / 5;
+        return shapes.sphere(0.003, 6, 4).translate(Math.sin(a) * 0.037, fore + 0.052, Math.cos(a) * 0.032);
+      });
+      add(mergeGeometries(studs), M.gold, elbow, 'wrist studs', false);
+    }
   }
 }
 
@@ -1006,7 +1080,7 @@ const EAR = { thick: 0.011, tilt: 0.22 };
  * rolled rim round the top and back, a bowl hollowed in its face, its top leaning back and its back edge standing out
  * a little from the head.
  */
-function seatEars(head: Head): void {
+function seatEars(head: Head, gold: Material): void {
   const ears: Mesh[] = [];
   (head.group.parent ?? head.group).traverse((o) => { if ((o as Mesh).isMesh && o.name === 'ear') ears.push(o as Mesh); });
   for (const ear of ears) {
@@ -1046,12 +1120,18 @@ function seatEars(head: Head): void {
       geo.computeVertexNormals();
     }
     ear.geometry = geo;
+    if (s === 1) {
+      const hoop = new Mesh(shapes.torus(0.011, 0.0022, 6, 18).rotateY(0.65), gold);
+      hoop.name = 'odo earring';
+      hoop.position.set(root + 0.005, cy - hy - 0.004, cz + 0.005);
+      head.group.add(hoop);
+    }
   }
 }
 
-/** His head dressed: a broad teal felt hat, its brim wide and turned up at one side, a saffron band and a yellow plume.
- *  All in the head's group, made in the face's frame (mm). */
-function dressHead(head: Head, hatFelt: Material, band: Material, feather: Material, buckleMat: Material): void {
+/** His hat in the face's frame (mm). */
+function* dressHead(head: Head, hatFelt: Material, band: Material, feather: Material,
+  gold: Material, stone: Material, thread: Material): Generator<void> {
   const G = head.group;
   const put = (geo: Geometry, mat: Material, name: string, cast = true) => {
     const m = new Mesh(inHead(geo), mat);
@@ -1077,41 +1157,56 @@ function dressHead(head: Head, hatFelt: Material, band: Material, feather: Mater
     }
   }
   put(crown, hatFelt, 'hat crown');
-  const brim = shapes.lathe([[90, BASE - 2], [140, BASE - 8], [190, BASE - 6], [206, BASE + 6], [208, BASE + 11]]
-    .map(([r, y]) => new Vec2(r, y)), 40);
-  brim.scale(1, 1, 1.12).translate(0, 0, CZ);
-  // (its brim tipped down a hair at the front over his eyes, up behind)
-  {
-    const p = brim.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), r = Math.hypot(x, p.getZ(i) - CZ);
-      p.setY(i, p.getY(i) - 0.06 * (p.getZ(i) - CZ) + 0.5 * Math.max(0, x) * smooth(clamp((r - 120) / 80, 0, 1)));
+  // The front lifts clear of his eyes and the left edge curls up to frame the stone. The braid follows the
+  // very same curve as the brim, even on the underside where his customers see it.
+  const brimAt = (a: number, r: number) => {
+    const t = clamp((r - 89) / 101, 0, 1), side = Math.sin(a), front = Math.cos(a);
+    const curl = (4 + 64 * Math.max(0, side) ** 3 - 8 * front) * t ** 3;
+    return V(r * side, BASE - 2 - 10 * Math.sin(t * Math.PI) + curl, CZ + 1.08 * r * front);
+  };
+  const circle = (r: number) => Array.from({ length: 57 }, (_, i) => brimAt(i * Math.PI / 28, r));
+  put(rowsSurface([89, 110, 135, 150, 165, 174, 182, 187, 190].map(circle), 0.0015), hatFelt, 'hat brim');
+  put(cord(circle(190).slice(0, -1), 3.6, true, 72), band, 'brim welt', false);
+  const trim = [cord(circle(187).slice(0, -1), 1.65, true, 72)];
+  const sash = (r: number, y: number) => Array.from({ length: 49 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return V(r * Math.sin(a), BASE + y + 3 * Math.sin(a + y * 0.12), CZ + 1.18 * r * Math.cos(a));
+  });
+  put(rowsSurface([[95, 0], [100, 5], [99, 12], [102, 17], [99, 22], [100, 31], [95, 33]]
+    .map(([r, y]) => sash(r, y)), 0.002), band, 'pleated hat silk');
+  for (const y of [5, 30]) trim.push(cord(sash(101, y).slice(0, -1), 1.7, true, 48));
+  const pin = V(70, BASE + 18, 73);
+  const atPin = (g: Geometry) => g.rotateY(0.73).translate(pin.x, pin.y, pin.z);
+  trim.push(atPin(shapes.torus(16, 3, 5, 12)));
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    trim.push(atPin(shapes.sphere(3.6, 6, 4).translate(19 * Math.sin(a), 19 * Math.cos(a), 1)));
+  }
+  put(atPin(shapes.sphere(13, 8, 5).scale(1, 1, 0.58).translate(0, 0, 3)), stone, 'turquoise hat pin');
+  put(mergeGeometries(trim), gold, 'hat braid and setting', false);
+  yield;
+  // Two swept plumes pinned together. Each vane tapers independently and breaks at a few barbs.
+  const shafts: Geometry[] = [];
+  for (const [i, material] of [feather, thread].entries()) {
+    const spine = new CatmullRom3([pin, V(108, 265, 42), V(150, 322 - i * 29, -5),
+      V(182 + i * 23, 352 - i * 42, -88), V(211 + i * 32, 329 - i * 57, -185 + i * 49)]);
+    const vanes: Geometry[] = [];
+    for (const side of [-1, 1]) {
+      const rows: Vec3[][] = [];
+      for (let k = 0; k <= 44; k++) {
+        const t = k / 44, centre = spine.getPointAt(t);
+        const across = new Vec3().crossVectors(spine.getTangentAt(t), V(0.3, 0.35, 1)).normalize();
+        const notch = (k + side * 2 + i) % 9 === 0 ? 0.48 : 1;
+        const w = side * (22 - 6 * i) * Math.sin(Math.PI * t) ** 0.67;
+        const edge = centre.clone().addScaledVector(across, w * notch).addScaledVector(spine.getTangentAt(t), Math.abs(w) * 0.75);
+        const ridge = centre.clone().lerp(edge, 0.56);
+        ridge.z += 3 * Math.sin(t * Math.PI);
+        rows.push(side === 1 ? [centre, ridge, edge] : [edge, ridge, centre]);
+      }
+      vanes.push(rowsSurface(rows));
     }
+    put(mergeGeometries(vanes), material, 'plume');
+    shafts.push(shapes.tube(spine, 24, 1.45, 5));
   }
-  put(brim, hatFelt, 'hat brim');
-  put(shapes.cylinder(97, 94, 22, 32, 1, true).scale(1, 1, 1.18).translate(0, BASE + 11, CZ), band, 'hat band');
-  // (the brim's edge bound in a cord of the felt, following its turn)
-  {
-    const edge: Vec3[] = [];
-    for (let k = 0; k < 64; k++) {
-      const a = (k / 64) * Math.PI * 2, x = 208 * Math.sin(a), z = 208 * 1.12 * Math.cos(a);
-      edge.push(V(x, BASE + 11 - 0.06 * z + 0.5 * Math.max(0, x), z + CZ));
-    }
-    put(cord(edge, 3, true, 128), hatFelt, 'hat brim binding', false);
-  }
-  // (a square brass buckle on the band, toward his left)
-  {
-    const a = 0.55, at = V(99 * Math.sin(a), BASE + 11, 99 * 1.18 * Math.cos(a) + CZ);
-    put(shapes.torus(10, 1.8, 4, 4).rotateZ(Math.PI / 4).rotateY(a).translate(at.x, at.y, at.z), buckleMat, 'hat buckle', false);
-  }
-  // --- the feather: tucked in the band at his left side, sweeping up and back ---
-  {
-    const rows: Vec3[][] = [];
-    const spine = new CatmullRom3([V(96, BASE + 14, CZ - 30), V(124, BASE + 70, CZ - 60), V(130, BASE + 140, CZ - 110), V(112, BASE + 190, CZ - 170)]);
-    for (let k = 0; k <= 16; k++) {
-      const s = k / 16, c = spine.getPointAt(s), w = 22 * Math.sin(Math.PI * Math.min(1, s * 1.15 + 0.05)) * (1 - 0.3 * s);
-      rows.push([c.clone().add(V(-0.3, 0.2, 1).multiplyScalar(w)), c.clone(), c.clone().add(V(0.3, -0.2, -1).multiplyScalar(w))]);
-    }
-    put(rowsSurface(rows), feather, 'hat feather');
-  }
+  put(mergeGeometries(shafts), gold, 'plume shafts', false);
 }

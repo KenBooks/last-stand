@@ -15,6 +15,7 @@ import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
 import { outsideOf } from '../../../src/data/houses';
 import { enterRoom } from '../../../src/game/rooms';
+import { portraitAlone, portraitMade, stepPortraits } from '../../../src/ui/guide/portraits';
 import { groundHeight } from '../../../src/world/ground';
 import type { Odo } from '../../../src/entities/models/merchant';
 import type { OdoTask } from '../../../src/entities/models/odoLife';
@@ -508,6 +509,12 @@ const HEARTS: Heart[] = [
     }, {
       label: 'odo-tailoring', sides: [SIDE, { ...BEHIND, below: true, name: 'low behind' }],
       framing: { joint: 'odo hips', distance: 1.45 }, notes: 'waistcoat, belt and breeches as he bends',
+    }, {
+      label: 'odo-counter', sides: [{ angle: 0, name: 'across the desk' }, FRONT, { angle: -0.7, name: 'from his right' }],
+      framing: { joint: 'odo neck', distance: 1.95 }, notes: 'how his hat, face and collar read together',
+    }, {
+      label: 'odo-profile', sides: [{ ...FRONT, below: true, name: 'under the brim' }, SIDE, { angle: -0.3, name: 'from his right' }],
+      framing: { joint: 'odo head', lift: 0.1, distance: 0.94 }, notes: 'his brow, cheeks and chin as he looks down',
     }],
   },
 ];
@@ -626,6 +633,23 @@ async function byTheDoor(lab: Lab): Promise<void> {
   }
   standInShop(BY_DOOR.x, BY_DOOR.z, Math.PI);
   await lab.step(2);
+}
+
+/** Compare the merchant and scholar under the same portrait lights, away from the shop's candles. */
+async function compareFolk(lab: Lab, moments: Pictured[], problems: string[]): Promise<void> {
+  const tiles: Pictured['tiles'] = [];
+  for (const id of ['odo', 'scholar'] as const) {
+    void portraitAlone(id);
+    for (let frame = 0; frame < 600 && !portraitMade(id); frame++) {
+      stepPortraits(false);
+      await lab.step(1);
+      await window.__labClock.realFrame();
+    }
+    const pic = portraitMade(id);
+    if (!pic) problems.push(`no card portrait for ${id}`);
+    else tiles.push({ view: id, png: pic.toDataURL(), width: pic.width, height: pic.height });
+  }
+  if (tiles.length) moments.push({ label: 'odo-portraits', tiles, notes: ['Odo and Brother Hollis on their cards'] });
 }
 
 /** Each task taken up in turn and pictured at its heart (`only`: those tasks alone). */
@@ -751,6 +775,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
     judge(seen, programs() - compiledBefore, lines, problems, options.tasks.includes('stock'));
     for (const kept of Object.values(seen.touched)) if (kept.worst && kept.depth > TOUCH_MOST) moments.push(kept.worst);
     if (seen.bodyAt && seen.body.depth > INTO.body) moments.push(seen.bodyAt);
+    if (options.tasks.includes('write')) await compareFolk(lab, moments, problems);
     return { text: lines.join('\n'), problems, moments };
   }
   await walkIn(lab, odo, lines, problems, moments);
@@ -775,6 +800,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   const slid = problems.some((line) => line.startsWith('a standing foot slid'));
   const report = { text: lines.join('\n'), problems, moments };
   const ledgerCaught = await atLedger(lab, odo, report, options.canary);
+  if (!options.canary) await compareFolk(lab, moments, problems);
   const touchCaught = (Object.keys(TOUCHED) as Touched[]).every((what) => seen.touched[what].depth > TOUCH_MOST);
   const headCaught = seen.tilt.depth > TILT_MOST && seen.pads.depth > PADS_OFF_MOST;
   const caught = slid && ledgerCaught && touchCaught && headCaught && stoopCaught(seen.posture);
