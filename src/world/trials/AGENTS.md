@@ -18,14 +18,13 @@ very tall, its edge guarded but the drop plain).
 - **One shape, read by all** (`shape.ts`): the island's reach round its middle (`islandReach`: lumps, chips and five
   crevices cut into its edge; at its front, where the way up comes down, it runs under the cavern's rock), the
   cavern's foot (`cavernReach`), the drop (`DROP`, 58 m to the water), the roof (`ROOF`, 46 m over the middle), and
-  the guard (`guardReach`). The cavern's walls, the floor's slabs, the rim's stones, the guard band and the lab's rim
-  walks all read it, so none can drift from another.
-- **The guard is the wall's, not a fence** (`guardReach`, the invisible band `buildCavern` returns as `guard`,
-  `wall.add(guard, true)` then `wall.seal()`): `GUARD_IN` (0.8 m) in from the rim, and over a crevice the nearest
-  rim over ±0.09 rad, so a crevice is kept off whole. Kept to the rim as drawn, his legs were thrown past their
-  ranges at a crevice's sharp notch and held on against it (`lab trials`' rim walks hold W till he stops,
-  `walkTillStopped`). He stops 1.25 m short of the rim at the nearest; with the wall let go he walks off it 3 ways
-  of 7 (the canary).
+  the guard (`bandReach`). Paving and props use `guardReach`, set back from nearby crevices for their footprints.
+- **The guard** follows the same 160 edges as the drawn lip, 22 cm in. The wall also allows for the hero's radius.
+  Using the paving's minimum over ±0.09 rad for collision left metres of walkable stone inaccessible at notches.
+  `lab trials` walks seven ways to the rim (nearest stop 0.66 m) and checks all nine shards at the doorway halfway
+  through the idle orbit. Keep that orbit local to the altar as the visitor leaves, separate from the scripted dance.
+- `cavern.ts`: use `shaleFaces` on the steep rock. A cylindrical map smeared fissures, and the roof projection
+  collapsed to lines on vertical shelves. The roof's radial offset and phase variation must vanish at its centre.
 - `cavern.ts`: the cavern's rock (walls to `WALLS_TO`, then the roof, lumps, ridges, ribs and ledges, its front
   never pushed in at the floor, the way up's mouth opened in it), every face its own (flat-shaded: smooth-shaded, the
   walls read as soft folds), in 16 slices round the island, each cut away as the eye stands outside it, and the roof
@@ -148,7 +147,7 @@ very tall, its edge guarded but the drop plain).
   even and light. Round 5
   (k11): ragged, bevelled edges, a worn paler middle, dirt, grit in the gaps, and a carved ring of curved slabs in
   two bands round the altar with a groove between (`RING`), the floor's slabs clipped off it.
-- `floorUnder.ts`: the island's floor as drawn (its skin and the flagstones, their triangles on a 0.5 m grid), and every loose piece set down onto it as it's laid (`setDown`, round 19, Kenneth: rocks "properly placed, on the floor or fused into the wall"): raised or lowered till no point of its foot stands over the floor, sunk 2 cm where it stood highest, and left out where a fifth of its foot stands over the drop or a crevice or the floor would swallow it; a piece a body is kept off (a boulder, the altar's large ones, the spires, the kerb) is kept whatever and set down alone. Laid at the floor's flat height, the rim's lip and the island's crevices left 6 pieces in the air and 16 out over the drop in the chamber, 38 and 33 in the Deep, up to 15.8 cm under a foot; now none (`lab trialrocks`, its canary a rock lifted 0.3 m and one pushed past the rim). No random number is drawn, so nothing placed after a piece moves.
+- `floorUnder.ts`: the island's floor as drawn (its skin and the flagstones, their triangles on a 0.5 m grid), and every loose piece set down onto it as it's laid (`setDown`, round 19, Kenneth: rocks "properly placed, on the floor or fused into the wall"): raised or lowered till no point of its foot stands over the floor, sunk 2 cm where it stood highest, and left out where a fifth of its foot stands over the drop or a crevice or the floor would swallow it; a piece a body is kept off (a boulder, the altar's large ones, the spires) is kept whatever and set down alone. Laid at the floor's flat height, the rim's lip and the island's crevices left 6 pieces in the air and 16 out over the drop in the chamber, 38 and 33 in the Deep, up to 15.8 cm under a foot; now none (`lab trialrocks`, its canary a rock lifted 0.3 m and one pushed past the rim). No random number is drawn, so nothing placed after a piece moves.
 - `ruins.ts`: the battle's remains on the island (part 2): six broken fluted columns round the stone at
   `TRIAL_ARENA.columnReach` (jagged tops, each an obstacle a hero hides behind from the Guardian's beam, which
   `propTopAt` stops), a fallen drum by each laid along the ring against its column (an obstacle too: lying out
@@ -249,15 +248,15 @@ very tall, its edge guarded but the drop plain).
   `trials-towers` pictures two bunches from back on the island, up 10 m (from 2 m past the rim the nearest filled
   the frame like the wall), and `trials-towers-eye` the same from the rim at a man's eyes.
 - **Lights: 10 point lights, 2 casting** (the shaft's key from 26 m up, and one over the stone), the rest the stone's
-  glow, four crystal clusters on the floor, both lanterns at the rim and the tunnel's bend lantern (orange, 20 strong
-  over 12 m, reaching the stair up at its end); the Deep, with no tunnel, lights the runes at the stone's foot in its
+  glow, four crystal clusters on the floor, both rim lanterns (strength 6) and the tunnel lamp
+  (5 over 12 m, offset into the passage to avoid washing out its wall). Gradient glass keeps the frames clear; the Deep, with no tunnel, lights the runes at the stone's foot in its
   place. Round 27 (Kenneth: "Why only 1 light? Make sure they all emit light"; and the stone "too bright"): the second
   rim lantern took the foot light's place, whose cyan blotched the altar's tiers, and the stone's glow went from 22 and
   20 to 8 and 6 (`GLOW_LIGHT`); the stair up's mist from 0.95 to 0.32 at its last veil, its steps half as pale
   (`MIST`, `misted`): it read as a white hole. `lab trialglow` reads both spots as the player sees them. The far
   lamps are emissive alone.
 - **The kerb** (round 15, 11: "more obvious where you can and where you cant go"): a ring of low dressed blocks
-  (`KERB` in houses/trials.ts, `dressedBlock`) along the guard, 0.3 m outside it, gaps at the crevices and a share
+  (`KERB` in houses/trials.ts, `dressedBlock`) 0.4 m in from the cliff lip, gaps at the crevices and a share
   missing, so the line he stops at is drawn on the floor.
 - **Costs** (`lab trials`' cost lines, the engine's frame at 1920 by 1080): through his eyes at the way in 56 draws,
   426k triangles; over his shoulder at the rim 69 draws, 555k triangles (round 15: the portal, the shaft, the kerb

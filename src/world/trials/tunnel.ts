@@ -805,7 +805,8 @@ export function buildTunnel(room: Node, M: { rock: LitMaterial; stone: LitMateri
   hung.position.set(0, -0.03, 0.41);
   holder.add(hung);
   hung.add(new Mesh(lamp.iron, M.iron), new Mesh(lamp.panes, M.panes));
-  const lanternAt = new Vec3(wx + (BEND.x - wx) / wallR * 0.41, hy - 0.4, wz + (BEND.z - wz) / wallR * 0.41);
+  // Cast the light into the passage. Centring the point source in the glass blew out the rock behind it.
+  const lanternAt = new Vec3(wx + (BEND.x - wx) / wallR * 0.79, hy - 0.4, wz + (BEND.z - wz) / wallR * 0.79);
   return { group, roof: roofNode, caps: capNode, bounds: tunnelBounds(), lanternAt, top: TUNNEL.rise + ARCH.high + 0.8 };
 }
 

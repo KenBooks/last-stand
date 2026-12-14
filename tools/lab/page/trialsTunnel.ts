@@ -19,6 +19,7 @@ import { insideOf } from '../../../src/data/houses';
 import { CLIMB, STONE } from '../../../src/data/houses/trials';
 import { guardReach, TUNNEL, UP_STAIR } from '../../../src/world/trials/shape';
 import { villageObject } from '../../../src/game/village';
+import { askTrick, SHARDS, trickNow } from '../../../src/world/trials/stone';
 import { PORTAL } from '../../../src/world/trials/portal';
 
 /** the frames a stand or a view settles for */
@@ -103,6 +104,27 @@ async function freeShot(lab: Lab, label: string, from: Vec3, to: Vec3, note: str
   setFreeCam(false);
   await lab.step(2);
   return shot;
+}
+
+/** Ask for the one idle trick that follows him, at the doorway, and read the actual meshes
+ *  halfway through it. The old trick centred the helix on the visitor even in the tunnel. */
+async function doorwayOrbit(lab: Lab, lines: string[], problems: string[], canary: boolean): Promise<void> {
+  await stand(lab, [0, TUNNEL.mouth + 0.6], Math.PI);
+  askTrick('orbit');
+  await lab.step(1);
+  await lab.until(() => trickNow?.trick === 'orbit' && trickNow.share >= 0.48, 900, 'no doorway orbit');
+  if (G.player.pos.z < TUNNEL.mouth) throw new Error('lab: the visitor left the doorway');
+  const group = G.arena.shownGroup();
+  const points = Array.from({ length: SHARDS }, (_, k) => {
+    const piece = group.getObjectByName(`shard ${k}`);
+    if (!piece?.visible) throw new Error(`lab: missing shard ${k}`);
+    return piece.getWorldPosition(new Vec3());
+  });
+  const reach = (offset: number): number =>
+    Math.max(...points.map((p) => Math.hypot(p.x - STONE.x, p.z - STONE.z + offset)));
+  lines.push(`doorway orbit: ${points.length} shards within ${reach(0).toFixed(2)} m of the altar`);
+  if (reach(0) > 4) problems.push('orbit chased the visitor to the doorway');
+  if (canary && reach(G.player.pos.z - STONE.z) <= 4) problems.push('missed the orbit translated to the visitor');
 }
 
 /** The way in pictured over his shoulder, as he walks it. */
@@ -298,6 +320,7 @@ export async function tunnelChecked(lab: Lab, moments: Pictured[], canary: boole
   lines.push(`the chamber's points: ${strays.length} meshes with one past ${FURTHEST} m`);
   problems.push(...strays);
   await viewAs(lab, 'third');
+  await doorwayOrbit(lab, lines, problems, canary);
   await wayInPictured(lab, moments);
   const walk = await stairsWalked(lab);
   const down = walk.endZ < TUNNEL.stairs[0] && Math.abs(walk.endY) < FEET_OFF;

@@ -48,13 +48,14 @@ export const BODY_SHORT = 0.45;
 /** the angles round the middle the tunnel's legs lie in (rad): the guard's band opened over them, the tunnel's own
  *  walls (`tunnelBounds`) keeping a body in it, out to the stair up's steps he climbs (at -0.345 the band met him 3
  *  steps up, x -7.6: Kenneth's round 17, "Allow to go up stairs a bit more") */
-const OPEN = { from: -0.39, to: 0.1, reach: 27 };
+const OPEN = { from: -0.4, to: 0.1, reach: 27 };
 /** the crevices cut into the island's edge: each its way (rad), its half width there (rad) and how far in it cuts (m) */
 let CREVICES: readonly (readonly [number, number, number])[] = [
   [1.95, 0.075, 4.6], [-2.35, 0.09, 5.2], [3.02, 0.06, 3.6], [-1.25, 0.05, 2.8], [1.05, 0.045, 2.4],
 ];
-/** how far in from the edge a body is kept (m): the drop stays plain beside him and he can't step off it */
-export const GUARD_IN = 0.8;
+/** Keep the paving and large props clear of the jagged lip. Only the collision band follows every notch. */
+const PAVING_IN = 0.8;
+const LIP = 0.22;
 /** the nearest the front's guard lets him come to the way up's face (m short of `FRONT_Z`) */
 const FRONT_KEEP = 0.35;
 
@@ -123,12 +124,11 @@ export function islandReach(a: number): number {
   return r * (1 - front) + ISLAND.front * front;
 }
 
-/** How far out a body may go the way `a` (m): short of the rim by `GUARD_IN`, and short of the way up's face. */
+/** Safe reach for the paving, rocks and lamps, whose footprints extend to either side of this bearing. */
 export function guardReach(a: number): number {
-  // (the rim's nearest over a little way either side: a crevice is kept off whole, its sides no sharp notch to walk into)
   let near = Infinity;
   for (let k = -3; k <= 3; k++) near = Math.min(near, islandReach(a + k * 0.03));
-  const rim = near - GUARD_IN, c = Math.cos(a);
+  const rim = near - PAVING_IN, c = Math.cos(a);
   return c > 0.05 ? Math.min(rim, (FRONT_Z - FRONT_KEEP) / c) : rim;
 }
 
@@ -136,7 +136,11 @@ export function guardReach(a: number): number {
  *  the tunnel's own walls bound the floor. */
 export function bandReach(a: number): number {
   const w = wrap(a);
-  return w > OPEN.from && w < OPEN.to ? OPEN.reach : guardReach(a);
+  if (w > OPEN.from && w < OPEN.to) return OPEN.reach;
+  // The wall already offsets by the body radius. A minimum over neighbouring angles
+  // blocked metres of solid floor on both sides of a narrow crevice.
+  const rim = islandReach(a) - LIP, c = Math.cos(a);
+  return c > 0.05 ? Math.min(rim, (FRONT_Z - FRONT_KEEP) / c) : rim;
 }
 
 /** The tunnel's floor's height at (x, z) (m): 0 at its mouth, its steps, then its upper floor; 0 off it. */

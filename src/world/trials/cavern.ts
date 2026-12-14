@@ -33,7 +33,7 @@ const SLICES = 16, AROUND = 160, WALL_ROWS = 68, ROOF_ROWS = 26;
 const WALL_AROUND = AROUND, CLIFF_AROUND = AROUND;
 /** the walls: their buttresses' depth (m), fissures' depth (m), strata's height and overhang (m), caves' depth (m) and
  *  the scree's reach out from their foot into the water (m) */
-const WALL = { buttress: 6, fissure: 5, strata: 4.2, overhang: 1.5, cave: 18, scree: 10 };
+const WALL = { buttress: 6, fissure: 2.25, strata: 4.2, overhang: 1.5, cave: 18, scree: 10 };
 /** the crystal veins in the walls, the roots hanging from the island's rim, and the natural columns in the water */
 const VEINS = 16, ROOTS = 80, TOWER_BUNCHES = 7;
 /** the towers' division (sides round, metres a row), how much paler their faces toward the island are and their
@@ -45,9 +45,9 @@ const TOWER_DETAIL = { sides: 16, row: 1.85, spill: 1.9, rim: 1.4, glow: 0x08131
 const TOWER_CROWN = { size: [3.4, 2.8], at: 0.956, face: [3, 2], faceSize: [2.1, 1.7], up: [0.3, 0.88], faceSpread: 0.5 } as const;
 /** the roof's layers: how tall each band of rock is (m), the share of a band its step takes, and how far a band's
  *  underside overhangs the one over it (m) */
-const LAYER = { tall: 3.4, step: 0.3, overhang: 2.2 };
+const LAYER = { tall: 3.4, step: 0.55, overhang: 0.65 };
 /** the roof's recesses: how much of it is hollowed (the noise's level past which it is, 0 to 1) and how deep (m) */
-const RECESS = { from: 0.56, deep: 34 };
+const RECESS = { from: 0.48, deep: 12 };
 /** the stalactites: how many clusters, and the share of them broken off */
 const DRIPS = { clusters: 46, broken: 0.22 };
 /** the rock masses hanging from the roof, and the crystal clusters among them */
@@ -120,20 +120,22 @@ function cavernAt(a: number, v: number, out: RockPoint): RockPoint {
     nx = Math.cos(up);
     ny = Math.sin(up);
     // (in layers: each band of rock held near level, then stepping up to the next, its underside overhanging)
-    const phase = valueNoise3(Math.sin(a) * 1.3, Math.cos(a) * 1.3, 4.1, 176) * 2.2;
+    const phase = valueNoise3(Math.sin(a) * nx * 1.3, Math.cos(a) * nx * 1.3, 4.1, 176) * 2.2;
     const q = (y - WALLS_TO) / LAYER.tall + phase, band = Math.floor(q), within = q - band;
     const stepped = band + ease(1 - LAYER.step, 1, within) - phase;
     // (eased in from the walls' top, so the roof meets them with no seam)
     const fromWalls = ease(0, 0.12, w);
     y = y * (1 - fromWalls) + (WALLS_TO + Math.max(0, stepped) * LAYER.tall) * fromWalls;
-    r += ease(1 - LAYER.step, 1, within) * LAYER.overhang * w;
+    // A continuous return under each shelf. A sawtooth radius folded a row back on itself.
+    r += Math.sin(within * TAU) * LAYER.overhang * nx * ny;
   }
   const x = Math.sin(a) * r, z = Math.cos(a) * r;
   const lump = valueNoise3(x * 0.055, y * 0.07, z * 0.055, 171) - 0.5;
   const ridge = valueNoise3(x * 0.16, y * 0.05, z * 0.16, 173) - 0.5;
   const chip = valueNoise3(x * 0.7, y * 0.7, z * 0.7, 172) - 0.5;
   // (ledges: the push held flat over bands of height, so the walls break in steps)
-  const ledge = Math.round((valueNoise3(x * 0.09, y * 0.11, z * 0.09, 174) - 0.5) * 3) * 1.6;
+  const bed = valueNoise3(x * 0.09, y * 0.11, z * 0.09, 174) * 3;
+  const ledge = (Math.floor(bed) + ease(0.25, 0.75, bed % 1) - 1.5) * 1.3;
   const front = frontOf(a), nearFloor = 1 - ease(10, 16, Math.abs(y - 3)), nearBody = 1 - ease(6, 12, Math.abs(y - 3));
   // (ribs and fissures running up the walls, sharp-edged, and a coarser chip: no smooth face anywhere)
   const rib = 1 - 2 * Math.abs(valueNoise3(x * 0.22, y * 0.025, z * 0.22, 179) - 0.5);
@@ -144,7 +146,7 @@ function cavernAt(a: number, v: number, out: RockPoint): RockPoint {
     // (the walls: buttresses standing in from the face, fissures running up into it, strata stepping in layers each
     // overhanging the one under, caves, and scree spreading from their foot into the water)
     const buttress = ease(0.55, 0.68, valueNoise3(Math.sin(a) * 7, y * 0.012, Math.cos(a) * 7, 181));
-    const fissure = Math.max(0, 1 - Math.abs(valueNoise3(x * 0.35, y * 0.018, z * 0.35, 182) - 0.5) * 14);
+    const fissure = 1 - ease(0, 0.16, Math.abs(valueNoise3(x * 0.14, y * 0.018, z * 0.14, 182) - 0.5));
     const layer = y / WALL.strata + valueNoise3(x * 0.03, 0.2, z * 0.03, 183) * 3;
     const strata = ease(0.72, 1, layer - Math.floor(layer));
     const cave = Math.max(0, valueNoise3(x * 0.05, y * 0.06, z * 0.05, 184) - 0.6) / 0.4;
@@ -157,9 +159,12 @@ function cavernAt(a: number, v: number, out: RockPoint): RockPoint {
     const sharp = 1 - 2 * Math.abs(valueNoise3(x * 0.07, y * 0.05, z * 0.07, 177) - 0.5);
     const hollow = Math.max(0, valueNoise3(x * 0.06, 0.7, z * 0.06, 178) - RECESS.from) / (1 - RECESS.from);
     const cleft = 1 - ease(OPENING.round * 0.9, OPENING.round * 2.4, Math.hypot(x - STONE.x, z - STONE.z));
-    push += roof * (5 * lump + 6 * sharp - 3 + RECESS.deep * hollow * hollow + (OPENING.rise + 4) * cleft);
+    // At the crown adjacent spokes are centimetres apart. Lose the wall-scale relief there
+    // and bring all spokes to the same height, keeping the light well open above the stone.
+    const relief = 4.5 * lump + 2.4 * (sharp - 0.5) + RECESS.deep * hollow * hollow;
+    push += roof * (relief - push * 0.62 + (OPENING.rise + 4) * cleft);
   }
-  push *= (1 - 0.75 * front * Math.max(nearBody, roof * 0.5)) * (1 - 0.85 * mouthNear(a, y));
+  push *= (1 - 0.75 * front * Math.max(nearBody, roof * 0.5 * nx)) * (1 - 0.85 * mouthNear(a, y));
   // (the front's rock stands back from the island where a body is: pushed out only)
   if (front > 0.01) push = push * (1 - front * nearFloor) + Math.max(0, push) * front * nearFloor;
   // (the Wardens' niches and the fall's chute cut into it, `walls.ts`)
@@ -224,7 +229,7 @@ export function byFacing(g: Geometry, keep: (y: number) => number = () => 1): Ge
  *  round the middle rising faces in to it, and one running down or out from it faces up and out (the island's floor,
  *  its cliffs). */
 function grid(cols: number, rows: number, point: (u: number, v: number, at: Vec3) => number,
-  shade: (p: Vec3, pushed: number, out: Float32Array, i: number) => void, uvAt: (u: number, p: Vec3) => [number, number]): Geometry {
+  shade: (p: Vec3, pushed: number, out: Float32Array, i: number) => void, uvAt?: (u: number, p: Vec3) => [number, number]): Geometry {
   const pos = new Float32Array((cols + 1) * (rows + 1) * 3), uv = new Float32Array((cols + 1) * (rows + 1) * 2);
   const colour = new Float32Array(pos.length), p = new Vec3(), index: number[] = [];
   for (let j = 0; j <= rows; j++) {
@@ -232,7 +237,7 @@ function grid(cols: number, rows: number, point: (u: number, v: number, at: Vec3
       const k = j * (cols + 1) + i, pushed = point(i / cols, j / rows, p);
       shade(p, pushed, colour, k);
       pos.set([p.x, p.y, p.z], k * 3);
-      uv.set(uvAt(i / cols, p), k * 2);
+      if (uvAt) uv.set(uvAt(i / cols, p), k * 2);
     }
   }
   const row = cols + 1;
@@ -290,6 +295,16 @@ export function faceted(g: Geometry): Geometry {
   return flat;
 }
 
+/** Project the shale on each exposed face at a fixed scale. Cylindrical wall UVs stretch
+ *  down the sides of fissures, and a top projection collapses on vertical roof steps. */
+function shaleFaces(grid: Geometry, tile: number): Geometry {
+  const g = faceted(grid);
+  boxUVs(g);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
+  return g;
+}
+
 /** The island's rock: a skin of it under the floor out to its broken rim, a lip rising there, then the cliffs dropping
  *  to the water, leaning in under it, broken in ledges, and spreading out in scree at their foot. */
 function islandPoint(a: number, depth: number, out: Vec3): number {
@@ -312,9 +327,9 @@ function islandPoint(a: number, depth: number, out: Vec3): number {
   // (crags running down it, sharp-edged; cracks cut into it; each band of its strata jutting out at its top, a ledge
   // over the band under it)
   const crag = 1 - 2 * Math.abs(valueNoise3(x * 0.45, y * 0.035, z * 0.45, 219) - 0.5);
-  const crack = Math.max(0, 1 - Math.abs(valueNoise3(x * 0.9, y * 0.03, z * 0.9, 220) - 0.5) * 12);
+  const crack = 1 - ease(0, 0.17, Math.abs(valueNoise3(x * 0.36, y * 0.03, z * 0.36, 220) - 0.5));
   const layer = -y / 3.2 + valueNoise3(x * 0.1, 0.3, z * 0.1, 221) * 2, jut = ease(0.7, 1, layer - Math.floor(layer));
-  let push = (4 * lump + 2.4 * crag - 2.6 * crack + 0.8 * chip + 1.4 * jut + ledge) * ease(0, 1.5, -y);
+  let push = (3 * lump + 1.4 * crag - 1.15 * crack + 0.5 * chip + 0.85 * jut + ledge * 0.6) * ease(0, 1.5, -y);
   // (never jutting far out just under the rim, where it would hide the drop from the island)
   push = Math.min(push, 0.5 + 0.12 * -y);
   const r = rim * lean + push;
@@ -609,17 +624,14 @@ export function buildCavern(group: Node, updaters: Updater[],
   top.receiveShadow = true;
   top.name = 'island';
   group.add(top);
-  // Even the first cliff row needs the cylindrical wrap. Switching from floor coordinates
-  // within a quad smears one row of the texture down the lip of the island.
   const cliffFaces = grid(CLIFF_AROUND, CLIFF_ROWS, (u, v, at) => islandPoint(u * TAU, v, at),
-    islandShade, (u, p) => [u * 12, p.y / 8]);
-  const cliffs = new Mesh(byFacing(faceted(cliffFaces)), M.rock);
+    islandShade);
+  const cliffs = new Mesh(byFacing(shaleFaces(cliffFaces, 6)), M.rock);
   cliffs.receiveShadow = true;
   cliffs.name = 'cliffs';
   group.add(cliffs);
   // --- the cavern's walls: its slices round the middle ---
   const slices: Cavern['slices'] = [], sliceRock: Geometry[] = [], at: RockPoint = { p: new Vec3(), pushed: 0 };
-  const cavernUV = (a: number) => (u: number, p: Vec3): [number, number] => [(a / TAU + u / SLICES) * 24, p.y / 9];
   const turnOf = (e: Vec3): number => Math.atan2(e.x, e.z);
   const wallShare = 0.72;
   for (let s = 0; s < SLICES; s++) {
@@ -629,11 +641,11 @@ export function buildCavern(group: Node, updaters: Updater[],
     group.add(slice);
     // (their facing let go over their top 12 m, as the roof has none: Kenneth's round 16, "texture transition from
     // ceiling to wall is too sudden")
-    const g = holed(byFacing(faceted(grid(WALL_AROUND / SLICES, WALL_ROWS, (u, v, p) => {
+    const g = holed(byFacing(shaleFaces(grid(WALL_AROUND / SLICES, WALL_ROWS, (u, v, p) => {
       cavernAt(a0 + u * TAU / SLICES, v * wallShare, at);
       p.copy(at.p);
       return at.pushed;
-    }, cavernShade, cavernUV(a0))), (y) => 1 - ease(WALLS_TO - 12, WALLS_TO, y)));
+    }, cavernShade), 7), (y) => 1 - ease(WALLS_TO - 12, WALLS_TO, y)));
     const mesh = new Mesh(g, M.rock);
     mesh.receiveShadow = true;
     slice.add(mesh);
@@ -658,11 +670,11 @@ export function buildCavern(group: Node, updaters: Updater[],
   const ceiling = new Node();
   ceiling.name = 'ceiling';
   group.add(ceiling);
-  const roof = new Mesh(faceted(grid(AROUND, ROOF_ROWS, (u, v, p) => {
+  const roof = new Mesh(shaleFaces(grid(AROUND, ROOF_ROWS, (u, v, p) => {
     cavernAt(u * TAU - Math.PI, wallShare + v * (1 - wallShare), at);
     p.copy(at.p);
     return at.pushed;
-  }, cavernShade, (_u, p) => [p.x / 4, p.z / 4])), M.rock);
+  }, cavernShade), 6), M.rock);
   roof.name = 'roof';
   ceiling.add(roof);
   /** the roof's height over (x, z) (m): its rock where it's that far out the way it lies */
@@ -972,7 +984,8 @@ export function buildCavern(group: Node, updaters: Updater[],
   // (the way up is the tunnel's, world/trials/tunnel.ts)
   // --- the guard round the edge: a band a body is kept inside of, never shown (never in the scene) ---
   const guard = new Node();
-  const band = new Mesh(grid(AROUND * 8, 1, (u, v, p) => {
+  // One segment per drawn cliff edge, including the chord across each crevice.
+  const band = new Mesh(grid(CLIFF_AROUND, 1, (u, v, p) => {
     const a = u * TAU, r = bandReach(a);
     p.set(Math.sin(a) * r, v * 2.6, Math.cos(a) * r);
     return 0;

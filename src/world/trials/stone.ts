@@ -21,7 +21,7 @@ import { stoneSounds } from '../../core/sounds/stone';
 import { altar, ALTAR_ROUND, SUNK } from './altar';
 import { stoneVortex } from './stoneVortex';
 import { keepApart } from '../rooms';
-import { OPENING, ROOF } from './shape';
+import { ease, OPENING, ROOF } from './shape';
 import { tunable } from '../../core/tuning';
 
 /** the altar's height (m) and how far round it reaches at its foot (world/trials/altar.ts) */
@@ -607,7 +607,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   let glow = 0, stirred = 0, turned = 0, ringTurn = 0, shardTurn = 0, whirlSpeed = 0, near = false;
   let trick: { trick: Trick; at: number } | null = null, nextTrick = rand(...TRICK.every);
   touchedAt = -Infinity;
-  const towardHim = new Vec3(), spot = new Vec3();
+  const towardHim = new Vec3(), orbitCentre = new Vec3(), spot = new Vec3();
   updaters.push((dt, t) => {
     // (the Deep's altar and shaft are awake as built: the chamber's waking is the chamber's own)
     const wake = afloat ? STONE_WAKE : WOKEN;
@@ -646,6 +646,10 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     const trickWeight = trick ? Math.sin(Math.PI * playing) ** 2 : 0;
     // (his chest, in the stone's frame: what greets him and what circles him reach for)
     if (p) towardHim.set(p.x - STONE.x, 1.3, p.z - STONE.z);
+    // Only circle a visitor beside the altar. Ease the centre home even if he runs away mid-orbit.
+    // The scripted waking dance still follows him through its own choreography.
+    const follow = p ? 1 - ease(4, STIR.near, d) : 0;
+    orbitCentre.set(towardHim.x * follow, 1.3, towardHim.z * follow);
     const dancing = wake.dance >= 0 && wake.dance < DANCE.home;
     const veins = wake.veins, lifted = wake.afloat, risen = lifted * lifted * (3 - 2 * lifted);
     // (its black hole: grown out of it as it opens, the disc spun faster the wider it is, its veins let go)
@@ -715,7 +719,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
       s.piece.rotation.set(t * s.spin + s.turned.x, t * s.spin * 0.7 + s.phase + s.turned.y, 0.3 + s.turned.z);
       // (a trick: each shard drawn to its place in it and back, `trickWeight` of the way)
       if (trick && trickWeight > 0) {
-        trickSpot(trick.trick, k, t, playing, towardHim, spot);
+        trickSpot(trick.trick, k, t, playing, trick.trick === 'orbit' ? orbitCentre : towardHim, spot);
         s.piece.position.lerp(spot, trickWeight);
         if (trick.trick !== 'ring' && trick.trick !== 'greet') {
           if (SHARD_SPIN.old) s.piece.rotation.x += trickWeight * t * 3;

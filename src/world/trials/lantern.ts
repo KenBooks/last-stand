@@ -4,9 +4,22 @@
 // lights were plain glowing boxes, "random orange lights in distance..?" with nothing holding them. Built in its own
 // frame, its ring's top at 0 and hanging down from it, as two geometries: its iron and its glowing panes; a bracket to
 // hang one from a wall, or an arm off a post, is `bracket`.
+import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { Geometry } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
+
+/** Amber horn, brightest over the flame and shaded where it meets the cage. */
+export function lanternGlass(): ReturnType<typeof textureFromCanvas> {
+  const canvas = canvasOf(32, 32), ctx = ctx2d(canvas);
+  const glow = ctx.createRadialGradient(16, 18, 2, 16, 18, 22);
+  glow.addColorStop(0, '#fff1b5');
+  glow.addColorStop(0.45, '#ffbe67');
+  glow.addColorStop(1, '#9b4820');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 32, 32);
+  return textureFromCanvas(canvas);
+}
 
 /** the lantern's sizes (m): its cage's width and height, the hood's height, the ring's radius, a post's and a bar's
  *  thickness */

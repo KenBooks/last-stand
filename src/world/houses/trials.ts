@@ -15,7 +15,6 @@ import { type RoomId } from '../../data/houses';
 import { STONE } from '../../data/houses/trials';
 import { CHAMBER, RIM_CRYSTALS, RIM_ORDER } from '../../data/sunkenTrials';
 import { granite, limestone, pbrMaterialMaps, shale } from '../../core/textures';
-import { nearGlow } from '../../core/materials';
 import { particles, col } from '../../fx/particles';
 import { mulberry, rand, TAU } from '../../util';
 import { chamberNow, CHAMBER_WAKE, lookChamber, readyWake } from '../trials/chamberWake';
@@ -31,7 +30,7 @@ import { keepApart, mergeRoom, type Room } from '../rooms';
 import { buildCavern } from '../trials/cavern';
 import { crystalCluster, crystalMaterial, crystalTip, growingFrom, growsOn, type Blocked, type CrystalParts }
   from '../trials/crystals';
-import { bracket, lantern } from '../trials/lantern';
+import { bracket, lantern, lanternGlass } from '../trials/lantern';
 import { dressedBlock } from '../trials/dressed';
 import { buildPortal } from '../trials/portal';
 import { buildTunnel, eyeInTunnel, inTunnel } from '../trials/tunnel';
@@ -61,13 +60,14 @@ export const ROCKS_LAID: Partial<Record<RoomId, {
 
 /** the top view's zoom held in the tunnel: close, the passage filling the view */
 const TUNNEL_ZOOM = { least: 0.6, most: 0.8 } as const;
-/** the kerb round the floor's edge: how far out past the guard (m), a block's length, height and depth (m), and the
+/** the kerb round the floor's edge: how far in from the lip (m), a block's length, height and depth (m), and the
  *  share missing (the reach it's laid at is the island's, `IslandOpts.kerbAt`) */
-const KERB = { out: 0.3, long: 1.1, high: 0.32, deep: 0.42, missing: 0.1, spacing: 0.27 } as const;
+const KERB = { inset: 0.4, long: 1.1, high: 0.32, deep: 0.42, missing: 0.1, spacing: 0.27 } as const;
 /** the frame's light while the chamber sleeps and no cutscene plays (`liftScene`: round 22, "darker while dormant") */
 const DORMANT_LIGHT = 0.7;
 /** the tunnel's bend lantern's light: its strength and reach (m) */
-const TUNNEL_LANTERN = { strength: 20, reach: 12 } as const;
+const TUNNEL_LANTERN = { strength: 5, reach: 12 } as const;
+const RIM_LIGHT = 6;
 /** the chamber as the eye over the tunnel sees it (`TUNNEL_SPACES`): opened out from where the mouth first lies before
  *  him down the steps (z, their head) to past their middle, eased to what's wanted at this share a second */
 const REVEAL = { from: TUNNEL.stairs[1] - 0.1, to: TUNNEL.stairs[0] + 1.4, rate: 1.6 } as const;
@@ -318,7 +318,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     stones: new LitMaterial({ ...pbrMaterialMaps(shale(), 0.62, 0.86), color: new Color(0xffffff).multiplyScalar(1.65),
       vertexColors: true, roughness: 0.78 }),
     iron: new LitMaterial({ color: 0x2b2826, roughness: 0.78, metalness: 0.45 }),
-    panes: nearGlow(new UnlitMaterial({ color: new Color(0xffb35a).multiplyScalar(2.2) })),
+    panes: new UnlitMaterial({ map: lanternGlass(), color: new Color(0xffffff).multiplyScalar(1.12) }),
   };
   // --- the cavern, the island and the drop ---
   const cavern = buildCavern(group, updaters, M);
@@ -386,13 +386,17 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   // (a mesh of its own, the boulders' material: it settles as the chamber wakes, round 21)
   const kerbs: Geometry[] = [];
   for (let a = 0; a < TAU; a += KERB.long / o.kerbAt) {
-    const r = guardReach(a) + KERB.out, x = Math.sin(a) * r, z = Math.cos(a) * r;
-    if (frontOf(a) > 0.3 || islandReach(a) < r + KERB.deep || kerbRng() < KERB.missing) continue;
+    const r = islandReach(a) - KERB.inset, x = Math.sin(a) * r, z = Math.cos(a) * r;
+    if (frontOf(a) > 0.3 || kerbRng() < KERB.missing) continue;
+    // Leave a gap where a full block would bridge a notch.
+    const half = KERB.long / (2 * r);
+    if (Math.min(islandReach(a - half), islandReach(a + half)) < r + KERB.deep / 2) continue;
     const broken = kerbRng() < 0.2, long = (KERB.long - 0.03) * (broken ? 0.45 + kerbRng() * 0.3 : 1);
     const high = KERB.high * (0.85 + kerbRng() * 0.3), tip = broken ? (kerbRng() - 0.5) * 0.3 : (kerbRng() - 0.5) * 0.04;
-    kerbs.push(onFloor(dressedBlock(5720 + Math.round(a * 100), long, high, KERB.deep, 0.85, 0.8 + kerbRng() * 0.2,
+    const kerb = onFloor(dressedBlock(5720 + Math.round(a * 100), long, high, KERB.deep, 0.85, 0.8 + kerbRng() * 0.2,
       undefined, undefined, KERB.spacing)
-      .rotateZ(tip).rotateY(a + Math.PI / 2).translate(x, high / 2, z), true) as Geometry);
+      .rotateZ(tip).rotateY(a + Math.PI / 2).translate(x, high / 2, z));
+    if (kerb) kerbs.push(kerb);
   }
   // --- rock on the island: stalagmites and fallen boulders, clear of the stone and the way in, and of the Trial's
   // floor (`fightFloor`: among its columns, drums and shrines, a rock left pockets narrower than a guardian, which
@@ -492,7 +496,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
         new Vec3(Math.sin(b) * rr, -0.05, Math.cos(b) * rr), new Vec3((rng() - 0.5) * 0.5, 1, (rng() - 0.5) * 0.5).normalize(), rng() * TAU),
         1, undefined, amongRocks);
     }
-    obstacles.push({ x, z, r: 0.8, h: 1.6 });
+    if (grown.shafts.length > first) obstacles.push({ x, z, r: 0.8, h: 1.6 });
     const l = new PointLight(CHAMBER.vein, 14, 10, 2);
     l.position.set(x * 0.94, 1.1, z * 0.94);
     group.add(l);
@@ -530,18 +534,17 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     hung.position.set(0, 2.42, 0.57);
     stand.add(hung);
     hung.add(new Mesh(lamp.iron, M.iron), new Mesh(lamp.panes, M.panes));
-    obstacles.push({ x, z, r: 0.3, h: 2.7 });
-    const l = new PointLight(0xffa850, 16, 11, 2);
+    obstacles.push({ x, z, r: 0.12, h: 2.7 });
+    const l = new PointLight(0xffb469, RIM_LIGHT, 11, 2);
     l.name = `rim lantern ${n}`;
     l.position.set(x - Math.sin(a) * 0.57, 2.05, z - Math.cos(a) * 0.57);
     group.add(l);
     rimLamps.push(l);
   }
   // (the tunnel's lantern, lit: the way in warm against the cold rock)
-  // (round 8: reaching the rockfall 5 m past it, so the heap's broken faces catch it: at 9 m it was spent short of it)
   let tunnelLamp: PointLight | null = null;
   if (tunnel) {
-    tunnelLamp = new PointLight(0xffa850, TUNNEL_LANTERN.strength, TUNNEL_LANTERN.reach, 2);
+    tunnelLamp = new PointLight(0xffb469, TUNNEL_LANTERN.strength, TUNNEL_LANTERN.reach, 2);
     tunnelLamp.name = 'tunnel lantern light';
     tunnelLamp.position.copy(tunnel.lanternAt);
     group.add(tunnelLamp);
@@ -599,7 +602,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     RIM_ORDER.forEach((index, i) => {
       lights[index].intensity = (7 + 4 * (index % 2 ? 1 - slow : slow)) * ease(0, 0.4, progress - i * 0.2);
     });
-    if (woken) for (const lamp of rimLamps) lamp.intensity = 16 * woken.lantern;
+    if (woken) for (const lamp of rimLamps) lamp.intensity = RIM_LIGHT * woken.lantern;
     // A few grains catching the light above the cuts, from the existing glow pool.
     if (lit > 0.5 && tips.length) {
       glints += dt * 4;
