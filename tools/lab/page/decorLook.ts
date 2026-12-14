@@ -29,6 +29,24 @@ async function checkView(lab: Lab, found: Findings, canary: boolean): Promise<vo
   found.problems.push(...result.problems);
 }
 
+/** Sample the rendered lens, including the old single-frame jump as a canary. */
+async function glide(lab: Lab, found: Findings, input: string): Promise<number> {
+  const start = G.camera.fov;
+  await lab.step(4);
+  const early = G.camera.fov;
+  await lab.step(6);
+  const middle = G.camera.fov;
+  await lab.step(24);
+  const end = G.camera.fov;
+  const first = (early - start) / (end - start);
+  const second = (middle - start) / (end - start);
+  if (!(first > 0 && first < 0.75 && second > first && second < 1)) {
+    found.problems.push(`${input} zoom skipped its glide`);
+  }
+  found.lines.push(`${input} lens ${[start, early, middle, end].map(v => v.toFixed(2)).join(' → ')}`);
+  return end;
+}
+
 /** Check the lens and the actual piece with browser input. A pinch must not turn the piece. */
 async function inspectControls(lab: Lab, found: Findings, touch: boolean): Promise<void> {
   const piece = shopDecor()!.holderAt(1).children.find(child => child.userData.curio)!;
@@ -55,21 +73,28 @@ async function inspectControls(lab: Lab, found: Findings, touch: boolean): Promi
     await lab.touchUp(1);
     await lab.touchUp();
   } else await lab.wheel(at, -120);
-  await lab.step(4);
-  if (G.camera.fov >= fov || piece.rotation.y !== turned) found.problems.push(`${mode} zoom failed or turned the piece`);
-  const near = G.camera.fov;
+  const near = await glide(lab, found, touch ? 'pinch' : 'wheel in');
+  if (near >= fov || piece.rotation.y !== turned) found.problems.push(`${mode} zoom failed or turned the piece`);
   if (touch) {
     const out = boxOf(document.querySelector('.dl-out')!);
     await lab.tap({ x: out.left + out.width / 2, y: out.top + out.height / 2 });
   } else await lab.wheel(at, 120);
-  await lab.step(4);
-  if (G.camera.fov <= near) found.problems.push(`${mode} zoom out failed`);
-  found.lines.push(`${mode} turn ${(turned - angle).toFixed(2)} rad, lens ${fov.toFixed(1)} → ${near.toFixed(1)}`
-    + ` → ${G.camera.fov.toFixed(1)}`);
+  const far = await glide(lab, found, touch ? 'button' : 'wheel out');
+  if (far <= near) found.problems.push(`${mode} zoom out failed`);
 }
 
 /** Inspect at the east stand, then leave by Back and Escape. Neither should send the hero to the counter. */
 export async function inspectStand(lab: Lab, found: Findings, canary: boolean): Promise<void> {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  await lab.reduceMotion(canary);
+  try {
+    await inspectWithMotion(lab, found, canary);
+  } finally {
+    await lab.reduceMotion(reduced);
+  }
+}
+
+async function inspectWithMotion(lab: Lab, found: Findings, canary: boolean): Promise<void> {
   const stand = villageObject('shopDecor1')!;
   await standAt(lab, stand.stand[0], stand.stand[1], Math.PI, 'top');
   const before = G.player.pos.clone();
@@ -98,9 +123,19 @@ export async function inspectStand(lab: Lab, found: Findings, canary: boolean): 
     await checkView(lab, found, canary);
   }
   await inspectControls(lab, found, true);
+  // Three quarter turns in all. The short way home is another quarter turn in the same direction.
+  await lab.touchDown({ x: 90, y: 200 });
+  await lab.touchMove({ x: 210, y: 200 });
+  await lab.touchUp();
+  const beforeBack = piece.rotation.y;
   const back = boxOf(document.querySelector('.dl-back')!);
   await lab.tap({ x: back.left + back.width / 2, y: back.top + back.height / 2 });
   await lab.step(SETTLE);
+  const delta = piece.rotation.y - beforeBack;
+  const travel = Math.atan2(Math.sin(delta), Math.cos(delta));
+  if (!(travel > 0.05 && travel < 1.5)) found.problems.push('curio skipped its short turn back');
+  found.lines.push(`Back turned ${travel.toFixed(2)} rad in ${SETTLE} frames`);
+  await lab.step(24);
   const left = (): boolean => !cameraStaged() && G.player.obj.visible && !talkOpen() && !G.player.walkTo
     && before.distanceTo(G.player.pos) < 0.01;
   if (!left()) found.problems.push('Back did not return to the stand');
@@ -110,7 +145,12 @@ export async function inspectStand(lab: Lab, found: Findings, canary: boolean): 
   goUse(stand);
   await lab.step(SETTLE);
   if (!cameraStaged()) found.problems.push('the close-up did not reopen');
+  await lab.step(8, () => ({ keys: ['r'] }));
+  const beforeEscape = piece.rotation.y;
   await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(SETTLE);
+  if (!(piece.rotation.y > original && piece.rotation.y < beforeEscape)) found.problems.push('Escape skipped the turn');
+  await lab.step(24);
+  if (piece.rotation.y !== original) found.problems.push('Escape left the piece turned');
   if (!left()) found.problems.push('Escape did not return to the stand');
 }

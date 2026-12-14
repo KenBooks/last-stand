@@ -464,6 +464,8 @@ function shopSpotsPictured(lab: Lab, f: Findings): void {
 function shopCanaries(f: Findings): Record<string, boolean> {
   return {
     'a curio behind its card': f.problems.some((p) => p.includes('curio outside the free view')),
+    'a sudden zoom': f.problems.some((p) => p.includes('zoom skipped its glide')),
+    'a sudden return': f.problems.some((p) => p.includes('curio skipped its short turn back')),
     'a buying place inside an obstacle': f.problems.some((p) => p.includes('inside an obstacle')),
     'the day\'s stock frozen': f.problems.some((p) => p.includes('showed only')),
     ...walkCanaries(f),

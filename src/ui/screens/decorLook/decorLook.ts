@@ -9,8 +9,11 @@ import { askAbout } from '../../../game/decorShop';
 import { closedFrom, goUse, villageObject } from '../../../game/village';
 import { villageUse } from '../../../game/villageUses';
 import { G } from '../../../state';
+import { clamp, smooth } from '../../../util';
 import { shopDecor } from '../../../world/shopDecor';
+import { CameraAxis } from '../../cameraAxis';
 import { dialog } from '../../dialogs';
+import { reducedMotion } from '../../kit/motion';
 import { openPanels } from '../../menus';
 import { screen } from '../../screenKit';
 import { showVillageCard } from '../../villageCard';
@@ -19,18 +22,22 @@ import { bindInspection } from './decorLookInput';
 import { cardSpace, drawDecorLook } from './decorLookSheet';
 
 const $ = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
-const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RETURN_TIME = 0.5;
 
 interface Inspection {
   from: VillageObject; spot: number; id: DecorId; piece: Node;
-  centre: Vec3; size: Vec3; original: number; zoom: number; unbind: () => void;
+  centre: Vec3; size: Vec3; original: number; unbind: () => void;
+  logZoom: CameraAxis; zooming: boolean; arrival?: { pos: Vec3; fov: number };
   visible: boolean; idle: boolean;
 }
 let looking: Inspection | null = null;
+const returning = new Map<Node, { original: number; size: Vec3; offset: number; elapsed: number }>();
 
 /** Aim down into open boxes and across taller pieces. Keep clear of the camera's 30 cm near plane even
  *  for jewellery by narrowing the lens, then turn toward the card to centre the piece in the space left. */
-function frame({ piece, centre, size, zoom }: Inspection, cut = false): void {
+function frame(view: Inspection, cut = false): void {
+  const { piece, centre, size } = view;
+  const zoom = Math.exp(view.logZoom.value);
   const breadth = Math.max(size.x, size.z);
   const span = Math.max(breadth, size.y);
   const distance = 0.5 + span;
@@ -43,34 +50,61 @@ function frame({ piece, centre, size, zoom }: Inspection, cut = false): void {
   const up = new Vec3().crossVectors(back, right);
   const look = centre.clone().addScaledVector(right, half * aspect * side).addScaledVector(up, -half * foot);
   const fov = 360 / Math.PI * Math.atan(half / distance);
-  stageCamera({ pos, look, fov, ease: 0.8, leave: 0.65 }, cut || reduced());
+  view.arrival = cut || reducedMotion() ? undefined : { pos, fov };
+  stageCamera({ pos, look, fov, ease: 0.8, leave: 0.65 }, !view.arrival);
 }
 
 function zoomBy(factor: number): void {
   if (!looking) return;
-  const next = Math.max(0.65, Math.min(1.6, looking.zoom * factor));
-  if (next === looking.zoom) return;
-  looking.zoom = next;
-  frame(looking, true);
+  const lens = looking.logZoom;
+  lens.goal = clamp(lens.goal + Math.log(factor), Math.log(0.65), Math.log(1.6));
+  looking.zooming = true;
+}
+
+/** Accumulate input during the opening flight. Then ease the scale and the off-centre aim together. */
+function stepZoom(view: Inspection): void {
+  if (!view.zooming) return;
+  const { arrival } = view;
+  if (arrival && !reducedMotion() && (G.camera.position.distanceToSquared(arrival.pos) > 1e-10
+    || Math.abs(G.camera.fov - arrival.fov) > 0.001)) return;
+  view.zooming = view.logZoom.step(reducedMotion() ? 1 : G.dt, 22);
+  frame(view, true);
+}
+
+function orient(piece: Node, angle: number): void {
+  piece.rotation.y = angle;
+  piece.updateMatrixWorld(true);
 }
 
 function turnBy(radians: number): void {
   if (!looking) return;
   const { piece } = looking;
-  piece.rotation.y += radians;
-  piece.updateMatrixWorld(true);
+  orient(piece, piece.rotation.y + radians);
+}
+
+/** The stand keeps turning after the card closes. A sale or restock can remove its piece mid-turn. */
+function stepReturns(): void {
+  for (const [piece, turn] of returning) {
+    turn.elapsed += G.dt;
+    const t = reducedMotion() ? 1 : Math.min(1, turn.elapsed / RETURN_TIME);
+    if (piece.parent) orient(piece, turn.original + turn.offset * (1 - smooth(t)));
+    if (t === 1 || !piece.parent) returning.delete(piece);
+  }
 }
 
 function close(): void {
   if (!looking) return;
-  const { from, visible, idle, piece, original } = looking;
+  const { from, visible, idle, piece, original, size } = looking;
   looking.unbind();
-  piece.rotation.y = original;
-  piece.updateMatrixWorld(true);
+  const angle = piece.rotation.y - original;
+  if (angle && piece.parent) {
+    if (reducedMotion()) orient(piece, original);
+    else returning.set(piece, { original, size, offset: Math.atan2(Math.sin(angle), Math.cos(angle)), elapsed: 0 });
+  }
   looking = null;
   $('#decor-look').classList.add('hidden');
   document.body.classList.remove('spot-shown');
-  stageCamera(null, reduced());
+  stageCamera(null, reducedMotion());
   G.player.show(visible);
   G.player.idle = idle;
   closedFrom(from);
@@ -92,8 +126,12 @@ villageUse('decor', {
     const bounds = boundsOf(piece);
     const centre = piece.getWorldPosition(new Vec3());
     centre.y = (bounds.min.y + bounds.max.y) / 2;
+    // Reopening catches the piece where it is, without adopting that angle as its resting pose.
+    const pending = returning.get(piece);
+    returning.delete(piece);
     looking = { from, spot, id, piece, visible: hero.obj.visible, idle: hero.idle, centre,
-      size: bounds.getSize(new Vec3()), original: piece.rotation.y, zoom: 1, unbind: bindInspection(turnBy, zoomBy) };
+      size: pending?.size ?? bounds.getSize(new Vec3()), original: pending?.original ?? piece.rotation.y,
+      logZoom: new CameraAxis(), zooming: false, unbind: bindInspection(turnBy, zoomBy) };
     hero.idle = true;
     hero.vel.set(0, 0, 0);
     hero.walkTo = null;
@@ -127,7 +165,9 @@ screen({
     addEventListener('resize', () => { if (looking) frame(looking, true); });
   },
   frame() {
+    if (returning.size) stepReturns();
     if (looking && shopDecor()?.shownAt(looking.spot) !== looking.id) close();
+    if (looking) stepZoom(looking);
     if (looking && !G.menuOpen && isDown('r')) {
       const way = isDown('shiftleft') || isDown('shiftright') ? -1 : 1;
       turnBy(way * Math.PI / 2 * G.dt);
