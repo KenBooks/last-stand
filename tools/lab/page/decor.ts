@@ -1,8 +1,8 @@
 // `lab decor`: Odo's curios as a player meets them (`src/data/decor.ts`; his stands `src/world/shopDecor.ts`, the sale
 // and the restock `src/game/decorShop.ts`, the card `src/ui/screens/decor/`, the house of records'
 // `src/world/homeDecor.ts`). A hero carrying commons, magics and a legendary he doesn't take walks into the
-// shop: every spot shows a piece, none twice. At the first spot E opens the card, within the window, asking the
-// piece's price; Buy takes the least of what he carries that pays, the inventory charged that much and no more, the
+// shop: every spot shows a piece, none twice. E opens a close-up. Talk to Odo sends him to the counter.
+// Buy takes the least of what he carries that pays, the inventory charged that much and no more, the
 // piece his and saved, the spot bare and not to be used. Out of the shop and back a little before the spot's restock: still
 // bare; out and back past it: stocked, with a piece the slot doesn't own. The house of records' half (its display
 // spots on the room's own furniture, the placement menu) is `decorRecords.ts`. No pipeline is made in either room;
@@ -10,6 +10,7 @@
 import { Box3, Node, Vec3, boundsOf } from './sceneApi.ts';
 import { boxOf, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
+import { cameraStaged } from '../../../src/core/renderer';
 import {
   CURIO_WORTH, DECOR, DECOR_IDS, priceTag, rarityCount, SHOP_SPOT_DEFS, SHOP_SPOTS, shopSpotTop, type CurioRarity, type DecorId,
 } from '../../../src/data/decor';
@@ -33,6 +34,7 @@ import { inTheRecords, piecesSheet, recordsCanaries } from './decorRecords';
 import { lecternCanaries, saveSlotsReachable } from './decorLecterns';
 import { menuRoomCanaries } from './decorMenuRoom';
 import { menuTextCanaries } from './decorMenuText';
+import { inspectStand } from './decorLook';
 import { poolCanaries, rotates, shopStandsRead } from './decorPool';
 import { toneCanaries } from './decorTone';
 import { furnitureCanaries } from './decorFurniture';
@@ -54,6 +56,8 @@ export interface DecorOptions {
   pieces?: boolean;
   /** only every piece turned round in the house, its flicker read (`piecesOrbited`) */
   orbit?: boolean;
+  /** only the shop, including both purchases and restocking */
+  shop?: boolean;
   /** only the display spots' objects and dialog read (`spotRead`) */
   spot?: boolean;
   /** only the spot's card stepped and closed, smoothly (`easeRead`) */
@@ -117,11 +121,31 @@ function shopStocked(f: Findings, canary: boolean): void {
   if (canary) shopDecor()!.tagAt(0).visible = true;
 }
 
-/** E at a stand: the hero walks to Odo's counter and his talk opens on the piece, its name and his price in his
+/** E inspects the piece. Talk to Odo walks to his counter and his talk opens on it, its name and price in his
  *  lines, never the card from the bare stand (from Victor's review of #1076: "buying goes through Odo"); then I'll take
  *  it opens the card. `canary` opens the card straight from the stand. False where the card never opened. */
-async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean): Promise<boolean> {
+async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean, browse = false): Promise<boolean> {
+  const stood = G.player.pos.clone();
   await lab.step(1, () => ({ keys: ['e'] }));
+  await lab.step(60);
+  const look = document.querySelector('#decor-look:not(.hidden)');
+  const button = look?.querySelector<HTMLElement>('.dl-talk');
+  if (!look || !button || !cameraStaged() || talkOpen() || cardShown() || stood.distanceTo(G.player.pos) > 0.01) {
+    f.problems.push('E did not inspect the piece at the stand before talking');
+    return false;
+  }
+  if (browse) {
+    await lab.clickOn(look.querySelector<HTMLElement>('.dl-next')!);
+    await lab.step(86);
+    if (stood.distanceTo(G.player.pos) > 0.01) f.problems.push('the hero walked to the browsed piece');
+  }
+  if (look.querySelector('#dl-name')?.textContent !== DECOR[id].name
+    || look.querySelector('#dl-story')?.textContent !== DECOR[id].line
+    || look.querySelector('.db-tag b')?.textContent !== priceTag(id)) {
+    f.problems.push(`the close-up of ${id} lacks its name, story or price`);
+  }
+  f.moments.push(await lab.screen(`decor-look-${id}`, [`A closer look at the ${DECOR[id].name}`]));
+  await lab.clickOn(button);
   if (canary) showCurioCard(0);
   const straight = cardShown() && !talkOpen();
   let frames = 0;
@@ -135,13 +159,13 @@ async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean): 
   const talk = talkShown();
   const counter = villageObject('shopCounter')!;
   const off = Math.hypot(G.player.pos.x - counter.at[0], G.player.pos.z - counter.at[1]);
-  f.lines.push(`E at the stand: ${straight ? 'the card opened from the stand' : 'no card'}; after ${frames} frames `
+  f.lines.push(`Inspected ${id} at the stand, Talk to Odo clicked. After ${frames} frames `
     + `${talk.open ? `Odo's talk at "${talk.node}"` : 'no talk'}, the hero ${off.toFixed(2)} m from his counter`);
   f.lines.push(`  Odo says: ${talk.says.join(' / ')}`);
   f.lines.push(`  replies: ${talk.replies.join(' / ')}`);
   if (straight) f.problems.push('the card opened from the bare stand, not through Odo');
   if (!talk.open) {
-    f.problems.push('E at the stand opened no talk with Odo');
+    f.problems.push('Talk to Odo opened no conversation');
     return false;
   }
   if (off > counter.reach) f.problems.push(`the talk opened ${off.toFixed(2)} m from the counter, past its reach`);
@@ -225,7 +249,7 @@ async function listFromTalk(lab: Lab, f: Findings): Promise<void> {
   await lab.step(SETTLE);
 }
 
-/** At the first spot: E asks Odo of the piece, and through his talk the card opens with its price; Buy takes the least
+/** At the first spot: E inspects the piece, then through Odo's talk the card opens with its price. Buy takes the least
  *  that pays. Returns the piece bought. */
 async function buyAtFirstSpot(lab: Lab, f: Findings, canary: boolean): Promise<DecorId | null> {
   const o = villageObject('shopDecor0')!;
@@ -236,7 +260,7 @@ async function buyAtFirstSpot(lab: Lab, f: Findings, canary: boolean): Promise<D
   const says = labelSays(o).says;
   f.lines.push(`at the first spot: the object near is ${near?.id ?? 'none'}, its prompt "${says}"`);
   if (near !== o) f.problems.push(`at the first spot the object near is ${near?.id ?? 'none'}`);
-  if (!says.includes(`Ask about the ${DECOR[id].name}`)) f.problems.push(`the first spot's prompt says "${says}"`);
+  if (says.split('|')[0] !== DECOR[id].name) f.problems.push(`the first spot's prompt says "${says}"`);
   f.moments.push(await lab.screen('decor-shop-third', [`the shop over the shoulder, at the ${DECOR[id].name}`]));
   if (!(await askedOfOdo(lab, f, id, canary))) {
     f.problems.push('the card never opened through Odo\'s talk');
@@ -320,7 +344,8 @@ const commonsBeside = (rarity: CurioRarity): number => Math.min(COMMONS_BESIDE, 
  * count (`priceTag`). `canary` hands the gear back after the sale. (The pieces were all priced in legendaries once.)
  */
 async function rarityPays(lab: Lab, f: Findings, canary: boolean): Promise<void> {
-  const o = villageObject('shopDecor1')!;
+  // Stand at the table, browse to the east stand and buy that piece through the counter.
+  const o = villageObject('shopDecor0')!;
   const id = shopShows()[1];
   if (!id) {
     f.problems.push('the second spot shows nothing to buy with legendaries');
@@ -336,8 +361,8 @@ async function rarityPays(lab: Lab, f: Findings, canary: boolean): Promise<void>
   // (through his eyes: over the shoulder the view's middle rests nearer the first spot beside it, and E takes what the
   // view looks at, its prompt saying so)
   await standAt(lab, o.stand[0], o.stand[1], Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]), 'first');
-  if (objectNear() !== o) f.problems.push(`at the second spot the object near is ${objectNear()?.id ?? 'none'}`);
-  if (!(await askedOfOdo(lab, f, id, false))) {
+  if (objectNear() !== o) f.problems.push(`at the table the object near is ${objectNear()?.id ?? 'none'}`);
+  if (!(await askedOfOdo(lab, f, id, false, true))) {
     f.problems.push("the second spot's card never opened through Odo's talk");
     return;
   }
@@ -441,15 +466,29 @@ function shopSpotsPictured(lab: Lab, f: Findings): void {
   }
 }
 
-/** Whether the canary's every planted fault was caught: lines saying which, and its verdict. */
-function canaryRead(f: Findings): string[] {
-  const caught = {
+/** Faults planted during the shop visit alone. */
+function shopCanaries(f: Findings): Record<string, boolean> {
+  return {
+    'a curio behind its card': f.problems.some((p) => p.includes('curio outside the free view')),
+    'an unresponsive arrow': f.problems.some((p) => p.includes('browse missed the curio')),
+    'a sudden zoom': f.problems.some((p) => p.includes('zoom skipped its glide')),
+    'a sudden return': f.problems.some((p) => p.includes('curio skipped its short turn back')),
+    'a buying place inside an obstacle': f.problems.some((p) => p.includes('inside an obstacle')),
+    'the day\'s stock frozen': f.problems.some((p) => p.includes('showed only')),
+    ...walkCanaries(f),
     'the piece bought put back on its spot': f.problems.some((p) => p.includes('just bought: the spot sold shows')),
     'a spot stocked again the same day': f.problems.some((p) => p.includes('same day: the spot sold shows')),
     'the gear handed back': f.problems.some((p) => p.includes('wasn\'t all taken')),
     'a shop piece off its spot': f.problems.some((p) => p.includes('mm off its spot')),
     'a price tag missing': f.problems.some((p) => p.includes('price tag is missing')),
     'the card opened from the bare stand': f.problems.some((p) => p.includes('from the bare stand')),
+  };
+}
+
+/** Whether every planted fault was caught. */
+function canaryRead(f: Findings, shopOnly = false): string[] {
+  const caught = shopOnly ? shopCanaries(f) : {
+    ...shopCanaries(f),
     ...recordsCanaries(f),
     ...lecternCanaries(f),
     ...menuTextCanaries(f),
@@ -459,7 +498,6 @@ function canaryRead(f: Findings): string[] {
     ...furnitureCanaries(f),
     ...facesCanaries(f),
     ...sharedCanaries(f),
-    ...walkCanaries(f),
     ...autoCanaries(f),
     ...caseShelvesCanaries(f),
     ...picturesCanaries(f),
@@ -535,8 +573,10 @@ export async function decor(lab: Lab, options: DecorOptions): Promise<Report> {
     if (missed) problems.push('canary: a planted fault went unseen');
     return { text: f.lines.join('\n'), problems, moments: [] };
   }
-  piecesFaces(f, options.canary);
-  piecesSharing(f, options.canary);
+  if (!options.shop) {
+    piecesFaces(f, options.canary);
+    piecesSharing(f, options.canary);
+  }
   lab.drawing = true;
   const p = G.profile = loadProfile(G.profile.classId);
   p.decor = [];
@@ -559,22 +599,25 @@ export async function decor(lab: Lab, options: DecorOptions): Promise<Report> {
   await standAt(lab, 0, 0.8, Math.PI, 'top');
   f.moments.push(await lab.screen('decor-shop-top', ['the shop from above, its two stands either side']));
   shopSpotsPictured(lab, f);
+  await inspectStand(lab, f, options.canary);
   const bought = await buyAtFirstSpot(lab, f, options.canary);
   if (!bought) return { text: f.lines.join('\n'), problems: [...f.problems, 'nothing was bought'], moments: f.moments };
   spotBare(f, 'just bought');
   await listFromTalk(lab, f);
   await restocked(lab, f, options.canary);
   await rarityPays(lab, f, options.canary);
-  await inTheRecords(lab, f, bought, options.canary);
-  await saveSlotsReachable(lab, f, options.canary);
-  await homeRead(lab, f, options.canary);
-  await spotRead(lab, f, options.canary);
+  if (!options.shop) {
+    await inTheRecords(lab, f, bought, options.canary);
+    await saveSlotsReachable(lab, f, options.canary);
+    await homeRead(lab, f, options.canary);
+    await spotRead(lab, f, options.canary);
+  }
   holdShopClock(null);
   const pipelines = PIPELINES.made - made;
   f.lines.push(`pipelines made from the shop's door to the end: ${pipelines}`);
   if (pipelines) f.problems.push(`${pipelines} pipelines made in the shop or the house of records`);
   if (!options.canary) return { text: f.lines.join('\n'), problems: f.problems, moments: f.moments };
-  const [line, verdict] = canaryRead(f);
+  const [line, verdict] = canaryRead(f, options.shop);
   f.lines.push(line);
   const problems = verdict === 'caught' ? [] : ['canary: a planted fault went unseen'];
   return { text: f.lines.join('\n'), problems, moments: f.moments };

@@ -8,6 +8,7 @@ import type { WarMode } from '../game/warTable';
 import { planningAtTable, showCarriedGear } from '../game/home';
 import { G } from '../state';
 import { tablePins } from '../world/warTablePins';
+import { CameraAxis as Axis } from './cameraAxis';
 import { SHORT } from './controlsSheet';
 import { reducedMotion } from './kit/motion';
 import { onFrame } from './kit/panel';
@@ -179,26 +180,6 @@ export function frameTable(table: VillageObject | null): void {
   showCarriedGear(hero, false);
   centre.set(table.at[0], 0, table.at[1]);
   fitTable();
-}
-
-// Follow a moving target without restarting a cinematic flight on each
-// pointer sample. Each axis carries its velocity across input events.
-class Axis {
-  value = 0;
-  goal = 0;
-  private velocity = 0;
-
-  step(dt: number, rate: number): boolean {
-    const offset = this.value - this.goal;
-    const travel = (this.velocity + rate * offset) * dt;
-    const decay = Math.exp(-rate * dt);
-    this.value = this.goal + (offset + travel) * decay;
-    this.velocity = (this.velocity - rate * travel) * decay;
-    if (Math.abs(this.value - this.goal) > 1e-6 || Math.abs(this.velocity) > 1e-5) return true;
-    this.value = this.goal;
-    this.velocity = 0;
-    return false;
-  }
 }
 
 const across = new Axis(), down = new Axis(), turn = new Axis();

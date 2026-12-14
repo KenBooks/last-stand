@@ -340,6 +340,7 @@ interface Side {
   along?: boolean;
   /** from above it at that angle (the lab's `above` view), not level with it */
   above?: boolean;
+  below?: boolean;
 }
 const FRONT: Side = { angle: 0.5, name: 'front, three-quarters' };
 const SIDE: Side = { angle: 1.4, name: 'side' };
@@ -402,8 +403,8 @@ function pictureOdo(
     const yaw = sideYaw(odo, side);
     const way = new Vec3(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(turn);
     // (the 'front' view looks from the hero's facing; 'above' from half a turn and a little round from it, high)
-    G.player.facing = Math.atan2(way.x, way.z) - (side.above ? ABOVE_TURN : 0);
-    const shot = lab.picture(label, [side.above ? 'above' : 'front'], [], { at, distance });
+    G.player.facing = Math.atan2(way.x, way.z) - (side.above ? ABOVE_TURN : side.below ? 1.1 : 0);
+    const shot = lab.picture(label, [side.above ? 'above' : side.below ? 'below' : 'front'], [], { at, distance });
     tiles.push(...shot.tiles.map((tile) => ({ ...tile, view: side.name })));
   }
   G.player.facing = keep;
@@ -504,6 +505,9 @@ const HEARTS: Heart[] = [
     closeUps: [{
       label: 'odo-pen', sides: [FRONT, SIDE, ABOVE], framing: { joint: 'odo handL', distance: 0.55 },
       notes: 'his hand on the pen, writing',
+    }, {
+      label: 'odo-tailoring', sides: [SIDE, { ...BEHIND, below: true, name: 'low behind' }],
+      framing: { joint: 'odo hips', distance: 1.45 }, notes: 'waistcoat, belt and breeches as he bends',
     }],
   },
 ];

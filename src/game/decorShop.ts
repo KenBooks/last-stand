@@ -81,7 +81,7 @@ function stock(i: number, id: DecorId | null): void {
   const o = villageObject(`shopDecor${i}`);
   if (o && id) {
     o.name = DECOR[id].name;
-    o.verb = `Ask about the ${DECOR[id].name}`;
+    o.verb = o.name;
   }
 }
 
@@ -143,17 +143,19 @@ onMessages(['odoDay'], (m) => {
 });
 
 /** the spot whose curio the hero asked Odo about at its stand, till his talk takes it up */
-let asked: number | null = null;
+let asked: { spot: number; id: DecorId } | null = null;
 
-/** Spot `i`'s curio asked about (walked to the counter to ask: ui/screens/decor), or none. */
-export function askAbout(i: number | null): void { asked = i; }
+/** Remember the piece too, in case the stock changes during the walk to the counter. */
+export function askAbout(spot: number): void {
+  const id = shopShows()[spot];
+  asked = id ? { spot, id } : null;
+}
 
 /** The spot asked about, taken up by Odo's talk as it opens (none asked: null), and forgotten. */
 export function takeAsked(): { spot: number; id: DecorId } | null {
-  const spot = asked;
+  const piece = asked;
   asked = null;
-  const id = spot === null ? null : shopShows()[spot];
-  return spot !== null && id ? { spot, id } : null;
+  return piece && shopDecor()?.shownAt(piece.spot) === piece.id ? piece : null;
 }
 
 /** How many of the day's curios still stand on his spots for the hero in play. */

@@ -33,9 +33,8 @@ const BODY_Y = 0.03;
 const FOLLOW = { hands: 16, trunk: 8, gaze: 6, things: 12 };
 /** how far apart the points of a hand's skin read against his ledger are kept, on each bone (m: `ledgerPoints`) */
 const SKIN_SPACING = 0.004;
-/** how far out from his middle his hands hang at rest (m, his chest's frame): at 0.255 his forearm lay 2.7 cm into his
- *  belly as he stood turned to the crate, from the lab */
-const HANG_OUT = 0.27;
+/** Room for the cuffs and forearms beside his waistcoat as he turns to the stock crate (m). */
+const HANG_OUT = 0.3;
 /** Lowered (`Doing.crouch`), how far forward his hips tip and back they sit over his heels (rad and m a metre lowered):
  *  a man going down to a crate bends at the knees and the hips, his back near straight over them. Bent at the waist
  *  alone, he stooped over the crate with his head hung under his shoulders, from play: "that neck does not look
@@ -592,7 +591,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
       } else {
         rootLocalOfChest(base.set(s * HANG_OUT, 0.18 - 0.535 + 0.06 * Math.abs(footAhead), 0.04 + footAhead));
         handTurn(V(0, -1, 0.12), V(-s, 0, 0.15), baseTurn);
-        poleHang.set(s * 0.3, 0, -1);
+        poleHang.set(s * 0.46, 0, -1);
       }
       side.w = damp(side.w, goal.w, FOLLOW.hands * 0.7, dt);
       const wt = smooth(clamp(side.w, 0, 1));
@@ -706,20 +705,28 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
   // --- the waistcoat's body: the chest, up over the shoulders, where the shirt takes over at the neck ---
   const chestRows: [number, number, number, number, number][] = [
     // y, across, deep, folds, belly
-    [-0.1, 0.22, 0.175, 0.006, 0.06], [0.0, 0.225, 0.172, 0.007, 0.045], [0.08, 0.235, 0.165, 0.007, 0.02],
-    [0.14, 0.245, 0.155, 0.005, 0], [0.185, 0.25, 0.14, 0.003, 0], [0.215, 0.232, 0.124, 0.002, 0],
-    [0.238, 0.178, 0.104, 0, 0], [0.252, 0.115, 0.088, 0, 0],
+    [-0.1, 0.209, 0.159, 0.006, 0.066], [-0.04, 0.215, 0.164, 0.009, 0.061],
+    [0, 0.215, 0.163, 0.008, 0.047], [0.05, 0.224, 0.167, 0.006, 0.028],
+    [0.103, 0.239, 0.168, 0.005, 0.01], [0.149, 0.248, 0.16, 0.004, 0.004],
+    [0.181, 0.25, 0.147, 0.004, 0], [0.209, 0.231, 0.127, 0.003, 0],
+    [0.228, 0.194, 0.109, 0.002, 0], [0.242, 0.155, 0.098, 0, 0], [0.258, 0.105, 0.085, 0, 0],
   ];
   add(rowsSurface(chestRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 1.3)), 1.2), M.waistcoat, j.chest, 'waistcoat chest');
   // (the shirt from the waistcoat's top up round his neck)
   // (snug, open at the throat in the waistcoat's V: a ring of collar round it read as a monk's cowl)
   const neckRows: [number, number, number, number, number][] = [
-    [0.248, 0.125, 0.09, 0, 0], [0.262, 0.082, 0.074, 0, 0], [0.285, 0.062, 0.064, 0, 0],
+    [0.248, 0.119, 0.089, 0, 0], [0.259, 0.108, 0.087, 0.01, 0],
+    [0.272, 0.084, 0.08, 0.016, 0], [0.294, 0.077, 0.075, 0.012, 0], [0.299, 0.065, 0.068, 0, 0],
   ];
   add(rowsSurface(neckRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 0.4)), 1.2), M.shirt, j.chest, 'shirt neck');
   const waistRows: [number, number, number, number, number][] = [
-    [-0.12, 0.256, 0.218, 0.008, 0.04], [-0.06, 0.25, 0.212, 0.009, 0.075], [0.02, 0.235, 0.205, 0.01, 0.095],
-    [0.1, 0.225, 0.195, 0.009, 0.08], [0.2, 0.22, 0.18, 0.007, 0.06],
+    [-0.128, 0.225, 0.19, 0.004, 0.027], [-0.127, 0.239, 0.207, 0.006, 0.032],
+    [-0.126, 0.244, 0.209, 0.006, 0.034], [-0.119, 0.249, 0.214, 0.008, 0.037],
+    [-0.092, 0.252, 0.214, 0.011, 0.048], [-0.061, 0.245, 0.202, 0.01, 0.054],
+    [-0.045, 0.241, 0.196, 0.004, 0.057], [0.005, 0.235, 0.19, 0.005, 0.074],
+    [0.022, 0.24, 0.193, 0.012, 0.084], [0.052, 0.238, 0.194, 0.01, 0.086],
+    [0.092, 0.23, 0.188, 0.009, 0.083], [0.134, 0.221, 0.177, 0.01, 0.073],
+    [0.175, 0.216, 0.169, 0.008, 0.06], [0.21, 0.207, 0.154, 0.005, 0.044],
   ];
   add(rowsSurface(waistRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 2.1)), 1.2), M.waistcoat, j.spine, 'waistcoat belly');
   const front = (rows: [number, number, number, number, number][], y: number) => {
@@ -729,7 +736,8 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
   };
   /** a point on the body's front at (x, y), `lift` off it, in the chest's frame (y over -0.1) or the spine's */
   const onFront = (rows: [number, number, number, number, number][], x: number, y: number, lift: number) => {
-    const { w, d, b } = front(rows, y), a = Math.asin(clamp(x / (w + 0.01), -1, 1)), [, z] = oval(a, w, d);
+    const { w, d, b } = front(rows, y);
+    const a = Math.asin(clamp(Math.abs(x) / w, 0, 1) ** 1.2), [, z] = oval(a, w, d);
     return V(x, y, z + b * Math.cos(a) ** 2 + lift);
   };
   yield;
@@ -744,20 +752,37 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     add(rowsSurface(rows, 2), M.shirt, j.chest, 'shirt front');
     for (const s of [1, -1]) {
       const edge: Vec3[] = [];
-      for (let k = 0; k <= 8; k++) { const y = lerp(0.12, 0.25, k / 8); edge.push(onFront(chestRows, s * lerp(0.005, 0.07, k / 8), y, 0.008)); }
+      const facing: Vec3[][] = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = k / 12, y = lerp(0.12, 0.25, t), x = s * lerp(0.005, 0.07, t);
+        const width = 0.006 + 0.026 * Math.sin(t * Math.PI * 0.82);
+        edge.push(onFront(chestRows, x, y, 0.008));
+        const row = [onFront(chestRows, x, y, 0.008), onFront(chestRows, x + s * width * 0.5, y, 0.012),
+          onFront(chestRows, x + s * width, y, 0.004)];
+        facing.push(s < 0 ? row.reverse() : row);
+      }
+      add(rowsSurface(facing, 1.2), M.waistcoat, j.chest, 'lapel facing');
       add(cord(edge, 0.006, false, 20), M.waistcoat, j.chest, 'lapel');
+      add(cord(edge.map(p => p.clone().add(V(0, 0, 0.006))), 0.0014, false, 20),
+        M.thread, j.chest, 'lapel stitching', false);
     }
     const button = shapes.sphere(0.009, 10, 6).scale(1, 1, 0.5);
-    for (const y of [0.1, 0.03, -0.05]) add(button.clone(), M.brass, j.chest, 'button', false).position.copy(onFront(chestRows, 0, y, 0.008));
+    for (const y of [0.1, 0.03]) add(button.clone(), M.brass, j.chest, 'button', false).position.copy(onFront(chestRows, 0, y, 0.008));
     for (const y of [0.16, 0.08]) add(button.clone(), M.brass, j.spine, 'button', false).position.copy(onFront(waistRows, 0, y, 0.008));
   }
   yield;
   // --- the belt: wide, stitched along both edges, a brass buckle with its tongue and a keeper; two pouches, a coin
   // purse and a ring of keys hung from it ---
   const BELT = -0.02;
-  add(rowsSurface([ring(BELT - 0.03, 0.258, 0.214, 0, 0.05, 0), ring(BELT + 0.03, 0.256, 0.21, 0, 0.07, 0)], 2), M.belt, j.spine, 'belt');
-  for (const [dy, belly] of [[-0.024, 0.052], [0.024, 0.068]] as const) {
-    add(cord(ring(BELT + dy, 0.2615, 0.2175, 0, belly, 0).slice(0, -1), 0.0015, true, 96), M.thread, j.spine, 'belt stitch', false);
+  // Bind the leather and stitching to the same waist section, including the turned edges.
+  const strap = (dy: number, lift: number) => {
+    const { w, d, b } = front(waistRows, BELT + dy);
+    return ring(BELT + dy, w + lift, d + lift, 0, b, 0);
+  };
+  add(rowsSurface([strap(-0.033, 0), strap(-0.03, 0.007), strap(0, 0.009), strap(0.03, 0.007),
+    strap(0.033, 0)], 2), M.belt, j.spine, 'belt');
+  for (const dy of [-0.024, 0.024]) {
+    add(cord(strap(dy, 0.009).slice(0, -1), 0.0013, true, 96), M.thread, j.spine, 'belt stitch', false);
   }
   {
     const at = onFront(waistRows, 0, BELT, 0.012);
@@ -819,7 +844,7 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     /** a point of the apron: `u` across it (-1 his right edge to 1 his left), `t` up it (0 its hem to 1 its top),
      *  `lift` off its face */
     const apronAt = (u: number, t: number, lift = 0): Vec3 => {
-      const y = lerp(-0.34, 0.07, t), w = lerp(0.27, 0.25, t), d = lerp(0.23, 0.21, t), half = lerp(0.205, 0.18, t);
+      const y = lerp(-0.34, 0.053, t), w = lerp(0.265, 0.239, t), d = lerp(0.198, 0.183, t), half = lerp(0.205, 0.18, t);
       const x = u * half, a = Math.asin(clamp(x / (w + 0.01), -1, 1)), [, z] = oval(a, w, d);
       const flare = 0.035 * (1 - t) ** 2, wave = 0.006 * Math.sin(u * 5.5 + 0.7) * (1 - t);
       return V(x, y, z + lerp(0.03, 0.06, t) * Math.cos(a) ** 2 + 0.02 + flare + wave + lift);
@@ -853,7 +878,7 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     // (its ties: from each top corner round his hips under the belt)
     for (const s of [1, -1]) {
       const from = apronAt(s, 0.97, 0);
-      const tie = [from, V(s * 0.25, from.y - 0.005, from.z - 0.06), V(s * 0.262, from.y - 0.01, 0.0)];
+      const tie = [from, V(s * 0.218, from.y - 0.005, from.z - 0.056), V(s * 0.224, from.y - 0.01, 0)];
       add(cord(tie, 0.006, false, 12), M.apron, j.hips, 'apron tie', false);
     }
   }
@@ -863,24 +888,35 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
   {
     /** a ring of the breeches' seat: like the body's, with the seat's fullness behind */
     const seatRing = (y: number, w: number, d: number, back: number) => {
-      const row = ring(y, w, d, 0.012, 0.01, 5.1);
+      const row = ring(y, w, d, 0.012, Math.min(0.01, d), 5.1);
       return row.map((p) => {
         const a = Math.atan2(p.x, p.z);
         return V(p.x, p.y, p.z - back * Math.max(0, -Math.cos(a)) ** 2);
       });
     };
     // (its fullness behind low, under the waistcoat's hem: higher, it stood out through the hem as his hips turned)
-    const seat: [number, number, number, number][] = [[-0.19, 0.2, 0.17, 0.02], [-0.13, 0.232, 0.195, 0.04], [-0.085, 0.236, 0.196, 0.018], [-0.03, 0.232, 0.19, 0], [0.06, 0.228, 0.186, 0]];
+    // Close the underside and curve the cloth into the two thighs. A wide, open last row left a
+    // shelf under the hem when seen from behind the counter.
+    const seat: [number, number, number, number][] = [
+      [-0.174, 0, 0, 0], [-0.173, 0.087, 0.061, 0.012], [-0.165, 0.154, 0.104, 0.026],
+      [-0.146, 0.192, 0.13, 0.04], [-0.118, 0.216, 0.151, 0.049],
+      [-0.09, 0.229, 0.169, 0.036], [-0.055, 0.23, 0.181, 0.016],
+      [-0.012, 0.225, 0.183, 0.004], [0.06, 0.214, 0.173, 0],
+    ];
     add(rowsSurface(seat.map(([y, w, d, back]) => seatRing(y, w, d, back)), 1.2), M.trousers, j.hips, 'breeches seat');
     // (the seam up the back of the seat)
-    add(cord(seat.map(([y, , d, back]) => V(0, y, -d - back - 0.002)), 0.0018, false, 12), M.thread, j.hips, 'seat seam', false);
+    add(cord(seat.slice(1).map(([y, , d, back]) => V(0, y, -d - back - 0.001)), 0.002, false, 20),
+      M.trousers, j.hips, 'seat seam', false);
   }
   for (const [thigh, knee, ankle, s] of [[j.thighL, j.kneeL, j.ankleL, 1], [j.thighR, j.kneeR, j.ankleR, -1]] as const) {
     const T = j.P.thighL;
     // (the thigh: full at the top, where it reaches up into the seat, narrowing to the knee, its folds deeper behind)
-    const thighProfile: [number, number][] = [[0.07, -T + 0.03], [0.078, -T + 0.12], [0.088, -0.22], [0.098, -0.08], [0.108, 0.02], [0.1, 0.07]];
+    const thighProfile: [number, number][] = [
+      [0.069, -T + 0.022], [0.08, -T + 0.066], [0.077, -T + 0.086], [0.085, -T + 0.11],
+      [0.089, -0.29], [0.101, -0.22], [0.111, -0.16], [0.115, -0.105], [0.111, -0.04], [0.098, 0.05],
+    ];
     const leg = sleeve(thighProfile, 0.04, 1 + s);
-    leg.scale(1, 1, 0.94);
+    leg.scale(1, 1, 1.19);
     add(leg, M.trousers, thigh, 'breeches thigh');
     const radius = (y: number) => {
       for (let i = 1; i < thighProfile.length; i++) {
@@ -891,7 +927,7 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     };
     const seam: Vec3[] = [];
     for (let k = 0; k <= 10; k++) { const y = lerp(0.03, -T + 0.04, k / 10); seam.push(V(s * (radius(y) + 0.002), y, 0)); }
-    add(cord(seam, 0.0018, false, 20), M.thread, thigh, 'breeches seam', false);
+    add(cord(seam, 0.002, false, 20), M.trousers, thigh, 'breeches seam', false);
     // (the knee: a round of cloth over the joint, so a bent knee is cloth and not a gap between two tubes)
     add(shapes.sphere(0.07, 16, 12).scale(1, 1, 1.05), M.trousers, knee, 'breeches knee').position.set(0, 0.005, 0.006);
     add(sleeve([[0.066, -0.12], [0.068, -0.06], [0.072, 0.0], [0.074, 0.04]], 0.03, 3 + s), M.trousers, knee, 'breeches calf');
@@ -923,9 +959,13 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
   // hands' skin. The roll on the elbow's own joint stood out as a hard cylinder pinched in at every bend ---
   for (const [shoulder, elbow, s] of [[j.shoulderL, j.elbowL, 1], [j.shoulderR, j.elbowR, -1]] as const) {
     const U = j.P.upperL;
-    add(sleeve([[0.062, -U + 0.05], [0.074, -U + 0.08], [0.085, -0.13], [0.09, -0.03], [0.088, 0.03], [0.06, 0.075], [0.024, 0.09], [0, 0.094]], 0.075, 5 + s),
+    add(sleeve([[0.056, -U + 0.045], [0.072, -U + 0.066], [0.078, -U + 0.08], [0.074, -U + 0.093],
+      [0.082, -0.178], [0.084, -0.132], [0.081, -0.094], [0.087, -0.049], [0.089, -0.008],
+      [0.081, 0.033], [0.063, 0.058], [0.034, 0.074], [0, 0.079]], 0.069, 5 + s),
       M.shirt, shoulder, 'sleeve');
-    add(sleeve([[0.054, -U + 0.012], [0.068, -U + 0.02], [0.075, -U + 0.035], [0.073, -U + 0.058], [0.062, -U + 0.07]], 0.05, 7 + s),
+    add(sleeve([[0.036, -U + 0.025], [0.041, -U + 0.012], [0.053, -U + 0.01], [0.066, -U + 0.017],
+      [0.07, -U + 0.028], [0.068, -U + 0.034], [0.074, -U + 0.042], [0.073, -U + 0.057],
+      [0.062, -U + 0.069]], 0.04, 7 + s),
       M.shirt, shoulder, 'sleeve roll');
     // (the elbow: the upper arm's end under the roll, a small round filling the bend's crease, and the point of the
     // elbow behind, the forearm's own bone, so it turns with the forearm. A ball the arm's width round the joint read as
@@ -935,7 +975,8 @@ function* dressBody(j: Joints, add: Add, M: Mats): Generator<void, void, undefin
     const fore = -j.P.foreL;
     // (the forearm: the muscle at its top swelling out toward the thumb's side, tapering to a flat wrist, its top closed
     // and running up under the upper arm's end so no join shows bent or straight)
-    const forearm = sleeve([[0.026, fore - 0.012], [0.029, fore + 0.025], [0.035, fore * 0.6], [0.044, fore * 0.32], [0.047, -0.045],
+    const forearm = sleeve([[0.016, fore - 0.023], [0.028, fore - 0.012], [0.03, fore + 0.017],
+      [0.034, fore + 0.065], [0.041, fore * 0.56], [0.049, fore * 0.32], [0.048, -0.045],
       [0.042, -0.005], [0.034, 0.022], [0.016, 0.034], [0, 0.036]], 0, 13 + s);
     forearm.scale(1, 1, 0.84);
     {

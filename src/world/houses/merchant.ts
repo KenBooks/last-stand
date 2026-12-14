@@ -500,11 +500,22 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
   const ON = TOP + 0.057;
   // --- the runner: red wool, a gold border embroidered with a running vine, its ends draped over to a fringe ---
   const RL = 0.92, RW = 0.36, DROP = 0.16;
-  const cloth = writing(M, 512, 192, RL, RW, true);
+  const cloth = writing(M, 1024, 384, RL, RW, true);
   const embroider = (cx: CanvasRenderingContext2D, w: number, h: number) => {
     cx.fillStyle = '#6a1c1c'; cx.fillRect(0, 0, w, h);
-    cx.fillStyle = 'rgba(0,0,0,0.12)';
-    for (let x = 0; x < w; x += 3) cx.fillRect(x, 0, 1, h);
+    // Fine warp and weft under the embroidery, with slight differences in the dyed threads.
+    const thread = mulberry(374);
+    for (let x = 0; x < w; x += 2) {
+      cx.fillStyle = thread() < 0.5 ? '#25090945' : '#ce694630';
+      cx.fillRect(x, 0, 1, h);
+    }
+    for (let y = 0; y < h; y += 2) {
+      cx.fillStyle = thread() < 0.5 ? '#28060940' : '#ec9a7226';
+      cx.fillRect(0, y, w, 1);
+    }
+    cx.save();
+    cx.scale(2, 2);
+    w /= 2; h /= 2;
     cx.strokeStyle = '#c99a48'; cx.lineWidth = 5;
     cx.strokeRect(10, 10, w - 20, h - 20);
     cx.lineWidth = 2;
@@ -523,6 +534,7 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
     // (a diamond in its middle)
     cx.save(); cx.translate(w / 2, h / 2); cx.rotate(Math.PI / 4);
     cx.strokeRect(-20, -20, 40, 40); cx.fillRect(-6, -6, 12, 12);
+    cx.restore();
     cx.restore();
   };
   cloth.write(embroider);
