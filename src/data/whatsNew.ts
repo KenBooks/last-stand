@@ -104,4 +104,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1447 Odo sports a curled moustache, brocade waistcoat and plumed hat',
   '2026-12-14 1448 Odo moves more naturally as he works and greets you in his shop',
   '2026-12-14 1450 Fog drifts across the arena in Limited Vision',
+  '2026-12-14 1455 Limited Vision fog stays in place as you switch views',
 ];
