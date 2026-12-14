@@ -37,7 +37,7 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
   const left = new Vec3(forward.z, 0, -forward.x);
   const seat = new Vec3(spot.x, 0, spot.z);
   let piece: Node | null = null, hand = hands[0], time = 0, releasing = false;
-  let distance = Infinity, bend = 0, study = 0, worry = 0, clock = 0, pause = 0;
+  let distance = Infinity, bend = 0, study = 0, worry = 0, clock = 0;
   const chestJoint = hands[0].vis.parent!.parent!.parent!.parent!;
   const at = new Vec3();
   // Keep the free hand at the rim while the other reaches. Its fingers point in along the edge,
@@ -93,15 +93,14 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
     if (!piece) {
       piece = n;
       time = 0;
-      pause = npc ? 0.9 : 0;
       releasing = false;
       hand = hands[n.getWorldPosition(at).sub(seat).dot(left) >= 0 ? 0 : 1];
     }
-    return n === piece && !releasing && time >= 1 && pause <= 0;
+    // Thinking happens before the reach. Lift on the first step with a closed grip.
+    return n === piece && !releasing && time >= 1;
   }
   function update(dt: number, thinking = false, worried = false) {
     clock += dt;
-    if (time === 1 && pause > 0) pause -= dt;
     const follow = 1 - Math.exp(-dt * 4);
     study += ((thinking && !piece ? 1 : 0) - study) * follow;
     worry += ((worried && !piece ? 1 : 0) - worry) * follow;

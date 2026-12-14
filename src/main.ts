@@ -26,6 +26,7 @@ import { particles } from './fx/particles';
 import { initLights, updateLights, clearLights } from './fx/lights';
 import { initEffects, updateEffects, clearEffects } from './fx/effects';
 import { buildArena, painted } from './world/arena';
+import { stepGlides } from './world/chessTable';
 import { separateEnemies } from './world/collision';
 import { prepareWalks } from './world/walkPath';
 import { groundHeight } from './world/ground';
@@ -1548,6 +1549,9 @@ function update(dt: number): void {
   perfLap('village');
   // the player can move and cast in both the arena and the lobby (sandbox); co-op partners as reported
   updateRaising(G.player, G.mode === 'run' && !G.menuOpen && (isDown('e') || touchReviving()));
+  // Both the player's pose and the villager's pose need the piece at this
+  // frame's position. The room update runs after both hands have been posed.
+  if (G.arena.room) stepGlides(dt);
   for (const p of G.players) p.update(dt);
   perfLap('player');
   updateHall(dt);

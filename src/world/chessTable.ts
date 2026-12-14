@@ -26,10 +26,11 @@ import { chessSkin, setInlays, useSet } from './chessSkins';
 import type { Venue } from '../chess/villagers';
 import { polishPiece } from './chessFinish';
 import { keepApart } from './rooms';
-import { mergeChildren, type Updater } from './props';
+import { mergeChildren } from './props';
 import { SEAT, seatTopAt, type Seat, type SeatSpot } from './seats';
 import { fromFen, START_FEN, other, type Colour, type Kind, type Piece } from '../chess/rules';
 import { takenBy } from '../chess/taken';
+import { smooth } from '../util';
 
 /** a square's side (m), the frame's breadth round them, the board's thickness and its squares' over it (the pieces'
  *  bases, 2.1 to 2.5 cm across, fill a little over half a square: world/chessPieces.ts) */
@@ -206,7 +207,7 @@ export function sideOf(c: Colour): { x: number; z: number } {
  * theirs), `updaters` the room's (what it does each frame it's shown).
  */
 export function buildChessTable(g: Node, x: number, z: number, top: number, white: number,
-  stools: Record<Colour, Seat>, updaters: Updater[], room: Venue = 'tavern'): void {
+  stools: Record<Colour, Seat>, room: Venue = 'tavern'): void {
   const board = new Node();
   board.name = 'chess board';
   board.position.set(x, top, z);
@@ -227,7 +228,6 @@ export function buildChessTable(g: Node, x: number, z: number, top: number, whit
   sets.set(room, { table, pool, set });
   showPosition(initial);
   if (previous && previous !== room) selectTable(previous);
-  updaters.push((dt) => { if (table?.board === board) stepGlides(dt); });
 }
 
 function makeSet(board: Node): Record<Kind, number> {
@@ -663,14 +663,12 @@ export function stepGlides(dt: number): void {
     if (g.landing.why !== 'home' && g !== current) { all = false; continue; }
     const t = Math.max(0, Math.min(1, (glideFor - g.at) / g.long));
     if (t < 1) all = false;
-    // (carried on an ease in and out, lifted ahead of it: a quarter of the way through it's two thirds up and has gone
-    // a twentieth of the way over, so it rises off its square before it moves and comes down onto the other)
-    // Carry above even a queen before crossing the row. Lower straight into the
-    // vacant slot, with the knight already facing its final direction.
-    const side = g.landing.why === 'taken';
-    const across = side ? Math.max(0, Math.min(1, (t - 0.2) / 0.6)) : t;
-    const over = side ? across * across * (3 - 2 * across) : t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-    const up = 1 - (2 * t - 1) ** 4;
+    // A held piece starts and lands at rest. Lift before crossing the rank,
+    // leaving extra vertical travel at each end for the crowded capture rows.
+    const lead = g.landing.why === 'taken' ? 0.2 : grasp ? 0.1 : 0;
+    const over = lead ? smooth(Math.max(0, Math.min(1, (t - lead) / (1 - 2 * lead))))
+      : t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+    const up = grasp ? smooth(Math.min(1, Math.min(t, 1 - t) / 0.3)) : 1 - (2 * t - 1) ** 4;
     g.n.position.lerpVectors(g.from, g.to, over);
     g.n.position.y += g.lift * up;
     if (t >= 1) {

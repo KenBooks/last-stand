@@ -99,5 +99,5 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
     b.seats.push(seat);
     return seat;
   }
-  buildChessTable(g, x, z, 0.76, Math.PI / 2 - yaw, { w: chair(yaw + Math.PI), b: chair(yaw) }, b.updaters, room);
+  buildChessTable(g, x, z, 0.76, Math.PI / 2 - yaw, { w: chair(yaw + Math.PI), b: chair(yaw) }, room);
 }

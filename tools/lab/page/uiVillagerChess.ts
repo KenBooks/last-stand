@@ -38,9 +38,15 @@ function checkRestingHands(name: string, hands: readonly Hand[]) {
 async function checkReturn(lab: Lab, name: string) {
   const reach = visiting()!.reach, h = reach.resting;
   const wrist = reach.movingHand.vis.parent!, last = wrist.getWorldPosition(new Vec3());
+  const carried = pieceOn(chessMatch()!.game.last!.to)!;
+  let previousY = carried.position.y;
   let back = 0;
   await lab.until(() => {
     const now = wrist.getWorldPosition(new Vec3());
+    if (!carried.userData.moving && previousY - carried.position.y > 0.008) {
+      throw new Error(name + ' dropped the piece on the last frame');
+    }
+    previousY = carried.position.y;
     if (!piecesMoving()) {
       back++;
       if (last.distanceTo(now) > 0.045) throw new Error(name + ' wrist jumped ' + last.distanceTo(now) + ' m at ' + back);
@@ -202,9 +208,15 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
         return hand.holding;
       }, 100, 'No pickup');
       if (hand.bend > 0.41 || hand.distance > 0.032) throw new Error(p.name + ' grip at pickup: ' + hand.distance);
-      await lab.step(48);
-      if (!hand.holding) throw new Error('Released the piece instead of pausing to think');
-      await lab.step(15);
+      // The opening reply is a single carry. The mesh is already indexed by
+      // its destination while the NPC is still closing the grip at the start.
+      const carried = pieceOn(m.game.last!.to)!;
+      const baseY = carried.position.y;
+      await lab.step(1);
+      const lift = carried.position.y - baseY;
+      if (!(lift > 0 && lift < 0.008)) throw new Error(p.name + ' first frame after grip lifted ' + lift + ' m');
+      await lab.step(13);
+      if (carried.position.y < baseY + 0.03) throw new Error(p.name + ' never lifted the piece clear');
       if (!hand.holding || hand.bend > 0.41 || hand.distance > 0.032) throw new Error(p.name + ' grip in motion: ' + hand.distance);
       // Board starts show both hands at rest. Dialogue starts show the carry.
       if (direct) await checkReturn(lab, p.name);

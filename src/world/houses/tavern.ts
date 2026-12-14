@@ -193,7 +193,7 @@ export function build(group: Node): Room {
     b.seats.push(seat);
     return seat;
   });
-  buildChessTable(g, 0.3, -0.2, TOP, CHESS_WHITE, { w: stools[0], b: stools[1] }, b.updaters);
+  buildChessTable(g, 0.3, -0.2, TOP, CHESS_WHITE, { w: stools[0], b: stools[1] });
   // (its candle off to the board's side, its loop along the table's edge: in the middle it stood on the board. By its
   // a-file, white's left: by the h-file it stood between the two places Kenneth circled for the pieces taken, "when you
   // eat a piece, have it placed on the side of the board, see orange circles", where each side's catch stands now)

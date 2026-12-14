@@ -56,7 +56,7 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 
 ### Chess
 
-Talk to a villager or use their board to start a rated game. The villager walks over, takes the opposite seat and rests their hands clear of the pieces between moves. They return to work after the match. A win earns one piece of gear. You see its rarity before playing and the item itself when you win.
+Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns one piece of gear. You see its rarity before playing and the item itself when you win.
 
 | Board | Opponent | Difficulty | Estimated rating | Win reward |
 | --- | --- | --- | ---: | --- |

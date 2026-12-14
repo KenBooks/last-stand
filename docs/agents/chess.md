@@ -39,7 +39,10 @@ as four meshes casting no shadow. The candle stands by the a-file. The keeper sk
 Keep the moving piece separate until it lands. `onPieceLanded` signals its sound.
 
 Pass `glide` for a move from the displayed position. Use the returned duration for `sfx.chessSlide`.
-The active room's updater steps the move, including the lift for a knight, a capture and the castling rook.
+`main.ts` calls `stepGlides` before the player update and the villager's screen update. Stepping in the
+room updater left the visible piece one frame ahead of the grip. Let villagers think before reaching.
+Once the fingers close, lift on the next step. Ease the ends of a hand carry to zero speed so a knight
+clears the row without jumping at pickup or dropping onto the board. Keep captures and castling sequential.
 Set out a new game or a rejoin at once. Use `'home'` for an animated reset.
 
 `src/chess/taken.ts` derives captures from the position. They stand by the h-file (+x), White's beside ranks
