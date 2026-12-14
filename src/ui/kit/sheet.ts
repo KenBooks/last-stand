@@ -226,6 +226,17 @@ export class SheetTree implements Forwarded {
     this.dirty = this.whole = true;
   }
 
+  private preparation: 'building' | 'ready' | undefined;
+
+  /** Build a closed menu in steps, keeping its first page painted until opened. The root stays
+   *  display:none throughout, so it has no box or hits. Opening it interrupts the preparation. */
+  prepareHidden(): void {
+    if (!this.root.element.classList.contains('hidden')) return;
+    this.preparation = 'building';
+    this.panel.paintedUnshown(true);
+    this.refresh();
+  }
+
   /** `rules` laid over its own until the call it returns takes them out: a lab canary's fault, drawn by the engine
    *  (a style planted on the page reaches nothing it draws). */
   plant(rules: Sheet): () => void {
@@ -374,6 +385,11 @@ export class SheetTree implements Forwarded {
       aroundKey(this.root.element), false, null)));
     else readingAs(this.againWhole, () => holdLayout(() => this.followSome(this.root)));
     this.some = false;
+    if (this.preparation === 'building' && !this.unfinished) {
+      // Stop following the children while the menu is closed.
+      this.preparation = 'ready';
+      this.refresh();
+    }
     const sent = takeUnlaid() || kitSent() !== before;
     if (this.unfinished || sent) this.dirty = true;
     if (this.unfinished) UNFINISHED.add(this);
@@ -532,7 +548,7 @@ export class SheetTree implements Forwarded {
     // (a settled child whose parent toggled a class like `.sitem.up` needs no re-gather/re-apply when its own
     // matched rules, inherited text, and hits didn't change: skip `.slot-glow` (display: none) and non-placeholder
     // `.item-icon` SVGs, whose width is already watched by `widthReads.ts`)
-    if (wasSettled && !node.words && prev && prev.round === round && prev.hitsRound === hitsRound
+    if (wasSettled && !node.hiddenByElement && !node.words && prev && prev.round === round && prev.hitsRound === hitsRound
       && prevRules && !this.hold && !this.blocksDepth && sameValue(prev.around, around)) {
       const el = node.element;
       const isHiddenStatic = node.panel.styled.display === 'none'
@@ -595,6 +611,7 @@ export class SheetTree implements Forwarded {
     // (said each frame, shown too: a style keeps the fields it isn't given, and a card hidden once stayed hidden)
     const hidden = (element as HTMLElement).hidden || element.classList.contains('hidden')
       || (element as HTMLElement).style?.display === 'none';
+    node.hiddenByElement = !!hidden;
     if (hidden) style.box.display = 'none';
     // (claimed again while it shows: an element moved to another tree and back, as the duel's ask into the rack's card
     // and out, kept the other's stand-in, and the lab read the card's page round it)
@@ -614,7 +631,13 @@ export class SheetTree implements Forwarded {
     const look = held ? heldLook(style.look) : style.look;
     node.panel.look(whole(look, node.given.look));
     node.given = { box: Object.keys(style.box), look: Object.keys(look) };
-    if (style.box.display === 'none') return;
+    if (style.box.display === 'none') {
+      if (this.preparation !== 'building' || node !== this.root) return;
+      style.inSteps = true;
+    } else if (this.preparation && node === this.root) {
+      this.preparation = undefined;
+      node.panel.paintedUnshown(false);
+    }
     decorate(node, style);
     if (style.picture || element instanceof SVGSVGElement) drawPicture(node, style.picture, style.turn);
     else if (isField(element)) this.fieldOf(node, element, style.text);

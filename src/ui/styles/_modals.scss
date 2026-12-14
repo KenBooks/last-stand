@@ -134,6 +134,8 @@ body.touch #item-sheet .dc-buttons .btn { min-height: calc(32px / var(--ui, 1));
 /* (a container: the keyboard is sized by its column) */
 .pb-page { grid-area: 1 / 1; min-width: 0; padding: 2px 12px; container-type: inline-size; }
 .pb-page.off { visibility: hidden; }
+// The kit sizes the menu. Its offscreen HTML copy only needs the current tab for focus and reading.
+#pause.kit-mirror .pb-page.off { display: none; }
 .pause-box .controls-help { gap: 4px 14px; font-size: 14px; width: fit-content; margin: 0 auto; }
 .pb-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-content: start; }
 .pb-opt-col { display: flex; flex-direction: column; min-width: 0; }

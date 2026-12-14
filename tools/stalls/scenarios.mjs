@@ -562,6 +562,7 @@ async function resolution(page, ms) {
   });
   // Boot at Very low to measure the first jump to High before another level warms its shaders.
   const levels = ['high', 'medium', 'low', 'verylow'];
+  await page.evaluate(markPhase, 'first pause opening');
   for (let pick = 0; pick < 12; pick++) {
     await tap(page, 'Escape');
     await page.waitForFunction(pauseShown, true, { timeout: 15_000 });
