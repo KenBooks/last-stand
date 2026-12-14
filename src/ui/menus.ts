@@ -3,6 +3,7 @@
 import { shownBox } from './kit/press';
 import { scrollToTop } from './kit/drawn';
 import { dialog } from './dialogs';
+import { preparePause } from './pauseSheet';
 import { G } from '../state';
 import { holdToConfirm, resetHold } from './holdButton';
 import { trainingPending } from '../game/training';
@@ -124,6 +125,15 @@ const newIds = new Set<string>();
 /** Gear given up in the lobby is thrown on the floor, where it can be picked up again. */
 const toss = (it: Item | undefined, at?: { x: number; z: number } | null): void => { if (it) throwItem(it, at ?? undefined); };
 
+// Replacing identical diagrams discards the panels and SVGs prepared for the first Escape.
+const controlsMarkup = new WeakMap<Element, string>();
+function setControlsHelp(el: Element, html: string, diagrams: boolean): void {
+  if (controlsMarkup.get(el) === html) return;
+  el.classList.toggle('diagrams', diagrams);
+  el.innerHTML = html;
+  controlsMarkup.set(el, html);
+}
+
 /** Controls help reflects the current key bindings (or the touch controls, when a finger is the input). */
 export function renderControlsHelp(): void {
   if (isTouch()) {
@@ -135,14 +145,13 @@ export function renderControlsHelp(): void {
           ['Item pile', 'Tap it: show every item · its pouch: pick up all (tap twice)'], ['Autopickup', 'Settings: walking over an item picks it up']]
         : [['Bank / Continue', 'The buttons after each wave'], ['Revive', 'Hold it by a downed partner (co-op)']])];
     const html = rows.map(([k, v]) => `<span class="k">${k}</span><span>${v}</span>`).join('');
-    document.querySelectorAll('.controls-help').forEach((el) => { el.classList.remove('diagrams'); el.innerHTML = html; });
+    document.querySelectorAll('.controls-help').forEach((el) => setControlsHelp(el, html, false));
     return;
   }
   // each copy (pause menu, How to play) gets its own SVG ids: a hidden copy's gradients don't paint
   document.querySelectorAll('.controls-help').forEach((el, i) => {
-    el.classList.add('diagrams');
     const heading = (name: string) => el.closest('#pause') ? `<h3 class="pb-diagram">${name}</h3>` : '';
-    el.innerHTML = heading('Keyboard') + keyboardDiagram() + heading('Mouse') + mouseDiagram(`ms${i}`);
+    setControlsHelp(el, heading('Keyboard') + keyboardDiagram() + heading('Mouse') + mouseDiagram(`ms${i}`), true);
   });
 }
 
@@ -557,8 +566,11 @@ function renderTour(board: boolean): void {
 /** How to play laid out under the loading screen (`on`) and put away (not), so its first raster builds Chrome's Skia
  *  programs there: 13 of them as the notice board was first used, held a first visit's GPU process 0.24 s. */
 export function layOutHelpAhead(on: boolean): void {
-  if (on) showHelp(true);
-  else hideHelp();
+  if (!on) return hideHelp();
+  showHelp(true);
+  // Both screens now have their controls. Preparing a saved News tab mustn't mark it read.
+  selectPausePage(keptPauseTab());
+  preparePause();
 }
 
 /** Whether how to play is up. */
@@ -1976,6 +1988,11 @@ function choosePauseTab(tab: PauseTab): void {
 /** The pause menu's page `tab` shown, the other hidden in the same cell (the box keeps its size). */
 export function pauseTab(tab: PauseTab): void {
   if (tab !== 'settings') closeColourWheel();
+  selectPausePage(tab);
+  if (tab === 'news') seeWhatsNew();
+}
+
+function selectPausePage(tab: PauseTab): void {
   document.querySelectorAll<HTMLElement>('[data-pause-tab]').forEach((b) => {
     const on = b.dataset.pauseTab === tab;
     b.classList.toggle('active', on);
@@ -1984,8 +2001,6 @@ export function pauseTab(tab: PauseTab): void {
   document.querySelectorAll<HTMLElement>('[data-pause-page]').forEach((page) => {
     page.classList.toggle('off', page.dataset.pausePage !== tab);
   });
-  // (what's new seen as its tab shows: chosen, or the tab the menu opens on)
-  if (tab === 'news') seeWhatsNew();
 }
 
 /** how long Abandon run is held before it abandons (ms) */
