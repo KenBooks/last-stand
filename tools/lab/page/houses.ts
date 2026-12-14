@@ -52,8 +52,9 @@ const WALK = 150;
 const PLACED_WITHIN = 0.3;
 /** how far inside its walls' inner faces the hero walked into the back wall must still stand (m) */
 const KEPT_IN = 0.1;
-/** Clear lanes (x, m) to the back wall. Both Homestead walks pass under the west end of the loft. */
-const LANES: Record<RoomId, number> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: -3.2 };
+/** Clear lanes (x, m) to the back wall. Both Homestead walks pass under the west end of the loft.
+ *  Odo's west aisle ends between his crate and a curio stand. Pass the east end of the counter. */
+const LANES: Record<RoomId, number> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: 2.67 };
 /** how far from its back wall's face a walk down its lane may stop (m): the library's cases stand out from the wall */
 const BACK_STOP: Record<RoomId, number> = { home: 0.85, records: 0.85, tavern: 0.85, library: 1.45, merchant: 0.85 };
 /** how far a yard dummy may stand from its spot after a visit (m): the lobby's foes stand in the village's frame, and
@@ -205,13 +206,16 @@ const cutAway = ownCutNow;
 /** The room's cut away walls as the view should have them: from above the front and the ceiling, else none. */
 function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
   const cut = cutAway(id);
+  const fixtures = roomGroup(id).children.filter(child => child.name === 'chandelier');
+  const wrongFixtures = fixtures.filter(f => f.visible !== (view !== 'top') || !f.children.some(child => (child as Mesh).isMesh));
+  const lighting = wrongFixtures.length ? [`${id} in ${view}: chandelier visibility wrong or hardware merged into the room`] : [];
   if (view === 'top') {
     const missing = ['front', 'ceiling'].filter((name) => !cut.includes(name));
     const wrong = cut.filter((name) => name === 'back');
     const standing = missing.map((name) => `${id} from above: the ${name} stands`);
-    return [...standing, ...wrong.map(() => `${id} from above: the back wall is cut away`)];
+    return [...lighting, ...standing, ...wrong.map(() => `${id} from above: the back wall is cut away`)];
   }
-  const problems = cut.map((name) => `${id} in ${view}: the ${name} is cut away`);
+  const problems = [...lighting, ...cut.map((name) => `${id} in ${view}: the ${name} is cut away`)];
   // (the camera passes a room's walls in the close views, each a ghost of itself as it stands past it: outside the
   // room with none a ghost, it looks at a wall's back, or from inside one)
   const ghosts = G.arena.rooms![id].ghostNow?.() ?? [];

@@ -169,6 +169,8 @@ export const grunge = (): PBRCanvases => pbrCanvases('grunge');
 export const wood = (): PBRCanvases => pbrCanvases('wood');
 /** Oak boards side by side, a dark line where they meet, along v (the stash's chest). */
 export const boards = (): PBRCanvases => pbrCanvases('boards');
+export const floorboards = (): PBRCanvases => pbrCanvases('floorboards');
+export const limewash = (): PBRCanvases => pbrCanvases('limewash');
 /** Hammered iron, shallow dents side by side (the stash's chest's straps). */
 export const hammered = (): PBRCanvases => pbrCanvases('hammered');
 export const burlap = (): PBRCanvases => pbrCanvases('burlap');

@@ -7,7 +7,7 @@ import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
   banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
-  framed, hearth, heldCandle, keepApart, lantern, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
+  framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
   writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
@@ -66,8 +66,9 @@ const MANTEL_TOP = 1.45;
 const tavernLook = (): typeof ROOM_LOOK =>
   ({ ...ROOM_LOOK, hemi: { sky: 0x9ca3b5, ground: 0x62412d, intensity: 0.95 }, envIntensity: 0.18 });
 // (made as the room is built, never as this module loads: world/rooms.ts may not have made `ROOM_LOOK` yet then)
-/** the tavern's chandelier's strength, a fifth over the rooms' 30: the room's middle light, reaching its corners */
-const CHANDELIER_LIGHT = 36;
+// Carry more of the warmth along the serving ledge. The old lights fell behind the counter front.
+const BAR_LIGHT = { ...LANTERN, intensity: 11, out: 1.76, color: 0xffc179 };
+const CHANDELIER_LIGHT = 34;
 /** where the two lanterns either side of the door hang on the front wall (m off its middle: outside its windows, at
  *  2.97 ± 0.45), before the barrels by the door and the bar's end, which faced away from every light (#958, #1003) */
 const DOOR_LANTERNS = 3.8;
@@ -131,8 +132,8 @@ export function build(group: Node): Room {
   // keeper's hand went 18 cm into a barrel, Kenneth's round 8, `lab tavern`)
   obstacles.push({ x: hx - 0.4, z: -hz + 0.85, r: 0.8, h: 1.0 });
   // (lanterns over the bar)
-  lantern(east, M, -2.6, 2.6, 0, 0, 1);
-  lantern(east, M, 0.6, 2.6, 0, 0, 1);
+  lantern(east, M, -2.6, 2.6, 0, 0, 1, BAR_LIGHT);
+  lantern(east, M, 0.6, 2.6, 0, 0, 1, BAR_LIGHT);
   // --- the party's round table by the hearth, a map spread on it, stools round ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
   inn(px, pz, 1.5, 1.5, true);
@@ -163,6 +164,7 @@ export function build(group: Node): Room {
     b.seats.push(lengthSeat(o.x, o.z, Math.PI / 2, BENCH_SAT, 0.02, [o], [seat.top], [{ root: seat.group }]));
   }
   heldCandle(g, M, lx, TOP, lz - 0.2, 0.2, CANDLE, -0.4);
+  supper(g, M, lx, lz + 0.44);
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
   // --- a small table in the middle ---
@@ -226,6 +228,39 @@ export function build(group: Node): Room {
     *seatFolk() { yield* keep.seatSteps(); },
     keeper: keep.keeper, serveAle: keep.serve, always: keep.always, tavern: () => keep,
   });
+}
+
+/** Bread and orchard fruit on the long table, inside the strip left clear for returning mugs. */
+function supper(g: Node, M: Mats, x: number, z: number): void {
+  const tray = new Node();
+  tray.position.set(x, TOP, z);
+  tray.rotation.y = -0.35;
+  g.add(tray);
+  TOP_THINGS.push({ x, z, room: 0.25 });
+  drum(tray, 0.174, 0.146, 0.019, 0, 0, 0, M.pewter, 24);
+  const lip = new Mesh(shapes.torus(0.17, 0.006, 5, 24).rotateX(Math.PI / 2), M.brass);
+  lip.position.y = 0.019;
+  tray.add(lip);
+  const crust = new LitMaterial({ color: 0xcb7936, roughness: 0.93 });
+  const fruit = new LitMaterial({ color: 0xa52418, roughness: 0.41 });
+  const bun = new Mesh(shapes.sphere(1, 16, 10), crust);
+  bun.scale.set(0.069, 0.055, 0.115);
+  bun.position.set(-0.056, 0.066, 0);
+  tray.add(bun);
+  for (const dz of [-0.048, 0, 0.048]) {
+    const score = new Mesh(shapes.sphere(1, 10, 6), M.wax);
+    score.scale.set(0.047, 0.009, 0.009);
+    score.position.set(-0.056, 0.116 - Math.abs(dz) * 0.12, dz);
+    score.rotation.y = -0.24;
+    tray.add(score);
+  }
+  for (const dz of [-0.052, 0.047]) {
+    const apple = new Mesh(shapes.sphere(0.045, 12, 8), fruit);
+    apple.position.set(0.071, 0.06, dz);
+    apple.scale.y = 0.91;
+    tray.add(apple);
+    drum(tray, 0.002, 0.003, 0.016, 0.071, 0.098, dz, M.timber, 5);
+  }
 }
 
 /** The map spread on the party's table: the village, its two ways out, the roads, inked on parchment. */
