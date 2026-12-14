@@ -15,8 +15,8 @@ export default {
     tracks: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['crypt-motif', 'quiet-beginnings', 'shadowed-dusk', 'sunlit-battle'],
-      default: 'quiet-beginnings,sunlit-battle,shadowed-dusk,crypt-motif',
+      choices: ['crypt-motif', 'merchants-cozy-satchel', 'quiet-beginnings', 'shadowed-dusk', 'sunlit-battle'],
+      default: 'quiet-beginnings,sunlit-battle,shadowed-dusk,crypt-motif,merchants-cozy-satchel',
       help: 'the tracks, in turn',
     },
     canary: {

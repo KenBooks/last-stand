@@ -15,6 +15,7 @@ import { musicShown, musicStreamed } from '../../../src/core/music';
 import { MusicJudge, type Wanted } from './musicJudge';
 import { realWait } from './lab';
 import { holdHour } from '../../../src/game/clock';
+import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { Ears, SourceLog } from './musicTap';
 import { FetchLog } from './fetchLog';
 
@@ -36,6 +37,7 @@ const EXPECTED: Record<BiomeId, { lobby: TrackId; battle: TrackId }> = {
   forest: { lobby: 'quiet-beginnings', battle: 'sunlit-battle' },
   crypt: { lobby: 'shadowed-dusk', battle: 'crypt-motif' },
 };
+const SHOP_TRACK: TrackId = 'merchants-cozy-satchel';
 
 /** the hour the village is held at for each biome's round: its lobby's music is the hour's (`biomeOfHour` in
  *  data/village.ts, the Thornwood's by day and the crypt's at dusk and by night), and the lab's own hour left the forest's
@@ -65,6 +67,7 @@ const CANARY_FADE = 0.05;
 /** What the music must do now, by the game's state: the place's track, and those it keeps decoded. */
 function wantedNow(): Wanted {
   const music = EXPECTED[G.arena.biome];
+  if (G.mode === 'menu' && G.arena.room === 'merchant') return { track: SHOP_TRACK, ready: [music.lobby] };
   if (G.mode === 'menu') return { track: music.lobby, ready: [music.lobby] };
   const fighting = G.run?.phase === 'fighting';
   return { track: fighting ? music.battle : music.lobby, ready: [music.lobby, music.battle] };
@@ -205,6 +208,26 @@ async function lobby(listening: Listening, biome: BiomeId): Promise<void> {
   listening.end(true);
 }
 
+/** Enter Odo's without opening a panel, then listen for the same village track picking up where it stopped. */
+async function shop(listening: Listening, biome: BiomeId): Promise<void> {
+  listening.begin("inside Odo's Wares");
+  listening.expect(SHOP_TRACK, 'top');
+  enterRoom('merchant');
+  await listening.until(() => G.arena.room === 'merchant', 'the shop never opened');
+  await listening.decoded(SHOP_TRACK, DECODE_LIMIT_MS);
+  await listening.frames(framesOf(LOBBY_SECONDS));
+  await listening.listen();
+  listening.end(true);
+
+  listening.begin("outside Odo's Wares");
+  listening.expect(EXPECTED[biome].lobby, 'left');
+  leaveRoom();
+  await listening.until(() => !G.arena.room, 'the hero never left the shop');
+  await listening.frames(framesOf(LOBBY_SECONDS));
+  await listening.listen();
+  listening.end(true);
+}
+
 /** A run started from the lobby, its countdown run out: the lobby's track playing on, the battle's decoded. */
 async function countdown(listening: Listening, lab: Lab, biome: BiomeId): Promise<void> {
   listening.begin(`${biome}'s run, its countdown`);
@@ -274,6 +297,7 @@ async function banked(listening: Listening, biome: BiomeId): Promise<void> {
 async function round(listening: Listening, lab: Lab, biome: BiomeId): Promise<void> {
   holdHour(HOUR_OF[biome]);
   await lobby(listening, biome);
+  await shop(listening, biome);
   await countdown(listening, lab, biome);
   await fight(listening, biome, 1, 'top');
   await won(listening, biome);

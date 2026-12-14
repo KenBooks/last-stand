@@ -12,7 +12,7 @@ const LEVEL = 0.32;
 /** What a track does now (for the lab's `music`). */
 export interface TrackShown {
   id: TrackId;
-  /** how loud it is (0 to 1, heard as its square) */
+  /** progress of the fade from silence to full (0 to 1) */
   level: number;
   playing: boolean;
   /** where in it it plays (s), or was left */
@@ -35,8 +35,9 @@ export interface Piece {
 
 /** A track: its samples ready once wanted, playing while it's heard, faded on its own. */
 export abstract class Track {
-  /** how loud it is now (0 to 1, eased: heard as its square) */
+  /** progress of the fade from silence to full (0 to 1) */
   level = 0;
+  private equalPower = false;
   /** where in it it was left (s) */
   protected offset = 0;
   protected gain: GainNode | null = null;
@@ -63,13 +64,17 @@ export abstract class Track {
 
   /** A frame: faded towards heard while `wanted` (`fade` the way it fades there), out to silence otherwise. It comes
    *  back where it was left (silent, or in a hidden tab): from its top only once it was let go (`release`). */
-  step(ctx: BaseAudioContext, dt: number, wanted: boolean, fade: Fade): void {
+  step(ctx: BaseAudioContext, dt: number, wanted: boolean, fade: Fade, crossfade = 0): void {
     if (wanted) this.fade = fade;
     if (!this.fade || (!this.playing && !this.decoded)) return;
     if (wanted && !this.playing && !document.hidden) this.play(ctx, this.offset, this.gainOf(ctx));
-    const step = dt / (wanted ? this.fade.in : this.fade.out);
+    // The same sine curve in opposite directions keeps the pair at equal power. A reversal mid-fade
+    // must keep the curve it started on or the gain jumps when the hero turns around.
+    if (this.level === 0 || this.level === 1) this.equalPower = crossfade > 0;
+    const step = dt / (crossfade || (wanted ? this.fade.in : this.fade.out));
     this.level = Math.max(0, Math.min(1, this.level + (wanted ? step : -step)));
-    if (this.gain) this.gain.gain.value = LEVEL * this.level * this.level;
+    const gain = this.equalPower ? Math.sin(this.level * Math.PI / 2) : this.level * this.level;
+    if (this.gain) this.gain.gain.value = LEVEL * (TRACKS[this.id].gain ?? 1) * gain;
     if (this.level === 0) this.stop(ctx);
   }
 
