@@ -1,7 +1,7 @@
 // What the player has discovered, once for this browser (round 25, Kenneth: "for the cutscene, you can only see it
 // once, even if you switch characters; it's not like you rediscover it, you only discover it once"): the ruins woken
-// by the Sunken Key and the Stone Chamber woken by the first way down. Their cutscenes play once; the quest's progress
-// (Hollis's pages, the key, the door opened, the trial) stays each hero's own, in his profile.
+// by the Sunken Key and the Stone Chamber woken by the first way down. Their cutscenes play once.
+// The key and way to the stone are shared by a save slot, the Trial win by no other hero.
 // Kept in local storage as a list of what's been seen (`DISCOVERED_KEY`), across save slots and heroes, as the bank's
 // lesson is (ui/choiceLesson.ts). Missing, it's made from every hero's quest in every slot (a hero who opened the door
 // or woke the chamber had seen it), once: present, even empty, it's read as it is, so clearing it to `[]` forgets.

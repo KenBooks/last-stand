@@ -40,10 +40,11 @@ guide are read from them.
   boom always is (`setBoomScale` in `core/renderer.ts`). Through his own eyes only `eyes` (0.4) of the growth is
   shown: the view rises a little and the arms are a little larger, never twice (motion sickness), and the helm's
   pieces are hidden.
-- **The shell** (`entities/models/colossusShell.ts`): stone slabs and iron bands on his joints (greaves, tassets,
+- **The shell** (`entities/models/colossusShell.ts`): overlapping black plates with folded gold rims on his joints (greaves, tassets,
   belt, back and breast, pauldrons, bracers, helm and crest), runes and a visor glowing ember (`COLOSSUS_GLOW`), each
-  piece growing in turn from the shins up to the helm. Its materials are the hero's kit's (stone with the rock maps,
-  hammered iron, `kit.glow`), its geometry made once and shared; its meshes draw alone (`heroAsOne` would merge them).
+  piece growing in turn from the shins up to the helm. Both the plate and its lip follow the same flutes.
+  The kit lights the metal over a baked reflection mapped by each facet's slope (`finished`). In first person only the
+  bracers show, since the raised collar and shoulder rims cross the camera. Geometry is shared across builds and its meshes draw alone (`heroAsOne` would merge them).
   Its pipelines are made at load: the skill's `warm()` returns `ColossusShell.samples()`.
 
 ## Its end

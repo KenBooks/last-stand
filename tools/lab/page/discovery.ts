@@ -1,13 +1,11 @@
 // `lab discovery`: the Trials' discovery scenes played once for the player, not once a hero (round 25, Kenneth: "you
 // can only see it once, even if you switch characters"; src/game/discovered.ts). As a player meets them:
 // - the first hero holds E at the sunken door with the Sunken Key: the ruins' waking begins, and E held skips it;
-// - another hero picked on the hero selection screen: without the quest he sees the ruins awake (lanterns lit, the
-//   door open: Kenneth's choice, round 25), the stair named the way down, and E says it's sealed to him, never that
-//   the door is sealed; with his own key in hand E opens the door at once, no cutscene, and takes him down; his
-//   quest's door is his own (the first hero's stays as it was);
+// - another hero picked on the hero selection screen inherits the key and open door. Then simulate a
+//   fresh quest with the same discoveries to check the sealed message and scene suppression.
 // - after a reload (what's kept in memory let go, read again from storage as a reload reads it): no cutscene again;
 // - the discovery forgotten (`G.trialsQuest.forgetDiscovered`, the owner's reset): it plays again;
-// - the chamber woken by one hero shows awake to the next, his own `woke` unset, so its cutscene never begins;
+// - the chamber woken by one hero shows awake to the next, his own `woke` inherited, so its cutscene never begins;
 // - a browser with no list yet takes it from every hero's quest in every slot (a door opened, a chamber woken).
 // Its canary keeps the flag a hero's own (`DISCOVERY_CANARY.perHero`): the second hero's E must begin the cutscene.
 import { holdToSkip } from './sceneSkip';
@@ -113,11 +111,13 @@ export async function discovery(lab: Lab, options: DiscoveryOptions): Promise<Re
   lines.push(`the ${first}, the key turned: ${turnSaid(firstTurn)}`);
   if (!firstTurn.began) problems.push(`the ${first}'s first turn of the key began no cutscene`);
   if (!discovered('ruins')) problems.push('the ruins not kept as discovered after their cutscene');
-  // --- another hero: no cutscene, the door his own ---
+  // --- another hero inherits the route, before the separate sealed-door fixture below ---
   if (options.canary) DISCOVERY_CANARY.perHero = true;
   await pickHero(lab, second);
   const own = trialsOf();
-  lines.push(`the ${second} picked: his door ${own.open ? 'open' : 'shut'} (his own quest)`);
+  lines.push(`the ${second} picked: key ${!!own.key}, door ${own.open ? 'open' : 'shut'}`);
+  if (!own.started || !own.key || !own.open || trialsOf().done)
+    problems.push('changing heroes lost the shared key or door, or granted an unearned Trial win');
   const unkeyed = await withoutQuest(lab);
   lines.push(`the ${second} without the quest: ${unkeyed.lanternsLit}/2 lanterns lit, the door `
     + `${unkeyed.doorShut ? 'shut' : 'open'}, the stair "${unkeyed.name}", E says "${unkeyed.says.replace(/\n/g, ' / ')}"`);
@@ -155,6 +155,7 @@ export async function discovery(lab: Lab, options: DiscoveryOptions): Promise<Re
   wakeChamber();
   await pickHero(lab, first);
   const woke = trialsOf().woke === true;
+  if (!woke) problems.push('changing back lost the chamber awakening');
   lines.push(`the chamber woken by the ${second}: the ${first} sees it ${chamberAwake() ? 'awake' : 'asleep'} `
     + `(his own woke ${woke ? 'set' : 'unset'})`);
   if (!chamberAwake()) problems.push(`the chamber woken by the ${second} still sleeps for the ${first}`);

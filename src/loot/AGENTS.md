@@ -51,8 +51,7 @@ Where each is stored is the `src/loot/` row of the root's Architecture.
 - `loadout.ts`: a skill taken off a class names the skill that takes its keys (`ClassDef.replaced`): a saved key bound to it loads that one, any other skill the class hasn't got the key's default (the ranger's Hedgeward, Snarebloom Arrow's since #1056; from the owner: "players who have hedgeward bound on 3... need to autorebind to new skill"). `lab snarebloom` loads such a save (`--canary`: no successor named).
 - `loadoutFit.ts`: the loadout's rules, pure (`loadout.ts` re-exports them and keeps the cookies), so `tools/lab/test/loadoutFit.test.mjs` loads them. A key whose skill the gear held doesn't allow is fitted to its fallback or to nothing, and that nothing was saved with the style's next binding, so a warrior back from a two-hander to a sword and shield found his left button empty (#999). Now a loaded loadout gets the basic attack back on an empty left button, unless the attack is on another key (`keepAttack`).
 - `pr1286Reset.ts`: PR 1286's reset link (`?quest=reset`, on its preview or a dev build; from Kenneth, round 25):
-  each hero loaded put back before Brother Hollis, his pages' hunt not begun and nothing of his talk heard, once a
-  page a hero, and the ruins and the chamber undiscovered (`game/trialsQuest.ts`'s PR 1286 lines forget them once a
+  all heroes in the opening slot put back before Brother Hollis once per page, before any can inherit an old key, and the ruins and the chamber undiscovered (`game/trialsQuest.ts`'s PR 1286 lines forget them once a
   page). Clears the key, door, chamber and Trial win and keeps wave 15 available in the active slot.
   `?quest=reset&skills=all` starts the quest again with all three skills, `?quest=reset&skills=locked` without them.
 - `pr1286Skills.ts`: PR 1286's preview (or a dev build with `?pr1286Skills`) gives each hero his class's Trial skill

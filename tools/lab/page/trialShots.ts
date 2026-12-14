@@ -62,6 +62,7 @@ const stoneMiddle = (): Vec3 => new Vec3(STONE.x, STONE.float, STONE.z);
 
 /** `lab trialshots`' options. */
 export interface TrialShotsOptions {
+  film: boolean;
   canary: boolean;
   /** the stone's turns alone read through both ways (no pictures, no skip); with `canary`, its old turns played */
   turns: boolean;
@@ -438,6 +439,19 @@ export async function trialShots(lab: Lab, options: TrialShotsOptions): Promise<
   try {
     await intoChamber(lab);
     if (await begin(lab, seen)) {
+      if (options.film) {
+        // Two ticks per picture. Stop at the first completely dark frame, before the Deep loads.
+        let drawn = false;
+        for (let i = 0; i < 180; i++) {
+          const step = wayStep();
+          if (!step || step.kind === 'held') break;
+          if (step.kind === 'drawn') drawn = true;
+          seen.moments.push(await lab.screen(`entry-${i}`));
+          await lab.step(1, kept); // lab.screen itself advances one tick
+        }
+        if (!drawn || wayStep()?.kind !== 'held') seen.problems.push('Entry film missed the pull or its end');
+        return { text: 'Entry into the Waking Stone', problems: seen.problems, moments: seen.moments };
+      }
       await there(lab, seen, options.canary, options.turns);
       if (await leave(lab, seen)) await back(lab, seen, options.canary, options.turns);
     }

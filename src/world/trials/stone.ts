@@ -253,7 +253,7 @@ const ROUND_HIM = { reach: [2.4, 3.3] as const, high: 1.1, faster: 2.4, grow: -0
  *  into it, should be like a cool black hole effect... you get sucked out of the rock"): a sphere of black swallowing
  *  the stone, its reach (m), a disc of light spun round it, its arcs' reaches (m) and its tilt (rad), and how fast it
  *  turns at its fullest (rad/s); its veins' glow let go as it opens. */
-const MAW = { round: 1.9, disc: [2.15, 2.6, 3.2] as const, tilt: 0.42, spin: 7 };
+const MAW = { round: 1.21, tilt: 0.29, spin: 7 };
 /** how far open the black hole is (0 shut, 1 open: game/trialRise.ts eases it) */
 let mawOpen = 0;
 /** The stone opened into its black hole `share` of the way (0: shut, the stone as ever). */
@@ -515,13 +515,9 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   const hole = new Mesh(shapes.sphere(1, 64, 32), new UnlitMaterial({ color: 0x000000 }));
   hole.name = 'black hole';
   floating.add(hole);
-  const discLook = nearGlow(new UnlitMaterial({
-    map: fadePicture(false), color: new Color(CHAMBER.core).multiplyScalar(3), transparent: true,
-    blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
-  }));
   const disc = new Node();
-  disc.rotation.set(MAW.tilt, 0, -MAW.tilt * 0.5);
-  floating.add(disc);
+  stone.add(disc);
+  let banked = false;
   const whirl = new Node();
   whirl.name = 'black hole whirl';
   disc.add(whirl);
@@ -529,15 +525,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   const rim = new Node();
   rim.name = 'black hole rim';
   floating.add(rim);
-  const vortex = afloat ? stoneVortex() : null;
-  if (vortex) rim.add(vortex);
-  rim.add(new Mesh(arc(1.045, 0.052, TAU, 96, true).rotateX(Math.PI / 2), discLook));
-  rim.add(new Mesh(arc(1.12, 0.05, TAU * 0.7, 72).rotateX(Math.PI / 2).rotateZ(1.3), discLook));
-  MAW.disc.forEach((radius, k) => {
-    const arm = new Mesh(arc(radius, 0.16 + k * 0.08, TAU * (0.62 + 0.12 * k), 72), discLook);
-    arm.rotation.y = k * 2.1;
-    whirl.add(arm);
-  });
+  const vortex = afloat ? stoneVortex(whirl, rim) : null;
   // --- the rings of light orbiting it: a fading arc each, a bright bead at its head ---
   const ringLook = nearGlow(new UnlitMaterial({
     map: fadePicture(false), color: new Color(CHAMBER.core).multiplyScalar(2.2), transparent: true,
@@ -663,13 +651,16 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     // (its black hole: grown out of it as it opens, the disc spun faster the wider it is, its veins let go)
     const open = mawOpen * mawOpen * (3 - 2 * mawOpen);
     hole.scale.setScalar(Math.max(0.02, MAW.round * open));
-    disc.scale.setScalar(Math.max(0.02, open));
+    disc.scale.copy(hole.scale);
+    // Pull the crystals inside the horizon as it grows, so no tip sticks out into the gas.
+    monolith.scale.set(BODY.x, BODY.y, BODY.z).multiplyScalar(1 - 0.54 * open);
+    shell.scale.copy(monolith.scale).multiplyScalar(1.02);
+    crackShell.scale.copy(monolith.scale).multiplyScalar(1.03);
     rim.scale.setScalar(Math.max(0.02, MAW.round * open));
     const whirlWanted = (STONE_TURN_OLD.on ? MAW.spin : STONE_TURN.most * WHIRL_SHARE) * (0.3 + 0.7 * open);
     whirlSpeed = STONE_TURN_OLD.on ? whirlWanted : easedSpeed(whirlSpeed, whirlWanted, STONE_TURN.ease, dt);
     whirl.rotation.y -= dt * whirlSpeed;
-    if (vortex) vortex.rotation.z = -whirl.rotation.y * 0.48;
-    discLook.opacity = Math.max(0.01, open);
+    if (open > 0) vortex?.(open);
     const crack = cracked * cracked * (3 - 2 * cracked);
     body.emissiveIntensity = (2.6 + 2.4 * glow) * (1 + 0.25 * stirred + 0.5 * swell + CRACK.body * crack) * (1 - 0.9 * open)
       * (0.02 + 0.98 * veins);
@@ -687,7 +678,15 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
       floating.position.x = CRACK.shake * crack * Math.sin(t * CRACK.rate);
       floating.position.z = CRACK.shake * crack * Math.sin(t * CRACK.rate * 1.31 + 1.7);
     } else floating.position.x = floating.position.z = 0;
-    if (G.camera && open > 0) rim.lookAt(G.camera.position);
+    disc.position.copy(floating.position);
+    if (G.camera && open > 0) {
+      const eye = G.camera.position;
+      rim.lookAt(eye);
+      // Bank once as the rift opens. Hold this plane in the world through the camera move,
+      // independent of how many turns the stone had made before the hero pressed Begin.
+      if (!banked) disc.rotation.set(0.19, Math.atan2(eye.x - STONE.x, eye.z - STONE.z), MAW.tilt, 'YXZ');
+      banked = true;
+    } else banked = false;
     swirl.rotation.y = -t * 0.12 - turned * 0.4;
     ringTurn += dt * (1 + 1.2 * stirred + 2 * swell);
     shardTurn += dt * (1 + 0.8 * stirred + 1.5 * swell);
@@ -783,7 +782,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     else SHARD_MIDDLE.copy(capRounds(shards, lyingNow, dt));
     SHARD_MIDDLE.x += STONE.x;
     SHARD_MIDDLE.z += STONE.z;
-    shaftLook.opacity = SHAFT.opacity * (0.85 + 0.15 * Math.sin(t * TAU * 0.05)) * wake.beam;
+    shaftLook.opacity = SHAFT.opacity * (0.85 + 0.15 * Math.sin(t * TAU * 0.05)) * wake.beam * (1 - open);
   });
   return { group: stone, pulse: () => glow };
 }

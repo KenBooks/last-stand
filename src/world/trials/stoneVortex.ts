@@ -1,59 +1,86 @@
-// The Waking Stone's open face. Starlight curls into a dark throat, tightening as it falls.
-// Project onto the front of the sphere so a shard or a hero can actually pass behind the light.
-import { AdditiveBlending, Mesh, UnlitMaterial } from '../../engine/api/index.ts';
-import { sphere } from '../../engine/api/shapes/index.ts';
+// The Waking Stone opens into a dark sphere. Gas sweeps round it in tilted orbits.
+// Only the lensing halo follows the eye. The disc and its sparks pass behind the sphere.
+import { AdditiveBlending, Color, DoubleSide, floats, Geometry, Mesh, Node, UnlitMaterial } from '../../engine/api/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { mulberry, TAU } from '../../util';
 
-/** One 384 px map, about 768 KiB including mip levels. No canvas work during the shot. */
-export function stoneVortex(): Mesh {
-  const size = 384, c = canvasOf(size), ctx = ctx2d(c), rng = mulberry(7219);
-  ctx.translate(size / 2, size / 2);
-  ctx.scale(size / 2, size / 2);
-  const sky = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  for (const [at, color] of [
-    [0, '#000000'], [0.22, '#01010a'], [0.255, '#181653'], [0.28, '#817add'],
-    [0.289, '#d0ffff'], [0.305, '#528edc'], [0.38, '#282365'], [0.52, '#100e31'],
-    [0.83, '#05213c'], [0.95, '#0a3445'], [1, '#2385a1'],
-  ] as const) sky.addColorStop(at, color);
-  ctx.fillStyle = sky;
-  ctx.fillRect(-1, -1, 2, 2);
-  ctx.globalCompositeOperation = 'lighter';
-  const point = (r: number, phase: number) => {
-    const a = phase + 3.5 * Math.log(r) + 0.1 * Math.sin(phase * 3 + r * 10);
-    return [Math.cos(a) * r, Math.sin(a) * r] as const;
-  };
-  // Fine streams embedded in three uneven clouds, with a few loose threads in the gaps.
-  for (let i = 0; i < 430; i++) {
-    const arm = i % 3, phase = arm * TAU / 3 + (rng() - rng()) * (i % 5 ? 0.85 : 2.5);
-    const start = 0.29 + rng() ** 2 * 0.58, end = Math.min(1.08, start + 0.05 + rng() * 0.46);
-    const mist = i < 110;
-    ctx.fillStyle = arm === 1 ? '#c786ff' : arm === 2 ? '#4deeff' : '#649aff';
-    ctx.globalAlpha = mist ? 0.054 : 0.08 + rng() ** 3 * 0.58;
-    const width = mist ? 0.065 + rng() * 0.12 : 0.004 + rng() ** 3 * 0.018;
-    ctx.beginPath();
-    for (const side of [1, -1]) {
-      for (let j = 0; j <= 24; j++) {
-        const t = side > 0 ? j / 24 : 1 - j / 24;
-        ctx.lineTo(...point(start + (end - start) * t, phase + side * width * Math.sin(Math.PI * t)));
+/** One strip texture across every stream. A narrow white core bleeds out into the surrounding gas. */
+function streamLight() {
+  const c = canvasOf(64), ctx = ctx2d(c);
+  const beam = ctx.createLinearGradient(0, 0, 0, 64);
+  for (const [at, strength] of [[0, 0], [0.33, 0.22], [0.48, 0.95], [0.5, 1]]) {
+    for (const u of [at, 1 - at]) beam.addColorStop(u, `rgba(255,255,255,${strength})`);
+  }
+  ctx.fillStyle = beam;
+  ctx.fillRect(0, 0, 64, 64);
+  return textureFromCanvas(c);
+}
+
+/** Curved ribbons in units of the hole's radius. The gas falls towards the equator as
+ * it winds in. The rear edge disappears behind the core, while the near edge crosses it. */
+function currents(seed: number, kind: 'mist' | 'filament' | 'ember' | 'halo'): Geometry {
+  const rng = mulberry(seed);
+  const pos: number[] = [], uv: number[] = [], indices: number[] = [];
+  const halo = kind === 'halo', ember = kind === 'ember', mist = kind === 'mist';
+  const count = halo ? 14 : ember ? 160 : mist ? 15 : 78;
+  const steps = ember ? 4 : 88;
+  for (let i = 0; i < count; i++) {
+    const phase = TAU * rng();
+    const span = halo && i === 0 ? TAU : ember ? 0.015 + 0.08 * rng() : 1 + 4.7 * rng();
+    const r = halo ? 1.02 + 0.31 * rng() ** 3 : 1.05 + (ember ? 1.64 : 0.71) * rng() ** 2;
+    const spread = halo ? 0.04 : ember ? 0 : 0.15 + 0.55 * rng();
+    const wide = halo ? (i === 0 ? 0.026 : 0.025 + rng() ** 2 * 0.24)
+      : mist ? 0.24 + rng() * 0.53 : ember ? 0.007 + 0.021 * rng() : 0.014 + 0.074 * rng() ** 3;
+    const rise = (rng() - 0.5) * (ember ? 1.1 : 0.24);
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps, a = phase + t * span, x = Math.sin(a), z = Math.cos(a);
+      const radius = halo && i === 0 ? 1.036 : r + t * spread;
+      const height = rise * (radius - 0.8) + 0.07 * Math.sin(a * 2 + 2 * radius);
+      const width = wide * (halo && i === 0 ? 1 : Math.sin(t * Math.PI) ** 0.65);
+      const k = pos.length / 3;
+      for (const sign of [-1, 1]) {
+        const d = radius + sign * width;
+        if (halo) pos.push(d * x, d * z, 0.12 - (d - 1) * 0.8);
+        else pos.push(x * d, height + sign * width * 0.23, z * d);
+        uv.push(t, (1 + sign) / 2);
       }
+      if (j < steps) indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     }
-    ctx.fill();
   }
-  ctx.fillStyle = '#dfffff';
-  for (let i = 0; i < 500; i++) {
-    const r = 0.29 + rng() * 0.71, phase = rng() * TAU;
-    const [x, y] = point(r, phase);
-    ctx.globalAlpha = 0.18 + rng() * 0.7;
-    ctx.beginPath();
-    ctx.ellipse(x, y, 0.002 + rng() ** 4 * 0.018, 0.0025, Math.atan2(y, x) + 1.3, 0, TAU);
-    ctx.fill();
+  const g = new Geometry();
+  g.setAttribute('position', floats(pos, 3));
+  g.setAttribute('uv', floats(uv, 2));
+  g.setIndex(indices);
+  return g;
+}
+
+export function stoneVortex(whirl: Node, rim: Node) {
+  const map = streamLight();
+  function layer(seed: number, kind: Parameters<typeof currents>[1], tint: number, power: number) {
+    const mesh = new Mesh(currents(seed, kind), nearGlow(new UnlitMaterial({
+      map, color: new Color(tint).multiplyScalar(power), transparent: true,
+      blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
+    })));
+    (kind === 'halo' ? rim : whirl).add(mesh);
+    return mesh;
   }
-  const shape = sphere(1.006, 64, 32);
-  const { position, uv } = shape.attributes;
-  for (let i = 0; i < position.count; i++) uv.setXY(i, 0.5 + position.getX(i) * 0.5, 0.5 + position.getY(i) * 0.5);
-  return new Mesh(shape, nearGlow(new UnlitMaterial({
-    map: textureFromCanvas(c), transparent: true, blending: AdditiveBlending, depthWrite: false,
-  })));
+  const gas = layer(7219, 'mist', 0x5436ff, 0.25);
+  const blue = layer(3701, 'filament', 0x38cbff, 2.8);
+  const violet = layer(421, 'filament', 0xc581ff, 1.15);
+  const sparks = layer(722, 'ember', 0xbaffff, 3.5);
+  const lens = layer(834, 'halo', 0x603cff, 0.28);
+  const edge = layer(835, 'halo', 0xa6ecff, 0.93);
+  violet.rotation.x = 0.15;
+  const bands = [gas, blue, violet, sparks, lens, edge];
+  return (open: number) => {
+    // Shear between orbits, with all speeds taken from the stone's eased turn.
+    const spin = whirl.rotation.y;
+    gas.rotation.y = -0.53 * spin;
+    violet.rotation.y = -0.24 * spin;
+    sparks.rotation.y = 0.19 * spin;
+    lens.rotation.z = -0.48 * spin;
+    edge.rotation.z = -0.84 * spin;
+    for (const band of bands) band.material.opacity = Math.max(0.01, open);
+  };
 }

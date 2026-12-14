@@ -5,13 +5,15 @@
 // (game/ruinsWake.ts) and opens it for good; then the stair takes him down into the stone chamber, and walking into it
 // is the quest's step done. The stone at its
 // middle shows his class's trial (ui/screens/trials), whose fight is part 2's.
-// Each hero takes it up for himself (classes share no progress), kept in his profile. Co-op: each game sees its own
-// hero's quest alone and nothing is sent; a guest joined to a host already in the chamber is put there with him.
+// The journey to the Waking Stone is shared within a save slot. Each hero wins their own
+// Trial and keeps their own skill. A co-op partner's progress stays on their game.
 import { G } from '../state';
 import { emit, on } from '../events';
 import { BIOME_IDS } from '../data/biomes';
 import { CHAMBER, TRIALS_WAVE } from '../data/trials';
-import { saveProfile } from '../loot/profile';
+import { CLASS_IDS } from '../data/classes/index';
+import { peekProfile, saveProfile } from '../loot/profile';
+import { saveSlot } from '../loot/saveSlots';
 import { villageUse } from './villageUses';
 import { earnTrialSkill } from './trialReward';
 import { lockRoom } from './rooms';
@@ -70,8 +72,22 @@ const fresh = (): TrialsQuestState => ({ started: false, found: false, done: fal
 
 /** the ruins and the chamber forgotten by PR 1286's reset link, once a page */
 let discoveriesReset = false; // PR 1286's reset
-/** the profiles a preview's asked state was put on, once a page (PR 1286's) */
-const asked = new WeakSet<object>();
+// Resolve progress once per loaded hero, never per frame. Old saves may have the furthest
+// chapter on a different class. Keep each class's win and rewards on its original profile.
+const joined = new WeakSet<object>();
+function shareJourney(q: TrialsQuestState): void {
+  for (const id of CLASS_IDS) {
+    if (id === G.profile.classId) continue;
+    const other = peekProfile(id, saveSlot()) as { questTrials?: TrialsQuestState } | null;
+    const journey = other?.questTrials;
+    if (!journey?.started) continue;
+    q.started = q.key = true;
+    if (journey.open) q.open = true;
+    if (journey.woke) q.woke = true;
+    if (journey.found) q.found = true;
+    if (journey.touched) q.touched = true;
+  }
+}
 
 /** this hero's quest as kept (a profile from before it reads fresh) */
 export function trialsOf(): TrialsQuestState {
@@ -84,11 +100,12 @@ export function trialsOf(): TrialsQuestState {
     discoveriesReset = true; // PR 1286's reset
     forgetDiscovered(); // PR 1286's reset
   } // PR 1286's reset
-  const state = pr1286RuinsAsked(); // PR 1286's test states
-  if (state && !asked.has(G.profile)) { // PR 1286's test states
-    asked.add(G.profile); // PR 1286's test states
-    putRuins(q, state); // PR 1286's test states
-  } // PR 1286's test states
+  if (!joined.has(G.profile)) {
+    joined.add(G.profile);
+    const state = pr1286RuinsAsked(); // PR 1286's test states
+    if (state) putRuins(q, state);
+    else shareJourney(q);
+  }
   return q;
 }
 

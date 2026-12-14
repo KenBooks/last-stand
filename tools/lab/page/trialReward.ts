@@ -73,10 +73,16 @@ function checkPreview(lines: string[], problems: string[]): void {
     const wins = document.querySelectorAll('#trials .tr-result.won').length;
     lines.push(`preview reset: ${skills} skills earned, ${wins} trials complete`);
     if (skills !== Object.keys(TRIAL_REWARDS).length || wins) problems.push('preview roster did not reset');
-    quest.started = true;
+    quest.started = quest.key = true;
     saveProfile(G.profile);
     G.profile = loadProfile(id);
     if (!trialsOf().started) problems.push('preview reset progress twice on one page');
+    const other = Object.keys(TRIAL_REWARDS).find(hero => hero !== id)!;
+    G.profile = loadProfile(other);
+    const inherited = trialsOf();
+    if (!inherited.started || !inherited.key || inherited.open || inherited.done)
+      problems.push('switching heroes after the reset lost the key or restored old quest progress');
+    lines.push(`preview switch from ${id} to ${other}: key ${!!inherited.key}, open ${!!inherited.open}`);
   } finally {
     closeTrials();
     G.profile = original;

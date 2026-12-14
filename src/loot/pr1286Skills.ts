@@ -10,6 +10,7 @@
 import { TRIAL_REWARDS } from '../data/trialRewards';
 import { earnedSkills } from './earnedSkills';
 import { saveKey, saveSlot } from './saveSlots';
+import { pr1286ResetAsked } from './pr1286Reset';
 import type { Profile } from '../types';
 
 /** the Trials' part 2 preview */
@@ -30,9 +31,14 @@ function onPr1286(): boolean {
 
 /** Only the save open when the link is followed. A class switch must not replay the seed. */
 let rosterSlot: number | undefined;
+let prepared = false;
 export function takePr1286Roster(): string[] {
-  if (rosterSlot !== undefined || !onPr1286() || asked()?.get('skills') !== 'all') return [];
-  rosterSlot = saveSlot();
+  if (prepared) return [];
+  const grant = onPr1286() && asked()?.get('skills') === 'all';
+  // Reset every source of the shared journey before any class can read an old key.
+  if (!grant && !pr1286ResetAsked()) return [];
+  prepared = true;
+  if (grant) rosterSlot = saveSlot();
   return Object.keys(TRIAL_REWARDS);
 }
 

@@ -1,5 +1,6 @@
 // `npm run lab -- trialshots`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { asText, picturePairs, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { filmWritten } from '../sceneFilm.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab trialshots`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -19,13 +20,15 @@ export default {
   options: {
     canary: { kind: 'switch', help: 'the old shots back (close, cut back): they must read too close and a jump; '
       + 'with --turns, the stone\'s old turns, which must read over the cap' },
+    film: { kind: 'switch', help: 'film the entry into the stone at 30 fps in out/trialshots/film' },
     turns: { kind: 'switch', help: 'the stone\'s turns alone, read through both ways (no pictures, no skip)' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('trialShots', { canary: Boolean(options.canary), turns: Boolean(options.turns) });
+    return side.command('trialShots', { canary: Boolean(options.canary), turns: Boolean(options.turns), film: Boolean(options.film) });
   },
   finish(results, options, session) {
+    if (options.film) return filmWritten(results, session.outFor('trialshots'), 30);
     return textWithMoments(results, session.outFor('trialshots'), session.browser);
   },
   textOf: asText,
