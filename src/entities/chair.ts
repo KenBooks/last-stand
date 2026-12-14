@@ -42,7 +42,15 @@ export function chairHands(s: SeatSpot, u: number, left: Hand, right: Hand) {
     const aim = rail ? new Vec3(side * 0.255, entry.rail! + 0.044, -0.22) : new Vec3(h.s * 0.24, 0.51, -0.01);
     const target = chest.worldToLocal(entry.slide.localToWorld(aim));
     const arm = shoulder.quaternion.clone(), fore = elbow.quaternion.clone();
-    reachArm(shoulder, elbow, elbow.position.length(), wrist.position.length(), target, new Vec3(h.s * 0.7, -1, -0.65));
+    const upper = elbow.position.length(), forearm = wrist.position.length();
+    if (rail) {
+      // Follow the hand down to a low rail when the arm alone falls short.
+      // resetPose restores the shoulder before each frame.
+      const reach = target.clone().sub(shoulder.position);
+      const short = reach.length() - upper - forearm;
+      if (short > 0) shoulder.position.addScaledVector(reach.normalize(), Math.min(short, 0.04) * rail);
+    }
+    reachArm(shoulder, elbow, upper, forearm, target, new Vec3(h.s * 0.7, -1, -0.65));
     const turn = new Quat().setFromAxisAngle(up, rail ? s.yaw - side * Math.PI / 2 : s.yaw);
     turn.multiply(new Quat().setFromAxisAngle(across, rail ? -1.38 : -1.1));
     turn.premultiply(elbow.getWorldQuaternion(new Quat()).invert());
