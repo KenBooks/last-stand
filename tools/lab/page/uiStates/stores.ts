@@ -192,6 +192,12 @@ const STATE: Steps = {
     kept = { inventory: p.inventory, stash: p.stash, equipped: p.equipped };
     p.inventory = stocked(RUN.stores.inventory, 'carried');
     p.stash = stocked(RUN.stores.stash - 1, 'kept');
+    const cls = G.player.cls;
+    if (cls.id === 'ranger') {
+      for (const [i, base] of (cls.bases?.weapon ?? []).entries()) {
+        p.inventory[i] = makeItem({ slot: 'weapon', rarity: 'rare', cls, base });
+      }
+    }
     renderMenu();
     await showPanels(lab, 'chest');
     railTurned = !element('#inventory').checkVisibility();
@@ -220,6 +226,17 @@ const STATE: Steps = {
     if (loaded) {
       lines.push('  item sheets decoded: ' + loaded.join(', '));
       if (!loaded.includes(G.player.cls.id) || !loaded.includes('shared')) problems.push('stores: missing item art');
+      if (G.player.cls.id === 'ranger') {
+        const bases = G.player.cls.bases?.weapon ?? [];
+        const tiles = new Set<string>();
+        for (const base of bases) {
+          const item = G.profile.inventory.find(it => it.base === base);
+          const tile = item && document.querySelector(`#inventory [data-item="${item.id}"] svg[data-art]`)?.getAttribute('data-art');
+          if (tile) tiles.add(tile);
+        }
+        lines.push(`  painted bow tiles: ${tiles.size} of ${bases.length}`);
+        if (!bases.length || tiles.size !== bases.length) problems.push('stores: missing or repeated bow art');
+      }
     }
     const panel = boxOf(element('.menu-right'));
     const drawn = [...gridProblems('inventory', panel), ...gridProblems('stash', panel)];

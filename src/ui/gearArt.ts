@@ -19,8 +19,9 @@ const tiles = [
     'Cuirass', 'Hauberk', 'Gauntlets',
   ]),
   ...atlas(ranger, 4, [
-    'Hunting Bow', 'Recurve Bow', 'Longbow', 'Scout Cap',
-    'Trailcoat', 'Trail Charm', 'Bowguards',
+    'Hunting Bow', 'Recurve Bow', 'Longbow', 'Hornback Bow',
+    'Ironbound Flatbow', 'Thornglass Bow', 'Bronzerib Recurve', 'Gloamgold Bow',
+    'Scout Cap', 'Trailcoat', 'Trail Charm', 'Bowguards',
   ]),
   ...atlas(mage, 6, [
     'Staff', 'Scepter', 'Wand', 'Rod', 'Spire', 'Orb',
