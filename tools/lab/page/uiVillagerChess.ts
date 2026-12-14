@@ -22,7 +22,7 @@ import { villageMapWristCheck } from './uiVillageMapWrist';
 import { goInto, goOut, SETTLE, standAt } from './decorStand';
 import { SCREEN_CANARY, screenShown } from './uiScreens';
 import { caught, type Steps } from './uiKit';
-import { boxOf, type Lab, realWait } from './lab';
+import { boxOf, type Lab, type Pictured, realWait } from './lab';
 import { mouthOpen } from '../../../src/audio/hollis';
 import { speechPose } from '../../../src/audio/speech';
 import { checkGrip, mouse } from './uiStates/chessReach';
@@ -153,7 +153,48 @@ async function winPrize(lab: Lab, id: Villager) {
   }
 }
 
+/** In Seat the hidden torso must not expose the top of either sleeve during a long drag. */
+async function sleeveViews(lab: Lab): Promise<Pictured[]> {
+  document.querySelector<HTMLElement>('#chess [data-view="seat"]')!.click();
+  await lab.step(SETTLE * 6);
+  const shots: Pictured[] = [];
+  const arm = G.player.model.joints!;
+  const zoom = async (deltaY: number) => {
+    document.querySelector('#rust-canvas')!.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2, deltaY,
+    }));
+    await lab.step(44);
+  };
+  for (const [from, file, side] of [['b2', 'a', 'L'], ['g2', 'h', 'R']] as const) {
+    mouse('pointerdown', from);
+    await lab.step(45);
+    const shoulder = side === 'L' ? arm.shoulderL : arm.shoulderR;
+    for (const rank of [7, 8]) {
+      const over = file + rank;
+      mouse('pointermove', over, 0.036);
+      await lab.step(36);
+      checkGrip(from, over);
+      const p = shoulder.getWorldPosition(new Vec3()).project(G.camera);
+      if (innerWidth >= innerHeight && Math.abs(p.x) < 1 && p.y > -1) {
+        throw new Error(`Exposed ${side} shoulder over ${over} at ${p.y.toFixed(2)} in Seat`);
+      }
+      if (rank === 7) shots.push(await lab.screen('chessSleeve' + side));
+    }
+    // Pull back nearly to the zoom limit without losing contact with the far rook's square.
+    await zoom(185);
+    checkGrip(from, file + '8');
+    shots.push(await lab.screen('chessWide' + side));
+    await zoom(-185);
+    mouse('pointerup', file + '8', 0.036);
+    await lab.until(() => !piecesMoving(), 160, 'The pawn never returned to ' + from);
+    await lab.step(40);
+    if (chessMatch()!.game.last || !pieceOn(squareAt(from))) throw new Error('Illegal hover changed the position');
+  }
+  return shots;
+}
+
 export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' = 'talk'): Omit<Steps, 'order'> {
+  let reaches: Pictured[] = [];
   const direct = scene === 'board', victory = scene === 'victory';
   const p = PLAYERS[id];
   const side = direct && id === 'hollis' ? 'b' : 'w';
@@ -267,6 +308,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         if (!mouth?.visible) throw new Error(p.name + ' never spoke from his chess chair');
       }
       if (side === 'w') {
+        if (id === 'hollis' && !direct) reaches = await sleeveViews(lab);
         const view = direct ? (id === 'odo' ? 'opponent' : 'seat') : 'room';
         document.querySelector<HTMLElement>(`#chess [data-view="${view}"]`)!.click();
         await lab.step(SETTLE * 6);
@@ -382,6 +424,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       await goOut(lab);
       await standAt(lab, ...start);
     },
+    pictures: async () => reaches,
     check: (canary, lab) => screenShown('chess', victory ? {
       named: p.name + ' prize', root: '#chess', box: '#chess .ch-won',
       controls: '#chess .ch-won-ok', least: 1, also: ['#chess .ch-won-item', '#chess .ch-won-what'],

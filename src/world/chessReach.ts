@@ -109,7 +109,7 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
     // Thinking happens before the reach. Lift on the first step with a closed grip.
     return n === piece && !releasing && time >= 1;
   }
-  function update(dt: number, thinking = false, worried = false) {
+  function update(dt: number, thinking = false, worried = false, seatWeight = 0) {
     clock += dt;
     const follow = 1 - Math.exp(-dt * 4);
     study += ((thinking && !piece ? 1 : 0) - study) * follow;
@@ -149,13 +149,17 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
     }
     const lean = (p: Vec3) => Math.max(0.05, Math.min(0.74, (p.clone().sub(seat).dot(forward) - 0.42) * 1.65));
     const other = clearing ? ease(Math.min(1, clearing.time / 0.8)) : 0;
-    chestJoint.parent!.rotation.x += Math.max(lean(at) * k, clearing ? lean(clearing.at) * other : 0);
-    chestJoint.rotation.y -= hand.s * (k - 2 * other) * 0.36;
+    // In Seat the torso is hidden. Keep the shoulders back under the camera and
+    // let the elbows open to reach the pawn instead of rolling the sleeve ends into view.
+    const torsoWeight = 1 - 0.8 * seatWeight;
+    const pitch = Math.max(lean(at) * k, clearing ? lean(clearing.at) * other : 0);
+    chestJoint.parent!.rotation.x += pitch * torsoWeight;
+    chestJoint.rotation.y -= hand.s * (k - 2 * other) * 0.36 * torsoWeight;
     brace(1);
-    if (clearing) gripAt(hand === hands[0] ? hands[1] : hands[0], clearing.at, clearing.time, other);
-    gripAt(hand, at, time, k);
+    if (clearing) gripAt(hand === hands[0] ? hands[1] : hands[0], clearing.at, clearing.time, other, seatWeight);
+    gripAt(hand, at, time, k, seatWeight);
   }
-  function gripAt(hand: Hand, at: Vec3, time: number, k: number) {
+  function gripAt(hand: Hand, at: Vec3, time: number, k: number, seatWeight: number) {
     const close = ease(Math.max(0, (time - 0.8) / 0.2));
     const wrist = hand.vis.parent!, elbow = wrist.parent!, shoulder = elbow.parent!, chest = shoulder.parent!;
     const far = at.clone().sub(seat).dot(forward);
@@ -168,13 +172,15 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
     const home = rests[hand === hands[0] ? 0 : 1];
     const pole = home.pole.clone().lerp(new Vec3(hand.s * 0.82, -0.65, -0.5), k);
     const rest = shoulder.position.clone(), aim = turn.clone(), palm = home.turn.clone().slerp(turn, k);
+    // Allow extra shoulder travel only when the seat pose would leave the fingers short.
+    const travel = 0.075 + 0.065 * seatWeight;
     // Re-solve the elbow for the grip a relaxed wrist can actually reach.
     for (let pass = 0; pass < 4; pass++) {
       const point = start.clone().lerp(at.clone().sub(grip.clone().applyQuaternion(aim)), k);
       point.y += 0.125 * Math.sin(Math.PI * k);
       const local = chest.worldToLocal(point), delta = local.clone().sub(rest);
       const short = Math.max(0, delta.length() - upper - fore + 0.002);
-      shoulder.position.copy(rest).addScaledVector(delta.normalize(), Math.min(0.075, short) * k);
+      shoulder.position.copy(rest).addScaledVector(delta.normalize(), Math.min(travel, short) * k);
       reachArm(shoulder, elbow, upper, fore, local, pole);
       wrist.quaternion.copy(relaxed(elbow, palm, 0.31 + k * 0.01, hand));
       wrist.getWorldQuaternion(aim);

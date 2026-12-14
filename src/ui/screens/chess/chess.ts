@@ -1049,8 +1049,13 @@ function seatReach(player: Player, spot: SeatSpot) {
   const hands = player.model.hands;
   if (!hands) return;
   const reach = chessReach(spot, [hands.L, hands.R], boardWorld());
+  // Blend into the first-person reach during camera transitions. Other players
+  // and all outside views keep their full-body pose.
+  let seatWeight = 0;
   player.chessPose = dt => {
-    reach.update(Math.min(0.1, dt));
+    const seated = player === G.player && view === 'seat';
+    seatWeight += ((seated ? 1 : 0) - seatWeight) * (1 - Math.exp(-dt * 14));
+    reach.update(Math.min(0.1, dt), false, false, seatWeight);
   };
   return Object.assign(reach, { release() { player.chessPose = undefined; } });
 }
