@@ -15,6 +15,7 @@ import { heldMedallionAt } from '../../../src/world/trophies/medallion';
 import { shownBox, wordsCut } from '../../../src/ui/kit/press';
 import { Vec3, type Mesh } from './sceneApi.ts';
 import { stand, useByE } from './houses';
+import { handPoints } from './scholar';
 import { vaultSounds } from '../../../src/core/sounds/vault';
 import { VAULT } from '../../../src/data/vault';
 import { ledgerScore } from '../../../src/core/ledgerScore';
@@ -139,7 +140,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const rails = vault.getObjectByName('vault rails')!;
   const tray = gift.getObjectByName('velvet salver')!;
   const disc = gift.getObjectByName('medallion')!;
-  const actor = room.folk!()!.root;
+  const scholar = room.folk!()!, actor = scholar.root;
   const hands = ['L', 'R'].map(side => actor.getObjectByName('scholar hand' + side)!);
   const face = actor.getObjectByName('face') as Mesh, original = face.geometry;
   const beard = (actor.getObjectByName('scholar beard') as Mesh).geometry.attributes.position;
@@ -188,6 +189,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   for (const [name, time] of shots) {
     await advance(time);
     if (canary && name === 'close') disc.position.y += 0.04;
+    if (canary && name === 'give') gift.position.y += 0.012;
     const at = heldMedallionAt(new Vec3())!.project(G.camera);
     tray.updateWorldMatrix(true, false);
     rails.updateWorldMatrix(true, false);
@@ -197,12 +199,29 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     if (name === 'vault' && Math.abs(tray.worldToLocal(rails.getWorldPosition(new Vec3())).y + 19) > 1)
       problems.push('tray off the rails');
     if (time >= 8900) {
-      for (const hand of hands) {
-        const palm = tray.worldToLocal(hand.localToWorld(new Vec3(0, -0.08, -0.026)));
-        if (Math.abs(palm.y + 19) > 5 || Math.hypot(palm.x, palm.z) > 82)
-          problems.push(`${name}: ${hand.name} missed tray by ${(palm.y + 19).toFixed(1)} mm vertically, radius ${Math.hypot(palm.x, palm.z).toFixed(1)}`);
+      // Read the posed skin under the flat base, independent of the wrist
+      // offset used to carry it. Fingers alone must not count as support.
+      const skin = handPoints(scholar), toTray = tray.matrixWorld.clone().invert();
+      for (const [i, hand] of hands.entries()) {
+        const toWrist = hand.matrixWorld.clone().invert();
+        const centre = tray.worldToLocal(hand.localToWorld(new Vec3(0, -0.055, 0)));
+        let high = -Infinity, pad = -Infinity;
+        const local = new Vec3();
+        for (const p of skin[i]) {
+          local.copy(p).applyMatrix4(toWrist);
+          p.applyMatrix4(toTray);
+          if (p.x * p.x + p.z * p.z > 82 ** 2) continue;
+          high = Math.max(high, p.y);
+          if (local.y < -0.03 && local.y > -0.085 && Math.abs(local.x) < 0.03) pad = Math.max(pad, p.y);
+        }
+        const gap = -19 - pad, through = high + 19;
+        const contact = `${name} ${hand.name}: palm gap ${gap.toFixed(1)}, skin through base ${through.toFixed(1)}, centre ${centre.x.toFixed(1)}/${centre.z.toFixed(1)} mm`;
+        if (name === 'reach' || name === 'give') lines.push(contact);
+        if (gap > 3 || through > 5 || Math.abs(centre.z) > 12 || Math.abs(centre.x) > (name === 'reach' ? 70 : 57))
+          problems.push(contact);
       }
     }
+    if (canary && name === 'give') gift.position.y -= 0.012;
     if (name === 'take') {
       lens.copy(G.camera.position);
       offering.forEach((part, i) => part.getWorldPosition(before[i]));

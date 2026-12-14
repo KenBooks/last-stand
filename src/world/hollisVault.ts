@@ -30,9 +30,10 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
     s.root.position.set(0, 0, -0.03);
     s.root.rotation.set(0, 0, 0);
     const left = s.root.getObjectByName('scholar handL')!, right = s.root.getObjectByName('scholar handR')!;
-    const palm = (hand: Node) => hand.localToWorld(new Vec3(0, -0.08, -0.026));
+    // The raised pads either side of the palm's hollow bear the weight.
+    // The knuckles are about 100 mm from the wrist on this rig.
+    const palm = (hand: Node) => hand.localToWorld(new Vec3(0, -0.058, -0.023));
     root.visible = gift.visible = true;
-    const forward = new Vec3(0, 0, 1).transformDirection(desk.matrixWorld);
     Object.assign(s.act, { sit: 1, presenting: true, walk: 0, grip: 0.15, reachL: 1, reachR: 1,
       flatL: null, flatR: null, pinchL: null, pinchR: null });
     play = (dt, lines) => {
@@ -52,10 +53,10 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       const cradle = ease(t, takeItAt - 1.86, 1.27);
       const offer = ease(t, takeItAt - 0.12, 0.78);
       s.act.lean = ease(t, takeItAt - 0.2, 0.82);
-      const x = 0.23 - 0.167 * reach, toward = -0.044 * offer;
-      const y = 0.92 + 0.006 * reach + 0.175 * take - 0.028 * cradle + 0.055 * offer
+      const x = 0.23 - 0.167 * reach - 0.012 * take, toward = -0.044 * offer;
+      const y = 0.92 + 0.011 * reach + 0.17 * take - 0.028 * cradle + 0.055 * offer
         + 0.016 * Math.sin(Math.PI * offer);
-      const z = 0.245 + 0.225 * reach + 0.016 * take - 0.115 * cradle + 0.239 * offer;
+      const z = 0.245 + 0.247 * reach - 0.006 * take - 0.115 * cradle + 0.239 * offer;
       // Lead the seated rig's joint smoothing by its settling time. Follow the binding up
       // from the fore-edge until the spring takes its weight.
       const aim = t + 0.06;
@@ -69,7 +70,8 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       // then let go while the bolts slide back. The dial stays where he turned it.
       const grasp = ease(aim, 3.76, 0.52) - ease(aim, 5.03, 0.41);
       const angle = (0.18 + twist(aim)) * grasp;
-      const fingers = direction(Math.sin(angle), 0, Math.cos(angle));
+      // Cup the fingers under the front bevel once clear of the lift.
+      const fingers = direction(Math.sin(angle), 0.085 * take, Math.cos(angle));
       const onWheel = point(0, 0.916, BOOK.z).addScaledVector(fingers, -0.114);
       s.act.grip = 0.14 + 0.36 * (ease(t, 4.16, 0.18) - ease(t, 4.99, 0.2));
       s.act.handL = { at: wrist.lerp(onWheel, grasp), palm: direction(-Math.sin(roll), -Math.cos(roll), 0), fingers };
@@ -82,7 +84,7 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
         BOOK.z + 0.117 - 0.285 * Math.cos(swing) - 0.176);
       const turn = Math.PI * ease(aim, 3.88, 0.76);
       s.act.handR = { at: point(-x + toward, y, z - 0.07 * (1 - reach)).lerp(pull, under),
-        palm: direction(Math.sin(turn), -Math.cos(turn), 0), fingers: forward };
+        palm: direction(Math.sin(turn), -Math.cos(turn), 0), fingers: direction(0, 0.085 * take, 1) };
       // Follow the book, share the joke, then look down at the gift. Start the last
       // turn ahead of the line so the eyes meet the moving lens on “Take it”.
       const joke = ease(t, 6.42, 0.55) - ease(t, 7.97, 0.55);
