@@ -35,16 +35,16 @@ function mistMap() {
 
 // The engine darkens everything beyond sight. Keep the mist dimmer on the clear side
 // or its lit edge traces a bright loop. Low banks roll further in than the higher veil.
-type Row = [radius: number, alpha: number, light?: number, height?: number];
+type Row = [radius: number, alpha: number, light?: number, roll?: number, height?: number];
 const blanket: Row[] = [
-  [8, 1, 1.65], [1.3, 1, 1.65], [1.07, 0.92, 0.42], [0.71, 0.57, 0.38], [0.38, 0, 0.38],
+  [8, 1, 1.65], [1.3, 1, 1.65], [1.07, 0.92, 0.42], [0.71, 0.57, 0.38, 1], [0.38, 0, 0.38, 0.42],
 ];
 const upper: Row[] = [
   [8, 1, 1.8], [3.1, 1, 1.8], [2.5, 1, 1.8], [1.95, 1, 1.8], [1.5, 1, 1.8],
-  [1.12, 0.77, 0.46], [0.84, 0.49, 0.42], [0.58, 0.21, 0.4], [0.37, 0, 0.4],
+  [1.12, 0.77, 0.46], [0.84, 0.49, 0.42, 0.65], [0.58, 0.21, 0.4, 0.9], [0.37, 0, 0.4, 0.3],
 ];
-const foot: Row[] = [[1.55, 0], [1.1, 1], [0.8, 0.55], [0.43, 0]];
-const wall = (reach: number): Row[] => [[reach, 1, 1, 18], [reach, 1, 1, -18]];
+const foot: Row[] = [[1.55, 0], [1.1, 1], [0.8, 0.55, 1, 0.9], [0.43, 0, 1, 0.4]];
+const wall = (reach: number, roll = 0): Row[] => [[reach, 1, 1, roll, 18], [reach, 1, 1, roll, -18]];
 
 function build() {
   const root = new Node(), map = mistMap();
@@ -80,20 +80,27 @@ function build() {
       mesh.position.z = oz;
       const span = wind ? 14 : 26;
       const offsetX = ox - G.time * WIND[wind].x, offsetZ = oz - G.time * WIND[wind].z;
-      for (let row = 0; row < rows.length; row++) {
-        const height = rows[row][3] ?? 0;
-        for (let i = 0; i <= count; i++) {
+      for (let i = 0; i <= count; i++) {
+        const ray = mistRim[i % count], reach = radius * ray.reach;
+        // Two crossing swells arrive at each part of the bank at different times. Only the
+        // translucent front moves in and out. The dense bank stays on the gameplay boundary.
+        const px = centre.x + radius * ray.x, pz = centre.z + radius * ray.z;
+        const swell = 0.11 * Math.sin(0.46 * px + 0.23 * pz - G.time * 1.34 + wind * 0.95)
+          + 0.06 * Math.sin(0.28 * px - 0.71 * pz + G.time * 1.83 - wind * 0.6);
+        for (let row = 0; row < rows.length; row++) {
           const index = row * (count + 1) + i;
-          const ray = mistRim[i % count], distance = radius * ray.reach * rows[row][0];
-          const x = ray.x * distance, z = ray.z * distance;
-          position.setXYZ(index, x, height, z);
+          const [scale, , , roll = 0, height = 0] = rows[row];
+          const drift = reach * roll * swell, distance = reach * scale + drift;
+          position.setXYZ(index, ray.x * distance, height, ray.z * distance);
+          // Carry some of the cloud with the fold while the wind continues across it.
+          const x = ray.x * (distance - 0.65 * drift), z = ray.z * (distance - 0.65 * drift);
           const u = offsetX + x + height, v = offsetZ + z + (wind ? -height : height);
           if (wind) {
             // The faster wisps curl across the slower bank. Shear them in world space so
             // each fold rolls on after he stops, without turning with him or the camera.
-            const roll = 0.47 * Math.sin(0.48 * (ox + x) - G.time * 0.69);
+            const curl = 0.47 * Math.sin(0.48 * (ox + x) - G.time * 0.69);
             const lift = 0.35 * Math.sin(0.41 * (oz + z) + G.time * 0.56);
-            uv.setXY(index, 0.37 - (v + roll) / span, 0.24 + (u + lift) / span);
+            uv.setXY(index, 0.37 - (v + curl) / span, 0.24 + (u + lift) / span);
           } else uv.setXY(index, u / span, v / span);
         }
       }
@@ -104,8 +111,8 @@ function build() {
   const haze = layer(upper, 1.8, 0.8, 1, 0.65);
   const ground = layer(foot, 0.48, 0.7, 1, 0.35);
   const bank = layer(wall(1.04), 0, 1, 0, 0);
-  const veil = layer(wall(0.87), 0, 0.46, 1, 0.55);
-  const thin = layer(wall(0.69), 0, 0.16, 0, 1);
+  const veil = layer(wall(0.87, 0.45), 0, 0.46, 1, 0.55);
+  const thin = layer(wall(0.69, 0.75), 0, 0.16, 0, 1);
   function place(top: boolean, radius: number) {
     base(top, radius);
     haze(top, radius);

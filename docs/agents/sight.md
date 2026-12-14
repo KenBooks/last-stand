@@ -51,7 +51,10 @@ rolling folds room to bend. Check the end of the film too, when the hero stops a
 `npm run lab -- training --mist --film` runs, turns and stops in the Crypt. It reads the half-visible distance
 along 64 directions from the game's sight texture. Even after rotating the initial outline for the best match,
 the shape must change by at least 18 cm on average (the old one changed by 4 cm). `--canary` supplies a rotated
-copy. Plain `training` checks hidden foes, a firing witch and all three views.
+copy. After settling, the hero stands still for five seconds. The low bank's translucent front should
+advance and recede even relative to the drifting sight boundary. The check measures its radial span
+at the nominal reach, averaged over the directions. The old front slid sideways with zero independent
+travel. The canary holds the first sample. Plain `training` checks hidden foes, a firing witch and all three views.
 
 ## A house from above: the rule, and the portico case
 
