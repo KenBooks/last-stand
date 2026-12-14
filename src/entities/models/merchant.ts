@@ -58,6 +58,8 @@ export const ODO_FAR = 7;
 export interface Odo {
   /** his root: the shop's group is its parent, his place and facing his day's */
   root: Node;
+  /** Place him at work before the first frame inside, including on a quick re-entry. */
+  openShop(): void;
   /** his day stepped and his pose for the frame; `far` (the camera past `ODO_FAR`) poses him every other frame */
   update(dt: number, scene: OdoScene, far?: boolean): void;
   /** his day (the lab reads and steers it) */
@@ -439,7 +441,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     r: latheRadius(firstJar, hold.belly), cy: hold.cy, gap: hold.gap,
   };
   const jarSeat = roundSeat(handL, jarRound, new Vec3());
-  for (const jar of shop.stock.jars) jar.grip.pos.copy(jarSeat).addScaledVector(jarUp, -hold.belly);
+  const jarGrip = jarSeat.clone().addScaledVector(jarUp, -hold.belly);
   // (his neck and head turned to what he looks at before they're tipped to it, so bent over and looking aside his
   // head stays square on his neck: tipped first, then turned, it rolled to the side, about 45 degrees bent over the
   // crate, from play)
@@ -447,8 +449,8 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   j.head.rotation.order = 'YXZ';
   const eyes = head.eyes;
   const sides = [
-    { s: 1, goal: life.doing.L, shoulder: j.shoulderL, elbow: j.elbowL, hand: j.handL, fingers: handL, at: new Vec3(), turn: new Quat(), w: 0, fresh: true },
-    { s: -1, goal: life.doing.R, shoulder: j.shoulderR, elbow: j.elbowR, hand: j.handR, fingers: handR, at: new Vec3(), turn: new Quat(), w: 0, fresh: true },
+    { s: 1, goal: life.doing.L, shoulder: j.shoulderL, elbow: j.elbowL, hand: j.handL, fingers: handL, at: new Vec3(), turn: new Quat(), w: 0, counter: 0, curl: 0.15 },
+    { s: -1, goal: life.doing.R, shoulder: j.shoulderR, elbow: j.elbowR, hand: j.handR, fingers: handR, at: new Vec3(), turn: new Quat(), w: 0, counter: 0, curl: 0.15 },
   ];
   /** his legs: the heroes' walk, as every folk figure's (folkGait.ts). On a heel-to-toe walker of his own (odoLife.ts's
    *  `Walker`'s feet, his ankles reached to them), from play: "Use the Same Walking Animations as Player Characters for
@@ -462,10 +464,21 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   const base = new Vec3(), baseTurn = new Quat(), pole = new Vec3(), poleHang = new Vec3();
   const qa = new Quat(), qb = new Quat(), qp = new Quat();
   const UP = new Vec3(0, 1, 0);
-  const setHand = (hand: Node, turn: Quat) => {
+  const downArm = new Vec3(0, -1, 0), bendAxis = new Vec3(), correction = new Quat();
+  const setHand = (hand: Node, turn: Quat, free: boolean) => {
     hand.parent!.getWorldQuaternion(qp);
     j.root.getWorldQuaternion(qa);
     hand.quaternion.copy(qp.invert().multiply(qa).multiply(turn));
+    // Let a free palm follow the forearm through a change of rest. Limit only the bend, keeping its roll
+    // (palm up or down). A grip or a fingertip placed on a prop instead needs its authored orientation.
+    if (free) {
+      bendAxis.copy(downArm).applyQuaternion(hand.quaternion);
+      const angle = bendAxis.angleTo(downArm);
+      if (angle > 0.85) {
+        correction.setFromUnitVectors(bendAxis, downArm);
+        hand.quaternion.premultiply(qa.identity().slerp(correction, 1 - 0.85 / angle));
+      }
+    }
   };
   const chestLocal = (v: Vec3) => j.chest.worldToLocal(j.root.localToWorld(v));
   // (his hands over his ledger, read by their skin: the knuckles and fingertips as rounds as thick as each finger
@@ -515,8 +528,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     }
     return most;
   };
-  /** whether the hand on joint `hand` holds a jar */
-  const holdsJar = (hand: Node) => shop.stock.jars.some((jar) => jar.obj.parent === hand);
+  const holdsJar = (s: number) => shop.stock.jars.some((jar) => jar.held === (s > 0 ? 'L' : 'R'));
   const rootLocalOfChest = (v: Vec3) => j.root.worldToLocal(j.chest.localToWorld(v));
 
   function pose(dt: number): void {
@@ -525,12 +537,14 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     j.root.position.set(w.x, 0, w.z);
     j.root.rotation.set(0, w.yaw, 0);
     // (stood in his place as the shop is come into: his feet set under him there, never slid)
-    if (life.settled) gait.place();
+    const placed = life.settled;
+    if (placed) { gait.place(); gait.speed = w.speed; nod = 0; }
     gait.advance(dt, w.speed);
-    const k = (rate: number) => 1 - Math.exp(-rate * dt);
-    trunk.bend = damp(trunk.bend, d.bend, FOLLOW.trunk, dt);
-    trunk.crouch = damp(trunk.crouch, d.crouch, FOLLOW.trunk, dt);
-    trunk.twist = damp(trunk.twist, d.twist, FOLLOW.trunk, dt);
+    const k = (rate: number) => placed ? 1 : 1 - Math.exp(-rate * dt);
+    const follow = (from: number, to: number, rate: number) => placed ? to : damp(from, to, rate, dt);
+    trunk.bend = follow(trunk.bend, d.bend, FOLLOW.trunk);
+    trunk.crouch = follow(trunk.crouch, d.crouch, FOLLOW.trunk);
+    trunk.twist = follow(trunk.twist, d.twist, FOLLOW.trunk);
     if (nodAsked) { nodAsked = false; nod = 1; }
     nod = Math.max(0, nod - dt / 1.3);
     const nodding = Math.max(d.nod, nod > 0 ? Math.sin(Math.PI * (1 - nod)) ** 2 : 0);
@@ -561,8 +575,8 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     j.root.worldToLocal(neckAt);
     tmp.subVectors(lookAt, neckAt);
     const yaw = clamp(Math.atan2(tmp.x, tmp.z), -1.9, 1.9), pitch = clamp(Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)), -LOOK_DOWN_MOST, 0.6);
-    lookYaw = damp(lookYaw, yaw, FOLLOW.gaze, dt);
-    lookPitch = damp(lookPitch, pitch, FOLLOW.gaze, dt);
+    lookYaw = follow(lookYaw, yaw, FOLLOW.gaze);
+    lookPitch = follow(lookPitch, pitch, FOLLOW.gaze);
     const chestYaw = clamp(lookYaw - trunk.twist, -1.9, 1.9);
     j.chest.rotation.y += chestYaw * 0.22;
     // (his head tipped to the look less what his trunk's lean already tips it, and no further than his neck bends
@@ -590,49 +604,51 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
       const { s, goal } = side;
       // (each arm swings with the other side's leg, a little bent at the elbow)
       const footAhead = (ankleR.z - ankleL.z) * 0.35 * s;
-      if (d.onCounter) {
-        base.set(s * 0.19, shop.counter.top + 0.035 + breath * 0.002, front);
-        handTurn(V(-0.3 * s, -0.05, 1), V(0, -1, 0.05), baseTurn);
-        poleHang.set(s, -0.5, -0.6);
-      } else {
-        rootLocalOfChest(base.set(s * HANG_OUT, 0.18 - 0.535 + 0.06 * Math.abs(footAhead), 0.04 + footAhead));
-        handTurn(V(0, -1, 0.12), V(-s, 0, 0.15), baseTurn);
-        poleHang.set(s * 0.46, 0, -1);
+      // Stagger the two arms, lifting over the lip before laying the palms flat. Carry the elbow around
+      // with the wrist instead of swapping its pole as soon as a task or a rest changes.
+      const dir = d.onCounter ? 1 : -1;
+      side.counter = placed ? +d.onCounter : clamp(side.counter + dir * dt / (s > 0 ? 0.62 : 0.72), 0, 1);
+      const counter = smooth(side.counter);
+      rootLocalOfChest(base.set(s * HANG_OUT, 0.18 - 0.535 + 0.06 * Math.abs(footAhead), 0.04 + footAhead));
+      handTurn(V(0, -1, 0.12), V(-s, 0, 0.15), baseTurn);
+      if (counter > 0) {
+        base.lerp(tmp.set(s > 0 ? 0.19 : -0.16, shop.counter.top + 0.035 + breath * 0.002, front), counter);
+        base.y += 0.19 * Math.sin(Math.PI * counter);
+        baseTurn.slerp(handTurn(V(-0.3 * s, -0.05, 1), V(0, -1, 0.05), qb), counter);
       }
-      side.w = damp(side.w, goal.w, FOLLOW.hands * 0.7, dt);
-      const wt = smooth(clamp(side.w, 0, 1));
+      poleHang.set(s * 0.46, 0, -1).lerp(tmp.set(s, -0.5, -0.6), counter);
+      side.w = follow(side.w, goal.w, FOLLOW.hands * 0.7);
+      const wt = life.serving ? side.w : smooth(clamp(side.w, 0, 1));
       target.copy(base).lerp(goal.at, wt);
-      // (a hand going to or from a task rises a little on its way, as a hand does over what lies between: in a line
-      // from his side up to the counter's top, it cut through the counter's edge)
-      // ...and out to his side and a little forward, round his belly: dropped straight back to his side from before
-      // his middle, a hand went through it (from the lab)
-      if (!d.onCounter) {
-        const way = Math.sin(Math.PI * wt);
-        target.y += 0.09 * way;
-        target.x += s * 0.12 * way;
-        target.z += 0.07 * way;
-      }
+      // Lift and go round the belly on the way to a task from his side.
+      const way = Math.sin(Math.PI * wt) * (1 - counter);
+      target.y += (life.serving ? 0.135 : 0.09) * way;
+      target.x += s * (life.serving ? 0.05 : 0.12) * way;
+      target.z += (life.serving ? -0.035 : 0.07) * way;
       qb.copy(baseTurn).slerp(goal.turn, wt);
-      if (side.fresh || life.settled) { side.at.copy(target); side.turn.copy(qb); side.fresh = false; }
-      side.at.lerp(target, k(FOLLOW.hands));
-      side.turn.slerp(qb, k(FOLLOW.hands));
-      pole.copy(poleHang).lerp(tmp.set(s * 0.8, -0.7, -0.4), d.onCounter ? 0 : wt).normalize();
+      const free = !holdsJar(s) && (s > 0 ? !d.quill : !d.pinch && !shop.dust.duster.held && !shop.blade.dagger.held)
+        && (!goal.w || (life.serving && !goal.round));
+      const ease = k(FOLLOW.hands);
+      side.at.lerp(target, placed ? 1 : Math.min(ease, 1.85 * dt / Math.max(1e-6, side.at.distanceTo(target))));
+      side.turn.slerp(qb, placed ? 1 : Math.min(ease, 7 * dt / Math.max(1e-6, side.turn.angleTo(qb))));
+      pole.copy(poleHang).lerp(tmp.set(s * 0.8, -0.7, -0.4), (1 - counter) * wt).normalize();
+      if (s < 0 && life.serving && d.onCounter) pole.lerp(tmp.set(-0.22, -1, -0.35), wt).normalize();
       reachArm(side.shoulder, side.elbow, P.upperL, P.foreL, chestLocal(tmp.copy(side.at)), pole, 1, ARM_SOFT);
       side.elbow.updateWorldMatrix(true, false);
-      setHand(side.hand, side.turn);
+      setHand(side.hand, side.turn, free);
       if (side.s > 0 && d.quill) {
         penGrip(side.fingers);
         placeQuill();
       } else if (side.s < 0 && d.pinch) {
         coinGrip(side.fingers);
         placeCoin();
-      } else if (goal.round > 0 || holdsJar(side.hand)) {
+      } else if (goal.round > 0 || holdsJar(s)) {
         // (round a jar's belly, as it closes on one, holds one or lets one go)
         wrapRound(side.fingers, jarRound);
-        if (!holdsJar(side.hand)) loosen(side.fingers, 1 - goal.round);
+        if (!holdsJar(s)) loosen(side.fingers, 1 - goal.round);
       } else {
-        const curl = lerp(0.15, goal.curl, Math.max(wt, d.onCounter ? 1 : 0)) + 0.18 * goal.drum;
-        poseHand(side.fingers, curl, lerp(0.15, goal.spread, wt), 0, clock, goal.drum);
+        side.curl = follow(side.curl, lerp(0.18, goal.curl, Math.max(wt, counter)), 24);
+        poseHand(side.fingers, side.curl + 0.18 * goal.drum, lerp(0.15, goal.spread, wt), 0, clock, goal.drum);
       }
       // (over his ledger, the hand laid on its pages and lifted over its edges: as it was, a hand coming to rest on the
       // counter where the ledger lies went in under its pages, and slid through it from one way of resting to the next)
@@ -645,17 +661,17 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
         moved.addScaledVector(away.applyAxisAngle(UP, -w.yaw), into);
         reachArm(side.shoulder, side.elbow, P.upperL, P.foreL, chestLocal(tmp.copy(side.at).add(moved)), pole, 1, ARM_SOFT);
         side.elbow.updateWorldMatrix(true, false);
-        setHand(side.hand, side.turn);
+        setHand(side.hand, side.turn, free);
       }
       if (moved.lengthSq() && side.s > 0 && d.quill) placeQuill();
       else if (moved.lengthSq() && side.s < 0 && d.pinch) placeCoin();
     }
 
     // --- the things he handles: into his hand as he takes one, laid where he puts it ---
-    const ease = life.settled ? 1 : k(FOLLOW.things);
+    const ease = k(FOLLOW.things);
     for (const t of life.things) {
       const hand = t.held === 'L' ? j.handL : t.held === 'R' ? j.handR : shopG;
-      if (!hand) continue;
+      if (!hand || !shopG) continue;
       if (t.obj.parent !== hand) {
         hand.updateWorldMatrix(true, false);
         hand.attach(t.obj);
@@ -684,12 +700,18 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     owed = 0;
   }
 
-  life.update(0, { customers: [], trading: false, t: 0 });
+  function openShop(): void {
+    frame = owed = 0;
+    for (const jar of shop.stock.jars) jar.grip.pos.copy(jarGrip);
+    life.arrive();
+    pose(0);
+    posed = true;
+  }
+
+  // An unattached model (including a guide portrait) has no business moving the shop's props.
   pose(0);
-
-  return { root: j.root, update, life, parts, joints: j, hands: { L: handL, R: handR }, legs: gait.legs, get posed() { return posed; } };
+  return { root: j.root, openShop, update, life, parts, joints: j, hands: { L: handL, R: handR }, legs: gait.legs, get posed() { return posed; } };
 }
-
 /** His clothes on the rig: a teal waistcoat over a stocky chest and belly, buttoned in brass, his saffron shirt's
  *  collar bound with a silk cravat; a wide belt with a brass buckle, two pouches, a coin purse and a ring of keys; a short tan
  *  leather apron from the belt to above his knees; knee breeches and tall riding boots under; his shirt's sleeves rolled

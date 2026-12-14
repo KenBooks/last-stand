@@ -4,6 +4,14 @@ From `docs/agents/folk.md`: how Odo the merchant's hands keep to what they touch
 `odoLife.ts`; his shop `src/world/houses/merchant.ts`), what each was measured against and how it went wrong before.
 Measured by `npm run lab -- odo` (`--ledger`, `--tasks stock,dust,weigh`: `tools/lab/commands/odo.md`).
 
+- `merchant.ts` and `odoLife.ts` — `roomShown` places Odo at work before the first draw. A gap in the
+  clock can also be a hitch, and a quick return can have no gap. Settle his trunk, gaze, arm weights,
+  hands and props together, even when the first distant update skips a pose. The card portrait borrows
+  the shop plan, including its live props. Only the shop starts his day. `lab odo --motion` checks a
+  portrait made mid-sweep and follows each entry through the wave. When blending a stroke into the
+  carry, keep the two endpoints separate. Reusing the carry scratch vector for both left his hand down
+  by his hip while the dust rose from the upper shelves.
+
 The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 - **Odo's hands on his ledger** (#1068, from play: "the palm and fingers sink below the pages"): a hand over his open ledger lies on its pages and comes onto them, or goes off them, over its edge (`intoWhatHeTouches` in `merchant.ts`, `ledgerFloor` in `odoLife.ts`). After his arm is reached and his fingers posed, his hand's skin (its points a bone moves most, kept 4 mm apart a bone, `ledgerPoints`, placed by their bones each frame) is read against the ledger's top, falling away past its edges as far as it's off them (`LEDGER_EDGE`), and his arm is reached again with the wrist lifted by the deepest, until it's clear (`LIFT_PASSES`: the arm's reach doesn't put the wrist exactly where it's asked, and one pass left 5 to 9 mm). The ledger's shape is the shop's plan (`OdoShop.book`), so the pose and the lab read the same book. His hands rested on the counter's height wherever they were: resting, squaring the ledger and leaning they went 11 to 13 mm into its pages, and in between went through it from one way of resting to the next. Read as rounds at the knuckles and tips (the scholar's way), a hand lying on the pages read 6 to 9 mm into them (a round's foot stands past a bent tip's pad), and read straight down, a fingertip a millimetre inside a fore-edge read as a centimetre: the skin is read, and a point's least way out (`ledgerDepth`). The read took his update past its budget (0.70 ms a frame at its 90th percentile, of 0.5) until each bone's points were placed by one matrix and those over the ledger's highest skipped. `npm run lab -- odo --ledger` (about a minute). Reading his ledger he stands with his arms at his sides and his head bowed over it, his eyes down the page (`waitAs`' `read`; from play, both hands reached forward onto the pages to square it: "That just looks too awkward").

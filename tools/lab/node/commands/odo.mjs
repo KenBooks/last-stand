@@ -26,6 +26,7 @@ export default {
         + 'the bowl and the shelves wider, each of which must be caught',
     },
     ledger: { kind: 'switch', help: 'his hands against his open ledger alone, at his desk (about 1 minute)' },
+    motion: { kind: 'switch', help: 'open on every task and check the first pose, props and wrists through the greeting' },
     tasks: {
       kind: 'list',
       usage: 'a,b',
@@ -36,7 +37,7 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    const command = { canary: Boolean(options.canary), ledger: Boolean(options.ledger), tasks: options.tasks ?? [] };
+    const command = { canary: Boolean(options.canary), ledger: Boolean(options.ledger), motion: Boolean(options.motion), tasks: options.tasks ?? [] };
     return side.command('odo', command);
   },
   // (its moments written: each task, the close-ups, the greeting)

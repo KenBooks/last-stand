@@ -2,6 +2,12 @@
 
 From [`COMMANDS.md`](../COMMANDS.md): Odo's day in his shop, in full.
 
+`npm run lab -- odo --motion` reopens the shop on each task, including both coin and gem, and pictures the
+first pose before a step. It makes his card portrait while he has the duster, checks that it stays in his
+hand, then follows the greeting and the four ways of waiting. Wrist speeds are measured relative to his
+body over the time between posed frames, including distant frames. The bend is between the forearm and
+the palm, excluding roll. Add `--canary` to drop the right wrist 40 cm on the first dusting step.
+
 `npm run lab -- odo --tasks write` frames his clothes and face as he leans over the ledger, then shows
 Odo and Brother Hollis side by side under the same portrait lighting. Both card pictures must be made.
 
