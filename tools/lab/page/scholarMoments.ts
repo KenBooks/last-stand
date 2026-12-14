@@ -121,8 +121,14 @@ export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> 
   G.player.place(new Vec3(1.6, 0, 2.5).applyMatrix4(room.group.matrixWorld), Math.PI);
   lab.drawing = false;
   if (outfit) {
-    // Keep his hands free so the ledger doesn't cover the coat.
     rounds.hold = true;
+    // The collar follows his neck as he bows over the book. The shirt follows his chest.
+    s.loopAt = 10;
+    await lab.step(1);
+    const chest = s.root.getObjectByName('scholar chest')!;
+    moments.push(inTheOpen(s, () => closeHim(lab, s, 'outfit-reading', 'Collar while reading',
+      ['front', 'right'], chest.localToWorld(new Vec3(0, 0.19, 0.1)), 1.4)));
+    // Keep his hands free so the ledger doesn't cover the coat.
     s.act.sit = 0;
     s.act.walk = 0;
     s.act.handL = s.act.handR = null;
@@ -141,7 +147,6 @@ export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> 
         moments.push(inTheOpen(s, () => lab.picture('outfit-' + view, ['front'], ['Standing, ' + view],
           { at: overHim(s, 0.92), distance: 3.95 })));
         if (view === 'front') {
-          const chest = s.root.getObjectByName('scholar chest')!;
           for (const [label, x, y, distance] of [['shirt', 0, 0.067, 1.45], ['pin', 0.1, 0.142, 0.46]] as const) {
             const at = chest.localToWorld(new Vec3(x, y, 0.15));
             moments.push(inTheOpen(s, () => lab.picture('outfit-' + label, ['front'], [label], { at, distance })));
@@ -152,7 +157,7 @@ export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> 
       s.root.rotation.y = turn;
       G.player.place(G.player.pos.clone(), facing);
     }
-    return { text: 'Brother Hollis standing, head to toe, shirt and lapel close-ups', problems, moments };
+    return { text: 'Brother Hollis standing, head to toe, shirt and lapel close-ups, collar while reading', problems, moments };
   }
   // (sat at his book: his cowl from behind and above, as a player standing behind him sees it, and from before him; his
   // table's stack from its spines' side)

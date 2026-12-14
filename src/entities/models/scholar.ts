@@ -1159,7 +1159,9 @@ function backAt(rows: readonly [number, number, number, number][], y: number, fo
 function cowlPoint(t: number, a: number): Vec3 {
   const [w, d, y] = cowlAt(t), [x, z] = oval(a, w, d, lerp(2.4, 2, t));
   const front = Math.max(0, Math.cos(a)) ** 2, ripple = 1 + 0.03 * Math.sin(a * 6 + 0.8) * Math.sin(Math.PI * t);
-  return V(x * ripple, y - COWL.dip * front * smooth(t), z * ripple + lerp(0, COWL.back, smooth(t)));
+  // The collar rolls at the sides and back, but lies flat under the shirt front.
+  const inset = 0.036 * front * smooth(clamp((0.68 - t) / 0.24, 0, 1)) * smooth(clamp(t / 0.38, 0, 1));
+  return V(x * ripple, y - COWL.dip * front * smooth(t), z * ripple - inset + lerp(0, COWL.back, smooth(t)));
 }
 
 function cowlAt(t: number): [number, number, number] {
@@ -1203,7 +1205,7 @@ function followNeck(j: Joints, cowl: Mesh): () => void {
  * in millimetres, then lay the whole brooch on the slope of the facing. */
 function bookPin(j: Joints, add: Add, M: BodyMats, gold: Geometry[], red: Geometry[]): void {
   const at = (x: number, y: number, z: number) =>
-    V(0.102 + x * 0.001, 0.144 + y * 0.001, 0.157 + (z - 0.23 * x - 0.09 * y) * 0.001);
+    V(0.102 + x * 0.001, 0.144 + y * 0.001, 0.143 + (z - 0.23 * x - 0.19 * y) * 0.001);
   const leaf = (u: number, v: number, w: number, h: number, lift: number) => {
     const d = Math.abs(u);
     return at(w * u, v * h + 4 * Math.sin(d * 2.3) - 3, lift + 3.6 * Math.sin(d * 2.85));
@@ -1279,22 +1281,22 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
     const buttons: Geometry[] = [], red: Geometry[] = [], pleats: Geometry[] = [];
     const cuts = [
       // height, inside edge, depth, width
-      [-0.109, 0.005, 0.139, 0.012], [-0.015, 0.027, 0.144, 0.033], [0.074, 0.044, 0.147, 0.044],
-      [0.14, 0.057, 0.145, 0.072], [0.19, 0.074, 0.149, 0.079], [0.199, 0.076, 0.15, 0.044],
-      [0.237, 0.084, 0.148, 0.047], [0.279, 0.067, 0.134, 0.016],
+      [-0.109, 0.005, 0.139, 0.012], [-0.015, 0.027, 0.14, 0.033], [0.074, 0.044, 0.139, 0.044],
+      [0.14, 0.057, 0.133, 0.072], [0.19, 0.07, 0.122, 0.079], [0.199, 0.071, 0.12, 0.044],
+      [0.237, 0.067, 0.112, 0.047], [0.274, 0.048, 0.086, 0.016],
     ];
     const stock = cuts.filter((_, i) => i !== 5).map(([y, x, z]) => {
       const row: Vec3[] = [];
       for (let k = -8; k <= 8; k++) {
-        // Let the backing recede into the collar underneath the linen band.
-        const u = k / 8, tuck = smooth(clamp((y - 0.14) / 0.13, 0, 1));
-        row.push(V(x * u, y - 0.009 * (1 - u * u), z - 0.003 - 0.014 * tuck
-          + (0.004 + 0.003 * Math.cos(k * Math.PI)) * (1 - u * u)));
+        // Curve the shirt around the breast and tuck its edges under the facings.
+        const u = k / 8, crown = y < 0 ? 0.003 : 0.006;
+        row.push(V((x + 0.004) * u, y - 0.005 * (1 - u * u), z - 0.001
+          + (crown + 0.0015 * Math.cos(k * Math.PI)) * (1 - u * u)));
       }
       return row;
     });
     add(rowsSurface(stock.slice(0, 3), 3), M.cowl, j.chest, 'coat inset');
-    add(strip(stock.slice(2), 0.16, 1), M.stock, j.chest, 'pleated stock');
+    add(strip(stock.slice(2, -1), 0.16, 1), M.stock, j.chest, 'pleated stock');
     // The knot gathers two panels of linen. Fan out the
     // pleats lower down and carry the woven border over the relief.
     const tails: Geometry[] = [];
@@ -1307,35 +1309,37 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
           const x = side * lerp(0.043 * u, 0.017 * u, t);
           const crease = Math.cos(u * 6 * Math.PI + 0.5 * t);
           const y = lerp(0.06 + 0.019 * u + 0.002 * crease, 0.162, t);
-          const z = 0.159 + 0.004 * (1 - u) + 0.004 * t + 0.0035 * crease + 0.003 * Math.sin(Math.PI * t);
+          const z = 0.147 + 0.002 * (1 - u) - 0.004 * t + 0.002 * crease + 0.001 * Math.sin(Math.PI * t);
           row.push(V(x, y, z));
         }
         rows.push(side < 0 ? row.reverse() : row);
       }
       tails.push(strip(rows, 0, 1));
     }
-    // Turn the top edge of the stock back over the folds below the beard.
+    // Turn the band back into the neckline. Its sides disappear under the lapels.
     const band: Vec3[][] = [];
-    for (let k = 0; k <= 10; k++) {
-      const row: Vec3[] = [], t = k / 10;
+    for (let k = 0; k <= 14; k++) {
+      const row: Vec3[] = [], t = k / 14;
       for (let i = -18; i <= 18; i++) {
         const u = i / 18;
-        row.push(V(u * (0.076 - 0.01 * t), 0.2 + 0.078 * t + 0.015 * u * u,
-          0.169 - 0.021 * t - 0.014 * u * u + 0.0026 * Math.sin(5 * Math.PI * t + u)));
+        const y = 0.192 + 0.083 * t + 0.008 * u * u;
+        const depth = 0.137 - 0.025 * t - 0.016 * t * t;
+        row.push(V(u * (0.076 - 0.022 * t * t), y,
+          depth - 0.017 * u * u + 0.0015 * Math.sin(5 * Math.PI * t + u)));
       }
       band.push(row);
     }
     tails.push(strip(band, 0, 1));
     add(mergeAll(tails), M.stock, j.chest, 'embroidered linen', false);
-    const knot = add(shapes.sphere(1, 18, 10).scale(0.026, 0.022, 0.017), M.linen, j.chest, 'cravat');
-    knot.position.set(0, 0.161, 0.169);
-    red.push(shapes.sphere(0.011, 12, 8).scale(0.82, 1, 0.6).translate(0, 0.16, 0.186));
-    for (const [r, z] of [[0.012, 0.186], [0.016, 0.184]]) {
+    const knot = add(shapes.sphere(1, 18, 10).scale(0.026, 0.022, 0.011), M.linen, j.chest, 'cravat');
+    knot.position.set(0, 0.161, 0.144);
+    red.push(shapes.sphere(0.011, 12, 8).scale(0.82, 1, 0.6).translate(0, 0.16, 0.155));
+    for (const [r, z] of [[0.012, 0.155], [0.016, 0.153]]) {
       buttons.push(shapes.torus(r, 0.0016, 6, 24).scale(0.82, 1, 1).translate(0, 0.16, z));
     }
     for (let i = 0; i < 12; i++) {
       const a = i * Math.PI / 6;
-      buttons.push(shapes.sphere(0.0021, 7, 4).translate(0.0115 * Math.cos(a), 0.16 + 0.014 * Math.sin(a), 0.186));
+      buttons.push(shapes.sphere(0.0021, 7, 4).translate(0.0115 * Math.cos(a), 0.16 + 0.014 * Math.sin(a), 0.155));
     }
     yield;
     for (let i = 0; i < 3; i++) {
@@ -1366,8 +1370,9 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
         red.push(shapes.sphere(0.0034, 8, 5).scale(1, 1, 0.6).translate(x, y, z + 0.0047));
       }
       for (const y of [0.174, 0.185, 0.196]) {
-        pleats.push(cord([V(0, y - 0.011, 0.172), V(side * 0.034, y + 0.002, 0.164),
-          V(side * 0.06, y + 0.012, 0.155), V(side * 0.071, y + 0.016, 0.139)], 0.006, false, 14));
+        const z = 0.146 - 0.28 * (y - 0.174);
+        pleats.push(cord([V(0, y - 0.011, z), V(side * 0.034, y + 0.002, z - 0.006),
+          V(side * 0.06, y + 0.012, z - 0.017), V(side * 0.076, y + 0.016, z - 0.035)], 0.0055, false, 14));
       }
     }
     add(mergeAll(pleats), M.linen, j.chest, 'linen folds', false);
