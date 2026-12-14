@@ -16,6 +16,8 @@ import { RUST, rustSwitching } from '../../../src/engine';
 import { G } from '../../../src/state';
 import { qualityLevel, qualitySetting, setQuality } from '../../../src/core/quality';
 import { shareNow } from './sceneShare';
+import { firstHudPaint } from './framePaints';
+import { cameraYaw, faceCamera, saveCamera } from '../../../src/core/renderer';
 import type { QualityLevel } from '../../../src/data/quality';
 import { isWarm, type Need } from '../../../src/game/warm';
 import { WARM_BEHIND } from '../../../src/game/warmup';
@@ -289,9 +291,24 @@ async function judgeFirstPick(lab: Lab, found: Findings): Promise<void> {
       PIPELINES.waitLeft = waitLeft;
       lines.push(`${PIPELINES.made - made} new pipelines, ${PIPELINES.compiling} still compiling at the pick`);
       if (PIPELINES.made === made || !PIPELINES.compiling) problems.push('no cold hall switch exercised');
-      await held(firstPick(lab));
-      if (qualityLevel() !== 'low') problems.push('the pick left the village at the hall preview level');
-      found.judge(await watch(lab, { name: 'the village as the held compiles finish', act: async () => releaseHeld() }, []));
+      const hud = await firstHudPaint(async () => {
+        // As on the first gesture in TM2G-6JPJ, expand a desktop window to the full 16:9 display.
+        const height = Math.round(innerWidth * 9 / 16);
+        if (innerHeight < height) await lab.showOn({ width: innerWidth, height, ratio: devicePixelRatio });
+        await held(firstPick(lab));
+        if (qualityLevel() !== 'low') problems.push('the pick left the village at the hall preview level');
+        // Even if the camera landed exactly where it stood under the loading screen, exercise
+        // the first minimap repaint. A small turn should reuse the village plan (JXZZ-89Y0).
+        const restore = saveCamera();
+        try {
+          faceCamera(cameraYaw() - Math.PI + 0.01);
+          found.judge(await watch(lab, { name: 'the village as the held compiles finish', act: async () => releaseHeld() }, []));
+        } finally {
+          restore();
+        }
+      });
+      lines.push(hud.line);
+      problems.push(...hud.problems);
     } else found.judge(await watch(lab, firstPick(lab), found.moments));
   } finally {
     PIPELINES.waitLeft = waitLeft;

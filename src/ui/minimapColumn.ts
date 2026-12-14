@@ -197,6 +197,14 @@ function placeAcross(c: Column, shown: boolean): void {
 /** The column's share of its size now (0.85 on the shortest screens, as CSS's `zoom` had it). */
 export const minimapZoom = (): number => fitNow().zoom;
 
+/** Side of the map's picture in HUD units. Its native canvas caps the pixels drawn even
+ *  when the ring grows on a larger display. The loading screen needs the same scale. */
+export function minimapSide(canvas: HTMLCanvasElement, fit = fitNow()): number {
+  const inner = (fit.disk - 2 * fit.bezel) * fit.zoom;
+  const own = canvas.width / (G.renderer.getPixelRatio() * uiScales.hud);
+  return MINIMAP_ART.own > 0 ? Math.min(inner, own) : inner;
+}
+
 /** `style` at `zoom` of its size (the shorter screen's column, and the training's tracker in it). */
 export function zoomed(style: TextStyle, zoom: number): TextStyle {
   if (zoom === 1) return style;
@@ -271,8 +279,7 @@ function follow(): void {
   const inner = holdLayout(() => c.map.rect());
   if (inner && shows(page.canvas)) {
     const w = fit.disk - 2 * fit.bezel;
-    const own = page.canvas.width / (G.renderer.getPixelRatio() * uiScales.hud);
-    const side = MINIMAP_ART.own > 0 ? Math.min(w * z, own) : w * z;
+    const side = minimapSide(page.canvas, fit);
     const rim = RIM_SHADE * side / (w * z);
     c.gpu.update(c.map, w * z, side, rim);
   } else {
