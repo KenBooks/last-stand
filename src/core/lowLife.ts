@@ -23,7 +23,7 @@ export const lowOf = (share: number): number => Math.min(1, Math.max(0, (LOW_FRO
 function lifeShare(): number {
   const p = G.player;
   if (G.mode !== 'run' || !p.inRun) return 1;
-  return p.alive ? p.life / p.stats.maxLife : 0;
+  return p.alive ? p.healthNow / p.healthCap : 0;
 }
 
 /** A heartbeat over one beat's phase (0..1): the two knocks of a heart, the second softer. */

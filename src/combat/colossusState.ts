@@ -12,7 +12,8 @@ import { COLOSSUS, SLAMS } from '../data/colossusForm';
 import { tunable } from '../core/tuning';
 import { addShake, setBoomScale } from '../core/renderer';
 import { addEffect, crackDecal, shockwave } from '../fx/effects';
-import { debris, smokePuff } from '../fx/particles';
+import { burst, debris, smokePuff } from '../fx/particles';
+import { reducedMotion } from '../ui/kit/motion';
 import { colossusSounds } from '../core/sounds/colossusForm';
 import { G } from '../state';
 import { groundHeight } from '../world/ground';
@@ -43,6 +44,9 @@ export interface ColossusForm {
   /** ending: the shell falling off him */
   ending: boolean;
   practice: boolean;
+  /** Health added by the shell. Healing and regeneration only refill normal Health. */
+  capacity: number;
+  health: number;
   /** the metres walked since his last step, where he was last frame, when his last step shook the floor, and which
    *  foot it was (+1 his left) */
   walked: number;
@@ -137,7 +141,8 @@ function step(p: Player, f: ColossusForm): void {
   const side = f.foot * 0.25 * formSize(p);
   const at = { x: p.pos.x + Math.cos(p.facing) * side, y: 0, z: p.pos.z - Math.sin(p.facing) * side };
   at.y = groundHeight(at.x, at.z);
-  // (dust and grit, a faint dark ring: no flash, as a step can come 1.4 times a second)
+  // Leave a cooling footprint, without a flash on every step.
+  crackDecal(at, { size: 0.86, color: COLOSSUS_GLOW, intensity: 0.9, life: 1.35 });
   shockwave(at, { color: 0x6a5a48, intensity: 0.5, from: 0.3, to: FORM.stepRadius, life: 0.5 });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -158,12 +163,15 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
     return;
   }
   if (p.colossus) finish(p);
+  const capacity = p.stats.maxLife * FORM.extraHealth;
   const f: ColossusForm = {
+    capacity, health: capacity,
     from: G.time, until: G.time + seconds, def, base: p.model.root.scale.x, grown: 0, crumbled: 0, ending: false,
     practice, walked: 0, last: { x: p.pos.x, z: p.pos.z }, stepAt: -Infinity, foot: 1,
   };
   p.colossus = f;
   const shell = shellOf(p);
+  let ventAt = 0;
   colossusSounds.rise();
   const eff = addEffect({
     update(dt) {
@@ -186,7 +194,30 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
       else f.grown = Math.min(1, f.grown + dt / FORM.grow);
       const helm = !p.eyes;
       if (f.ending) shell.crumble(f.crumbled, helm);
-      else shell.grow(ease(f.grown), 0.85 + 0.15 * Math.sin(t * 2.4), helm);
+      else {
+        const cast = p.casting, id = cast?.skill.def.impl;
+        const striking = cast && (id === 'colossusGrip' || id === 'colossusQuake');
+        const heat = striking ? Math.max(0, 1 - Math.abs(cast.t / cast.dur - cast.skill.def.fireAt!) * 3)
+          : Math.sin(f.grown * Math.PI);
+        const calm = reducedMotion();
+        shell.grow(ease(f.grown), 0.85 + 0.15 * Math.sin(t * 2.4), helm, calm ? 0 : heat);
+        const j = p.model.joints;
+        if (j && helm && !calm && f.grown > 0.78 && t >= ventAt) {
+          ventAt = t + (striking ? 0.035 : 0.075);
+          for (const side of [-1, 1]) {
+            const m = (side > 0 ? j.shoulderL : j.shoulderR).matrixWorld.elements;
+            const out = 0.32 * side;
+            burst({ x: m[12] + Math.cos(p.facing) * out, y: m[13] + 0.44, z: m[14] - Math.sin(p.facing) * out },
+              { count: 3, color: 0xffb13a, colorEnd: 0xed2707, speed: 0.66, up: 1.75,
+                gravity: -0.8, life: 0.62, size: 0.14, spread: 0.35 });
+            if (striking && heat > 0 && (side < 0 || id === 'colossusQuake')) {
+              const hand = (side > 0 ? j.handL : j.handR).matrixWorld.elements;
+              burst({ x: hand[12], y: hand[13], z: hand[14] }, { count: 4, color: 0xffcb53, colorEnd: 0xff4206,
+                speed: 0.85, up: 0.45, gravity: 0.2, life: 0.28, size: 0.18 * heat });
+            }
+          }
+        }
+      }
       p.model.root.scale.setScalar(f.base * formSize(p));
       if (p.local) setBoomScale(1 + (FORM.boom - 1) * formGrowth(p));
       // (his steps: a stride's ground covered, and never two closer than the flash rule lets a ring come)

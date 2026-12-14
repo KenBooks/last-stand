@@ -23,6 +23,8 @@ guide are read from them.
 - **Size:** his model's root grows to `scale` (2x) over `grow` (0.5 s), an overshooting ease; the gear grows with
   it (it rides his joints). The leg IK reads the world scale, so his feet stay planted and his stride slows by itself.
 - **Taken:** blows hurt him `taken` (60%) as much (`Player.takeDamage`).
+- The shell starts with one maximum Health bar (`extraHealth`). After block and ward, `loseHealth` spends that bar first. Healing still affects only his ordinary life. The HUD adds them together during the form and `StateMsg.ch` carries remaining shell Health separately so shrinking can never kill him.
+- The rising plates and Faultbreaker share an eruption (`fx/colossus.ts`). The rock uses the shell's molten texture in one instanced draw. Reduced motion skips the slabs, heat flare and trails.
 - **Unshaken:** nothing stuns, roots, seizes or knocks him back (`unshaken` in `Player.stun`, `root`, `seize`, and his
   knock cleared each frame).
 - **Pace:** he walks at `pace` (60%).

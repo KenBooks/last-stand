@@ -124,7 +124,7 @@ const warrior: ClassDef = {
     // Kenneth's to tune in play: data/colossusForm.ts, docs/agents/colossus-form.md)
     {
       key: '4', impl: 'colossusForm', name: 'Colossus Form',
-      desc: `Double your size for 8 seconds. Take ${pct(1 - C.taken)}% less damage and move at ${pct(C.pace)}% speed. Primary attack throws small foes or punches heavy ones back. Secondary attack slams and stuns small foes. Both are free with no cooldown. In the yard, press again or leave to shrink.`,
+      desc: `Grow for 8 seconds. Gain ${pct(C.extraHealth)}% of max Health as temporary Health. Take ${pct(1 - C.taken)}% less damage and move at ${pct(C.pace)}% speed. Throw small foes or punch heavy ones with Primary. Slam and stun small foes with Secondary. Both are free with no cooldown. In the yard, press again or leave to shrink.`,
       tags: ['buff'], cost: 40, cooldown: 50, castTime: 0.5, fireAt: 0.2, onPress: true,
       duration: 8,
       color: 0xff7a2a,

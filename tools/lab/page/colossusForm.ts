@@ -188,6 +188,7 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   check(halfway > 1.2 && halfway < COLOSSUS.scale - 0.2, `halfway through its growth he was ${halfway.toFixed(2)} times`);
   check(growth.every((g, i) => i === 0 || g >= growth[i - 1] - 1e-9), 'his size fell as he grew');
   // (the camera's boom eased out after him)
+  await shoot(lab, options, moments, 'eruption');
   await lab.step(45);
   await shoot(lab, options, moments, 'grown: third person', [`${grown.toFixed(2)} times his size`]);
   if (options.pictures) {
@@ -195,6 +196,7 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
     moments.push(lab.picture('grown helm', ['front', 'leftHigh'], ['the visor and shoulders'], { focus: 'neck', distance: 4.6 }));
   }
   // (what it changes)
+  check(hero.healthCap === hero.stats.maxLife * 2 && f.health === hero.stats.maxLife, 'missing extra Health bar');
   const taken = blowTaken(hero);
   check(Math.abs(taken / plain.taken - COLOSSUS.taken) < 0.02, `a blow took ${(taken / plain.taken).toFixed(2)} of it out of the form`);
   check(!stuns(hero), 'a stun took in the form');
@@ -221,6 +223,7 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   await shoot(lab, options, moments, 'its end: third person', ['the shell falling off him']);
   await lab.until(() => !hero.colossus, 2 * FPS, 'the form never finished ending');
   const lasted = G.time - f.from;
+  check(hero.healthCap === hero.stats.maxLife && hero.healthNow === hero.life, 'temporary Health survived the form');
   // (a host still takes his hits as slams' a moment after: reported from his game, they come a little late)
   const heard = hitMost(hero, foe);
   check(heard === boundIn, `a host's bound on his hits as the form ended ${heard}, not the slams' ${boundIn}`);
@@ -304,10 +307,22 @@ async function checkMoves(lab: Lab, options: ColossusFormOptions, check: Check, 
   other.dazed = 0;
   check(hero.tryCast(quake, 'mouse2', aim), 'quake refused');
   await lab.step(48, () => ({ aim }));
+  await shoot(lab, options, moments, 'molten slam');
   check(!!other.tossed && other.tossed.vx < 0, 'slam did not launch a small foe outwards');
   await lab.until(() => !other.tossed, 90, 'slam never landed');
   check(other.dazed > 0, 'no stun on landing');
-  return 'small foe lifted and thrown, heavy foe punched back, slam launched and stunned on landing';
+  const hp = hero.stats.maxLife;
+  hero.guardUntil = 0;
+  hero.ward = null;
+  hero.blockCd = 1;
+  hero.frenzy = 0;
+  hero.life = hp;
+  const behind = hero.pos.clone().add(new Vec3(-Math.sin(hero.facing) * 2, 0, -Math.cos(hero.facing) * 2));
+  hero.takeDamage(hp * 1.5, 'physical', behind);
+  check(hero.life === hp && Math.abs(hero.healthNow - hp * 1.1) < 0.01, 'first hit bypassed the armour');
+  hero.takeDamage(hp * 0.5, 'physical', behind);
+  check(hero.alive && hero.healthNow === hero.life && Math.abs(hero.life - hp * 0.8) < 0.01, 'incorrect damage after armour broke');
+  return `small foe thrown, heavy foe punched back, slam launched and stunned. ${hp * 2} raw damage left ${hero.healthNow} of ${hp} Health`;
 }
 
 async function checkYard(lab: Lab, check: Check): Promise<string> {
@@ -335,6 +350,12 @@ async function checkYard(lab: Lab, check: Check): Promise<string> {
 /** Colossus Form, cast and played out as the player does. */
 export async function colossusForm(lab: Lab, options: ColossusFormOptions): Promise<Report> {
   if (lab.player.cls.id !== 'warrior') throw new Error('colossusForm needs --class warrior');
+  await lab.reduceMotion(false);
+  try { return await playForm(lab, options); }
+  finally { await lab.reduceMotion(true); }
+}
+
+async function playForm(lab: Lab, options: ColossusFormOptions): Promise<Report> {
   const problems: string[] = [];
   const check: Check = (condition, message) => { if (!condition) problems.push(message); };
   const moments: Pictured[] = [];

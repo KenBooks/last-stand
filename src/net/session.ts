@@ -980,6 +980,8 @@ interface StateMsg {
   rd?: number;
   /** the seconds his Colossus Form has left (combat/colossusState.ts), so a game that missed its cast shows it; none: out of it */
   cs?: number;
+  /** Remaining temporary Health of his Colossus Form. */
+  ch?: number;
   /** how high he's held up or thrown over the ground (m, `Player.lift`: the Stag of Ash's toss, the Bell-Warden's
    *  ghosts), so his partners' copies of him are up there too; none: on the ground */
   hl?: number;
@@ -1107,6 +1109,7 @@ function playState(p: Player, pose: Pose, m: StateMsg): void {
   p.energy = m.e * p.stats.maxEnergy;
   p.frenzy = m.fz ?? 0;
   formOfPartner(p, m.cs ?? 0);
+  if (p.colossus && m.ch !== undefined) p.colossus.health = Math.max(0, Math.min(p.colossus.capacity, m.ch));
   p.lift = m.hl ?? 0;
   if (p.alive) p.life = m.l;
 }
@@ -1453,7 +1456,7 @@ export function updateSession(dt: number, raising: number): void {
       run: G.mode === 'run' ? 1 : 0, ...(raising >= 0 ? { rs: raising } : {}), e: r2(p.energy / s.maxEnergy), l: r2(p.life), av: portraitOf(p), rm: roomIndex(),
       sw: r2(sat?.w ?? 0), sh: r2(sat?.hip ?? 0), sf: r2(sat?.foot ?? 0), sb: r2(sat?.before ?? 0), sa: r2(sat?.after ?? 0),
       ...(p.frenzy ? { fz: p.frenzy } : {}),
-      ...(formLeft(p) > 0 ? { cs: r2(formLeft(p)) } : {}),
+      ...(formLeft(p) > 0 ? { cs: r2(formLeft(p)), ch: r2(p.colossus!.health) } : {}),
       ...(awayToSay() ? { afk: 1 as const } : {}),
       ...(visiting ? { home: visiting } : {}),
       ...(atTable(p) ? { table: 1 as const } : {}),

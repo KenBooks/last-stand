@@ -470,6 +470,20 @@ export class Player {
   unchainedUntil = -1;
   /** Colossus Form while it lasts (combat/colossusState.ts): his size, his steps, his slams; null out of it */
   colossus: ColossusForm | null = null;
+  /** The bar includes the form's temporary Health. Leave maxLife alone for heals,
+   * gear, ward strength and anything that deals a fraction of normal Health. */
+  get healthNow(): number { return this.life + (unshaken(this) && this.alive ? this.colossus!.health : 0); }
+  get healthCap(): number { return this.stats.maxLife + (unshaken(this) ? this.colossus!.capacity : 0); }
+
+  private loseHealth(damage: number): void {
+    const form = this.colossus;
+    if (form && !form.ending && damage > 0) {
+      const spent = Math.min(form.health, damage);
+      form.health -= spent;
+      damage -= spent;
+    }
+    this.life = Math.max(0, this.life - damage);
+  }
   private giantHands = false;
   /** till when his hits are held to Colossus Form's slams' bound (combat/hitMost.ts): his form seen on, and a little
    *  after (`COLOSSUS.heardFor`) */
@@ -2186,9 +2200,10 @@ export class Player {
    *  shown as a real one's, a broken guard too, with no health or ward lost. Null: the hero is down. */
   spar(amount: number, from: Vec3 | null): HitResult | null {
     if (!this.alive) return null;
-    const life = this.life, ward = this.ward?.amount;
+    const life = this.life, ward = this.ward?.amount, shell = this.colossus?.health;
     const r = this.resolveHit(amount, from);
     this.life = life;
+    if (this.colossus && shell !== undefined) this.colossus.health = shell;
     if (this.ward && ward !== undefined) this.ward.amount = ward;
     r.taken = r.absorbed = 0;
     this.showHit(r);
@@ -2219,14 +2234,14 @@ export class Player {
       amount -= r.absorbed;
     }
     r.taken = amount;
-    this.life -= amount;
+    this.loseHealth(amount);
     return r;
   }
 
   /** A co-op partner's hit, as the host worked it out: its effects here, and its feedback. */
   applyHit(r: HitResult): void {
     if (this.ward && r.absorbed) this.ward.amount -= r.absorbed;
-    this.life = Math.max(0, this.life - r.taken);
+    this.loseHealth(r.taken);
     this.showHit(r);
   }
 

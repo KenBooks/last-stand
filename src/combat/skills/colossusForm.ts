@@ -4,7 +4,8 @@
 // what its tooltip says it deals.
 import { Vec3 } from '../../engine/api/index.ts';
 import { addShake } from '../../core/renderer';
-import { crackDecal, shockwave } from '../../fx/effects';
+import { crackDecal } from '../../fx/effects';
+import { eruption, eruptionMesh } from '../../fx/colossus';
 import { debris, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { COLOSSUS_GLOW } from '../../entities/models/colossusShell';
@@ -17,7 +18,7 @@ const skill: InstantSkill = {
   anim: 'buff',
   // (what each of his steps deals; his slams are his other skills' own blows, harder: their tooltips while it lasts)
   hits: () => [{ per: 'step', base: FORM.stepDamage, type: 'physical', tags: ['physical'], note: `every step, ${FORM.stepRadius} m round` }],
-  warm: () => formSamples(),
+  warm: () => [...formSamples(), eruptionMesh()],
   cast(player, rawDef) {
     if (!player.armed) return;
     const def = rawDef as Def;
@@ -26,13 +27,11 @@ const skill: InstantSkill = {
     const y = player.obj.position.y;
     startForm(player, def, def.duration);
     if (leaving) return;
-    // (the stone tears up out of the floor round him: dust and stones thrown out, a dull ring and cracks; one glow of
-    // light, once, and ahead of the view through his own eyes)
-    shockwave(c, { color: 0x7a6a58, intensity: 0.9, from: 0.4, to: 4.5, life: 0.6 });
-    crackDecal(c, { size: 3, color: COLOSSUS_GLOW, intensity: 0.5, life: 2 });
+    eruption({ x: c.x, y, z: c.z }, 4.5);
+    crackDecal(c, { size: 3, color: COLOSSUS_GLOW, intensity: 1.1, life: 2 });
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      smokePuff({ x: c.x + Math.cos(a) * 1, y, z: c.z + Math.sin(a) * 1 }, { count: 1, color: 0x5a5046, alpha: 0.45, size: 0.9, sizeEnd: 2.6, life: 1.2, speed: 0.8 });
+      smokePuff({ x: c.x + Math.cos(a) * 2, y, z: c.z + Math.sin(a) * 2 }, { count: 1, color: 0x754134, alpha: 0.26, size: 0.9, sizeEnd: 1.8, life: 0.9, speed: 0.8 });
     }
     debris({ x: c.x, y, z: c.z }, { count: 18, color: 0x4a443c, speed: 5 });
     flash({ color: COLOSSUS_GLOW, intensity: 6, distance: 7, life: 0.5, pos: player.eyes ? player.lightAhead(new Vec3()) : { x: c.x, y: y + 2.2, z: c.z } });

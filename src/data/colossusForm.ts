@@ -9,6 +9,8 @@ export const COLOSSUS = {
   shrink: 0.6,
   /** the share of every blow he still takes (0.6: 40% less) */
   taken: 0.6,
+  /** Extra Health on entry, as a share of ordinary maximum Health. Spent first. */
+  extraHealth: 1,
   /** his pace's share: a giant's heavier stride */
   pace: 0.6,
   /** a step's shockwave: at most one every `stepEvery` s (a ring on the floor under 1.5 a second: the flash rule), the

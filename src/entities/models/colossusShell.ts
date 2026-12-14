@@ -119,7 +119,7 @@ function reflection(stops: [number, string][]) {
 }
 const gilding = once(() => reflection([[0, '#3d130a'], [0.32, '#7c310b'], [0.47, '#bd5911'],
   [0.58, '#ffb041'], [0.64, '#ffdf91'], [0.72, '#ae4d0e'], [1, '#ffc666']]));
-const steel = once(forgeSkin);
+export const colossusSteel = once(forgeSkin);
 
 /** Pick the reflection on each facet once, in local space. Taper its highlight across
  * the face to bring out the raised edges even in the shadow of the helmet. */
@@ -137,8 +137,46 @@ function finished(make: () => Geometry) {
   });
 }
 
+/** Swept basalt fins growing out of the shoulder, with one hot edge on the
+ * inside of each. Their roots stay sunk into the domes as the arms swing up. */
+function mantle(side: number): Geometry {
+  const spur = () => {
+    const g = shapes.lathe([new Vec2(0, 0), new Vec2(0.062, 0.018), new Vec2(0.079, 0.063),
+      new Vec2(0.057, 0.127), new Vec2(0.031, 0.197), new Vec2(0, 0.272)], 7).toNonIndexed();
+    const { position, uv } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const h = position.getY(i) / 0.272;
+      position.setX(i, position.getX(i) + side * h * h * 0.05);
+      position.setZ(i, position.getZ(i) * 0.86 - 0.08 * h * h);
+      uv.setXY(i, 0.09 + uv.getX(i) * 0.58, 0.26 + h * 0.23);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  return join(
+    spur().rotateZ(-side * 0.35).translate(side * 0.065, 0.071, -0.028),
+    spur().scale(0.83, 0.85, 0.79).rotateZ(-side * 0.83).translate(side * 0.119, 0.014, -0.022),
+    spur().scale(0.66, 0.62, 0.7).rotateZ(-side * 1.16).translate(side * 0.119, -0.058, -0.064));
+}
+
+/** Raised bronze ribs protect the glowing core on both faces of the cuirass. */
+function cage(): Geometry {
+  const rim = pair((s) => fold(s, [0, 12, 245, 0, 0, 0], [28, 87, 254, 8, 0, -4],
+    [59, 135, 248, 10, 0, -7], [79, 163, 233, 5, 0, -5], [114, 182, 217, 1, 0, 0]));
+  const setting = join(rim, gem(0.045, 0.082, 0.115, 0.256),
+    pair(s => fold(s, [0, 32, 258, 0, 0, 0], [32, 85, 272, 6, 0, -2],
+      [44, 115, 267, 6, 0, -2], [18, 168, 266, 4, 0, -2], [0, 195, 250, 0, 0, 0])));
+  return join(setting, setting.clone().rotateY(Math.PI));
+}
+
 // the pieces' geometry, made once (every build shares it: `userData.shared`, which a model's dispose keeps)
 const G = {
+  boot: once(() => join(
+    plate(3, 1.86, 5, [[-54, 79], [-42, 85], [-7, 80], [12, 68], [24, 37]]).translate(0, 0, 0.071),
+    plate(1, 1.24, 19, [[-8, 74], [2, 88], [41, 86], [70, 70]]))),
+  gauntlet: once(() => join(
+    plate(2, 0.96, 19, [[-102, 66], [-94, 93], [-62, 98], [-20, 88], [8, 62]]),
+    plate(3, 1.04, 9, [[-143, 49], [-136, 74], [-107, 84], [-73, 77]]))),
   greave: once(() => join(
     plate(3, 1.09, 15, [[-368, 75], [-363, 87], [-354, 88], [-328, 80], [-282, 79], [-158, 103],
       [-136, 109], [-94, 103], [-76, 89]]),
@@ -163,11 +201,13 @@ const G = {
   girdle: once(() => plate(3, 0.96, 16, [[-8, 216], [2, 238], [18, 242], [51, 234], [69, 227], [80, 209]])),
   breast: once(() => join(
     plate(3, 1, 9, [[232, 157], [257, 176], [284, 173], [309, 151]]),
+    plate(1, 0.88, 22, [[-173, 163], [-162, 188], [-131, 181], [-98, 189], [-55, 166]]),
     plate(3, 0.8, 36, [[-102, 185], [-95, 204], [-74, 208], [-44, 216], [-9, 205], [37, 188]]),
     plate(2, 0.82, 56, [[17, 203], [23, 228], [43, 230], [89, 216], [134, 192]]),
     plate(0, 0.88, 73, [[99, 219], [107, 251], [125, 255], [161, 259], [191, 254], [229, 233],
       [254, 193], [267, 159]], 6))),
   band: finished(() => join(
+    cage(),
     // The gorget curves down into a point between the two halves of the breastplate.
     pair((s) => fold(s, [0, 201, 247, 0, -41, 0], [28, 220, 230, 0, -22, -4],
       [84, 239, 195, 0, -13, -6], [134, 240, 159, 0, -9, -7],
@@ -180,9 +220,14 @@ const G = {
     pair((s) => fold(s, [0, 57, 245, 0, -15, 0], [49, 97, 223, 0, -7, 0],
       [115, 113, 201, 0, -4, 0], [167, 94, 163, 0, -1, 0])).rotateY(Math.PI))),
   heart: once(() => join(
+    gem(0.018, 0.045, 0.115, 0.274),
+    gem(0.018, 0.045, 0.115, -0.274),
     fissure([0, 163, 249], [0, 200, 250], [27, 222, 232], [82, 240, 197]),
     fissure([0, 156, -249], [0, 194, -249], [40, 218, -228], [107, 232, -191]))),
+  pauldronL: once((): Geometry => join(G.pauldron(), mantle(1))),
+  pauldronR: once((): Geometry => join(G.pauldron(), mantle(-1))),
   pauldron: once(() => join(
+    plate(3, 1.05, 18, [[-273, 62], [-266, 87], [-236, 88], [-197, 94], [-132, 96], [-118, 79]], 6),
     plate(3, 1.05, 49, [[-146, 102], [-139, 128], [-112, 139], [-91, 136], [-50, 123], [-32, 110]], 6),
     plate(1, 1.04, 63, [[-48, 132], [-41, 168], [-17, 164], [24, 143], [42, 125]], 6),
     plate(2, 1, 61, [[19, 163], [25, 191], [44, 188], [75, 174], [104, 146], [130, 110],
@@ -243,6 +288,8 @@ const G = {
 };
 
 const SPECS: readonly PieceSpec[] = [
+  { geo: G.boot, mat: 'stone', on: 'ankleL', at: [0, 0, 0], order: 0 },
+  { geo: G.boot, mat: 'stone', on: 'ankleR', at: [0, 0, 0], order: 0 },
   { geo: G.greave, mat: 'stone', on: 'kneeL', at: [0, 0, 0], order: 0 },
   { geo: G.greave, mat: 'stone', on: 'kneeR', at: [0, 0, 0], order: 0 },
   { geo: G.greaveRim, mat: 'iron', on: 'kneeL', at: [0, 0, 0], order: 0.05 },
@@ -258,8 +305,10 @@ const SPECS: readonly PieceSpec[] = [
   { geo: G.breast, mat: 'stone', on: 'chest', at: [0, 0, 0], order: 0.45 },
   { geo: G.band, mat: 'iron', on: 'chest', at: [0, 0, 0], order: 0.5 },
   { geo: G.heart, mat: 'rune', on: 'chest', at: [0, 0, 0], order: 0.55 },
-  { geo: G.pauldron, mat: 'stone', on: 'shoulderL', at: [0.02, 0, 0], order: 0.6 },
-  { geo: G.pauldron, mat: 'stone', on: 'shoulderR', at: [-0.02, 0, 0], order: 0.6 },
+  { geo: G.pauldronL, mat: 'stone', on: 'shoulderL', at: [0.02, 0, 0], order: 0.6 },
+  { geo: G.pauldronR, mat: 'stone', on: 'shoulderR', at: [-0.02, 0, 0], order: 0.6 },
+  { geo: G.gauntlet, mat: 'stone', on: 'handL', at: [0, 0, 0], order: 0.77 },
+  { geo: G.gauntlet, mat: 'stone', on: 'handR', at: [0, 0, 0], order: 0.77 },
   { geo: G.pauldronRim, mat: 'iron', on: 'shoulderL', at: [0.02, 0, 0], order: 0.65 },
   { geo: G.pauldronRim, mat: 'iron', on: 'shoulderR', at: [-0.02, 0, 0], order: 0.65 },
   { geo: G.pauldronHeat, mat: 'rune', on: 'shoulderL', at: [0.02, 0, 0], order: 0.68 },
@@ -278,7 +327,7 @@ const SPECS: readonly PieceSpec[] = [
 /** the shell's three materials, of a kit (the hero's own, so it dissolves and flashes with him) */
 function shellMaterials(kit: Kit): Record<PieceSpec['mat'], Material> {
   return {
-    stone: kit.std({ color: 0x3a3139, emissive: 0xffffff, emissiveMap: steel(), emissiveIntensity: 2.4, metalness: 0.58, roughness: 0.36 }),
+    stone: kit.std({ color: 0x3a3139, emissive: 0xffffff, emissiveMap: colossusSteel(), emissiveIntensity: 2.4, metalness: 0.58, roughness: 0.36 }),
     iron: kit.std({ color: 0xc57136, emissive: 0xffffff, emissiveMap: gilding(), emissiveIntensity: 0.48, metalness: 0.65, roughness: 0.38 }),
     // (not dimmed near the camera: through the eyes his bracers' runes are in view, as a hero's glows are kept)
     rune: kit.glow(COLOSSUS_GLOW, HEAT, false),
@@ -291,11 +340,13 @@ interface Piece { mesh: Mesh; spec: PieceSpec; off: Vec3; spin: Vec3 }
 export class ColossusShell {
   private readonly pieces: Piece[] = [];
   private readonly rune: Material & { emissiveIntensity?: number };
+  private readonly basalt: Material & { emissiveIntensity?: number };
 
   constructor(model: Model, kit: Kit = model.kit) {
     const j = model.joints;
     const mats = shellMaterials(kit);
     this.rune = mats.rune as Material & { emissiveIntensity?: number };
+    this.basalt = mats.stone;
     const rnd = mulberry(91);
     for (const spec of SPECS) {
       const mesh = new Mesh(spec.geo(), mats[spec.mat]);
@@ -322,13 +373,14 @@ export class ColossusShell {
   /** Grown `k` of the way (0..1): each piece from nothing to its size in its turn, shins first, helm last, overshooting
    *  a little as it sets. `glow`: the runes' light now (1, full). `helm`: whether to show the whole suit (only bracers
    *  through his own eyes). */
-  grow(k: number, glow: number, helm: boolean): void {
+  grow(k: number, glow: number, helm: boolean, charge: number): void {
     for (const p of this.pieces) {
       const own = Math.min(1, Math.max(0, (k - p.spec.order * 0.55) / 0.45));
       const s = own <= 0 ? 0 : own < 1 ? settle(own) : 1;
-      this.place(p, s, 0, helm);
+      this.place(p, s, (1 - own) ** 2 * 0.85, helm);
     }
-    if (this.rune.emissiveIntensity !== undefined) this.rune.emissiveIntensity = HEAT * glow;
+    this.rune.emissiveIntensity = HEAT * (glow + charge);
+    this.basalt.emissiveIntensity = 1.45 + 1.1 * glow + 2.6 * charge;
   }
 
   /** Falling off him `k` of the way (0..1): each piece drops out and down from where it rode, turning, and shrinks to

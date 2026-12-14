@@ -7,8 +7,9 @@ import { G } from '../../state';
 import { lineClear } from '../../world/navigation';
 import { yardAimBlocked } from '../../game/yardBounds';
 import { carryEnemy, hitEnemy } from '../damage';
-import { addEffect, crackDecal, shockwave } from '../../fx/effects';
-import { debris } from '../../fx/particles';
+import { addEffect, crackDecal } from '../../fx/effects';
+import { eruption } from '../../fx/colossus';
+import { burst, debris } from '../../fx/particles';
 import { addShake } from '../../core/renderer';
 import { colossusSounds } from '../../core/sounds/colossusForm';
 import { blastCorpses } from '../../entities/corpse';
@@ -65,6 +66,7 @@ const grip: KnownSkill = {
       const dir = { x: Math.sin(p.facing), z: Math.cos(p.facing) };
       if (!light(e)) {
         hitEnemy(e, d.damage!, { by: p, skill: d, type: 'physical', from: p.pos, knock: 21, blow: { lift: 0.3 } });
+        burst({ x: e.pos.x, y: e.obj.position.y + 1, z: e.pos.z }, { count: 18, color: 0xffb738, colorEnd: 0xff3905, life: 0.38, size: 0.16 });
         colossusSounds.step();
         if (p.local) addShake(0.18);
         return;
@@ -78,6 +80,7 @@ const grip: KnownSkill = {
         age += dt;
         if (!e.alive || !p.active || !p.armed) return false;
         if (age < hold + 0.09) return true;
+        burst({ x: e.pos.x, y: e.obj.position.y + 0.6, z: e.pos.z }, { count: 15, color: 0xffb738, colorEnd: 0xff3905, life: 0.32, size: 0.15 });
         hitEnemy(e, d.damage!, { by: p, skill: d, type: 'physical', from: p.pos,
           blow: { dir, lift: 0.65, force: 1.55 } });
         colossusSounds.step();
@@ -101,8 +104,8 @@ const quake: KnownSkill = {
     cast(p, d) {
       if (!unshaken(p) || !p.armed) return;
       const at = { x: p.pos.x, y: p.obj.position.y, z: p.pos.z }, radius = d.radius!;
-      shockwave(at, { color: 0xff7927, intensity: 1, from: 0.5, to: radius, life: 0.45 });
-      crackDecal(at, { size: radius * 0.82, color: 0xff7827, intensity: 0.55, life: 1.3 });
+      eruption(at, radius);
+      crackDecal(at, { size: radius * 0.82, color: 0xff7827, intensity: 1.35, life: 1.3 });
       debris(at, { count: 22, color: 0x584135, speed: 7 });
       blastCorpses(at, radius, 7, { lift: 0.6 });
       colossusSounds.slam();

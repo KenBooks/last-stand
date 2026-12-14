@@ -583,11 +583,11 @@ export function updateHud(): void {
   if (giantBar !== (!!p.colossus && !p.colossus.ending)) buildHotbar(p);
   updateSkillCost();
   const s = p.stats;
-  const lifeK = Math.max(0, p.life / s.maxLife);
+  const lifeK = Math.max(0, p.healthNow / p.healthCap);
   setStyle(h('.bar.life .fill'), 'width', pct(lifeK));
   setStyle(h('.bar.life .lag'), 'width', pct(lifeK));
   h('.bar.life').classList.toggle('low', lifeK < 0.3);
-  setText(h('.bar.life .txt'), barReading(p.life, s.maxLife, 'up'));
+  setText(h('.bar.life .txt'), barReading(p.healthNow, p.healthCap, 'up'));
   setStyle(h('.bar.energy .fill'), 'width', pct(p.energy / s.maxEnergy));
   setText(h('.bar.energy .txt'), barReading(p.energy, s.maxEnergy, 'down'));
   updateFrenzy(p);
