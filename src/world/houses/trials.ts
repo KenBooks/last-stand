@@ -318,9 +318,6 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     stones: new LitMaterial({ ...pbrMaterialMaps(shale(), 0.62, 0.86), color: new Color(0xffffff).multiplyScalar(1.65),
       vertexColors: true, roughness: 0.78 }),
     iron: new LitMaterial({ color: 0x2b2826, roughness: 0.78, metalness: 0.45 }),
-    // (the Trial's broken columns: the granite's relief alone, its colour a pale worn grey: in the Waking Stone's own
-    // dark picture they stood as black cut-outs against the shaft, whatever their colour)
-    ruin: new LitMaterial({ ...pbrMaterialMaps(granite(7), 0.7, 1.6), map: null, color: 0x8c949c, roughness: 0.9 }),
     panes: nearGlow(new UnlitMaterial({ color: new Color(0xffb35a).multiplyScalar(2.2) })),
   };
   // --- the cavern, the island and the drop ---
@@ -550,7 +547,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     group.add(tunnelLamp);
   }
   // --- the Trial's ruins round the stone: broken columns, the sentinels' plinths, old arms (part 2) ---
-  if (o.ruins) buildRuins(group, { loose: M.ruin, stones: M.dressed, iron: M.iron }, obstacles);
+  if (o.ruins) buildRuins(group, { stones: M.dressed, iron: M.iron }, obstacles);
   // --- the Waking Stone, floating over its pedestal in its shaft of light ---
   // (the chamber asleep or waking, round 21: stepped and drawn before the stone's own updater reads it, so the beam
   // strikes in the frame its time comes, never the frame after; the Deep's stone is awake as built)

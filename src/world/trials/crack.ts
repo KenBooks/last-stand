@@ -1,9 +1,8 @@
 // The ruins' stones behind the hall of heroes (world/places/ruins.ts, world/trials/stair.ts): the hill's loose
 // boulders, weathered, coloured as the village's field stones are (their vertices' greys over the granite's map,
-// `M.fireStones`), mossed on what faces up and at their foot; and a column's shaft snapped off at a slant. (The file
+// `M.fireStones`), mossed on what faces up and at their foot. (The file
 // is named for the crack the way down was before round 14's sunken stair: a split boulder, `git log` has it.)
 import { floats, type Geometry } from '../../engine/api/index.ts';
-import * as shapes from '../../engine/api/shapes/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import { boulderGeo } from '../props';
 
@@ -44,19 +43,4 @@ export function outcropStone(seed: number, round: number, pick: number): Geometr
   const flat = boulderGeo(seed, round, 3).toNonIndexed();
   flat.computeVertexNormals();
   return weathered(flat, pick, seed);
-}
-
-/** A column's shaft snapped off at a slant: `round` m round, `tall` m at its highest, its break falling `fall` m. */
-export function brokenShaft(round: number, tall: number, fall: number, seed: number): Geometry {
-  const g = shapes.cylinder(round * 0.94, round, tall, 14, 6).translate(0, tall / 2, 0), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y < tall - 0.01) continue;
-    // (the break: a slope across the top, chipped along its rim)
-    const slope = (x / round) * fall * 0.5, chip = (valueNoise3(x * 6, z * 6, 0.5, seed) - 0.5) * 0.18;
-    p.setXYZ(i, x, tall - fall * 0.5 + slope + chip, z);
-  }
-  const flat = g.toNonIndexed();
-  flat.computeVertexNormals();
-  return flat;
 }

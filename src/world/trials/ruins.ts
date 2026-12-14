@@ -1,11 +1,9 @@
 // The ruins on the stone chamber's island, where the Trial is fought (game/trialFight.ts): a ring of broken columns
 // round the Waking Stone, each tall enough to stand behind as the Deepstone Guardian's beam sweeps (entities/deepstone.ts
-// stops it at the first thing taller than the beam, `propTopAt`), drums of the fallen ones lying by them, the four
+// stops it at the first thing taller than the beam, `propTopAt`), drums of the fallen ones lying by them, the five
 // shrines the guardians kneel asleep in till they wake (the four Sentinels' and the Guardian's, larger), and what's left
-// of those who came before: broken blades and split shields among the rubble. The columns are the chamber's loose grey
-// stone; the shrines its dressed stone (`dressedBlock`), the rubble its boulders', both merged in the boulders'
-// material; the old iron its lanterns'; each shrine's carved rings a faint cold glow. What a body meets is returned as
-// obstacles.
+// of those who came before: broken blades and split shields among the rubble. The columns, shrines and rubble share
+// the chamber's dressed stone material. The lanterns supply the old iron and the carved rings glow faintly.
 import { type Geometry, Mesh, type Material, type Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
@@ -15,11 +13,12 @@ import { TRIAL_ARENA } from '../../data/sunkenTrials';
 import { mulberry, TAU } from '../../util';
 import { additive } from '../../core/materials';
 import { weatheredBoulder } from './boulders';
+import { trialColumn } from './columns';
 import { dressedBlock } from './dressed';
 import type { Obstacle } from '../../types';
 
 /** a column: its radius, its height standing whole (m), and how much its broken top falls short at most */
-const COLUMN = { round: 0.42, high: 3.6, broken: 1.1, sides: 14 };
+const COLUMN = { round: 0.42, high: 3.6, broken: 1.1 };
 /** a guardian's shrine at a Sentinel's size (the Guardian's `DEEPSTONE_SHRINE` times it): the octagon of coping round the
  *  floor it kneels on (its reach to a side's middle, its blocks' height and depth), the flags of that floor (their top
  *  over the island's, a hair: the guardian kneels on them), the stele behind it (how far out, wide, tall, deep), the
@@ -34,33 +33,8 @@ const DEEPSTONE_SHRINE = 1.8;
 /** the carved rings' cold glow (the guardians' light, faint: they're carvings, not lamps) */
 const SHRINE_GLOW = 0x5fe8ff;
 
-/** The materials the ruins are made of: the loose stone, the boulders' and the old iron. */
-export interface RuinMaterials { loose: Material; stones: Material; iron: Material }
-
-/** A broken column standing at (x, z): fluted by its many sides, its top snapped off along a jagged line. */
-function brokenColumn(x: number, z: number, high: number, rng: () => number): Geometry {
-  const g = shapes.cylinder(COLUMN.round * 0.92, COLUMN.round, high, COLUMN.sides, 6);
-  const p = g.attributes.position, tilt = rng() * TAU, snap = 0.25 + rng() * 0.35;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i);
-    // (its top's ring and cap brought down by the same jag, so the break stays closed)
-    if (y > high / 2 - 0.01) {
-      const a = Math.atan2(p.getZ(i), p.getX(i));
-      const radial = Math.hypot(p.getX(i), p.getZ(i)) / COLUMN.round;
-      p.setY(i, y - snap * radial * (0.5 + 0.5 * Math.sin(a * 2 + tilt)) - 0.08 * Math.sin(a * 5 + tilt));
-    }
-  }
-  g.computeVertexNormals();
-  // (its base, a square block a little wider)
-  const base = shapes.box(COLUMN.round * 2.5, 0.28, COLUMN.round * 2.5).translate(0, -high / 2 + 0.14, 0);
-  return mergeGeometries([g, base]).translate(x, high / 2, z);
-}
-
-/** A fallen drum lying on its side at (x, z), turned `turn` about y. */
-function fallenDrum(x: number, z: number, turn: number, long: number): Geometry {
-  return shapes.cylinder(COLUMN.round * 0.95, COLUMN.round * 0.95, long, COLUMN.sides, 1)
-    .rotateZ(Math.PI / 2).rotateY(turn).translate(x, COLUMN.round * 0.9, z);
-}
+/** The ruins share the island's masonry and iron. */
+export interface RuinMaterials { stones: Material; iron: Material }
 
 /** A broken blade lying flat, and a split shield face down, near (x, z). */
 function oldArms(x: number, z: number, rng: () => number): Geometry[] {
@@ -75,11 +49,15 @@ function oldArms(x: number, z: number, rng: () => number): Geometry[] {
 /** The ruins built into `group`; what a body meets pushed onto `obstacles`. */
 export function buildRuins(group: Node, M: RuinMaterials, obstacles: Obstacle[]): void {
   const rng = mulberry(7311);
-  const stone: Geometry[] = [], rubble: Geometry[] = [], iron: Geometry[] = [];
+  const stone: Geometry[] = [], iron: Geometry[] = [];
+  let chip = 0;
   for (const a of TRIAL_ARENA.columns) {
     const x = STONE.x + Math.sin(a) * TRIAL_ARENA.columnReach, z = STONE.z + Math.cos(a) * TRIAL_ARENA.columnReach;
     const high = COLUMN.high - rng() * COLUMN.broken;
-    stone.push(brokenColumn(x, z, high, rng));
+    // Keep the two fracture draws here so changing the carving never moves a drum or a shrine.
+    const seed = Math.floor(rng() * 65536), fall = 0.38 + rng() * 0.42;
+    stone.push(dressedBlock(seed, 1.05, 0.255, 1.05, 0.86, 1.36, undefined, 0.05, 0.25).translate(x, 0.103, z));
+    stone.push(trialColumn(COLUMN.round, high - 0.21, seed, 'broken', fall).translate(x, 0.21, z));
     obstacles.push({ x, z, r: COLUMN.round + 0.12, h: high - 0.3 });
     // (a drum of it fallen against its foot along the ring, toppled away from it, and chips of its break by it: lying
     // a stride off outward, a drum left a gap between it and its column a guardian walked into and stuck in, and
@@ -88,27 +66,27 @@ export function buildRuins(group: Node, M: RuinMaterials, obstacles: Obstacle[])
     const along = Math.atan2(Math.sin(out) * TRIAL_ARENA.columnReach - Math.sin(a) * TRIAL_ARENA.columnReach,
       Math.cos(out) * TRIAL_ARENA.columnReach - Math.cos(a) * TRIAL_ARENA.columnReach);
     const fx = x + Math.sin(along) * d, fz = z + Math.cos(along) * d;
-    stone.push(fallenDrum(fx, fz, along + Math.PI / 2 + (rng() - 0.5) * 0.4, 0.7 + rng() * 0.4));
+    const turn = along + Math.PI / 2 + (rng() - 0.5) * 0.4, long = 0.7 + rng() * 0.4;
+    stone.push(trialColumn(COLUMN.round * 0.95, long, seed + 1, 'drum', 0.17)
+      .translate(0, -long / 2, 0).rotateZ(Math.PI / 2).rotateY(turn).translate(fx, COLUMN.round * 0.9, fz));
     obstacles.push({ x: fx, z: fz, r: 0.55, h: COLUMN.round * 1.8 });
     for (let k = 0; k < 3; k++) {
       const b = rng() * TAU, r = 0.6 + rng() * 0.5;
-      rubble.push(weatheredBoulder(7400 + rubble.length, 0.1 + rng() * 0.14, rng() * TAU, k)
+      stone.push(weatheredBoulder(7400 + chip++, 0.1 + rng() * 0.14, rng() * TAU, k)
         .translate(x + Math.sin(b) * r, 0.04, z + Math.cos(b) * r));
     }
   }
   // (the shrines the guardians kneel in, facing the stone: the Sentinels' and the Guardian's behind the stone)
-  const dressed: Geometry[] = [], glyphs: Geometry[] = [];
-  TRIAL_ARENA.sentinels.forEach((a, i) => shrine(a, TRIAL_ARENA.sentinelReach, 1, 8100 + i * 40, dressed, glyphs, obstacles, rng));
-  shrine(TRIAL_ARENA.deepstone, TRIAL_ARENA.deepstoneReach, DEEPSTONE_SHRINE, 8300, dressed, glyphs, obstacles, rng);
-  rubble.push(...dressed);
+  const glyphs: Geometry[] = [];
+  TRIAL_ARENA.sentinels.forEach((a, i) => shrine(a, TRIAL_ARENA.sentinelReach, 1, 8100 + i * 40, stone, glyphs, obstacles, rng));
+  shrine(TRIAL_ARENA.deepstone, TRIAL_ARENA.deepstoneReach, DEEPSTONE_SHRINE, 8300, stone, glyphs, obstacles, rng);
   // (old arms of those who came before, among the columns)
   for (const a of TRIAL_ARENA.columns) {
     const r = TRIAL_ARENA.columnReach - 1.6 - rng() * 1.2, b = a + 0.45;
     iron.push(...oldArms(STONE.x + Math.sin(b) * r, STONE.z + Math.cos(b) * r, rng));
   }
   const parts: [Geometry[], Material, string, boolean][] = [
-    [stone, M.loose, 'trial columns', true],
-    [rubble, M.stones, 'trial rubble', true],
+    [stone, M.stones, 'trial masonry', true],
     [iron, M.iron, 'trial old arms', false],
   ];
   for (const [list, material, name, casts] of parts) {
@@ -180,12 +158,13 @@ function shrine(a: number, reach: number, k: number, seed: number, out: Geometry
   // (a broken post either side, the shorter's top lying at its foot)
   S.posts.high.forEach((h0, n) => {
     const side = n ? -1 : 1, [px, pz] = at(side * S.posts.aside * k, S.posts.out * k), h = h0 * k, w = 0.34 * k;
-    out.push(dressedBlock(seed + 30 + n, w, h, w, 0.9, 0.9 + rng() * 0.1).rotateZ((rng() - 0.5) * 0.06).rotateY(a)
-      .translate(px, h / 2 - 0.04, pz));
+    out.push(trialColumn(w * 0.52, h, seed + 30 + n, 'post', w * (0.4 + rng() * 0.32))
+      .rotateZ((rng() - 0.5) * 0.06).rotateY(a).translate(px, -0.02, pz));
     obstacles.push({ x: px, z: pz, r: w * 0.75, h });
     if (n) {
       const [lx, lz] = at(side * (S.posts.aside + 0.55) * k, S.posts.out * k + 0.3 * k);
-      out.push(dressedBlock(seed + 35, w, 0.5 * k, w, 1, 0.85).rotateX(Math.PI / 2 - 0.12).rotateY(a + 0.7)
+      out.push(trialColumn(w * 0.5, 0.5 * k, seed + 35, 'postDrum', w * 0.4).translate(0, -0.25 * k, 0)
+        .rotateX(Math.PI / 2 - 0.12).rotateY(a + 0.7)
         .translate(lx, w / 2 - 0.03, lz));
     }
   });

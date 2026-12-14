@@ -327,6 +327,26 @@ async function portrait(lab: Lab, seen: Seen, foe: Enemy): Promise<void> {
   }
 }
 
+/** Fixed views of the same masonry above the stair and in the Deep, with the boss bar clear of the broken tops. */
+async function columns(lab: Lab, seen: Seen, village: boolean): Promise<void> {
+  showUi(false);
+  try {
+    if (village) {
+      seen.moments.push(await fromFreeCamera(lab, 'trial-colonnade', new Vec3(8.8, 2.15, -35.3),
+        new Vec3(6.2, 1.65, -41.4), 'the colonnade east of the Sunken Stair'));
+      return;
+    }
+    const a = TRIAL_ARENA.columns[0], r = TRIAL_ARENA.columnReach;
+    const centre = new Vec3(STONE.x + Math.sin(a) * r, 1.4, STONE.z + Math.cos(a) * r);
+    seen.moments.push(await fromFreeCamera(lab, 'trial-column', centre.clone().add(new Vec3(-2.3, 0.4, -3.6)),
+      centre, 'beam cover at eye level, including the fallen drum'));
+    seen.moments.push(await fromFreeCamera(lab, 'trial-column-break', centre.clone().add(new Vec3(2.2, 3.5, 2.6)),
+      centre, 'the broken crown and the base from above'));
+  } finally {
+    showUi(true);
+  }
+}
+
 /** The sentinels: standing as statues, the first waking, then each struck down as it wakes till the Guardian comes. */
 async function sentinels(lab: Lab, seen: Seen, canary: boolean): Promise<Enemy | null> {
   const all = foesOf('sentinel');
@@ -600,6 +620,7 @@ export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<
   lab.drawing = true;
   const seen: Seen = { lines: [], problems: [], moments: [] };
   seen.lines.push(villageMusicLine(seen.problems));
+  await columns(lab, seen, true);
   await intoChamber(lab);
   await heardIn(lab, CAVE.chamber);
   seen.lines.push(musicLine('in the chamber', CAVE.chamber, seen.problems));
@@ -619,6 +640,7 @@ export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<
   await shot(lab, seen, 'trial-deep-over-shoulder', 'the Deep over his shoulder, the stone ahead');
   seen.lines.push(costLine(lab, 'in the Deep over his shoulder'));
   for (const view of DEEP_WIDE) seen.moments.push(await fromFreeCamera(lab, view.label, view.from, view.to, view.note));
+  await columns(lab, seen, false);
   const deepstone = await sentinels(lab, seen, options.canary);
   if (deepstone) {
     await deepstoneClose(lab, seen, deepstone, options.canary);

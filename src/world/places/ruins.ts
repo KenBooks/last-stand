@@ -19,7 +19,8 @@ import { alongPath, BACK_PATHS, CRACK, RUINS_BARE } from '../../data/sunkenTrial
 import { G } from '../../state';
 import { boxWithUV } from '../props';
 import { wornBox } from '../trials/worn';
-import { brokenShaft, outcropStone } from '../trials/crack';
+import { trialColumn } from '../trials/columns';
+import { outcropStone } from '../trials/crack';
 import { buildStair, driftMist, lantern, STAIR_BACK, STAIR_FOOT } from '../trials/stair';
 import { lookWake, RUINS_WAKE, settleFallen, wakeAll } from '../trials/stairWake';
 import { moveAside, settleAside } from '../trials/stairRubble';
@@ -254,11 +255,12 @@ export function build(kit: PlaceKit): void {
   {
     const [bx, bz] = [-9.6, -38.8];
     add(worn(0.95, 0.26, 0.95), M.freeAshlar, bx, 0.13, bz, 0.2);
-    add(brokenShaft(0.32, 0.9, 0.5, 11), M.freeCoping, bx, 0.26, bz, 0.7);
+    add(trialColumn(0.32, 0.9, 11, 'broken', 0.45), M.fireStones, bx, 0.26, bz, 0.7);
     obstacles.push({ x: bx, z: bz, r: 0.6, h: 1.2 });
     for (let k = 0; k < 4; k++) {
       const x = bx + 1.0 + k * 0.78, z = bz - 0.45 - k * 0.28;
-      const drum = add(shapes.cylinder(0.32, 0.32, 0.7, 14), M.freeCoping, x, 0.31, z, -0.34 + (rng() - 0.5) * 0.2);
+      const drum = add(trialColumn(0.32, 0.7, 31 + k, 'drum', 0.12).translate(0, -0.35, 0),
+        M.fireStones, x, 0.3, z, -0.34 + (rng() - 0.5) * 0.2);
       drum.rotation.z = Math.PI / 2;
       obstacles.push({ x, z, r: 0.42, h: 0.64 });
     }
@@ -290,10 +292,10 @@ export function build(kit: PlaceKit): void {
     xs.forEach((x, i) => {
       add(worn(round * 3, 0.28, round * 3), M.freeAshlar, x, 0.14, z, 0.05);
       if (tall[i] > 2) {
-        add(shapes.cylinder(round * 0.9, round, tall[i], 16), M.freeCoping, x, 0.28 + tall[i] / 2, z);
+        add(trialColumn(round, tall[i], 7 + i, 'whole'), M.fireStones, x, 0.28, z);
         add(worn(round * 2.8, 0.26, round * 2.8), M.freeAshlar, x, 0.28 + tall[i] + 0.13, z);
       } else {
-        add(brokenShaft(round, tall[i], 0.4 + i * 0.1, 7 + i), M.freeCoping, x, 0.28, z, i);
+        add(trialColumn(round, tall[i], 7 + i, 'broken', 0.6), M.fireStones, x, 0.28, z, i);
       }
       obstacles.push({ x, z, r: 0.55, h: tall[i] + 0.5 });
     });
@@ -304,7 +306,8 @@ export function build(kit: PlaceKit): void {
     add(worn(span * 0.43, 0.44, 0.62), M.freeAshlar, xs[1] - span * 0.2 + 0.45, top, z, 0.02);
     // (its drums and its fallen architrave's piece in the grass before it)
     for (const [dx, dz, turn] of [[-0.3, 1.6, 0.4], [0.6, 2.3, 1.4], [1.4, 1.2, 0.2]] as const) {
-      const drum = add(shapes.cylinder(round, round, 0.66, 14), M.freeCoping, xs[2] + dx, round, z + dz, turn);
+      const drum = add(trialColumn(round, 0.66, Math.round(100 * turn), 'drum', 0.16).translate(0, -0.33, 0),
+        M.fireStones, xs[2] + dx, round - 0.015, z + dz, turn);
       drum.rotation.z = Math.PI / 2;
       obstacles.push({ x: xs[2] + dx, z: z + dz, r: 0.42, h: 0.6 });
     }

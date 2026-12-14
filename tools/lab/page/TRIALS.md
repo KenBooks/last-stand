@@ -131,6 +131,8 @@ module, in their alphabetical place: moved out of [`AGENTS.md`](AGENTS.md) as it
   still stopped it 0.2 m short of him. The rise's strip checks he's lifted to the stone's middle and no further, and
   pictures him drawn into its black hole (`drawnIn`: halfway and near its end, his size under 0.6 of his own). The
   Guardian is pictured close from behind and before too (`trial-deepstone-back`), where its plates' insides showed.
+  `trial-colonnade` shows the standing and fallen shafts by the Sunken Stair. `trial-column` and
+  `trial-column-break` show the first column of the Deep at eye level and from above, with its fallen drum.
   The two `-portrait` views frame the armour at the same relative distance with the UI hidden to clear the helm.
   `shardTiming` tests the outer lane before and after its beat and a target where lanes overlap. A cast may only
   hit once. Its canary puts the hero in the middle lane, which must already have hit at the earlier reading.
