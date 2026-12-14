@@ -7,7 +7,7 @@ import { wasPressed } from '../../../core/input';
 import { stageCamera } from '../../../core/renderer';
 import { ledgerScore } from '../../../core/ledgerScore';
 import { flashFree, release, type LightSlot } from '../../../fx/lights';
-import { hollisLines, hollisSpeech } from '../../../core/hollisVoice';
+import { hollisLines, hollisSpeech, takeItAt } from '../../../core/hollisVoice';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { hollisVault, scholarTalk } from '../../../world/houses/library';
 import { chuckleShot, ease } from '../../../world/hollisVault';
@@ -60,15 +60,20 @@ function picture(t: number, still: boolean): void {
     if (!look) return;
     const front = at(0, 0, 1).sub(at(0, 0, 0)).normalize();
     const k = still ? Number(t >= 13) : ease(t, 11.4, 2.5);
-    const leave = still ? Number(t >= 22.7) : ease(t, 21.24, 1.83);
+    const leave = still ? Number(t >= takeItAt - 0.47) : ease(t, takeItAt - 1.93, 1.83);
+    // Settle over the desk before the offer. Following the moving palms here
+    // would pull the camera back by exactly the distance he reaches forward.
+    if (leave > 0) look.lerp(at(0, 1.14, 0.50), leave);
     const side = new Vec3(-front.z, 0, front.x);
     const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.76 * leave)
       .addScaledVector(side, -0.26 + 0.24 * k + 0.31 * leave);
     pos.y += 0.186 + 0.284 * k - 0.09 * leave;
     // Centre the tray before the lens gets close, keeping the pearl clear of the caption.
     look.addScaledVector(front, 0.022 - 0.255 * (1 - k) ** 2 - 0.226 * leave);
-    look.y += 0.046 * leave - 0.036 * (1 - k);
-    shot(pos, look, 36 - 5 * k + 4 * leave);
+    // Leave room below the extended fingers for the speaker's name and subtitle.
+    look.addScaledVector(side, -0.03 * leave);
+    look.y -= 0.025 * leave + 0.036 * (1 - k);
+    shot(pos, look, 36 - 5 * k + 5 * leave);
   }
 }
 

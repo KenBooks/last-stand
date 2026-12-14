@@ -2,6 +2,7 @@
 // Built in the reading desk's frame (+z towards the visitor), only shown during the hand-over.
 import { Node, Vec3 } from '../engine/api/index.ts';
 import type { Scholar } from '../entities/models/scholar';
+import { takeItAt } from '../core/hollisVoice';
 import { VAULT } from '../data/vault';
 import { buildLedger } from './vaultLedger';
 
@@ -23,7 +24,7 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
   const point = (x: number, y: number, z: number) => desk.localToWorld(new Vec3(x, y, z));
   let play: ((dt: number, lines: number) => void) | null = null;
   function begin(s: Scholar, clock: () => number, lens: Vec3) {
-    const was = { ...s.act, presenting: s.act.presenting }, pos = s.root.position.clone(), turn = s.root.quaternion.clone();
+    const was = { ...s.act, presenting: s.act.presenting, lean: s.act.lean }, pos = s.root.position.clone(), turn = s.root.quaternion.clone();
     const hidden = [book, ...props].filter(n => n.visible);
     for (const n of hidden) n.visible = false;
     s.root.position.set(0, 0, -0.03);
@@ -46,8 +47,15 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       const support = BOOK.y + mechanism(ease(t, VAULT.dial, 0.25), lift);
       // Reach under the two free sides of the salver, then lift it clear of the folding rails.
       const reach = ease(t, 7, 1.6), take = ease(t, 9, 1.9);
-      const x = 0.23 - 0.167 * reach, y = 0.92 + 0.006 * reach + 0.175 * take;
-      const z = 0.245 + 0.225 * reach + 0.016 * take;
+      // Draw the tray in as the view widens. Lean from the hips, open the elbows
+      // and offer it along the visitor's sightline, holding it out through the last line.
+      const cradle = ease(t, takeItAt - 1.86, 1.27);
+      const offer = ease(t, takeItAt - 0.12, 0.78);
+      s.act.lean = ease(t, takeItAt - 0.2, 0.82);
+      const x = 0.23 - 0.167 * reach, toward = -0.044 * offer;
+      const y = 0.92 + 0.006 * reach + 0.175 * take - 0.028 * cradle + 0.055 * offer
+        + 0.016 * Math.sin(Math.PI * offer);
+      const z = 0.245 + 0.225 * reach + 0.016 * take - 0.115 * cradle + 0.239 * offer;
       // Lead the seated rig's joint smoothing by its settling time. Follow the binding up
       // from the fore-edge until the spring takes its weight.
       const aim = t + 0.06;
@@ -55,7 +63,7 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       const lid = Math.min(binding(aim), 1.35);
       const roll = Math.PI * ease(t, 6.45, 1.1);
       const direction = (x: number, y: number, z: number) => new Vec3(x, y, z).transformDirection(desk.matrixWorld);
-      const wrist = point(x, y, z).lerp(point(-0.132 + 0.282 * Math.cos(lid), 0.924 + 0.265 * Math.sin(lid), 0.298), tap);
+      const wrist = point(x + toward, y, z).lerp(point(-0.132 + 0.282 * Math.cos(lid), 0.924 + 0.265 * Math.sin(lid), 0.298), tap);
 
       // Put the heel of the palm on the rim. Turn wrist and wheel about the same spindle,
       // then let go while the bolts slide back. The dial stays where he turned it.
@@ -73,15 +81,15 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       const pull = point(-0.044, BOOK.y + 0.122 + 0.285 * Math.sin(swing) - 0.024 + 0.016 * ease(swing, 1.1, 0.58),
         BOOK.z + 0.117 - 0.285 * Math.cos(swing) - 0.176);
       const turn = Math.PI * ease(aim, 3.88, 0.76);
-      s.act.handR = { at: point(-x, y, z - 0.07 * (1 - reach)).lerp(pull, under),
+      s.act.handR = { at: point(-x + toward, y, z - 0.07 * (1 - reach)).lerp(pull, under),
         palm: direction(Math.sin(turn), -Math.cos(turn), 0), fingers: forward };
       // Follow the book, share the joke, then look down at the gift. Start the last
       // turn ahead of the line so the eyes meet the moving lens on “Take it”.
       const joke = ease(t, 6.42, 0.55) - ease(t, 7.97, 0.55);
       const down = ease(t, 1.6, 0.7) - joke - ease(t, 9.1, 2.2) + ease(t, 19.8, 1.2);
-      const invite = ease(t, 22.46, 0.54);
+      const invite = ease(t, takeItAt - 0.71, 0.54);
       const target = point(0.18 * (1 - down), 1.34 - (0.5 - 0.22 * take) * down, 1.38 - 0.83 * down);
-      s.act.look = target.clone().lerp(lens, chuckleShot(t) ? joke : ease(t, 22.81, 0.31));
+      s.act.look = target.clone().lerp(lens, chuckleShot(t) ? joke : ease(t, takeItAt - 0.36, 0.31));
       target.lerp(lens, invite);
       target.y -= 1.55;
       s.update(dt, target, true, lines);

@@ -160,9 +160,10 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const start = performance.now();
   const shots = [
     ['forty', 510], ['keeper', 1600], ['ledger', 2500], ['lock', 4100], ['twist', 4680],
-    ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7060], ['chuckle', 7460],
+    ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7060], ['chuckle', 7440], ['chuckleEnd', 7600],
     ['reach', 8900], ['medallion', 10550], ['palms', 10900], ['push', 12300], ['dark', 13700],
-    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['take', 23160], ['give', 24700], ['light', 25180], ['quiet', 25700],
+    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['take', 23160],
+    ['extend', 23500], ['offered', 24030], ['give', 24700], ['light', 25180], ['quiet', 25700],
   ] as const;
   const overlay = document.getElementById('hollis-scene')!;
   const words = overlay.querySelector('[aria-live]')!;
@@ -180,6 +181,9 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
       if (frames.length % 40 === 0) await window.__labProgress?.(`Hollis film ${frames.length} frames`);
     }
   };
+  // Measure the hands and tray separately so moving the camera or the prop alone cannot pass.
+  const offering = [...hands, tray];
+  const before = offering.map(() => new Vec3()), lens = new Vec3();
   let seated = 0;
   for (const [name, time] of shots) {
     await advance(time);
@@ -199,6 +203,18 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
           problems.push(`${name}: ${hand.name} missed tray by ${(palm.y + 19).toFixed(1)} mm vertically, radius ${Math.hypot(palm.x, palm.z).toFixed(1)}`);
       }
     }
+    if (name === 'take') {
+      lens.copy(G.camera.position);
+      offering.forEach((part, i) => part.getWorldPosition(before[i]));
+    }
+    if (time > 23160) {
+      const advance = offering.map((part, i) =>
+        before[i].distanceTo(lens) - part.getWorldPosition(new Vec3()).distanceTo(lens));
+      lines.push(`${name} reach L/R/tray: ${advance.map(d => Math.round(d * 1000)).join('/')} mm`);
+      if (lens.distanceTo(G.camera.position) > 0.005) problems.push(`${name}: lens followed the tray`);
+      if (advance.some(d => name === 'extend' ? d < 0.06 || d > 0.19 : d < 0.19))
+        problems.push(`${name}: both hands must reach out on Take it and hold`);
+    }
     if (canary && name === 'close') disc.position.y = 0;
     const lit = stones.drawRange.count * CHALLENGE_IDS.length / stones.attributes.position.count;
     const line = shownBox(words);
@@ -208,7 +224,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     if (G.player.obj.visible || hollisHandInTalkMark()?.label.shown) problems.push(`${name}: hero or prompt in shot`);
     if (!handOverOn() || !vault.visible || !gift.visible || artifactOpen() || challengeEnergyBonus() !== 0)
       problems.push(`${name}: scene missing or reward taken early`);
-    if (time >= 7060 && name !== 'chuckle' && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
+    if (time >= 7060 && !name.startsWith('chuckle') && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
       problems.push(`${name}: gift out of frame`);
     if (time <= 5170 && door.rotation.x !== 0) problems.push('door opened before the wheel turned');
     if (name === 'lock' && wheel.rotation.y !== 0) problems.push('wheel turned before the grip');
@@ -240,7 +256,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     }
     // The camera sees his face at the opening, the handoff and the last word. Read the
     // actual gap between his two lip edges, including the pauses after winters and light.
-    if (['forty', 'keeper', 'medallion', 'light', 'quiet'].includes(name)) {
+    if (['forty', 'keeper', 'chuckle', 'chuckleEnd', 'medallion', 'light', 'quiet'].includes(name)) {
       const mouth = actor.getObjectByName('scholar mouth') as Mesh;
       if (!mouth || face.geometry === original) throw new Error('no speaking face');
       const p = face.geometry.attributes.position;
@@ -250,7 +266,9 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
         gap = Math.max(gap, 1000 * (p.getY(i) - p.getY(i + 1)));
       const moved = beard.array.some((v, i) => Math.abs(v - rest[i]) > 0.001);
       lines.push(`${name} lip gap: ${gap.toFixed(1)} mm`);
-      if (name === 'keeper' || name === 'quiet') {
+      if (name.startsWith('chuckle')) {
+        if (gap > 0.1 || mouth.visible) problems.push(`${name}: lips parted on the chuckle`);
+      } else if (name === 'keeper' || name === 'quiet') {
         if (gap > 0.1 || mouth.visible || moved) problems.push(`${name}: moving during a pause`);
       } else if (gap < 6 || gap > 16 || !mouth.visible || !moved) problems.push(`${name}: missing vowel or jaw motion`);
     }

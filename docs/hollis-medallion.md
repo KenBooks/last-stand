@@ -9,13 +9,13 @@ The film runs for 26 seconds from **Take the medallion**. It ends on the artifac
 | Start | Hollis | Direction |
 | --- | --- | --- |
 | 0.28 s | Forty winters, and no one’s ever asked to borrow this book. | A private joke. Look down at the last word. |
-| 5.08 s | A good place for a vault, wouldn’t you say? | Raise his brows and smile on the chuckle. |
+| 5.08 s | A good place for a vault, wouldn’t you say? | Raise his brows and let his cheeks lift twice, lips closed, on the chuckle. |
 | 8.44 s | There you are. The Marshal’s Medallion. | Pause as his hands close under the rim. |
 | 11.55 s | Watch the rim. | Lower the voice as the camera comes over his hands. |
 | 12.87 s | It remembers your victories. | Leave a beat before the first light. |
 | 15.04 s | Each new challenge won at the War Table lights one stone. | Emphasize “new.” Repeating a win adds nothing. |
 | 18.70 s | Each stone gives all your heroes one percent more maximum energy. | A promise to every hero on this save. |
-| 23.17 s | Take it. You’ve earned that light. | Meet the visitor’s eyes on “Take it.” Finish by 25.6 s. |
+| 23.17 s | Take it. You’ve earned that light. | Meet the visitor’s eyes and extend the tray with both hands on “Take it.” Hold it there through the last line. |
 
 ## Original music prompt
 

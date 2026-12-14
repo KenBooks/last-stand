@@ -887,7 +887,9 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 
     // --- body, neck, head ---
     for (const o of [j.hips, j.spine, j.chest, j.neck, j.head]) o.rotation.set(0, 0, 0);
-    j.spine.rotation.x = 0.22 + lean * 0.1 + breath * 0.006;
+    // Carry the shoulders forward with the offer, leaving a bend in both elbows.
+    const offer = act.presenting ? act.lean ?? 0 : 0;
+    j.spine.rotation.x = 0.22 + lean * 0.1 + breath * 0.006 + 0.15 * offer;
     j.chest.rotation.x = 0.16 + lean * 0.05 - breath * 0.012;
     // (a turn of the shoulders to the page he reads, and as he reaches across to turn one)
     j.chest.rotation.y = pageYaw * 0.15 * (1 - gaze) - turning * 0.06;

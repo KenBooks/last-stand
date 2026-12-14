@@ -15,6 +15,9 @@ export const hollisLines = [
   { cut: 22.4, spoken: 22.67, delay: 0.5, level: 1.24, text: 'Take it. You’ve earned that light.' },
 ];
 
+const invitation = hollisLines[hollisLines.length - 1];
+export const takeItAt = invitation.spoken + invitation.delay;
+
 // Lip targets in the original take (seconds, before the edits above). A consonant can close the
 // lips in the middle of a loud word. Key those closures and the silent breaths as well as the vowels.
 // First number is the opening in mm, second runs from spread (-1) to rounded (+1).
@@ -32,12 +35,11 @@ const cues: [number, keyof typeof mouths][] = [
   [2.23, 's'], [2.36, 'e'], [2.44, 'f'], [2.51, 'r'], [2.6, 'a'], [2.75, 's'],
   [2.83, 't'], [2.9, 'w'], [3.02, 'm'], [3.12, 'a'], [3.25, 'r'], [3.37, 'o'],
   [3.48, 't'], [3.56, 'i'], [3.64, 's'], [3.76, 'm'], [3.89, 'o'], [4, 'w'], [4.16, 'rest'],
-  // A good place for a vault, wouldn't you say? Two small chuckles.
+  // A good place for a vault, wouldn't you say? Keep the lips together through the chuckle.
   [4.72, 'rest'], [4.81, 'uh'], [4.93, 'o'], [5.03, 'm'], [5.13, 'e'], [5.23, 's'],
   [5.32, 'f'], [5.43, 'r'], [5.51, 'uh'], [5.58, 'f'], [5.7, 'o'], [5.83, 't'],
   [5.94, 'rest'], [6.06, 'w'], [6.16, 'uh'], [6.27, 't'], [6.35, 'sh'], [6.42, 'w'],
-  [6.49, 's'], [6.58, 'e'], [6.7, 'i'], [6.83, 'rest'], [7.08, 'rest'], [7.17, 'i'],
-  [7.25, 's'], [7.33, 'i'], [7.47, 'rest'],
+  [6.49, 's'], [6.58, 'e'], [6.7, 'i'], [6.83, 'rest'],
   // There you are. The Marshal's Medallion.
   [8.08, 'rest'], [8.16, 't'], [8.26, 'e'], [8.39, 'w'], [8.51, 'a'], [8.66, 'r'],
   [8.81, 'rest'], [9.21, 'rest'], [9.29, 't'], [9.35, 'uh'], [9.41, 'm'], [9.53, 'a'],
@@ -98,7 +100,9 @@ export function hollisSpeech(time: number, pose: (gap: number, round: number, bl
       blink = rise(t, at - 0.14, 0.14) - rise(t, at + 0.018, 0.21);
   }
   const amused = rise(t, 6.56, 0.64) - rise(t, 7.56, 0.79);
-  const smile = amused + 0.25 * (rise(t, 22.37, 0.6) - rise(t, 24.83, 0.26));
+  // Two small lifts of the cheeks on the breaths, with no jaw movement.
+  const chuckle = rise(t, 7.08, 0.09) - rise(t, 7.17, 0.09) + rise(t, 7.26, 0.08) - rise(t, 7.34, 0.14);
+  const smile = 0.88 * amused + 0.12 * chuckle + 0.25 * (rise(t, 22.37, 0.6) - rise(t, 24.83, 0.26));
   const brow = 0.54 * (rise(t, 0.04, 0.42) - rise(t, 0.85, 0.55))
     + rise(t, 6.55, 0.59) - rise(t, 7.33, 0.66)
     + 0.42 * (rise(t, 10.67, 0.42) - rise(t, 11.61, 0.42))
