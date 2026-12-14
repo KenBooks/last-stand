@@ -48,10 +48,11 @@ function morphChildren(target: ParentNode, desired: ParentNode): void {
           continue;
         }
         // (SVGs are cached by element identity in `svgArt.ts`: replace when content differs rather than mutating)
-        // A comparison owns a second panel, while a single equipped card
-        // owns a keyed list of stats. Reusing one as the other can leave
-        // an old empty-slot message painted over the next item's name.
+        // Keep comparisons and keyed item cards separate. A text-only label also needs a
+        // fresh panel when it replaces a container. Otherwise the kit
+        // keeps drawing the old child panels (a trophy's lines above a curio's name).
         const sameLayout = a.classList.contains('tt-cards') === b.classList.contains('tt-cards')
+          && !!a.firstElementChild === !!b.firstElementChild
           && a.hasAttribute('data-kit-keyed') === b.hasAttribute('data-kit-keyed');
         if (sameLayout && a.namespaceURI !== SVG_NS) {
           syncAttributes(a, b);
