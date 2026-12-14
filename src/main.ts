@@ -79,6 +79,7 @@ import {
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { chooseWarTable, choosingChallenge } from './game/warTable';
+import { revealingBattle, stepTableTransition, tableTransition } from './ui/warTableTransition';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -744,18 +745,30 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
   };
 }
 
+const tableBattle = (training: boolean, opts: TrainingOpts) => training && !!(opts.trial || opts.knobs);
+
 /** The lobby's start: solo, or the host (whose guests come along). A guest waits for the host. */
 function start() {
   if (isGuest() || (isHost() && partnerInRun()) || (trainingSelected() && choosingChallenge())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
+  const training = trainingSelected(), topts = selectedTrainingOpts();
+  const wave = training && topts.trial ? 1 : selectedWave();
+  // Keep the party start, seed and local scene switch together, after the table is covered.
+  if (tableBattle(training, topts)) {
+    const biome = G.arena.biome;
+    tableTransition(() => {
+      if (!isGuest() && !partnerInRun() && G.arena.biome === biome) launch(wave, training, topts);
+    });
+  } else launch(wave, training, topts);
+}
+
+function launch(wave: number, training: boolean, topts: TrainingOpts) {
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
-  // (a timed mode of the war table's begins at its first wave, whatever wave the card holds)
-  const topts = selectedTrainingOpts(), wave = trainingSelected() && topts.trial ? 1 : selectedWave();
-  sendStart(G.arena.biome, wave, seed, trainingSelected(), topts);
-  beginRun(wave, seed, trainingSelected(), null, false, topts);
+  sendStart(G.arena.biome, wave, seed, training, topts);
+  beginRun(wave, seed, training, null, false, topts);
   // (a fight on our server waits for the host's game too, as for every guest's: net/fightServer.ts)
   if (fightGuest()) sendInRun();
 }
@@ -842,6 +855,9 @@ function joinWhenShown() {
   joinAsked = null;
   watchAsked = null;
   if (watch) watchStart(watch);
+  else if (tableBattle(training, topts)) tableTransition(() => {
+    if (isGuest() && isJoining()) guestStart(biome, wave, seed, training, topts);
+  });
   else guestStart(biome, wave, seed, training, topts);
 }
 
@@ -872,7 +888,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   clearGround();   // what's left on the lobby floor is lost
   fromDuel = !!duel;
   // (a battle begun at the Homestead's war table, a timed mode's or a custom one: left, back to the table)
-  fromTable = training && !!(topts.trial || topts.knobs);
+  fromTable = tableBattle(training, topts);
   cameThrough = G.arena.biome;
   showVillageCard(null);
   closedFrom();
@@ -926,6 +942,12 @@ function toMenu(keepSummary = false) {
   enterMenu(keepSummary);
 }
 
+/** Player-facing exits only. Developer resets and run setup need the lobby immediately. */
+function leaveBattle(keepSummary = false) {
+  if (fromTable) tableTransition(() => toMenu(keepSummary));
+  else toMenu(keepSummary);
+}
+
 /** The host's battleground, starting wave and War Table options, shown in the guests' lobbies. */
 function sendLobbyChoice() {
   if (!isGuest()) sendLobby(G.arena.biome, selectedWave(), trainingSelected(), selectedTrainingOpts());
@@ -956,9 +978,9 @@ function continueFall() {
 function summaryDone() {
   if (G.mode === 'menu') { hideSummary(); return; }
   // (a timed mode's end left, the host's or one alone: the party back to the war table together)
-  if (G.run?.trialEnd) { if (!fightGuest()) endRun(); toMenu(); return; }
+  if (G.run?.trialEnd) { if (!fightGuest()) endRun(); leaveBattle(); return; }
   if (G.run && G.run.phase !== 'over' && G.players.some((p) => !p.local && p.inRun)) { hideSummary(); return; }
-  toMenu();
+  leaveBattle();
 }
 
 /** The host left mid-run: the guest keeps its spoils. */
@@ -1073,7 +1095,7 @@ function abandon() {
   if (G.mode === 'run' && G.run?.duel) { quitDuel(); return; }
   // (the host out of the run, a guest playing on: his game runs their fight, and goes back with them at its end)
   if (runsOthersFight()) return;
-  if (!isCoop() || G.mode !== 'run' || !G.run || G.run.phase === 'over' || !G.player.inRun) { toMenu(); return; }
+  if (!isCoop() || G.mode !== 'run' || !G.run || G.run.phase === 'over' || !G.player.inRun) { leaveBattle(); return; }
   if (fightGuest()) sendFight({ t: 'abandon' });
   if (G.player.alive) G.player.die();
   playerOut(G.player, 'dead');
@@ -1437,7 +1459,7 @@ function checkRunOver() {
   if (r.watched) hideSummary();
   const keep = shown && !r.watched;
   if (!keep) banner('The run is over', 'Back to the sanctuary');
-  schedule(BACK_AFTER, () => { if (G.mode === 'run' && runOver && G.run === r) toMenu(keep); });
+  schedule(BACK_AFTER, () => { if (G.mode === 'run' && runOver && G.run === r) leaveBattle(keep); });
 }
 
 // perfLap() marks the end of each stage for the performance report's breakdown
@@ -1512,7 +1534,11 @@ function update(dt: number): void {
   perfLap('ground');
   updateProjectiles(dt); updateBurns(dt); perfLap('projectiles');
   // enemies in the arena, training dummies in the lobby
-  if (G.mode === 'run') { updateRun(dt); checkRunOver(); }
+  if (G.mode === 'run') {
+    // Hold the first countdown while the arena and HUD settle. Guests follow the host's clock.
+    updateRun(G.run?.phase === 'countdown' && revealingBattle() ? 0 : dt);
+    checkRunOver();
+  }
   updateEnemies(dt);
   separateEnemies(!simulates());
   placeMist();
@@ -1655,7 +1681,8 @@ function frame(timestamp: number): void {
   // (stepped by the frames' mean, not each one's own interval: a window on a 60 Hz monitor beside a faster one had its
   // frames timed on the other's ticks, 13.8 and 20.7 ms in turn, and the world juddered, #552; Auto reads the raw)
   const dt = Math.min(pacedStep(rawDt, revealed && !framesUncapped()), 1 / 20);
-  if (revealed) { updateTouch(dt); handleGlobalKeys(); syncView(); }
+  const leaving = stepTableTransition(dt);
+  if (revealed && !leaving) { updateTouch(dt); handleGlobalKeys(); syncView(); }
   framePart('input and view');
   joinWhenShown();
   // Photo mode, reports and returning to the village can bypass openPause.
@@ -1665,7 +1692,7 @@ function frame(timestamp: number): void {
   const t0 = perfClock.now();
   // (the developer mode's time: frozen, slowed, a step)
   const simDt = dev ? dev.simDt(dt) : dt;
-  if (!G.paused && revealed && simDt > 0) {
+  if (!leaving && !G.paused && revealed && simDt > 0) {
     // (the loading's frames aren't the device's: a warm-up, the loading bar, a program
     // compiled at a draw; Auto starts again a settle after them)
     const compiled = programsCompiledInGame();

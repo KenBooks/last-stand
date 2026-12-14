@@ -500,7 +500,8 @@ export function buildKnownLands(t: Node, M: Mats, F: MapField): void {
   ship(kit, O, -F.half * 0.86, F.sand + WATER, F.z + F.deep * 0.5, -0.4);
   {
     const [x, z] = P.at(COMPASS);
-    compassRose(t, kit, M, O, x, F.sand + WATER, z, 0);
+    // The planning view looks along -Z. The rose measures its north from +X.
+    compassRose(t, kit, M, O, x, F.sand + WATER, z, Math.PI / 2);
   }
   buildWar(kit, P);
   kit.finish();

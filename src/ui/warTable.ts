@@ -318,6 +318,7 @@ function drawTrial(mode: Exclude<WarMode, 'custom'>, held: ChallengeId | null, b
 /** The selected challenge has its own rule here. Other timed modes show three figures. */
 function drawFeature(mode: WarMode, held: ChallengeId | null, biome: BiomeId): void {
   const chal = mode === 'challenge' ? held : null;
+  $('#war-feature').classList.toggle('needs-choice', mode === 'challenge' && !held && !isGuest());
   const icon = $('#wf-icon'), mark = chal ? CHALLENGE_ICONS[chal] : MODE_ICONS[mode];
   const key = `${biome}-${chal ?? mode}`;
   if (icon.dataset.mark !== key) {

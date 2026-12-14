@@ -118,9 +118,12 @@ function underPointer(magnification: number, x: number, y: number) {
   };
 }
 
-export function zoomTable(factor: number, x: number, y: number): void {
-  if (!framed || !Number.isFinite(factor)) return;
-  const next = Math.max(0.78, Math.min(10, zoom * factor));
+export function zoomTable(factor: number | 'toggle', x: number, y: number): void {
+  if (!framed) return;
+  // Use the lens goal even if the previous gesture is still easing into place.
+  const target = factor === 'toggle' ? (canPanTable() ? 1 : 3) : zoom * factor;
+  if (!Number.isFinite(target)) return;
+  const next = Math.max(0.78, Math.min(10, target));
   if (next === zoom) return;
   const previous = zoom;
   zoom = next;

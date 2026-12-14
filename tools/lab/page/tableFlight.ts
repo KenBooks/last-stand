@@ -73,6 +73,8 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   }
   const begin = document.querySelector<HTMLButtonElement>('#btn-start')!;
   if (!begin.disabled || warChallenge() || boxOf(document.querySelector('#war-chals')!).width) problems.push('Challenge picked or open on arrival');
+  const badge = document.querySelector('#war-feature')!;
+  if (begin.textContent !== 'Select a challenge' || !badge.classList.contains('needs-choice')) problems.push('Missing challenge hint');
   const map = { x: innerWidth * 0.49, y: innerHeight * 0.48 };
   const fov = G.camera.fov;
   const initialForest = centre('#opt-biome [data-b="forest"]');
@@ -182,6 +184,34 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   lines.push(`Map FOV: ${fov.toFixed(1)} → ${close.toFixed(1)} → ${G.camera.fov.toFixed(1)}`);
   if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Wheel did not restore the map');
   if (!film) {
+    const rose = { x: innerWidth * 0.235, y: innerHeight * 0.775 };
+    await lab.mouseTo(rose);
+    await play(12);
+    moments.push(await lab.screenNow('overview'));
+    await lab.click(rose);
+    await lab.mouseDown(rose);
+    await lab.mouseTo(map);
+    await lab.mouseTo(rose);
+    await lab.mouseUp(rose);
+    await play(12);
+    if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('A drag back to the same spot counted as a second click');
+    // Two separate clicks through the same input path as a player, then the equivalent finger taps.
+    for (const kind of ['click', 'tap'] as const) {
+      const at = kind === 'click' ? rose : map;
+      await lab[kind](at);
+      await play(7);
+      if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('A single ' + kind + ' zoomed the map');
+      await lab[kind](at);
+      await play(44);
+      lines.push(`Double ${kind} FOV: ${fov.toFixed(1)} → ${G.camera.fov.toFixed(1)}`);
+      if (G.camera.fov > fov * 0.65) problems.push('Double ' + kind + ' missed the close view');
+      if (kind === 'click') moments.push(await lab.screenNow('compass'));
+      await lab[kind](at);
+      await play(6);
+      await lab[kind](at);
+      await play(44);
+      if (Math.abs(G.camera.fov - fov) > 0.05) problems.push('Double ' + kind + ' did not restore the map');
+    }
     const cursor = { x: innerWidth * 0.65, y: innerHeight / 2 };
     const ray = new Vec3(0.3, 0, 0.5).unproject(G.camera).sub(G.camera.position);
     const aim = G.camera.position.clone().addScaledVector(ray, (0.846 - G.camera.position.y) / ray.y);
@@ -282,6 +312,7 @@ export async function tableFlight(lab: Lab, canary: boolean, film = false): Prom
   await lab.click(chip);
   await play(15);
   if (warChallenge() !== 'glass' || begin.disabled) problems.push('Could not choose a challenge from the badge');
+  if (begin.textContent !== 'Begin the Challenge' || badge.classList.contains('needs-choice')) problems.push('Hint remained after choosing');
   await lab.mouseTo(centre('#war-modes'));
   await play(20);
   await lab.click(centre('#opt-biome [data-b="forest"]'));
