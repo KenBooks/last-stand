@@ -155,7 +155,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   face.parent!.traverse(part => {
     if ((part as Mesh).isMesh && part.castShadow) problems.push(`moving head in the room's static shadow: ${part.name}`);
   });
-  const brows = (actor.getObjectByName('scholar beard locks') as Mesh).geometry.attributes.position;
+  const brows = (actor.getObjectByName('scholar brows') as Mesh).geometry.attributes.position;
   const hair = brows.array.slice();
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
   const snap = async (name: string) => {
@@ -295,7 +295,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     // The camera sees his face at the opening, the handoff and the last word. Read the
     // actual gap between his two lip edges, including the pauses after winters and light.
     if (['forty', 'keeper', 'chuckle', 'chuckleEnd', 'medallion', 'light', 'quiet'].includes(name)) {
-      const mouth = actor.getObjectByName('scholar mouth') as Mesh;
+      const mouth = actor.getObjectByName('scholar medallion mouth') as Mesh;
       if (!mouth || face.geometry === original) throw new Error('no speaking face');
       const p = face.geometry.attributes.position;
       let gap = 0;
@@ -372,7 +372,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   if (preview) await lab.until(() => !handOverOn(), skip ? 12 : 240, 'replay did not finish');
   else await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
   await lab.step(35);
-  if (face.geometry !== original || actor.getObjectByName('scholar mouth') ||
+  if (face.geometry !== original || actor.getObjectByName('scholar medallion mouth') ||
       beard.array.some((v, i) => v !== rest[i]) || brows.array.some((v, i) => v !== hair[i]))
     problems.push('Hollis kept his speaking pose after the film');
   if (preview) {

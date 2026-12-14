@@ -20,11 +20,12 @@ import { buildNeck, hairCard, handSkin, headSteps, toGroup, HEAD_MM, HERO_HEADS,
 import { beginSpeech } from './medallionSpeech';
 import { scholarSkin } from './scholarDetail';
 import { vestment } from './scholarVestments';
-import { origin } from './face';
+import { faceSurface, speakingMouth } from './speakingMouth';
 import { buildHand, bare, layOn, pinch, poseHand, type Board, type Hand } from './hands';
 import { turnedPage, type BookShape } from './book';
 import { built } from './steps';
 import { clamp, damp, lerp, mulberry, smooth } from '../../util';
+import type { SpeechPose } from '../../audio/hollis/poses';
 
 /** how long his reading loop is (s): the page turns, the beard, the spectacles and the lean all come round in it */
 export const SCHOLAR_LOOP = 64;
@@ -132,6 +133,8 @@ export interface ScholarAct {
 export interface Pinch { board: number; thick: number; end: number }
 
 export interface Scholar {
+  /** The current syllable and expression, in the head's frame. */
+  say(pose: SpeechPose): void;
   /** his root: stand it on the chair's seat, facing the table (+z) */
   root: Node;
   /** Only his own head. The library portrait and the mage share his resting skin. */
@@ -176,7 +179,7 @@ const along = (t: number, a: number, b: number): number => clamp((t - a) / (b - 
 /** A surface of rows of points (each row the same count, its first and last points the same for a closed one): its
  *  faces wound out when each row runs the way the right hand's fingers curl round the rows' direction (bottom to
  *  top). uv: across each row by its length and down the rows by theirs (m), times `rep`. */
-function rowsSurface(rows: Vec3[][], rep = 1): Geometry {
+function rowsSurface(rows: Vec3[][], rep = 1, include?: (column: number, row: number) => boolean): Geometry {
   const n = rows[0].length, pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const down = new Array<number>(n).fill(0);
   rows.forEach((row, j) => {
@@ -189,6 +192,7 @@ function rowsSurface(rows: Vec3[][], rep = 1): Geometry {
     });
   });
   for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < n; i++) {
+    if (include && !include(i, j)) continue;
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
     idx.push(a, b, c, b, d, c);
   }
@@ -345,6 +349,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 
   // The librarian shares the base face rig, with his own skin and hair.
   const head: Head = yield* headSteps(j.head, kit, HERO_HEADS.mage.who, HERO_HEADS.mage);
+  // Fade the painted brow into the skin under his moving white brows. This uniform is his alone.
+  head.setHair([0.68, 0.46, 0.37]);
   yield;
   buildNeck(j.neck, kit, 'mage', P.neckL, j.head);
   // Only the hair cap is shared. His silver locks are fitted below.
@@ -364,7 +370,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   // (a clone loses the kit's looks: the white keeps its card's, so it's drawn as they are)
   (white as unknown as { litBothSides: boolean }).litBothSides = true;
   Object.defineProperty(white, 'kitLooks', { value: (cards as unknown as { kitLooks: unknown }).kitLooks, configurable: true });
-  yield* dressHead(head, white, brass, glass);
+  const say = yield* dressHead(head, white, brass, glass);
   // The room bakes rigid meshes into the chandelier's shadow on entry. The
   // head moves with the neck, so the reading pose can't stay on his cheek
   // as he looks up. Keep the desk, chair and room casting as usual.
@@ -1112,6 +1118,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     root: j.root,
     head,
     beginSpeech: () => beginSpeech(head),
+    say,
     act,
     table: book.table,
     book,
@@ -1676,32 +1683,9 @@ function morphInto(seated: Mesh, standing: Mesh): (up: number) => void {
 }
 
 /** Hair, brows, beard and spectacles in the head's own frame (mm). */
-function* dressHead(head: Head, white: Material, brass: Material, glass: Material): Generator<void, void, undefined> {
+function* dressHead(head: Head, white: Material, brass: Material, glass: Material): Generator<void, Scholar['say'], undefined> {
   const G = head.group, rng = mulberry(41);
-  /** a point on the skin (mm) towards (az, el), `lift` mm off it */
-  const skin = (az: number, el: number, lift = 0) => {
-    const p = head.surface(az, el, lift);
-    return V(p.x / HEAD_MM, p.y / HEAD_MM, p.z / HEAD_MM + 5);
-  };
-  /** the ray (az, el) through the skin at height y (mm) towards az, found by halving */
-  const elAt = (az: number, y: number) => {
-    let lo = -1.4, hi = 1.5;
-    for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2; if (skin(az, mid).y < y) lo = mid; else hi = mid; }
-    return (lo + hi) / 2;
-  };
-  /** the skin at (x, y) mm on the front of the face, `lift` off it */
-  const skinXY = (x: number, y: number, lift = 0) => {
-    const o = { x: 0, y: 0, z: 0 };
-    let az = Math.atan2(x, 70), el = 0, p = skin(az, el, lift);
-    for (let k = 0; k < 14; k++) {
-      origin(el, o);
-      az += Math.atan2(x - p.x, 70) * 0.9;
-      el = elAt(az, y);
-      p = skin(az, el, lift);
-    }
-    return p;
-  };
-  const toG = (p: Vec3) => toGroup(p.x, p.y, p.z);
+  const { skin, elAt, skinXY, toG } = faceSurface(head);
   /** his beard hangs as his head is when he reads (bent down to the page): below the chin it leans forward, so as he
    *  reads it falls straight, and as he looks up it juts a little, as a beard does */
   const bend = (p: Vec3) => {
@@ -1743,18 +1727,16 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     const front = Math.cos(th) > 0 ? 1.1 : 0.8;
     return V(Math.sin(th) * (s.a * lobe + lift), y, s.z + Math.cos(th) * (s.b * lobe * front + lift));
   };
-  // Stop each column just inside the hairline. A full sheet up to the eyes
-  // cut across the hollows beside his nose, showing pale slivers on either side.
+  // Keep level rows for the grain of the cheeks, but omit faces above the beard line.
+  // Even buried 1.5 mm, those triangles cut through the creases beside the nostrils.
   const faceRows: Vec3[][] = [];
-  for (let j = 0; j <= 23; j++) {
-    const row: Vec3[] = [];
-    for (let i = 0; i <= 44; i++) {
-      const az = lerp(-AZ, AZ, i / 44);
-      row.push(toG(faceAt(az, lerp(CHIN - 4, topAt(az) + 3, j / 23), 0)));
-    }
-    faceRows.push(row);
+  const columns = Array.from({ length: 45 }, (_, i) => lerp(-AZ, AZ, i / 44));
+  const tops = columns.map(topAt), spacing = 5;
+  for (let y = CHIN; y <= 104; y += spacing) {
+    faceRows.push(columns.map(az => toG(faceAt(az, y, 0))));
     yield;
   }
+  const backing = rowsSurface(faceRows, 40, (i, j) => CHIN + j * spacing <= Math.max(tops[i], tops[i + 1]));
   // (the mass, ring by ring from inside the jaw down to its point: each ring closed, round from behind)
   const rings: Vec3[][] = [];
   for (let y = 8; y >= TIP; y -= 4) {
@@ -1764,12 +1746,15 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     yield;
   }
   const strands = beardMap();
+  const jaw = new Node();
+  jaw.name = 'scholar jaw';
+  G.add(jaw);
   const bodyMat = new LitMaterial({ color: 0xc8c4bc, map: strands, roughness: 0.9, side: DoubleSide });
-  for (const [geo, name] of [[rowsSurface(faceRows, 40), 'scholar beard'], [rowsSurface(rings, 40), 'scholar beard mass']] as const) {
+  for (const [geo, name] of [[backing, 'scholar beard'], [rowsSurface(rings, 40), 'scholar beard mass']] as const) {
     const m = new Mesh(geo, bodyMat);
     m.name = name;
     m.castShadow = true;
-    G.add(m);
+    jaw.add(m);
     yield;
   }
 
@@ -1846,12 +1831,13 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     out.push(hairCard(pts, (s) => w * (1 - 0.75 * s * s), toG(bend(V(0, (y0 + yEnd) / 2, 40))), 5, 0, (s) => shade * (0.85 + 0.15 * s), outFromBeard(ys)));
     yield;
   }
-  // The jaw carries the long locks, but never the moustache or hair at the temples.
-  const beardLocks = new Mesh(mergeAll(out), white);
-  beardLocks.name = 'scholar beard locks';
-  beardLocks.castShadow = true;
-  G.add(beardLocks);
+  // The chin carries the beard, but his moustache and brows stay on the upper face.
+  const beard = new Mesh(mergeAll(out), white);
+  beard.name = 'scholar beard locks';
+  beard.castShadow = true;
+  jaw.add(beard);
   out.length = 0;
+  yield;
   // --- the moustache: from under the nose out over the corners of the mouth, its ends down into the beard (under its
   // close layer: they ran past it and showed below it as a dark tuft) ---
   for (let c = 0; c < 70; c++) {
@@ -1869,6 +1855,12 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     out.push(hairCard(pts, (s) => w * (1 - 0.8 * s * s), toGroup(0, 60, 20), 4, 0, s => shade * (0.85 + 0.15 * s)));
     yield;
   }
+
+  const moustache = new Mesh(mergeAll(out), white);
+  moustache.name = 'scholar moustache';
+  moustache.castShadow = true;
+  G.add(moustache);
+  out.length = 0;
 
   // Short, fine silver hairs break up the edge of the undercoat along
   // the jaw. Keep their roots below the lip even at the centre.
@@ -1995,6 +1987,11 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     out.push(hairCard(pts, (s) => w * (1 - 0.6 * s * s), skull, 4, 0, (s) => shade * (0.85 + 0.15 * s)));
     yield;
   }
+  const locks = new Mesh(mergeAll(out), white);
+  locks.name = 'scholar hair';
+  locks.castShadow = true;
+  G.add(locks);
+  out.length = 0;
   // --- the brows: bushy, white, a few long hairs curling out ---
   // Sit the white locks over the painted brow. A higher, level root left a second
   // dark arch underneath when his eyebrows rose in the close-up.
@@ -2011,11 +2008,10 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     out.push(hairCard(pts, (s) => w * (1 - 0.6 * s), toGroup(0, 120, 0), 3, 0, () => shade));
     yield;
   }
-  const locksGeo = mergeAll(out);
-  const lockMesh = new Mesh(locksGeo, white);
-  lockMesh.name = 'scholar hair and moustache';
-  lockMesh.castShadow = true;
-  G.add(lockMesh);
+  const brows = new Mesh(mergeAll(out), white);
+  brows.name = 'scholar brows';
+  brows.castShadow = true;
+  G.add(brows);
 
   // --- the spectacles: round brass rims low on his nose, a bridge, the arms back to his ears ---
   {
@@ -2042,6 +2038,21 @@ function* dressHead(head: Head, white: Material, brass: Material, glass: Materia
     const bridge = [V(-17, y + 2, z), V(-6, y + 7, z + 6), V(6, y + 7, z + 6), V(17, y + 2, z)].map(toG);
     G.add(Object.assign(new Mesh(cord(bridge, 0.9 * HEAD_MM, false, 12), brass), { name: 'scholar spectacles bridge' }));
   }
+  yield;
+  const say = speakingMouth(head, 'scholar', rowsSurface);
+  return (pose) => {
+    const { open, round, smile, brow } = pose;
+    say(pose);
+    brows.position.y = brow * 4 * HEAD_MM;
+    brows.rotation.z = brow * 0.022;
+    brows.position.x = 132 * HEAD_MM * brows.rotation.z;
+    moustache.position.y = (smile * 1.7 + open * 0.8) * HEAD_MM;
+    moustache.position.z = (round * 1.6 + open * 0.4) * HEAD_MM;
+    // Rotate about ear height. Turning about the base of the head pushed the roots through his cheeks.
+    jaw.rotation.x = open * 0.021;
+    jaw.position.y = -open * 4.2 * HEAD_MM;
+    jaw.position.z = -open * 2.4 * HEAD_MM;
+  };
 }
 
 /** Geometries merged into one (their positions, normals, uvs and colours). */

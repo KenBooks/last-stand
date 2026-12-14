@@ -11,6 +11,8 @@ import { requestGame } from '../chess/visit';
 import { banner } from '../../hud';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
+import { hush, reply, speak } from '../../../audio/hollis';
+import { answer } from '../../../audio/odo';
 import { BREW_IDS, type BrewId } from '../../../data/tavern';
 import { wasPressed } from '../../../core/input';
 import { G } from '../../../state';
@@ -125,6 +127,7 @@ export function openTalk(id: string, replayGift?: () => void): void {
   const card = $('#talk');
   $('.tk-name', card).textContent = speaker.name;
   $('.tk-title', card).textContent = speaker.title;
+  $('.tk-ask .tk-label', card).textContent = id === 'scholar' ? 'Ask Hollis' : 'Ask about';
   face().show(speaker.portrait ?? null);
   card.classList.remove('hidden');
   go(speaker.start(context));
@@ -141,6 +144,7 @@ export function closeTalk(): void {
   if (!talkOpen()) return;
   $('#talk').classList.add('hidden');
   const id = speaker?.id ?? '';
+  hush('talk');
   speaker = null;
   scholarTalk.offer = false;
   face().show(null);
@@ -194,6 +198,9 @@ function go(to: string): void {
   scrollToTop(says);
   offer();
   spoke();
+  if (speaker.id === 'scholar') speak('talk', reply(to, context));
+  else if (speaker.id === 'shopCounter') answer(to, context.curiosLeft);
+  else hush('talk');
 }
 
 /** The replies laid out as buttons, each with its number's key; one with a note under its name, three to a row; what
@@ -207,7 +214,7 @@ function offer(): void {
   // (what to do and what can be asked, each under a heading of its own, a group with nothing in it gone)
   const doing = replies.some((r) => !r.chat);
   $('#talk .tk-do').classList.toggle('hidden', !doing);
-  $('#talk .tk-do .tk-label').textContent = speaker?.doLabel ?? '';
+  $('#talk .tk-do .tk-label').textContent = node === 'chess' ? 'Chess' : speaker?.doLabel ?? '';
   list.classList.toggle('choices', replies.some((r) => r.note));
   const span = (name: string, words: string): HTMLSpanElement => {
     const e = document.createElement('span');
@@ -264,8 +271,11 @@ function pick(i: number): void {
   }
   if (r.act) acted(r.act);
   go(r.to);
-  // (the keys stay where they were among the same replies)
-  if (r.chat) setFocus(i);
+  // A chess invitation has a different first action and may have fewer replies.
+  if (r.chat) {
+    const next = replies.indexOf(r);
+    if (next >= 0) setFocus(next);
+  }
 }
 
 // (the keys while it's up, and Escape ending it: ui/dialogs.ts)

@@ -16,7 +16,7 @@ A 3D wave-survival action RPG that runs in your browser, alone or with up to thr
 | --- | --- |
 | ![Four players, each in a colour of their own, fighting in the Crypt](docs/screenshots/party.jpg) | ![A downed partner being revived in the middle of a fight](docs/screenshots/down.jpg) |
 
-Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
+Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`), Hollis’s and Odo’s recorded lines (`src/audio/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
 
 ## How to play
 
@@ -55,6 +55,8 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 - **Duels:** in the village, a party can fight each other. The room's host sets a duel up at the weapons rack before the training yard (battleground, 1 v 1 or 2 v 2, first to 1, 3 or 5 rounds, own gear or none, who is on which side or watches), each fighter readies up there, and the host begins. No foes, no rewards, nothing lost or saved.
 
 ### Chess
+
+Brother Hollis and Odo speak in the library and shop and react to captures, checks and the end of a game. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
 
 Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns one piece of gear. You see its rarity before playing and the item itself when you win.
 
