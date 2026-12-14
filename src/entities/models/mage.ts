@@ -1324,6 +1324,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   };
   /** the crystal's casting glow, eased: a held stream of casts keeps it up instead of flashing each one */
   let charged = 0;
+  const heldGlow = { tip: 1, palm: 1 };
   const noTurn = new Quat();
 
   const root = j.root;
@@ -1385,7 +1386,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     poseHand(handL, 0.45 + Math.sin(t * 1.3) * 0.06, 0.12);
     if (!armed) poseHand(handR, 0.45 + Math.sin(t * 1.3 + 1.7) * 0.06, 0.12);
     // (through the eyes a share of it: at its full strength the fingertips, seen edge on, lit up as lamps)
-    handGlow.copy(HAND_GLOW.color).multiplyScalar((fp ? (gloved ? HAND_GLOW.eyes : 0.045) : 1) * (1 + HAND_GLOW.breathe * Math.sin(t * HAND_GLOW.rate)));
+    const breath = 1 + HAND_GLOW.breathe * Math.sin(t * HAND_GLOW.rate);
+    heldGlow.palm = st.over || st.dead >= 0 || fp ? 0 : breath * (1 + 0.65 * charged);
+    handGlow.copy(HAND_GLOW.color).multiplyScalar(fp ? (gloved ? HAND_GLOW.eyes : 0.045) * breath : heldGlow.palm * 1.28);
     // Keep the mint glow on the outline in first person. Across the palm it washed out the leather.
     handBody.copy(handGlow).multiplyScalar(fp ? 0 : HAND_GLOW.body);
     // Only leather gets the warm fill. On bare skin it stopped in a hard
@@ -1854,11 +1857,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     chipsB.position.y = -chipsA.position.y;
     charged = damp(charged, a?.draw ?? (st.charge || 0), 4, dt);
     // (the crystal's own material: scaled per record via glowScale so it never bumps material.version each frame)
-    (crystal.material as LitMaterial).glowScale = 1 + charged * 0.6 + Math.sin(t * 6) * 0.08;
+    heldGlow.tip = (1 + charged * 0.6) * (1 + 0.075 * Math.sin(t * 2.2));
+    (crystal.material as LitMaterial).glowScale = heldGlow.tip;
   }
 
   return {
-    root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, palm, height: 2.0,
+    root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, palm, heldGlow, height: 2.0,
     carried: [staff],
     sitHands: floor => ({ before: 0, after: floor && armed ? 1.05 : 0 }),
     get fists() { return armed && !fp ? [{ hand: 'right' as const, ...fistOn(handR, staff, STAFF_R) }] : []; },

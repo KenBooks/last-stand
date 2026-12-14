@@ -737,6 +737,8 @@ export interface Model {
   readonly offGrip?: Node | null;
   /** offhand focus point */
   palm?: Node;
+  /** The animated brightness at the tip and palm, shared with the lights they cast. */
+  heldGlow?: { tip: number; palm: number };
   /** a bow's nocked arrow's head, along the arrow as it lies on the string (a full draw glints there) */
   arrowHead?: Node;
   /** skeleton, for humanoid models */

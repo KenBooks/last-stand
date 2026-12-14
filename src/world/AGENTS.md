@@ -112,6 +112,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `houseScene.ts`: a house of two rooms (the Homestead's Hall of Records and living room) joined into one scene, its walls, obstacles and seats in the inner room's frame, the walls between cut away together: [`docs/agents/village-rooms.md`](../../docs/agents/village-rooms.md)'s A house of two rooms. What a room builds that reads the world is told again once the room is moved: its fires by `firesMoved` (`fire.ts`), without which the Hall of Records' hearth stood dark from #1076, its flames' shader, its coals' glow and its sparks told a place 7.8 m back in the living room (`lab village --only firesWhereTheyStand`).
 - `knownLands.ts`: the chart of the Known Lands on the library's east wall, Kenneth's map (`pictures/`):
   [`docs/agents/insights.md`](../../docs/agents/insights.md)'s The library's pictures. `lab knownlands`.
+- `lanternPools.ts` in `engine/looks` projects the lamp wash onto earth and paving from one shared map. Place it after the posts find clear ground, before the first draw. Its strength follows the same dusk curve as the panes and the street lights. The actual lamps still cast the shadows (`lab village --only everyLampCasts,lampsAlike`).
 - `meadow.ts`: both the hard mask and its blurred copy need `readCtx2d`. The engine reads the blurred one back
   for `bakeSwardMap` and `maskWithSolids`. Waiting behind Chrome's GPU work there held the loading screen for
   562 ms on one first visit and 16.7 s on another (`npm run stalls -- --scenario boot --js`).

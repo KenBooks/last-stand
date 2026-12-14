@@ -10,6 +10,7 @@ import {
 } from '../api/index.ts';
 import type { BladeNumbers, BladeUniforms } from '../../world/meadowNodes';
 import { RELIEF, reliefNumbers } from './relief';
+import { LANTERN_POOLS, type LanternPools } from './lanternPools';
 import { movedByNumbers, rustShader, type RustLook, type RustShader } from '../custom';
 import { TUNE } from '../globals';
 import { ONE_GRASS } from '../../world/meadowOne';
@@ -174,7 +175,12 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
   // (none grows where a solid leaves it no room: BLADE_ROOM in world/meadowSolids.ts)
   if (solid_at(root, span) < m.c[8].x) { return false; }
   let patchy = blade_noise(root * 0.15) * 0.65 + blade_noise(root * 0.55 + 9.1) * 0.35;
-  let chance = smoothstep(0.08, 0.6, grass) * smoothstep(0.3, 0.7, grows) * mix(0.75, 1.0, smoothstep(0.25, 0.7, patchy));
+  // A few low clusters cross onto worn soil where the warped and plain masks
+  // disagree. Hard clearings (stone, seats, walls) still exclude roots.
+  let trail = smoothstep(0.14, 0.48, grows) * smoothstep(0.36, 0.76, grass);
+  let strays = trail * smoothstep(0.6, 0.86, tuft) * 0.32;
+  let chance = max(strays, smoothstep(0.08, 0.68, grass) * smoothstep(0.3, 0.82, grows))
+    * mix(0.75, 1.0, smoothstep(0.25, 0.7, patchy));
   // (a tuft's card, where the level draws them: thin blades cut from it as it's shaded, each its own way)
   let tufted = step(1.5, m.c[7].w);
   let by_strand = m.c[3].z * combed_now * max(step(1.5, wider), tufted);
@@ -205,7 +211,7 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
   let edge = clamp(length(inward) * 3.0, 0.0, 1.0);
   // Reuse the mask gradient for a broken fringe of low tufts on the grassy side.
   // Keep the same roots and ring ranks as the camera moves.
-  let fringe = edge * (1.0 - smoothstep(0.77, 1.0, min(grass, grows)));
+  let fringe = max(edge * 0.65, 1.0 - smoothstep(0.23, 0.92, min(grass, grows)));
   let blade = shown * mix(1.0, smoothstep(0.18, 0.56, h.x) * 0.58, fringe);
   if (blade <= 0.0) { return false; }
   let height = blade * mix(1.0, TUFT_TALLER, tufted) * mix(0.2, 0.46, h.w) * mix(0.55, 1.0, grass) * mix(0.75, 1.25, tuft)
@@ -487,14 +493,15 @@ function bakeSwardMap(mask: Texture, half: number): DataTexture {
 
 const SWARD: RustShader = rustShader({
   name: 'meadow-sward',
-  hooks: SHARED + RELIEF + /* wgsl */ `
+  hooks: SHARED + RELIEF + LANTERN_POOLS + /* wgsl */ `
 fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {}
 
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let xz = in.world.xz;
   let half = m.c[0].x;
   relief_at(s, in, m.c[1]);
-  (*s).base = vec4f((*s).base.rgb * vec3f(3.1, 2.85, 2.5), (*s).base.a);
+  let pool = lantern_wash(xz, m.c[0].y);
+  (*s).base = vec4f((*s).base.rgb * vec3f(3.1, 2.85, 2.5) * pool, (*s).base.a);
   let uv = xz / (half * 2.0) + 0.5;
   // Mask, moisture, exposed rock, plain mask.
   let baked = textureSampleLevel(t_extra0, samp, uv, 0.0);
@@ -521,7 +528,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
     patches = blade_noise(xz * 0.15);
     if (!bare) { patches = patches * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4; }
   }
-  let tinted = max(in.color.rgb, vec3f(1e-4));
+  let tinted = max(in.color.rgb, vec3f(1e-4)) * pool;
   let own = (*s).base.rgb / tinted;
   // Keep the soil's grain and relief visible through moss. High spots break the rock patches
   // into flecks and leave the dirt between them, especially on the shoulders of the footpaths.
@@ -581,11 +588,12 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
 }
 
 /** The ground under the meadow: pre-baked static sward/patches map in `t_extra0`, noise lattice in `t_extra1`. */
-export function swardLook(mask: Texture, half: number): RustLook {
+export function swardLook(mask: Texture, half: number, pools: LanternPools): RustLook {
   return movedByNumbers({
-    shader: SWARD, maps: [bakeSwardMap(mask, half), noiseTable()], numbersUsed: 8,
+    shader: SWARD, maps: [bakeSwardMap(mask, half), noiseTable(), pools.map], numbersUsed: 8,
     numbers(out) {
       out[0] = half;
+      out[1] = pools.night;
       reliefNumbers(out, 4, { depth: 0.026, perMetre: 90 / 440, fade: 24 });
     },
   });
