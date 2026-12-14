@@ -10,7 +10,7 @@ import { Panel, LAYERS, layer, onFrame } from './kit/panel';
 import { shownOnPage } from './kit/shownOnPage';
 import { svgArt } from './kit/svgArt';
 import { crestNow } from './crestBlow';
-import { uiScales } from './scale';
+import { scalesFor, uiScales } from './scale';
 
 /** how far the art's shadow reaches past what it's cast by (`drop-shadow(0 2px 6px ...)`: three deviations and the
  *  offset), css px of the art */
@@ -47,6 +47,31 @@ interface Shown { key: string; box: DOMRect; paint: (c: CanvasRenderingContext2D
 interface Letters { metal: SVGSVGElement; glow: SVGSVGElement | null; metalPast: SVGSVGElement;
   glowPast: SVGSVGElement | null }
 
+// Decoding the SVG leaves its grain, lighting and blur for the first draw. Keep the two layers
+// separately so the glow can still animate without running those filters again (TM2G-6JPJ).
+const layers = new WeakMap<HTMLImageElement, OffscreenCanvas>();
+
+function raster(svg: SVGSVGElement): { key: string; image: HTMLCanvasElement | OffscreenCanvas | null } {
+  const { key, image } = svgArt(svg);
+  if (!image || image instanceof HTMLCanvasElement) return { key, image };
+  const view = svg.viewBox.baseVal;
+  // The first click can go full screen at the same time as it chooses the hero. Prepare enough
+  // pixels for both, and only grow the picture on a larger display. The art is 300 CSS px at 1x.
+  const zoom = Math.max(uiScales.ui, scalesFor(screen.width, screen.height).ui);
+  const wanted = 300 * zoom * devicePixelRatio * view.width / (view.width - 2 * MARGIN);
+  const width = Math.ceil(wanted / 128) * 128; // leave room for a resize or browser zoom
+  let picture = layers.get(image);
+  if (!picture || picture.width < width) {
+    picture = new OffscreenCanvas(width, Math.ceil(width * view.height / view.width));
+    const c = picture.getContext('2d', { willReadFrequently: true })!;
+    c.drawImage(image, 0, 0, picture.width, picture.height);
+    // Flush deferred canvas commands here, while the loading screen still covers the scene.
+    c.getImageData(0, 0, 1, 1);
+    layers.set(image, picture);
+  }
+  return { key, image: picture };
+}
+
 /** `svg` copied beside it with its viewBox grown by `MARGIN` each side, a ghost the kit draws from. */
 function reaching(svg: SVGSVGElement): SVGSVGElement {
   const copy = svg.cloneNode(true) as SVGSVGElement;
@@ -82,8 +107,8 @@ function shadowOf(art: Element): { colour: string; dx: number; dy: number; blur:
 
 /** The glow and the steel letters under the art's shadow, or none where an svg's picture hasn't loaded yet. */
 function lettersShown(art: Element, letters: Letters): Shown | null {
-  const steel = svgArt(letters.metalPast);
-  const glowArt = letters.glowPast ? svgArt(letters.glowPast) : null;
+  const steel = raster(letters.metalPast);
+  const glowArt = letters.glowPast ? raster(letters.glowPast) : null;
   if (!steel.image || (letters.glowPast && !glowArt?.image)) return null;
   const at = onPixels(letters.metal.getBoundingClientRect());
   const zoom = uiScales.ui;
@@ -155,7 +180,15 @@ export function drawCrest(): void {
   // transition can be running)
   let steadyKey = '';
   let liveFrames = 0;
+  // Start loading the inlined font and both images while the lobby is laid out under the loading screen.
+  const prepare = () => {
+    const steel = raster(letters.metalPast);
+    const glow = letters.glowPast && raster(letters.glowPast);
+    return !!steel.image && (!glow || !!glow.image);
+  };
+  let prepared = prepare();
   onFrame(() => {
+    if (!prepared) prepared = prepare();
     const state = crestNow().state;
     const blowing = state === 'blowing';
     if (blowing !== wasBlowing) {

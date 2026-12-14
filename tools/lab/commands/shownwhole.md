@@ -38,6 +38,10 @@ Any draw left out is a problem.
   through the first six village frames. It checks the switch actually asked for new pipelines, the pick restored
   Low and the scene stayed whole through release. Before the fix the hall lost 16 draws each frame. The final
   `sceneReady` ends immediate quality switches (`PIPELINES.booting`) even while the logo is leaving.
+  On a wide window the pick also expands the view to 16:9 as the first gesture did in the report. The lab
+  checks that the Wardenhollow crest appears without running its SVG metal filter during the pick. The
+  panel paint timing includes pictures as well as text. The report recorded 214 ms in that phase, and the
+  lab found the crest alone took about 40 ms. Compare the same command with `--ab` to catch the old filter draw.
 - `--probe verylow`: Auto's read of another level (`probe` in `src/core/quality.ts`: a first visit's, and every
   seventh day's) as a player's first key meets it: the level switched and, 0, 1, 3, 12 and 40 frames on, the window
   gone full screen as I opens the bag, and back.

@@ -6,6 +6,7 @@
 // seconds are spent compiling there (from the owner's own report, trace SJ7N-P529: 132 ms painting the panels in
 // the frame of a visit's first key, where the bar's runs each read a column of their piece back, twenty reads).
 import { Label } from '../../../src/ui/overlay/layer';
+import { Panel } from '../../../src/ui/kit/panel';
 
 /** What was painted: how many pictures, their pixels in the atlas, how many copies were read back off a canvas, and
  *  how long the paints and the painted rows' sends to the GPU took by the browser's clock (ms); each picture's
@@ -25,6 +26,33 @@ export const noPaints = (): FramePaints => {
 };
 
 const realNow = (): number => window.__labClock.realNow();
+
+/** TM2G-6JPJ: time the first HUD and catch the crest's expensive SVG filters running during
+ *  the pick, even where the GPU is idle. A cached layer drawn again is fine. */
+export async function firstHudPaint(run: () => Promise<void>): Promise<{ line: string; problems: string[] }> {
+  const proto = OffscreenCanvasRenderingContext2D.prototype;
+  const draw = proto.drawImage;
+  const picture = Panel.prototype.picture;
+  let filters = 0, crest = false;
+  proto.drawImage = function (this: OffscreenCanvasRenderingContext2D, image: CanvasImageSource, ...args: number[]): void {
+    if (image instanceof HTMLImageElement && image.src.includes('logo-metal')) filters++;
+    Reflect.apply(draw, this, [image, ...args]);
+  };
+  Panel.prototype.picture = function (this: Panel, ...args: Parameters<typeof picture>) {
+    if (args[0].startsWith('crest <svg') && this.seen) crest = true;
+    return picture.apply(this, args);
+  };
+  try {
+    const paints = await paintsIn(run);
+    const problems: string[] = [];
+    if (!crest) problems.push('no village crest shown after the first pick');
+    if (filters) problems.push(`the first HUD ran the crest's SVG metal filter (draws: ${filters})`);
+    return { line: `first HUD: pictures ${paints.pictures}, ${paintTimesSaid(paints)} ms, crest SVG draws ${filters}`, problems };
+  } finally {
+    proto.drawImage = draw;
+    Panel.prototype.picture = picture;
+  }
+}
 
 /** `more` added to `sum`. */
 export function addPaints(sum: FramePaints, more: FramePaints): void {
