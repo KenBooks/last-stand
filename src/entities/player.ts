@@ -1866,7 +1866,9 @@ export class Player {
     this.model.kit.u.uHit.value = this.hitT * 0.5;
     this.model.kit.u.uShine.value = this.eyes ? SHINE.eyes : this.shine;
     const glowAt = this.model.heldGlow;
-    const outdoors = glowAt && !this.eyes && G.arena.place === 'village' && !G.arena.room && !G.arena.hallShown;
+    const held = glowAt && !this.eyes && !G.arena.hallShown;
+    const indoors = held && G.arena.room;
+    const fighting = G.arena.place !== 'village';
     if (this.staffLight) {
       // a little above the cast point: right at it, the metal round a staff's crystal (a few cm off,
       // with the light's inverse-square falloff) burns out white-green
@@ -1878,7 +1880,7 @@ export class Player {
         this.staffLight.position.set(cam.x - Math.sin(yaw) * 1.5, cam.y + 0.8, cam.z - Math.cos(yaw) * 1.5);
       } else {
         const at = this.staffLight.position.copy(this.castPoint);
-        at.y += outdoors ? 0.28 : 0.35;
+        at.y += held ? 0.28 : 0.35;
         // (sat: stood, a one-hander's point hangs by his foot, and his light was always there)
         const sat = Math.min(1, (this.sitting.pose?.w ?? 0) / 0.2);
         const low = sat - sat * smooth(Maths.clamp((at.y - this.obj.position.y - AURA_LOW.from) / (AURA_LOW.to - AURA_LOW.from), 0, 1));
@@ -1895,10 +1897,10 @@ export class Player {
       // A tucked-away item has its tip inside the gesturing hand. Its light would follow the hand up to the face.
       const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? heroEmote.gearLight(this) : 0;
       const pulse = glowAt?.tip ?? (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
-      // These two lights survive class and scene switches. Restore their ordinary reach away from the green.
-      this.staffLight.distance = outdoors ? 3 : 6;
-      this.staffLight.decay = 2 + (outdoors ? 0.37 : HELD_SOFT);
-      this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * pulse * (outdoors ? 1.7 : 1);
+      // The same lights survive class and scene switches. Keep the crystal's spill off the far wall in a cottage.
+      this.staffLight.distance = held ? (indoors ? 2.4 : 3) : 6;
+      this.staffLight.decay = 2 + (held ? 0.37 : HELD_SOFT);
+      this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * pulse * (indoors ? 1.32 : held ? 1.7 : 1);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
     // camera floods the view; held off the palm, `HAND_LIGHT`)
@@ -1908,11 +1910,11 @@ export class Player {
       this.handLight.position.set(palm.x + dx / d * HAND_LIGHT.out, palm.y - HAND_LIGHT.below, palm.z + dz / d * HAND_LIGHT.out);
       const shown = this.obj.visible && !this.eyes ? heroEmote.gearLight(this, true) : 0;
       const strength = shown * (glowAt?.palm ?? 1);
-      this.handLight.intensity = strength * hand.intensity * (outdoors ? 1.9 : 1);
+      this.handLight.intensity = strength * hand.intensity * (indoors ? 1.45 : held ? 1.9 : 1);
       const motes = this.cls.aura.motes;
-      if (outdoors && strength > 0 && motes) {
+      if (held && strength > 0 && motes) {
         const rng = this.palmRandom;
-        this.palmDust += Math.min(dt, 0.1) * 7 * strength;
+        this.palmDust += Math.min(dt, 0.1) * (fighting ? 4 : 7) * strength;
         for (; this.palmDust >= 1; this.palmDust--) {
           particles.glow.spawn({
             x: palm.x + (rng() - 0.5) * 0.14, y: palm.y, z: palm.z + (rng() - 0.5) * 0.14,

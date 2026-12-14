@@ -34,6 +34,7 @@ import { Wall } from './wall';
 import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
+import { windowGlass, windowLight } from './windowLight';
 import { liveFlames } from './candleFlames';
 import { roomGhosts } from './roomGhosts';
 import {
@@ -164,7 +165,7 @@ export function mergeRoom(group: Node): void {
 export const ROOM_LOOK: BiomeLook = {
   background: 0x0a0604,
   fog: { color: 0x0a0604, near: 18, far: 40 },
-  hemi: { sky: 0x8a6a50, ground: 0x3a2618, intensity: 0.55 },
+  hemi: { sky: 0x869bbb, ground: 0x573928, intensity: 0.72 },
   moon: { color: 0xffd0a0, intensity: 0, pos: [-6, 30, 12] },
   env: CRYPT_ENV,
   envIntensity: 0.12,
@@ -192,10 +193,10 @@ export function openingOf(id: RoomId): { half: number; high: number } | null {
 }
 
 /** the fires' light: the hearth's (soft close to, as the village's bonfire), a chandelier's, a candle's, a lantern's */
-const HEARTH = { color: 0xff9448, intensity: 40, reach: 12, soft: 6 };
-const CHANDELIER = { color: 0xffc27a, intensity: 30, reach: 11 };
+const HEARTH = { color: 0xff8e40, intensity: 55, reach: 8, soft: 6 };
+const CHANDELIER = { color: 0xffd6a0, intensity: 30, reach: 9 };
 export const CANDLE = { color: 0xffb060, intensity: 2.4, reach: 3.6 };
-export const LANTERN = { color: 0xffa860, intensity: 6.5, reach: 6.5 };
+export const LANTERN = { color: 0xffb35f, intensity: 6.5, reach: 5.5 };
 /** how far out from its flame a lantern's light is (m, along the way it hangs off its wall) */
 const LANTERN_OUT = 0.75;
 
@@ -214,15 +215,15 @@ export interface Mats {
 
 function makeMats(): Mats {
   return {
-    floor: new LitMaterial({ ...pbrMaterialMaps(boards(), 1, 0.8), color: 0x9a7452 }),
+    floor: new LitMaterial({ ...pbrMaterialMaps(boards(), 1, 0.8), color: 0x9c8067, vertexColors: true }),
     // (named: `lab houses` reads every wall's plaster by it)
-    plaster: new LitMaterial({ ...pbrMaterialMaps(grunge(), 1, 0.5), color: 0xe0c8a4, name: 'room plaster' }),
+    plaster: new LitMaterial({ ...pbrMaterialMaps(grunge(), 1, 0.75), color: 0xc3b9ad, name: 'room plaster' }),
     timber: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x4a3222 }),
     panel: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x6e4a2e }),
     oak: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x8a6440 }),
     doorLeaf: doorLeafMaterial(),
     doorIron: doorIronMaterial(),
-    stone: new LitMaterial({ ...pbrMaterialMaps(ashlar(21, 6, 3), 1, 1.1), color: 0xb0a090 }),
+    stone: new LitMaterial({ ...pbrMaterialMaps(ashlar(21, 6, 3), 1, 1.55), color: 0xc0b3a6 }),
     hearthStone: new LitMaterial({ ...pbrMaterialMaps(flagstone(47, 5), 1, 1), color: 0x807468 }),
     iron: new LitMaterial({ color: 0x222024, metalness: 0.85, roughness: 0.6 }),
     brass: new LitMaterial({ color: 0xc89a4a, metalness: 0.9, roughness: 0.38 }),
@@ -235,7 +236,8 @@ function makeMats(): Mats {
     tongue: new UnlitMaterial({ color: 0xff7a20, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }),
     glow: new UnlitMaterial({ color: 0xff8a30, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false }),
     // (night outside: a deep blue pane, a little lit)
-    glass: new LitMaterial({ color: 0x0c1424, roughness: 0.2, metalness: 0.1, emissive: 0x1a2c50, emissiveIntensity: 0.35 }),
+    glass: new LitMaterial({ color: 0x0c1424, roughness: 0.32, metalness: 0.1,
+      emissiveMap: windowGlass(), emissive: 0x74a2dd, emissiveIntensity: 0.68 }),
     paper: new LitMaterial({ color: 0xe8d8b0, roughness: 0.9 }),
     // (named: a harness tells a book of the old kind, a leather box, by it)
     leather: new LitMaterial({ color: 0x5a2a1a, roughness: 0.65, name: 'room leather' }),
@@ -442,7 +444,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
   // scene's frame, so the two floors are one: a sill board across the gap read as the wall's line)
   const opensBack = !!roomBehind(id), opensFront = !!HOUSES[id].within;
   const past = { back: opensBack ? WALL_THICK : 0.1, front: opensFront ? WALL_THICK : 0.1 };
-  const plane = shapes.plane(hx * 2 + 0.2, hz * 2 + past.back + past.front).rotateX(-Math.PI / 2)
+  const plane = shapes.plane(hx * 2 + 0.2, hz * 2 + past.back + past.front, Math.ceil(hx * 16), Math.ceil(hz * 16)).rotateX(-Math.PI / 2)
     .translate(0, 0, (past.front - past.back) / 2);
   const floor = new Mesh(plane, M.floor);
   const uv = floor.geometry.attributes.uv;
@@ -469,6 +471,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     { length: hz * 2, at: new Vec3(-hx, 0, 0), turn: Math.PI / 2, door: false, windows: own('west'), outside: (e) => e.x < -hx - OUTSIDE },
     { length: hz * 2, at: new Vec3(hx, 0, 0), turn: -Math.PI / 2, door: false, windows: own('east'), outside: (e) => e.x > hx + OUTSIDE },
   ];
+  windowLight(plane, walls, id === 'library');
   for (const [i, w] of walls.entries()) {
     const side = new Node();
     side.name = `${SIDE_NAMES[i]} wall`;
@@ -540,7 +543,10 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
       glowingDoor(`${id}Out`, M.doorLeaf, M.doorIron);
     }
     for (const { x, low, high: head } of w.windows) {
-      box(side, WINDOW.half * 2, head - low, 0.03, x, low, -t / 2, M.glass, false).castShadow = false;
+      const pane = new Mesh(shapes.box(WINDOW.half * 2, head - low, 0.03), M.glass);
+      pane.position.set(x, (low + head) / 2, -t / 2);
+      pane.receiveShadow = true;
+      side.add(pane);
       box(side, 0.05, head - low, 0.05, x, low, -t / 2 + 0.02, M.timber);
       box(side, WINDOW.half * 2, 0.05, 0.05, x, (low + head) / 2, -t / 2 + 0.02, M.timber);
       // (its casing on the wall's face, a hair off it: half into the wall, its faces lay in the hole's, as the door's did)
