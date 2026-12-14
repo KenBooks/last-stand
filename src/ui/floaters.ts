@@ -8,6 +8,7 @@ import { drawText, measure, roundRect, type Shadow, type TextStyle } from './ove
 import { uiScales } from './scale';
 import { groundHeight } from '../world/ground';
 import type { Player } from '../entities/player';
+import { qualityLevel } from '../core/quality';
 
 type WorldPos = { x: number; y: number; z: number };
 export type FloatKind = 'dmg' | 'crit' | 'head' | 'heal' | 'player' | 'info';
@@ -19,8 +20,11 @@ const floats: Floater[] = [];
 /** Circular write cursor into `floats` once at `MAX_FLOATS` (O(1) slot reuse, zero `shift()`/`splice()`/`Label` churn). */
 let floatCursor = 0;
 let floatActiveCount = 0;
-/** the most floating texts shown at once: past it, the oldest slot is overwritten in place */
+/** the most floating texts shown at once: Very low keeps the readable newest set without filling and repainting most
+ *  of the overlay atlas during a large wave. */
 const MAX_FLOATS = 250;
+const VERY_LOW_FLOATS = 80;
+const floatLimit = (): number => qualityLevel() === 'verylow' ? VERY_LOW_FLOATS : MAX_FLOATS;
 const anchored = new Map<Label, Anchored>();
 const v = new Vec3();
 const _proj = { x: 0, y: 0, behind: false };
@@ -38,10 +42,11 @@ function hexOf(color: number | string): string {
 }
 
 function floatStyleOf(kind: FloatKind, col: string): TextStyle {
-  const key = `${kind}:${col}`;
+  const simple = qualityLevel() === 'verylow';
+  const key = `${simple ? 'simple' : 'full'}:${kind}:${col}`;
   let s = styleCache.get(key);
   if (!s) {
-    s = { ...FLOAT_STYLE[kind], color: col };
+    s = { ...FLOAT_STYLE[kind], color: col, ...(simple ? { shadows: VERY_LOW_SHADOWS } : {}) };
     styleCache.set(key, s);
   }
   return s;
@@ -86,6 +91,8 @@ export function onScreenOrEdge(x: number, y: number, z: number, edge: ScreenEdge
 const FLOAT_SHADOWS: Shadow[] = [
   { x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 2, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 8, color: 'rgba(0,0,0,.8)' },
 ];
+/** One small rim on Very low instead of three blurred shadows per number. */
+const VERY_LOW_SHADOWS: Shadow[] = [{ x: 0, y: 1, blur: 2, color: '#000' }];
 /** each kind of floating text's look (its colour is the caller's: a crit's its damage's, as a plain hit's) */
 const FLOAT_STYLE: Record<FloatKind, Omit<TextStyle, 'color'>> = {
   dmg: { face: 'display', weight: 700, size: 17, shadows: FLOAT_SHADOWS },
@@ -182,9 +189,11 @@ export function floatText(x: number, y: number, z: number, text: string | number
   const fx = x + (Math.random() - 0.5) * 0.6;
   const fz = z + (Math.random() - 0.5) * 0.6;
   const vx = (Math.random() - 0.5) * 40;
+  const limit = floatLimit();
+  if (floatCursor >= limit) floatCursor = 0;
 
   let slot: Floater;
-  if (floats.length < MAX_FLOATS) {
+  if (floats.length < limit) {
     const label = new Label(ORDER.float);
     label.ax = label.ay = 0.5;
     slot = { label, x: fx, y, z: fz, t: 0, life, vx, active: true, text: formatted };
@@ -192,7 +201,7 @@ export function floatText(x: number, y: number, z: number, text: string | number
     floatActiveCount++;
   } else {
     slot = floats[floatCursor];
-    floatCursor = (floatCursor + 1) % MAX_FLOATS;
+    floatCursor = (floatCursor + 1) % limit;
     if (!slot.active) floatActiveCount++;
     slot.x = fx;
     slot.y = y;
