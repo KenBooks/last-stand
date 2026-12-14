@@ -20,7 +20,8 @@ export type PortalUniforms = {
 /** The membrane: a vortex twisting round a dark heart and a bright core, sparks swept round it, a crackling rim
  *  round a rounded rectangle (or straight sides under a round top), alpha-blended over what's behind the gate. */
 export function membraneMaterial(uniforms: PortalUniforms): LookMaterial<PortalUniforms> {
-  const material = new LookMaterial({ uniforms, transparent: true, depthWrite: false, side: DoubleSide });
+  // Contact shadows must read the vortex's depth, or the stairs behind it show through even at full opacity.
+  const material = new LookMaterial({ uniforms, transparent: true, depthWrite: true, side: DoubleSide });
   return rustLook(material, { ...membraneLook(uniforms), fades: seeValue('prop') });
 }
 
