@@ -89,6 +89,7 @@ interface HotbarSlot { key: SkillKey; el: HTMLElement; cd: HTMLElement; cdt: HTM
 let slots: HotbarSlot[] = [];
 /** the hero the hotbar was built for */
 let builtFor: Player | null = null;
+let giantBar = false;
 let bannerTimer: ReturnType<typeof setTimeout> | undefined;
 /** how many times the banner was shown: the engine's begins again at each (`bannerPanel.ts`) */
 let bannersShown = 0;
@@ -312,6 +313,7 @@ function setSlotFace(el: HTMLElement, def: SkillDef | null): void {
 /** Build the in-run hotbar from the player's current loadout, updating kept slot elements in place so weapon-style
  *  swaps never destroy and repaint all 7 hotbar slots. */
 export function buildHotbar(player: Player): void {
+  giantBar = !!player.colossus && !player.colossus.ending;
   const bar = $('#hotbar');
   const kept = slots.length === SKILL_KEYS.length && slots.every((s) => s.el.parentElement === bar);
   if (kept) {
@@ -578,6 +580,7 @@ export function updateHud(): void {
   const p = G.player, r = G.mode === 'run' ? G.run : null;
   if (!p) return;
   // (a skill's card showing keeps its raised cost up to the moment: Bloodrush's)
+  if (giantBar !== (!!p.colossus && !p.colossus.ending)) buildHotbar(p);
   updateSkillCost();
   const s = p.stats;
   const lifeK = Math.max(0, p.life / s.maxLife);

@@ -63,9 +63,9 @@ const ranger: ClassDef = {
     },
     {
       key: '3', impl: 'crimsonFlight', name: 'Crimson Flight',
-      desc: 'Fire one enchanted arrow that hunts enemies within 22 metres. It strikes up to 8 times in 5 seconds, seeking fresh targets first. If only one foe remains, it circles back. You can keep shooting while it flies.',
+      desc: 'Tap to hunt automatically. Hold until half drawn and release to choose the first target near your aim. The arrow hunts within 22 metres for 5 seconds, striking up to 8 times. It circles back on a lone foe.',
       // The last skill listed on 3 remains the default until the Trial is won.
-      tags: ['physical'], cost: 40, cooldown: 25, castTime: 0.8, fireAt: 0.44, freeMove: true,
+      tags: ['physical'], cost: 40, cooldown: 25, castTime: 0.45, draw: 1.5, minDraw: 0.23, onPress: true, freeMove: true,
       range: 22, damage: 175, speed: 32, duration: 5,
       icon: { glyph: '➶', color: '#ff514c' },
     },

@@ -741,9 +741,11 @@ export class Enemy {
   /** Carried before `by`'s charge along `way` (its length 1) for `seconds`, dazed meanwhile (combat/damage
    *  `carryEnemy`), then let go as the charge stops: thrown on ahead, or, an elite or a boss, shoved on. A training
    *  dummy stands its ground. */
-  carry(by: Player, way: XZ, seconds: number): void {
+  carry(by: Player, way: XZ, seconds: number, move?: Carry['move']): void {
     if (!this.alive || this.def.dummy) return;
-    this.carried = { by, way: { x: way.x, z: way.z }, until: G.time + seconds, dash: by.dash };
+    if (move && (this.hero || this.guard || this.boss || this.standIn || (this.def.heft ?? 1) > 1)) return;
+    this.carried = { by, way: { x: way.x, z: way.z }, until: G.time + seconds, dash: move ? null : by.dash, move,
+      grip: move === 'grip' ? { from: this.pos.clone(), start: G.time, lift: 0 } : undefined };
     this.tossed = null;
     this.knock.set(0, 0, 0);
     this.daze(seconds);
@@ -751,11 +753,11 @@ export class Enemy {
 
   /** Thrown through the air at `vx`, `vz` and `vy` (m/s), and dazed where it lands (enemyAI's `toss`, played on every
    *  game: a co-op guest's copy rises and falls as the host's reports carry it on). */
-  toss(vx: number, vz: number, vy: number): void {
+  toss(vx: number, vz: number, vy: number, height = 0): void {
     // (a copy its own game carried throws itself as the host does: the host's throw of it comes after)
     if (!this.alive || (this.net && (this.carried || this.ownFor >= 0))) return;
     this.carried = null;
-    this.tossed = tossOf(vx, vz, vy);
+    this.tossed = tossOf(vx, vz, vy, height);
     this.cancelAction();
   }
 
@@ -791,7 +793,7 @@ export class Enemy {
       this.carried = null;
       this.ownFor = 0;
       const { vx, vz, vy } = throwOf(this.pos, this.radius, c);
-      if (!this.hero && !this.boss) this.tossed = tossOf(vx, vz, vy);
+      if (!this.hero && !this.boss) this.tossed = tossOf(vx, vz, vy, c.grip?.lift);
     }
     if (this.ownFor < 0) return false;
     this.ownFor += dt;
@@ -815,7 +817,7 @@ export class Enemy {
       return;
     }
     const { vx, vz, vy } = throwOf(this.pos, this.radius, c);
-    fx('toss', this.id, vx, vz, vy);
+    fx('toss', this.id, vx, vz, vy, c.grip?.lift ?? 0);
   }
 
   /** On through the air by `dt` (along the ground too where it `moves`: a guest's copy is carried on by the host's
@@ -1173,7 +1175,7 @@ export class Enemy {
 
     if (this.pooled) {
       const wantsLive = this.corpse !== null || (!this.spawning && this.alive && this.deadT < 0 && (
-        isFeaturedLive(this.id) || !!this.tossed || !!this.goneTo || this.forming > 0 || this.ducked > 0
+        isFeaturedLive(this.id) || !!this.carried?.grip || !!this.tossed || !!this.goneTo || this.forming > 0 || this.ducked > 0
       ));
       if (!wantsLive || !this.ensureRig()) {
         if (this.rig) {
@@ -1220,6 +1222,7 @@ export class Enemy {
     this.obj.position.x = this.pos.x;
     this.obj.position.z = this.pos.z;
     if (this.tossed) this.obj.position.y = ground + this.tossed.y;
+    else if (this.carried?.grip) this.obj.position.y = ground + this.carried.grip.lift;
     else if (!this.spawning) {
       // (ducked, drawn down into the ground but for its top: entities/evade.ts)
       this.obj.position.y = damp(this.obj.position.y + this.sunk, ground, 12, G.dt);

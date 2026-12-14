@@ -26,8 +26,7 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
-import { challengeEnergyBonus } from '../game/challengeReward';
-import { combatAllowedAt, yardBinds, yardDashLen } from '../game/yardBounds';
+import { combatAllowedAt, inVillageYard, yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { aloftHaste, aloftSlow } from '../combat/aloft';
@@ -67,6 +66,7 @@ import { walkPath } from '../world/walkPath';
 import { lineClear } from '../world/navigation';
 import { crowdLoad, dragOf, easeDrag } from './crowdDrag';
 import { endForm, formed, formPace, formSize, formTaken, slamAfter, unshaken, type ColossusForm } from '../combat/colossusState';
+import { giantKey, giantMove } from '../combat/skills/colossusActions';
 
 /** a stun's grace after it ends (s): no boss's stun takes him again within it */
 const STUN = { grace: 1.5 };
@@ -470,6 +470,7 @@ export class Player {
   unchainedUntil = -1;
   /** Colossus Form while it lasts (combat/colossusState.ts): his size, his steps, his slams; null out of it */
   colossus: ColossusForm | null = null;
+  private giantHands = false;
   /** till when his hits are held to Colossus Form's slams' bound (combat/hitMost.ts): his form seen on, and a little
    *  after (`COLOSSUS.heardFor`) */
   slamsUntil = 0;
@@ -707,6 +708,8 @@ export class Player {
 
   /** The skill a key fires. A skill the gear doesn't allow gives way to its fallback for the gear held. */
   skillAt(key: SkillKey): KnownSkill | null {
+    const move = giantKey(this, key);
+    if (move) return move;
     const id = this.loadout[key];
     const s = id && !this.locked(id) ? this.known.get(id) ?? null : null;
     // (under Colossus Form his blows are slams: combat/colossusState.ts)
@@ -733,6 +736,7 @@ export class Player {
     }
     this.gear = gearOf(this.cls, equipped);
     this.fitToGear();
+    this.giantHands = false;
     this.model.setGear?.(this.gear);
     this.heroAsOne.invalidate();
     this.life = this.stats.maxLife * prevLifePct;
@@ -882,11 +886,21 @@ export class Player {
   get haste(): number { return (1 + (this.stats.castSpeed + this.frenzy * FRENZY.haste) / 100) * aloftHaste(this); }
 
   /** the cooldown a cast of `def` starts now: none for Bloodrush at a full Frenzy (combat/frenzyRules.ts) */
-  cooldownOf(def: SkillDef): number { return cooldownFor(def, this.frenzy, this.stats.cdr); }
+  cooldownOf(def: SkillDef): number {
+    return this.practiceForm(def.impl) ? 0 : cooldownFor(def, this.frenzy, this.stats.cdr);
+  }
   /** what's left of skill `id`'s cooldown: none while a full Frenzy frees it */
-  cooldownLeft(id: string): number { return cooldownLeftFor(this.skillOf(id)?.def, this.frenzy, this.cooldowns.get(id) ?? 0); }
+  cooldownLeft(id: string): number {
+    return this.practiceForm(id) ? 0 : cooldownLeftFor(this.skillOf(id)?.def, this.frenzy, this.cooldowns.get(id) ?? 0);
+  }
   /** the Energy a cast of `def` costs now: more for each cast of it within its cooldown (Bloodrush, `costRuns`) */
-  costOf(def: SkillDef): number { return costFor(def, this.costRuns.get(def.impl)?.casts ?? 0); }
+  costOf(def: SkillDef): number {
+    return this.practiceForm(def.impl) ? 0 : costFor(def, this.costRuns.get(def.impl)?.casts ?? 0);
+  }
+
+  private practiceForm(id: string): boolean {
+    return id === 'colossusForm' && inVillageYard(this.pos.x, this.pos.z);
+  }
 
   // --- input & skills -------------------------------------------------------------
   handleInput(dt: number): void {
@@ -1245,6 +1259,8 @@ export class Player {
 
   /** A skill he knows by its id: his class's, or the tavern's brews every hero knows off his bar (data/tavern.ts). */
   skillOf(id: string): KnownSkill | undefined {
+    const move = giantMove(id);
+    if (move && this.cls.id === 'warrior') return move;
     const brew = Object.values(BREWS).find((b) => b.def.impl === id)?.def;
     return formed(this, this.known.get(id)) ?? (brew ? { def: brew, impl: SKILL_IMPLS[id] } : undefined);
   }
@@ -1930,7 +1946,17 @@ export class Player {
       const owed = this.poseOwed;
       this.poseOwed = 0;
       this.putAway.bringBack();
+      // Leave stats, saved equipment and bindings alone. Use the actual bare-handed
+      // pose through the transformation, bringing gear back for a weapon skill.
+      const hands = unshaken(this) && !this.channel && (!this.casting
+        || this.casting.skill.def.impl === 'colossusForm' || !!giantMove(this.casting.skill.def.impl));
+      if (this.giantHands !== hands) {
+        this.giantHands = hands;
+        this.model.setGear?.(hands ? { ...this.gear, weapon: null, shield: false, offWeapon: null, twoHanded: false } : this.gear);
+        this.heroAsOne.invalidate();
+      }
       this.model.animate({
+        giantHands: this.giantHands,
         t, dt: owed * aloftSlow(this), phase: this.phase, move, moveDir: dir, lean, action, calm: this.scenePose ? poseCalm(this.scenePose) : 0,
         hit: this.hitT, blockHit: Math.max(0, 1 - (G.time - this.lastBlock) / 0.25), dead,
         guard: this.guarding,

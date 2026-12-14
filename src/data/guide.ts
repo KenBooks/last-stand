@@ -169,7 +169,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       bloodrush: 'Dash through a line of foes, striking each one you pass through. It builds no Frenzy and its hits do not keep it from draining, but at full Frenzy it has no cooldown: dash again and again while it lasts, each dash before its 6 seconds have run costing twice the last (22, 44, 88, 176 Energy), back to 22 only once 6 seconds pass without one. Your other skills can be cast as it runs: end it with Wrath for a harder blow.',
       wrath: 'Spend your Frenzy: the more you have, the harder it hits, and it has no cooldown. From 5 it slams everything round you, at 10 it cracks the ground and throws them back. Cast it in the air just before a Pounce lands, or as a Bloodrush ends, and it hits up to half as hard again with that speed behind it.',
       unchained: 'Use it at full Frenzy: for 8 s it won\'t decay over time and can climb to 15 — casting Wrath still spends it as usual, so build past 10 before finishing with Wrath.',
-      colossusForm: 'Become a giant of stone and iron for a while: you take less damage, cannot be stunned, rooted or knocked back, and walk slower. Every step shakes the ground and throws small foes aside, and your weapon skills reach further and hit harder, each landing as a slam with a shockwave round it, but swing slower. Choose it on key 4 in the loadout. Save it for a big wave or a boss, and walk into the pack while it lasts.',
+      colossusForm: 'Grow to twice your size. Your primary attack throws a small enemy or punches a heavy one back. Your secondary attack launches nearby small foes and stuns them on landing. Both cost nothing and have no cooldown. You walk slower and stomp as you move. You resist stuns, grabs, roots and knockback. Your other strikes hit harder and reach farther. In the training yard you stay transformed until you press the skill again or leave.',
     },
     loadouts: [
       { name: 'The bulwark', keys: { mouse0: 'cleave', mouse2: 'raiseShield', '1': 'tempest', '2': 'bullRush', '3': 'powerStrike', '4': 'ironBellow' }, why: 'Sword and shield: block the big hits, spin through packs, and keep Iron Bellow for emergencies. The easiest way to survive deep waves.' },
@@ -241,7 +241,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       fanShot: 'Up close, every arrow of the fan can hit the same big foe.',
       piercingShot: 'Line foes up: it goes through all of them.',
       arrowRain: 'Arrows fall at random across the area: best on a packed group. It never comes down close by, so it is no help against the foes at your side: shoot those, or step away first.',
-      crimsonFlight: 'Tap once with a foe nearby. The arrow seeks fresh targets first. When only one remains, it loops back through that foe until it runs out of strikes or time.',
+      crimsonFlight: 'Tap for an automatic shot. Hold until half drawn, aim near the foe you want to hit first, then release. The arrow seeks fresh targets after that. When only one remains, it loops back through that foe until it runs out of strikes or time.',
       quarryMark: 'Mark the one you are about to kill to get your cooldowns back.',
       snarebloom: 'Loose it at the pack\'s feet, not just at a foe: it blooms wherever it lands. Drawn to full, the vines hold longest.',
       strawman: 'Place it between you and the pack. Elites and bosses ignore it.',

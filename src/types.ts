@@ -667,6 +667,8 @@ export interface ActionState {
 
 /** Per-frame input to a model's procedural animation. */
 export interface AnimState {
+  /** Colossus Form's free hands. Keep the wrists straight as the fists turn over. */
+  giantHands?: boolean;
   t: number;
   dt: number;
   /** how far a cutscene holds him at rest, his weapon put away (0 to 1): what glows in his hands for a fight lets go

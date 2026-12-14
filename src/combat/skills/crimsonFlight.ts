@@ -28,11 +28,15 @@ function available(player: Player, e: Enemy, range: number): boolean {
 const chest = (e: Enemy) => e.worldY + e.height * 0.61;
 
 /** Prefer a fresh target, then the nearest. Revisit the last foe only if alone. */
-function seek(player: Player, range: number, from: Vec3, hits?: Map<Enemy, number>, last?: Enemy): Enemy | null {
+function seek(player: Player, range: number, from: Vec3, hits?: Map<Enemy, number>, last?: Enemy, aim?: Vec3): Enemy | null {
   let best: Enemy | null = null, score = Infinity;
   for (const e of G.enemies) {
     if (!available(player, e, range)) continue;
-    const distance = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+    // A held shot prefers the body under the reticle, then the nearest visible
+    // body to the release point. A tap and all subsequent passes are autonomous.
+    const distance = aim ? (player.aimFoe === e ? -1 :
+      Math.max(0, Math.hypot(e.pos.x - aim.x, e.pos.z - aim.z) - e.radius))
+      : Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
     const rank = (e === last ? PASSES : hits?.get(e) ?? 0) * (2 * range + 1) + distance;
     if (rank >= score || !lineClear(from.x, from.z, e.pos.x, e.pos.z, 0, Math.min(from.y, chest(e)))) continue;
     best = e;
@@ -41,7 +45,7 @@ function seek(player: Player, range: number, from: Vec3, hits?: Map<Enemy, numbe
   return best;
 }
 
-function fly(player: Player, def: Def, origin: Vec3) {
+function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
   const hits = new Map<Enemy, number>();
   const pos = origin.clone(), previous = pos.clone(), start = pos.clone(), exit = new Vec3();
   const bank = new Vec3(), end = new Vec3(), velocity = new Vec3();
@@ -135,6 +139,9 @@ function fly(player: Player, def: Def, origin: Vec3) {
     return ++strikes < PASSES;
   }
 
+  // Lock the first pass at release. Later passes keep hunting independently.
+  const picked = aim && seek(player, def.range, origin, undefined, undefined, aim);
+  if (picked) turn(picked);
   addEffect({
     update(dt) {
       remainder += dt;
@@ -157,11 +164,11 @@ const skill: InstantSkill = {
   pitch: () => 0.24,
   hits: (def) => [{ per: 'hit', type: 'physical', base: def.damage!, note: `up to ${PASSES} hits` }],
   canCast: (player, def) => !!seek(player, def.range!, shotFrom(player)),
-  cast(player, raw) {
+  cast(player, raw, target, power) {
     const def = raw as Def;
     sfx.lancewood();
-    reloadSound(player, def.castTime * (1 - def.fireAt!));
-    fly(player, def, loosedFrom(player));
+    reloadSound(player, def.castTime);
+    fly(player, def, loosedFrom(player), power >= 0.5 ? target : undefined);
   },
 };
 

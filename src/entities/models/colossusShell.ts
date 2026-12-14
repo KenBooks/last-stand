@@ -1,4 +1,4 @@
-// Colossus Form's shell (combat/colossusState.ts, docs/agents/colossus-form.md): obsidian plates edged in gold grow
+// Colossus Form's shell (combat/colossusState.ts, docs/agents/colossus-form.md): obsidian plates with molten seams grow
 // over the warrior's own armour, from his shins up to his helm, with glowing cracks and a split visor that
 // burns. Every piece rides one of his joints (`Joints`), so it moves with his pose, and grows from nothing as the
 // form takes him (`ColossusShell.grow`) and falls off him at its end (`crumble`). Each piece draws alone
@@ -10,6 +10,7 @@ import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { createKit } from '../../core/materials';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry } from '../../util';
+import { forgeSkin } from './colossusMetal';
 import type { Joints } from './rig';
 import type { Model } from '../../types';
 
@@ -20,26 +21,35 @@ const HEAT = 2.45;
 type Kit = ReturnType<typeof createKit>;
 type JointName = Exclude<keyof Joints, 'P' | 'chestMesh'>;
 
-/** Turn an armour profile from foot to crown. Hard facets catch narrow highlights on the
- * bevels. The profile closes at the axis so the plates still look solid as they break away. */
-function plate(depth: number, profile: [number, number][], sides = 12): Geometry {
-  const path = profile.map(([y, radius]) => new Vec2(radius, y));
-  path.unshift(new Vec2(0, profile[0][0]));
-  path.push(new Vec2(0, profile[profile.length - 1][0]));
-  const g = shapes.lathe(path, sides).scale(1, 1, depth).toNonIndexed();
+/** A closed plate described in millimetres. The skirt dips to swept points while
+ * the top stays round to slide beneath the next plate. Each lip has its own bevel.
+ * UVs follow the turn and the profile, including the ridges at front and back. */
+type Profile = [y: number, radius: number][];
+function plate(row: 0 | 1 | 2 | 3, depth: number, dip: number, profile: Profile, wings = 4): Geometry {
+  const path = profile.map(([y, r]) => new Vec2(r / 1000, y / 1000));
+  path.unshift(new Vec2(0, path[0].y));
+  path.push(new Vec2(0, path[path.length - 1].y));
+  const g = shapes.lathe(path, 40, -Math.PI / 2);
+  const { position, uv } = g.attributes;
+  const low = profile[0][0], height = profile[profile.length - 1][0] - low;
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i), angle = (u - 0.25) * Math.PI * 2;
+    const t = Math.max(0, Math.min(1, (position.getY(i) * 1000 - low) / height));
+    const point = (1 - Math.abs(Math.sin(angle * wings / 2))) ** 1.65;
+    const keel = (1 - Math.abs(Math.sin(angle))) ** 5;
+    const sweep = dip * (0.6 * point + 0.4 * keel) * (1 - t * t);
+    const radius = 1 + sweep * 0.0013;
+    position.setXYZ(i, position.getX(i) * radius, position.getY(i) - sweep / 1000,
+      position.getZ(i) * depth * radius * (1 + 0.048 * keel));
+    uv.setXY(i, u, 1 - (row + 0.974 - t * 0.94) / 4);
+  }
   g.computeVertexNormals();
-  return g;
+  return g.toNonIndexed();
 }
 
 /** All the detail on a joint in one draw per material. */
 const join = (...parts: Geometry[]): Geometry => mergeGeometries(parts.map((p) => p.index ? p.toNonIndexed() : p));
 const pair = (part: (side: number) => Geometry): Geometry => join(part(-1), part(1));
-
-/** Inlay set into the slope of a plate, rising to the outside. */
-function chevron(x: number, y: number, z: number, length: number, width: number, slope: number, wrap: number): Geometry {
-  return pair((side) => shapes.box(length, width, 0.012).rotateZ(side * slope).rotateY(side * wrap)
-    .translate(side * x, y, z));
-}
 
 /** A cut jewel with a raised centre and a point below. */
 function gem(w: number, h: number, y: number, z: number): Geometry {
@@ -93,20 +103,6 @@ interface PieceSpec { geo: () => Geometry; mat: 'stone' | 'iron' | 'rune'; on: J
 
 const once = <T>(make: () => T): (() => T) => { let v: T | undefined; return () => (v ??= make()); };
 
-/** Turn each skirt down into four points. Both the gold lip and the dark plate use
- * the same curve, so the joint stays closed as the leg or arm swings. Units are mm. */
-function fluted(depth: number, dip: number, profile: [number, number][]): Geometry {
-  const g = plate(depth, profile.map(([y, r]) => [y / 1000, r / 1000]), 20);
-  const { position, uv } = g.attributes;
-  for (let i = 0; i < position.count; i++) {
-    if (!position.getX(i) && !position.getZ(i)) continue;
-    const valley = 1 - Math.abs(Math.sin(4 * Math.PI * uv.getX(i)));
-    position.setY(i, position.getY(i) - dip * valley ** 1.4 / 1000);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 /** A cold sky reflected in the black steel and fire caught on the raised edges.
  * Keep a little of both at night. The kit still lights the metal as he moves. */
 function reflection(stops: [number, string][]) {
@@ -123,8 +119,7 @@ function reflection(stops: [number, string][]) {
 }
 const gilding = once(() => reflection([[0, '#3d130a'], [0.32, '#7c310b'], [0.47, '#bd5911'],
   [0.58, '#ffb041'], [0.64, '#ffdf91'], [0.72, '#ae4d0e'], [1, '#ffc666']]));
-const steel = once(() => reflection([[0, '#080811'], [0.36, '#10101b'], [0.53, '#282339'],
-  [0.63, '#51485c'], [0.69, '#292339'], [0.84, '#575169'], [1, '#98879a']]));
+const steel = once(forgeSkin);
 
 /** Pick the reflection on each facet once, in local space. Taper its highlight across
  * the face to bring out the raised edges even in the shadow of the helmet. */
@@ -144,130 +139,107 @@ function finished(make: () => Geometry) {
 
 // the pieces' geometry, made once (every build shares it: `userData.shared`, which a model's dispose keeps)
 const G = {
-  greave: finished(() => join(
-    plate(1.06, [[-0.37, 0.077], [-0.35, 0.086], [-0.29, 0.081], [-0.13, 0.106], [-0.07, 0.095]]),
-    plate(1.18, [[-0.114, 0.086], [-0.048, 0.115], [0.012, 0.108], [0.038, 0.08]], 10))),
+  greave: once(() => join(
+    plate(3, 1.09, 15, [[-368, 75], [-363, 87], [-354, 88], [-328, 80], [-282, 79], [-158, 103],
+      [-136, 109], [-94, 103], [-76, 89]]),
+    plate(1, 1.18, 41, [[-89, 96], [-83, 111], [-66, 115], [-31, 118], [-6, 112], [23, 92], [38, 67]]))),
   greaveRim: finished(() => join(
-    plate(1.18, [[-0.103, 0.094], [-0.092, 0.102], [-0.082, 0.104]], 10),
-    plate(1.06, [[-0.363, 0.082], [-0.35, 0.092], [-0.335, 0.087]]),
-    gem(0.047, 0.056, -0.042, 0.133),
-    pair((s) => fold(s, [0, -98, 121, 0, -2, 0], [68, -61, 115, 0, -8, 0], [105, -48, 55, 0, -1, 0])),
-    fold(1, [0, -338, 100, 1, 0, 0], [0, -249, 108, 16, 0, -12],
-      [0, -149, 128, 28, 0, -15], [0, -92, 121, 1, 0, 0]))),
-  greaveRune: once(() => gem(0.018, 0.033, -0.042, 0.15)),
-  tasset: finished(() => join(
-    fluted(1.21, 38, [[-302, 96], [-293, 111], [-235, 112], [-203, 101]]),
-    fluted(1.22, 38, [[-234, 105], [-222, 122], [-154, 112], [-131, 92]]),
-    fluted(1.24, 38, [[-163, 114], [-150, 131], [-77, 108], [-60, 88]])).translate(0, 0, 0.006)),
-  tassetRim: finished(() => join(
-    fluted(1.21, 38, [[-304, 99], [-296, 115], [-286, 112]]),
-    fluted(1.22, 38, [[-235, 111], [-224, 126], [-216, 122]]),
-    fluted(1.24, 38, [[-164, 116], [-153, 136], [-142, 130]]),
-    gem(0.026, 0.043, -0.16, 0.164),
-    pair((s) => gem(0.009, 0.009, -0.133, 0.134).translate(s * 0.062, 0, 0))).translate(0, 0, 0.006)),
-  belt: finished(() => join(plate(0.97, [[-0.009, 0.217], [0.012, 0.241], [0.065, 0.23], [0.08, 0.217]]),
-    gem(0.06, 0.05, 0.034, 0.234), gem(0.062, 0.057, 0.036, -0.232))),
-  girdle: finished(() => join(
-    plate(0.97, [[0.007, 0.24], [0.016, 0.245], [0.055, 0.236], [0.064, 0.232]]),
-    gem(0.032, 0.034, 0.035, 0.259), gem(0.033, 0.035, 0.036, -0.258))),
-  breast: finished(() => join(
-    plate(1, [[0.244, 0.182], [0.271, 0.181], [0.31, 0.166]]),
-    plate(0.8, [[-0.1, 0.17], [-0.084, 0.204], [-0.01, 0.217], [0.04, 0.198]]),
-    plate(0.8, [[-0.023, 0.211], [0, 0.228], [0.085, 0.219], [0.13, 0.194]]),
-    plate(0.86, [[0.048, 0.203], [0.074, 0.23], [0.162, 0.253], [0.234, 0.228], [0.274, 0.152]]))),
+    pair((s) => fold(s, [0, -117, 137, 0, -1, 0], [42, -82, 132, 0, -5, 0],
+      [83, -70, 101, 0, -4, 0], [110, -78, 55, 0, -1, 0])),
+    fold(1, [0, -352, 103, 1, 0, 0], [0, -292, 103, 7, 0, -4],
+      [0, -181, 127, 11, 0, -4], [0, -116, 134, 1, 0, 0]))),
+  greaveRune: once(() => gem(0.006, 0.024, -0.059, 0.15)),
+  tasset: once(() => join(
+    plate(2, 1.22, 44, [[-288, 100], [-282, 116], [-265, 116], [-215, 105], [-184, 97]]),
+    plate(3, 1.23, 56, [[-198, 112], [-190, 128], [-164, 124], [-110, 113], [-63, 92]]),
+    plate(1, 1.24, 33, [[-131, 115], [-125, 125], [-104, 124], [-82, 115], [-60, 88]])).translate(0, 0, 0.006)),
+  tassetRim: finished(() => pair((s) => fold(s, [0, -159, 169, 0, -5, 0], [43, -129, 154, 0, -7, 0],
+    [78, -122, 128, 0, -5, 0], [114, -131, 76, 0, -1, 0])).translate(0, 0, 0.006)),
+  belt: finished(() => join(
+    pair((s) => fold(s, [0, -10, 257, 0, -1, 0], [31, 25, 246, 0, -11, 0],
+      [76, 48, 224, 0, -5, 0], [146, 54, 184, 0, -1, 0])),
+    pair((s) => fold(s, [0, 51, 255, 0, -2, 0], [41, 23, 240, 0, -6, 0],
+      [102, 4, 215, 0, -1, 0])).rotateY(Math.PI))),
+  girdle: once(() => plate(3, 0.96, 16, [[-8, 216], [2, 238], [18, 242], [51, 234], [69, 227], [80, 209]])),
+  breast: once(() => join(
+    plate(3, 1, 9, [[232, 157], [257, 176], [284, 173], [309, 151]]),
+    plate(3, 0.8, 36, [[-102, 185], [-95, 204], [-74, 208], [-44, 216], [-9, 205], [37, 188]]),
+    plate(2, 0.82, 56, [[17, 203], [23, 228], [43, 230], [89, 216], [134, 192]]),
+    plate(0, 0.88, 73, [[99, 219], [107, 251], [125, 255], [161, 259], [191, 254], [229, 233],
+      [254, 193], [267, 159]], 6))),
   band: finished(() => join(
-    fluted(0.82, 27, [[-77, 200], [-68, 215], [-58, 211]]),
-    fluted(0.82, 32, [[1, 218], [11, 234], [22, 229]]),
-    gem(0.042, 0.068, 0.156, 0.224),
-    pair((s) => fold(s, [0, 12, 194, 0, -1, 0], [65, 49, 183, 0, -7, 0],
-      [137, 64, 151, 0, -9, 0], [202, 32, 88, 0, -1, 0])),
-    pair((s) => fold(s, [0, 38, 197, 0, -10, 0], [82, 80, 195, 0, -9, 0],
-      [151, 98, 154, 0, -6, 0], [201, 80, 94, 0, -2, 0])).rotateY(Math.PI),
-    plate(0.95, [[0.227, 0.2], [0.244, 0.224], [0.26, 0.192], [0.272, 0.164]]),
-    pair((s) => fold(s, [0, 170, 232, 0, -33, 0], [40, 186, 214, 0, -16, 0],
-      [105, 193, 193, 0, -10, 0], [160, 178, 158, 0, -12, 0], [204, 139, 113, 0, -2, 0])),
-    pair((s) => fold(s, [0, 44, 195, 0, -22, 0], [58, 87, 195, 0, -11, -3],
-      [102, 109, 187, 0, -6, -4], [154, 123, 153, 0, -2, 0])),
-    gem(0.069, 0.113, 0.129, 0.21).rotateY(Math.PI),
-    chevron(0.107, 0.15, 0.184, 0.164, 0.025, 0.46, 0.49).rotateY(Math.PI))),
+    // The gorget curves down into a point between the two halves of the breastplate.
+    pair((s) => fold(s, [0, 201, 247, 0, -41, 0], [28, 220, 230, 0, -22, -4],
+      [84, 239, 195, 0, -13, -6], [134, 240, 159, 0, -9, -7],
+      [177, 222, 133, 0, -10, -5], [218, 167, 105, 0, -1, 0])),
+    pair((s) => fold(s, [0, 51, 244, 0, -16, 0], [36, 85, 225, 0, -7, -2],
+      [94, 110, 211, 0, -4, 0], [152, 101, 177, 0, -2, 0])),
+    pair((s) => fold(s, [0, 193, 246, 0, -37, 0], [40, 218, 226, 0, -19, -5],
+      [107, 232, 189, 0, -11, -6], [155, 229, 154, 0, -9, -4],
+      [216, 156, 115, 0, -1, 0])).rotateY(Math.PI),
+    pair((s) => fold(s, [0, 57, 245, 0, -15, 0], [49, 97, 223, 0, -7, 0],
+      [115, 113, 201, 0, -4, 0], [167, 94, 163, 0, -1, 0])).rotateY(Math.PI))),
   heart: once(() => join(
-    gem(0.018, 0.039, 0.156, 0.24),
-    fissure([-159, 129, 157], [-124, 145, 184], [-108, 136, 190], [-76, 147, 201], [-64, 182, 202]),
-    fissure([-108, 136, 190], [-119, 118, 183], [-98, 94, 186]),
-    fissure([4, 56, 183], [24, 82, 197], [17, 108, 207], [32, 126, 207], [30, 159, 214]),
-    fissure([17, 108, 207], [-23, 124, 209], [-54, 116, 201], [-80, 142, 197]),
-    fissure([32, 126, 207], [52, 135, 204], [83, 128, 195], [109, 146, 193]),
-    pair((s) => fissure([0, 171, 234], [s * 40, 186, 216], [s * 105, 193, 195], [s * 160, 178, 160])),
-    fissure([28, 88, -202], [59, 98, -190], [78, 126, -197], [120, 144, -183]),
-    fissure([78, 126, -197], [68, 154, -207], [80, 182, -198]),
-    gem(0.021, 0.047, 0.132, 0.239).rotateY(Math.PI))),
-  pauldron: finished(() => join(
-    fluted(1.06, 32, [[-151, 108], [-138, 131], [-56, 124]]),
-    fluted(1.03, 42, [[-83, 129], [-62, 161], [19, 146]]),
-    fluted(1, 44, [[-8, 150], [11, 188], [69, 181], [118, 130], [148, 63], [156, 18]]))),
+    fissure([0, 163, 249], [0, 200, 250], [27, 222, 232], [82, 240, 197]),
+    fissure([0, 156, -249], [0, 194, -249], [40, 218, -228], [107, 232, -191]))),
+  pauldron: once(() => join(
+    plate(3, 1.05, 49, [[-146, 102], [-139, 128], [-112, 139], [-91, 136], [-50, 123], [-32, 110]], 6),
+    plate(1, 1.04, 63, [[-48, 132], [-41, 168], [-17, 164], [24, 143], [42, 125]], 6),
+    plate(2, 1, 61, [[19, 163], [25, 191], [44, 188], [75, 174], [104, 146], [130, 110],
+      [149, 66], [155, 28], [156, 5]], 4))),
   pauldronRim: finished(() => join(
-    fluted(1.06, 32, [[-152, 114], [-143, 134], [-133, 130]]),
-    fluted(1.03, 42, [[-86, 140], [-69, 164], [-58, 160]]),
-    fluted(1, 44, [[-10, 165], [6, 193], [20, 185]]),
-    fluted(1, 44, [[89, 163], [108, 150], [139, 94], [160, 40], [176, 8]]),
-    pair((s) => gem(0.029, 0.043, -0.002, 0.19).rotateY(s * Math.PI / 2)),
-    // A swept ridge climbs over each shoulder and falls into the point of its skirt.
-    pair((s) => fold(s, [0, 172, 7, 0, -6, 0], [60, 139, 83, 0, -18, 0],
-      [120, 106, 101, 0, -13, 0], [165, 70, 77, 0, -20, 0], [200, -24, 11, 0, -1, 0])),
-    pair((s) => fold(s, [0, 172, 7, 0, -6, 0], [60, 139, 83, 0, -18, 0],
-      [120, 106, 101, 0, -13, 0], [165, 70, 77, 0, -20, 0], [200, -24, 11, 0, -1, 0])).rotateY(Math.PI))),
+    // One raised swoop over each shoulder, leaving the planes below clear.
+    pair((s) => fold(-1, [0, 169, 0, 2, 0, 0], [0, 155, 47, 26, -7, 0],
+      [0, 127, 104, 24, -11, 0], [0, 79, 160, 13, -10, 0],
+      [0, 23, 192, 1, 0, 0]).rotateY(s * Math.PI / 2)),
+    pair((s) => fold(s, [0, 18, 209, 0, -32, 0], [27, 45, 191, 0, -16, -5],
+      [73, 70, 167, 0, -12, -6], [128, 75, 129, 0, -11, -5],
+      [178, 48, 69, 0, -8, -4], [206, -26, 8, 0, -1, 0])),
+    pair((s) => fold(s, [0, 18, 209, 0, -32, 0], [27, 45, 191, 0, -16, -5],
+      [73, 70, 167, 0, -12, -6], [128, 75, 129, 0, -11, -5],
+      [178, 48, 69, 0, -8, -4], [206, -26, 8, 0, -1, 0])).rotateY(Math.PI))),
   pauldronHeat: once(() => join(
-    pair((s) => fissure([s * 119, -112, -81], [s * 150, -77, -37], [s * 157, -47, -11],
-      [s * 151, -36, 23], [s * 149, -8, 37])),
-    pair((s) => fissure([s * 157, -47, -11], [s * 147, -51, 52], [s * 132, -75, 85])),
-    fissure([9, -36, 190], [23, 6, 186], [5, 23, 185], [24, 55, 163], [13, 82, 131]),
-    fissure([23, 6, 186], [58, 24, 176], [84, 16, 167], [114, 32, 150]),
-    fissure([5, 23, 185], [-34, 40, 180], [-65, 22, 174]),
-    fissure([54, 48, -173], [28, 18, -184], [40, 5, -183], [9, -27, -186]),
-    fissure([28, 18, -184], [-12, 22, -187], [-33, 44, -176]),
-    pair((s) => fissure([183 * s, -21, 12], [174 * s, 31, 46], [153 * s, 52, 92], [156 * s, 80, 78])),
-    pair((s) => fissure([174 * s, 31, 46], [186 * s, 8, -5], [178 * s, 28, -42])))),
-  bracer: finished(() => join(
-    plate(1, [[-0.25, 0.066], [-0.23, 0.081], [-0.15, 0.084], [-0.065, 0.102], [-0.025, 0.09]]),
-    fluted(1, 35, [[-109, 90], [-93, 107], [-49, 111], [-32, 88]]))),
-  bracerRim: finished(() => join(
-    fluted(1, 18, [[-228, 77], [-219, 89], [-202, 81]]),
-    fluted(1, 35, [[-113, 95], [-101, 111], [-93, 109]]),
-    fluted(1, 35, [[-58, 111], [-49, 116], [-41, 106]]),
-    pair((s) => gem(0.023, 0.063, -0.155, 0.098).rotateY(s * Math.PI / 2)))),
-  bracerRune: once(() => join(
-    fluted(1, 35, [[-105, 109], [-101, 113], [-98, 110]]),
-    pair((s) => gem(0.011, 0.035, -0.151, 0.107).rotateY(s * Math.PI / 2)))),
-  helm: finished(() => join(
-    plate(1.14, [[-0.043, 0.096], [0.006, 0.14], [0.105, 0.151], [0.183, 0.142], [0.24, 0.094], [0.254, 0.058]]),
-    pair((side) => shapes.roundedBox(0.077, 0.116, 0.059, 1, 0.012).rotateZ(-0.28 * side)
-      .rotateY(0.52 * side).translate(0.084 * side, 0.027, 0.122)),
-    plate(1.15, [[0.12, 0.155], [0.148, 0.159], [0.218, 0.128], [0.256, 0.075], [0.263, 0.043]]))),
+    fissure([-72, 69, 169], [-27, 46, 192], [0, 18, 211], [0, -11, 206]),
+    fissure([72, 69, -169], [27, 46, -192], [0, 18, -211], [0, -11, -206]))),
+  bracer: once(() => join(
+    plate(3, 1, 15, [[-242, 66], [-238, 82], [-220, 85], [-192, 81], [-141, 92], [-71, 102], [-25, 90]]),
+    plate(1, 1, 46, [[-88, 96], [-82, 116], [-63, 114], [-36, 99], [-24, 87]]))),
+  bracerRim: finished(() => pair((s) => fold(1, [0, -225, 94, 1, 0, 0], [0, -179, 96, 8, 0, 0],
+    [0, -130, 107, 14, 0, 0], [0, -90, 126, 1, 0, 0]).rotateY(s * Math.PI / 2))),
+  bracerRune: once(() => pair((s) => fissure([0, -194, 96], [0, -159, 102], [8, -142, 106],
+    [0, -130, 110], [0, -105, 121]).rotateY(s * Math.PI / 2))),
+  helm: once(() => join(
+    plate(3, 1.13, 13, [[-38, 103], [-25, 132], [4, 148], [47, 144], [85, 142], [110, 149],
+      [159, 146], [188, 139], [230, 109], [256, 65], [262, 17]]),
+    plate(1, 1.09, 27, [[137, 147], [144, 160], [169, 151], [209, 133], [246, 96], [262, 58], [267, 11]]))),
   crest: finished(() => join(
-    // The high point and swept brow share a central ridge, with a dark split below the eyes.
-    fold(1, [0, 113, 207, 2, 0, 0], [0, 151, 201, 72, 17, 0],
-      [0, 196, 184, 43, 0, 0], [0, 236, 147, 41, 0, 0],
-      [0, 270, 114, 65, 0, 0], [0, 343, 80, 1, 0, 0]),
-    pair((s) => fold(s, [33, -51, 191, 2, 0, 0], [30, -19, 193, 24, 13, -9],
-      [30, 37, 197, 21, 0, -8], [29, 90, 196, 19, -7, -7])),
-    pair((s) => fold(s, [37, 148, 195, 0, -8, 0], [78, 162, 172, 0, -16, 0],
-      [125, 162, 126, 0, -24, 0], [170, 74, 66, 0, -4, 0])),
-    pair((s) => fold(s, [51, 56, 183, 0, -6, 0], [68, 74, 177, 0, -12, 0],
-      [95, 78, 158, 0, -11, 0], [129, 62, 131, 0, -13, 0], [158, 10, 98, 0, -2, 0])),
-    pair((s) => fold(s, [53, -20, 173, 0, -1, 0], [77, 12, 168, 0, -9, 0],
-      [105, 20, 149, 0, -10, 0], [144, -14, 88, 0, -2, 0])),
-    fold(1, [0, 8, 170, 1, 0, 0], [0, 127, 188, 29, 0, -7],
-      [0, 225, 139, 40, 0, -9], [0, 276, 34, 27, 0, -3], [0, 343, -80, 1, 0, 0]).rotateY(Math.PI),
-    pair((s) => fold(s, [0, 89, 179, 0, -14, 0], [81, 127, 159, 0, -10, 0],
-      [142, 148, 89, 0, -15, 0], [161, 119, 24, 0, -2, 0])).rotateY(Math.PI),
-    fluted(1.16, 24, [[222, 131], [236, 117], [248, 93]]))),
+    // A spear-shaped brow, pinched in below its crown. The cheek guards sweep
+    // underneath the sockets and flare over the two lames at the jaw.
+    fold(1, [0, 108, 209, 1, 0, 0], [0, 143, 204, 52, 5, -2],
+      [0, 160, 198, 76, 0, -3], [0, 181, 190, 58, 0, -2], [0, 218, 167, 42, 0, 0],
+      [0, 247, 145, 46, 0, 0], [0, 278, 122, 64, 0, 0], [0, 359, 73, 1, 0, 0]),
+    pair((s) => fold(s, [39, -58, 196, 1, 0, 0], [33, -30, 199, 25, 13, -10],
+      [30, 6, 197, 20, 2, -8], [31, 53, 199, 21, 2, -8], [32, 91, 198, 23, -10, -8])),
+    pair((s) => fold(s, [15, 139, 201, 0, -9, 0], [58, 154, 184, 0, -17, 0],
+      [96, 163, 157, 0, -18, 0], [123, 167, 129, 0, -27, 0],
+      [145, 141, 106, 0, -15, 0], [164, 104, 81, 0, -12, 0], [184, 64, 55, 0, -1, 0])),
+    pair((s) => fold(s, [52, 35, 185, 0, -2, 0], [66, 67, 178, 0, -17, 0],
+      [92, 79, 163, 0, -13, 0], [119, 82, 138, 0, -20, 0], [143, 54, 101, 0, -15, 0],
+      [166, 4, 68, 0, -1, 0])),
+    pair((s) => fold(s, [50, -33, 181, 0, -1, 0], [79, -4, 163, 0, -6, 0],
+      [115, 13, 137, 0, -8, 0], [142, -3, 103, 0, -5, 0], [157, -28, 74, 0, -1, 0])),
+    fold(1, [0, 8, 179, 1, 0, 0], [0, 124, 189, 17, 0, -3],
+      [0, 211, 153, 31, 0, -4], [0, 262, 71, 22, 0, -4], [0, 297, 6, 8, 0, 0],
+      [0, 359, -73, 1, 0, 0]).rotateY(Math.PI),
+    pair((s) => fold(s, [0, 71, 182, 0, -16, 0], [63, 110, 169, 0, -9, 0],
+      [106, 135, 136, 0, -9, 0], [151, 133, 75, 0, -1, 0])).rotateY(Math.PI))),
   visor: once(() => join(
-    gem(0.012, 0.041, 0.12, -0.19),
-    pair((s) => fold(s, [25, 105, 185, 0, -1, 0], [63, 112, 174, 0, -10, 0], [103, 119, 148, 0, -1, 0])),
-    pair((s) => fissure([s * 9, -32, 198], [s * 9, 37, 201], [s * 10, 96, 199], [s * 48, 83, 185])),
-    pair((s) => fissure([0, 114, 205], [s * 47, 149, 198], [s * 78, 162, 174], [s * 125, 162, 128], [s * 170, 74, 68])),
-    pair((s) => fissure([0, 235, 149], [s * 64, 270, 113], [0, 342, 81])),
-    fissure([0, 114, 208], [0, 152, 202], [0, 195, 185], [0, 235, 148], [0, 274, 115], [0, 342, 81]))),
+    pair((s) => fold(s, [24, 105, 187, 0, -1, 0], [49, 110, 180, 0, -7, 0],
+      [67, 114, 175, 0, -10, 0], [86, 117, 164, 0, -6, 0], [105, 119, 150, 0, -1, 0])),
+    pair((s) => fissure([s * 10, -25, 196], [s * 10, 29, 198], [s * 9, 99, 202], [s * 49, 83, 191])),
+    pair((s) => fissure([0, 112, 210], [s * 43, 145, 201], [s * 82, 148, 168], [s * 122, 139, 129])),
+    pair((s) => fissure([0, 251, 145], [s * 62, 278, 119], [0, 358, 76])),
+    fissure([0, 112, 210], [0, 162, 200], [0, 218, 170], [0, 247, 147], [0, 278, 123], [0, 358, 76]))),
 };
 
 const SPECS: readonly PieceSpec[] = [
@@ -306,8 +278,8 @@ const SPECS: readonly PieceSpec[] = [
 /** the shell's three materials, of a kit (the hero's own, so it dissolves and flashes with him) */
 function shellMaterials(kit: Kit): Record<PieceSpec['mat'], Material> {
   return {
-    stone: kit.std({ color: 0x474155, emissive: 0xffffff, emissiveMap: steel(), emissiveIntensity: 0.73, metalness: 0.4, roughness: 0.45 }),
-    iron: kit.std({ color: 0xffbd6a, emissive: 0xffffff, emissiveMap: gilding(), emissiveIntensity: 0.68, metalness: 0.65, roughness: 0.38 }),
+    stone: kit.std({ color: 0x3a3139, emissive: 0xffffff, emissiveMap: steel(), emissiveIntensity: 2.4, metalness: 0.58, roughness: 0.36 }),
+    iron: kit.std({ color: 0xc57136, emissive: 0xffffff, emissiveMap: gilding(), emissiveIntensity: 0.48, metalness: 0.65, roughness: 0.38 }),
     // (not dimmed near the camera: through the eyes his bracers' runes are in view, as a hero's glows are kept)
     rune: kit.glow(COLOSSUS_GLOW, HEAT, false),
   };

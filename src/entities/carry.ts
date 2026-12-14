@@ -13,14 +13,18 @@ import type { Player } from './player';
 
 /** A foe carried before a charge: by whom, the charge's way (along the ground, its length 1), until when by the clock
  *  (`G.time`), and the dash it rides as its game plays it (none seen yet: by the clock alone). */
-export interface Carry { by: Player; way: XZ; until: number; dash: Player['dash'] }
+export interface Carry {
+  by: Player; way: XZ; until: number; dash: Player['dash'];
+  move?: 'grip' | 'quake';
+  grip?: { from: XZ; start: number; lift: number };
+}
 
 /** Whether `carry`'s charge still runs: its hero's dash until it stops, as this game plays it (a partner's copy of him
  *  too, a little later than his own game: by the clock, the host let go of what a guest's charge carried 50 to 100 ms
  *  before his copy stopped, and threw it 2.5 m short of where the guest's own game did), or by the clock where none
  *  is seen; `CARRY.late` past the clock at most. */
 export function carrying(carry: Carry): boolean {
-  if (!carry.by.active) return false;
+  if (!carry.by.active || (carry.move && !carry.by.armed)) return false;
   const dash = carry.dash;
   if (!dash) return G.time < carry.until;
   return carry.by.dash === dash && dash.t < dash.dur && G.time < carry.until + CARRY.late;
@@ -34,6 +38,23 @@ export interface Toss { y: number; vy: number; vx: number; vz: number; t: number
  *  where it is across it. */
 export function placeBefore(pos: XZ, radius: number, carry: Carry): void {
   const { by, way } = carry;
+  if (carry.move === 'quake') return;
+  if (carry.grip) {
+    const g = carry.grip;
+    const t = Math.min(1, (G.time - g.start) / (carry.until - g.start));
+    const k = 1 - (1 - Math.min(1, t * 2.4)) ** 2;
+    // Follow the actual fist in third person. Through the eyes the displayed
+    // hand belongs to the camera, so use the giant's reach in world space.
+    const hand = !by.eyes && by.model.joints?.handR;
+    const anchor = hand && hand.matrixWorld.elements;
+    const reach = 1.9 + radius - 0.68 * Math.sin(t * Math.PI);
+    const x = anchor ? anchor[12] + way.x * radius : by.pos.x + way.x * reach - way.z * 0.45;
+    const z = anchor ? anchor[14] + way.z * radius : by.pos.z + way.z * reach + way.x * 0.45;
+    g.lift = k * (anchor ? Math.max(0.6, anchor[13] - by.obj.position.y - 1.25) : 1.08 + 0.48 * Math.sin(t * Math.PI));
+    pos.x = g.from.x + (x - g.from.x) * k;
+    pos.z = g.from.z + (z - g.from.z) * k;
+    return;
+  }
   const dx = pos.x - by.pos.x, dz = pos.z - by.pos.z;
   const along = Math.max(dx * way.x + dz * way.z, by.radius + radius + CARRY.gap);
   const across = dx * way.z - dz * way.x;
@@ -79,6 +100,10 @@ export function touchesAny(foe: Riding, riding: readonly Riding[], slack: number
  *  out by where across it the foe rode, and up. */
 export function throwOf(pos: XZ, radius: number, carry: Carry): { vx: number; vz: number; vy: number } {
   const { by, way } = carry;
+  if (carry.move) {
+    const speed = carry.move === 'grip' ? 13 : 8;
+    return { vx: way.x * speed, vz: way.z * speed, vy: carry.move === 'grip' ? 5 : 6 };
+  }
   const across = (pos.x - by.pos.x) * way.z - (pos.z - by.pos.z) * way.x;
   const fan = Math.max(-1, Math.min(1, across / (by.radius + radius))) * CARRY.fan;
   const x = way.x + way.z * fan, z = way.z - way.x * fan, len = Math.hypot(x, z);
@@ -91,7 +116,8 @@ export function throwOf(pos: XZ, radius: number, carry: Carry): { vx: number; vz
 export const HAND_OFF = { near: 0.6, longest: 1.5 };
 
 /** A toss begun at `vx`, `vz` and `vy` (m/s), up as long as its rise takes to come down again. */
-export const tossOf = (vx: number, vz: number, vy: number): Toss => ({ y: 0, vy, vx, vz, t: 0, flight: (2 * vy) / GRAVITY });
+export const tossOf = (vx: number, vz: number, vy: number, y = 0): Toss =>
+  ({ y, vy, vx, vz, t: 0, flight: (vy + Math.sqrt(vy * vy + 2 * GRAVITY * y)) / GRAVITY });
 
 /** `toss` on by `dt` s, falling as the bodies do (entities/ragdoll.ts): whether it has landed. */
 export function flown(toss: Toss, dt: number): boolean {

@@ -10,7 +10,7 @@ export const COLOSSUS = {
   /** the share of every blow he still takes (0.6: 40% less) */
   taken: 0.6,
   /** his pace's share: a giant's heavier stride */
-  pace: 0.85,
+  pace: 0.6,
   /** a step's shockwave: at most one every `stepEvery` s (a ring on the floor under 1.5 a second: the flash rule), the
    *  metres walked between two, its reach round his feet (m), its damage and how hard it throws (m/s) */
   stepEvery: 0.7,

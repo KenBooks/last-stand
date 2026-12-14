@@ -16,6 +16,7 @@ import { debris, smokePuff } from '../fx/particles';
 import { colossusSounds } from '../core/sounds/colossusForm';
 import { G } from '../state';
 import { groundHeight } from '../world/ground';
+import { inVillageYard } from '../game/yardBounds';
 import { queryFoeRadius } from '../world/foeGrid';
 import { blastCorpses } from '../entities/corpse';
 import { ColossusShell, COLOSSUS_GLOW } from '../entities/models/colossusShell';
@@ -41,6 +42,7 @@ export interface ColossusForm {
   crumbled: number;
   /** ending: the shell falling off him */
   ending: boolean;
+  practice: boolean;
   /** the metres walked since his last step, where he was last frame, when his last step shook the floor, and which
    *  foot it was (+1 his left) */
   walked: number;
@@ -147,14 +149,18 @@ function step(p: Player, f: ColossusForm): void {
   strikeRound(p, f.def, at, FORM.stepRadius, FORM.stepDamage, FORM.stepKnock);
 }
 
-/** Into the form for `seconds` (a cast's whole duration, or what's left of one a partner's state tells a game that
- *  missed its cast). Cast again while it lasts, it lasts on from now. */
+/** The practice form is a toggle. Never extend a timed combat cast into the village. */
 export function startForm(p: Player, def: SkillDef, seconds: number): void {
-  if (p.colossus && !p.colossus.ending) { p.colossus.until = G.time + seconds; return; }
+  const practice = inVillageYard(p.pos.x, p.pos.z);
+  if (!p.armed) return;
+  if (p.colossus && !p.colossus.ending) {
+    p.colossus.until = practice ? G.time : G.time + seconds;
+    return;
+  }
   if (p.colossus) finish(p);
   const f: ColossusForm = {
     from: G.time, until: G.time + seconds, def, base: p.model.root.scale.x, grown: 0, crumbled: 0, ending: false,
-    walked: 0, last: { x: p.pos.x, z: p.pos.z }, stepAt: -Infinity, foot: 1,
+    practice, walked: 0, last: { x: p.pos.x, z: p.pos.z }, stepAt: -Infinity, foot: 1,
   };
   p.colossus = f;
   const shell = shellOf(p);
@@ -163,6 +169,12 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
     update(dt) {
       if (p.colossus !== f) return false;
       const t = G.time;
+      if (!p.armed || (f.practice && !inVillageYard(p.pos.x, p.pos.z))) {
+        finish(p);
+        return false;
+      }
+      // Keep a finite clock for co-op state reports. A toggle sets until to now.
+      if (f.practice && t < f.until) f.until = t + seconds;
       if (!f.ending && (t >= f.until || !p.alive)) {
         f.ending = true;
         crumbleDust(p, shell);
@@ -220,6 +232,7 @@ export const formLeft = (p: Player): number => (p.colossus && !p.colossus.ending
 /** A partner's copy told his form's seconds left (`StateMsg.cs`): taken into it where this game missed the cast (it
  *  joined mid-form, or the cast's action was lost), nothing where it's in it already. */
 export function formOfPartner(p: Player, left: number): void {
+  if (left <= 0 && p.colossus?.practice) p.colossus.until = G.time;
   if (left <= 0 || p.colossus) return;
   const def = p.skillOf('colossusForm')?.def;
   if (def) startForm(p, def, left);

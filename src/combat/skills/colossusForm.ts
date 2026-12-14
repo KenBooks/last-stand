@@ -19,10 +19,13 @@ const skill: InstantSkill = {
   hits: () => [{ per: 'step', base: FORM.stepDamage, type: 'physical', tags: ['physical'], note: `every step, ${FORM.stepRadius} m round` }],
   warm: () => formSamples(),
   cast(player, rawDef) {
+    if (!player.armed) return;
     const def = rawDef as Def;
+    const leaving = player.colossus?.practice && !player.colossus.ending;
     const c = player.pos;
     const y = player.obj.position.y;
     startForm(player, def, def.duration);
+    if (leaving) return;
     // (the stone tears up out of the floor round him: dust and stones thrown out, a dull ring and cracks; one glow of
     // light, once, and ahead of the view through his own eyes)
     shockwave(c, { color: 0x7a6a58, intensity: 0.9, from: 0.4, to: 4.5, life: 0.6 });

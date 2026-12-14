@@ -16,7 +16,7 @@ import { ovalTube, wristBent, wristOf } from './wrist';
 import { FurSway } from './furSway';
 import { LegIK, IK } from './ik';
 import { fitArm, solveArm, type ArmResult, recall, remembered, type ArmMemory } from './armIK';
-import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
+import { bodyShape, clampWrist, GRIPPED_FLEXION, twistAngle } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
 import { backcloth, fittings, guardHairs, sun } from './warriorDress';
@@ -3604,7 +3604,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // Savage Fists: the lead hand's jab, then the rear hand's cross, over the guard. A shield on the other arm:
         // every punch is the right hand's, the shield held
         aw = 1;
-        fistPunch(j, k, side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0);
+        fistPunch(j, k, a.form !== 3 && side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0);
       } else if (a.name === 'rampage') {
         // Rampage: a flurry of punches thrown as he walks on, the lead hand's and the rear's in turn
         aw = 1; fistRampage(j, a.beat ?? 0, still, t, fp);
@@ -4548,6 +4548,16 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       if (bare && !fp) palmIn(handL, 1, 1);
     }
 
+    if (st.giantHands && !fp && st.dead < 0) {
+      // The palms face one another on the double slam. Turn over only the
+      // striking fist on a grab, allowing for the roll already in the elbow.
+      const reach = a?.name === 'punch' ? smooth(clamp((a.t - 0.38) / 0.12, 0, 1))
+        * (1 - smooth(clamp((a.t - 0.57) / 0.28, 0, 1))) : 0;
+      const left = Math.PI / 2 - twistAngle(j.elbowL.quaternion, PALM_AXIS);
+      const right = -Math.PI / 2 + 1.12 * reach - twistAngle(j.elbowR.quaternion, PALM_AXIS);
+      handL.vis.quaternion.copy(j.handL.quaternion).invert().multiply(_wg[0].setFromAxisAngle(PALM_AXIS, left));
+      handR.vis.quaternion.copy(j.handR.quaternion).invert().multiply(_wg[0].setFromAxisAngle(PALM_AXIS, right));
+    }
     if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
     wrists.R.bend(handR.vis);

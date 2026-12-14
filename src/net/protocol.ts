@@ -14,7 +14,7 @@ const PARTS = [
   'bosses-1: the weak-spot window of a boss, enemy fx bossWeak (entities/bossKit.ts)',
   'brews-1: which of three beers a guest asks the keeper for, tv? ale brew, and which is in each mug, the ledger\'s brew (world/tavernKeeper.ts)',
   'cantor-2: an encounter, its guards and its boss ward, the Cantor chant, its warnings (graveRing), grave hands and dirge, its choir\'s ring (choirRing), its risen graves (graveStone, graveLife), enemy fx (entities/bosses/cantor.ts)',
-  'colossus-form-1: Colossus Form of the warrior, its impl colossusForm cast and replayed as every skill is, and the seconds it has left in StateMsg cs (combat/colossusState.ts)',
+  'colossus-form-2: Colossus Form, colossusGrip and colossusQuake, StateMsg cs and the optional carry kind after root in HitReport (1 grip, 2 quake)',
   'colour-wheel-1: a hero colour may be picked on the wheel, said as its #rrggbb (data/heroColours.ts customColourId)',
   'emotes-1: a hero\'s emote told to the party as it begins and ends (a wave, a cheer, a clap, a dance), ctl emote e (game/emotes.ts)',
   'fight-gear-1: the fight\'s party says each player\'s worn gear and best wave, its hits held to them on the server (FightStart party, combat/hitMost.ts)',

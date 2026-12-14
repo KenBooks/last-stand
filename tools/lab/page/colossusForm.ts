@@ -16,6 +16,8 @@ import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { defaultLoadout } from '../../../src/loot/loadout';
 import type { Player } from '../../../src/entities/player';
 import type { SkillKey } from '../../../src/types';
+import { YARD } from '../../../src/data/village';
+import { toggleMenuStowed } from '../../../src/ui/menus';
 import { earnTrialSkill } from './cast';
 
 /** `fixture`: the set-up's options from the command line; `pictures`: the moments pictured as the player sees them;
@@ -31,7 +33,7 @@ type Check = (condition: boolean, message: string) => void;
 
 /** the key it's bound to (data/classes/warrior.ts) and the key whose blow is read as a slam (Rending Cleave) */
 const KEY: SkillKey = '4';
-const BLOW_KEY: SkillKey = 'mouse0';
+const BLOW_KEY: SkillKey = '3';
 /** every warrior skill there was before it (main's, f69d11487): none may be taken away */
 const BEFORE = [
   'cleave', 'raiseShield', 'crescent', 'twinFangs', 'tempest', 'bullRush', 'powerStrike', 'ironBellow', 'potion',
@@ -209,7 +211,7 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   const walked = await walkSteps(lab, hero, check);
   // (a slam: his blow cast at the ground ahead)
   hero.energy = hero.stats.maxEnergy;
-  hero.tryCast(hero.skillAt(BLOW_KEY)!, BLOW_KEY, hero.pos.clone().add(new Vec3(0, 0, 2)));
+  hero.tryCast(hero.skillAt('mouse2')!, 'mouse2', hero.pos.clone().add(new Vec3(0, 0, 2)));
   await lab.until(() => !!hero.casting?.fired, 3 * FPS, 'the slam never landed');
   await lab.step(6);
   await shoot(lab, options, moments, 'a slam: third person');
@@ -264,6 +266,72 @@ async function checkEyes(lab: Lab, options: ColossusFormOptions, check: Check, m
   return `through his eyes ${k.toFixed(2)}x, back to his own`;
 }
 
+/** Exercise both temporary bindings against living enemies and check their actual
+ * displacement. A hit that merely paints the shockwave cannot pass. */
+async function checkMoves(lab: Lab, options: ColossusFormOptions, check: Check, moments: Pictured[]): Promise<string> {
+  await lab.setup({ ...options.fixture, at: [-10, -9.5], facing: Math.PI / 2, view: 'third' });
+  const hero = lab.player;
+  const at = (x: number, z: number) => hero.pos.clone().add(new Vec3(x, 0, z));
+  const husk = lab.spawnFoe('husk', at(2, 0), { maxLife: 10000 });
+  const brute = lab.spawnFoe('brute', at(0, 4), { maxLife: 10000 });
+  const other = lab.spawnFoe('husk', at(-2, 0), { maxLife: 10000 });
+  const foes = [husk, brute, other];
+  await lab.until(() => foes.every(e => !e.spawning), 240, 'giant attack foes never rose');
+  for (const e of foes) { e.cd = 99; e.daze(6); }
+  cast(hero, check);
+  await lab.step(48);
+  const grip = hero.skillAt('mouse0')!, quake = hero.skillAt('mouse2')!;
+  check(grip.def.impl === 'colossusGrip' && quake.def.impl === 'colossusQuake', 'temporary moves missing');
+  for (const s of [grip, quake]) check(!s.def.cooldown && !s.def.cost, 'giant attack costs resources');
+  const aim = at(5, 0);
+  husk.pos.copy(at(2, 0));
+  brute.pos.copy(at(0, 4));
+  check(hero.tryCast(grip, 'mouse0', aim), 'grab refused');
+  await lab.step(27, () => ({ aim }));
+  check((husk.carried?.grip?.lift ?? 0) > 0.5, 'small foe never lifted');
+  await shoot(lab, options, moments, 'giant grip');
+  if (options.pictures) moments.push(lab.picture('giant lift', ['left'], ['hand and captive'], { focus: 'hips', distance: 11 }));
+  await lab.step(19, () => ({ aim }));
+  check(!!husk.tossed && husk.life < husk.maxLife, 'no throw or damage');
+  await shoot(lab, options, moments, 'giant throw');
+  await lab.step(14);
+  brute.pos.copy(at(2, 0));
+  check(hero.tryCast(grip, 'mouse0', aim), 'repeat attack refused');
+  await lab.step(28, () => ({ aim }));
+  check(!brute.carried && !brute.tossed && brute.knock.x > 0 && brute.life < brute.maxLife, 'brute was not punched back');
+  await lab.step(28);
+  other.pos.copy(at(-2, 0));
+  other.dazed = 0;
+  check(hero.tryCast(quake, 'mouse2', aim), 'quake refused');
+  await lab.step(48, () => ({ aim }));
+  check(!!other.tossed && other.tossed.vx < 0, 'slam did not launch a small foe outwards');
+  await lab.until(() => !other.tossed, 90, 'slam never landed');
+  check(other.dazed > 0, 'no stun on landing');
+  return 'small foe lifted and thrown, heavy foe punched back, slam launched and stunned on landing';
+}
+
+async function checkYard(lab: Lab, check: Check): Promise<string> {
+  await lab.abandonRun();
+  toggleMenuStowed(true);
+  const hero = lab.player;
+  hero.place(new Vec3(YARD.x, 0, YARD.z), YARD.turn);
+  await lab.step(10);
+  const base = hero.model.root.scale.x;
+  cast(hero, check);
+  await lab.step(9 * FPS);
+  check(!!hero.colossus?.practice && hero.model.root.scale.x > base * 1.9, 'yard form expired');
+  check(hero.tryCast(hero.skillAt(KEY)!, KEY), 'yard toggle refused');
+  await lab.step(FPS);
+  check(!hero.colossus && hero.model.root.scale.x === base, 'yard toggle did not restore size');
+  cast(hero, check);
+  await lab.step(FPS);
+  check(!!hero.colossus, 'yard form did not restart');
+  hero.place(new Vec3(0, 0, 0), 0);
+  await lab.step(2);
+  check(!hero.colossus && hero.model.root.scale.x === base, 'still a giant outside the yard');
+  return 'yard form held beyond 8 s, toggled off, recast, and cleared at the fence';
+}
+
 /** Colossus Form, cast and played out as the player does. */
 export async function colossusForm(lab: Lab, options: ColossusFormOptions): Promise<Report> {
   if (lab.player.cls.id !== 'warrior') throw new Error('colossusForm needs --class warrior');
@@ -273,5 +341,7 @@ export async function colossusForm(lab: Lab, options: ColossusFormOptions): Prom
   const kept = checkSkillsKept(lab.player, check);
   const form = await checkForm(lab, options, check, moments);
   const eyes = await checkEyes(lab, options, check, moments);
-  return { text: [kept, ...form, eyes].join('\n'), problems, moments };
+  const moves = await checkMoves(lab, options, check, moments);
+  const yard = await checkYard(lab, check);
+  return { text: [kept, ...form, eyes, moves, yard].join('\n'), problems, moments };
 }

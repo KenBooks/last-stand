@@ -88,6 +88,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   passes --wave 36 --crowd 3 --level verylow --screen 2880x1800@1 --tune farFoes.on=0|1`). A crowd from above is
   bound by its vertices as much as its pixels there: skinned into the depth first too (`rust.skinnedFirst`), its
   depth alone took 1.24 ms. `--tune farFoes.on=0` draws every triangle.
+- `colossusShell.ts`: `plate` wraps a row of the shared `colossusMetal.ts` map around each curved plate. The
+  molten fissures follow its UVs. Separate tubes on a curved shoulder sank inside it. Check front and back in `lab colossus`.
 - `deepstone.ts`: the Deepstone Guardian and its Sentinels (their plates, carving, crystals, the kneel and the wake,
   `GUARDIAN_WALK`) is [`docs/agents/deepstone.md`](../../../docs/agents/deepstone.md): read it before changing the model.
 - `drawAsOne.ts` (taken out with three's drawing of the scene): ported to WebGL and dropped (#589): a hero's parts merged by material, their vertices placed from a joints' texture as a crowd's are, stand-ins following their base's values each view. The village's draws fell 45 to 90, and its render on the CPU rose in every phase (`lab perf --village --ab` against the same tree without it, the opaque draws sorted by program: standing 6.9 to 8.9 ms, walking 6.5 to 8.2, in the hall 9.4 to 10.6), and real Chrome uncapped read no gain (`stalls`, `&drawAsOne=0`). Three's per-draw cost on WebGL is small next to the stand-ins' upkeep and the joints' upload; WebGPU keeps it.

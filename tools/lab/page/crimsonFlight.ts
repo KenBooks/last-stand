@@ -17,7 +17,7 @@ export async function flight(lab: Lab, options: FlightOptions): Promise<Report> 
 
 async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
-  for (const count of options.film || options.canary ? [3] : [3, 1]) {
+  for (const count of options.film || options.canary ? [3] : [3, 2, 1]) {
     await lab.setup({ ...options.fixture, at: [-10, -9.5], facing: Math.PI / 2, nocked: true });
     bindKnown('crimsonFlight');
     buildHotbar(G.player);
@@ -38,7 +38,9 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
       }
     };
     hold();
-    await lab.step(12, () => ({ aim: away }), hold);
+    // Point near the farther enemy in both runs. A tap should ignore the aim.
+    const aim = count > 1 ? pack[1].spot.clone().add(new Vec3(0.9, 0, 0.45)) : away;
+    await lab.step(12, () => ({ aim }), hold);
     const hits: number[] = [];
     for (const { spot, foe } of pack) {
       if (G.arena.obstacles.some(o => o.h > 0.8 && Math.hypot(o.x - spot.x, o.z - spot.z) < o.r + foe.radius))
@@ -52,7 +54,7 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
     });
     try {
       for (let i = 0; i < 390; i++) {
-        await lab.step(1, () => pressing(key, away, i < 2), hold);
+        await lab.step(1, () => pressing(key, aim, i < (count === 2 ? 92 : 2)), hold);
         if (i === 2 && G.player.casting?.skill.def.impl !== 'crimsonFlight')
           problems.push(`the shot never began (${G.player.refused})`);
         const arrow = find('crimson-arrow'), wake = find('crimson-wake');
@@ -72,6 +74,8 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
       }
     } finally { setLogSink(null); }
     lines.push(`${count} foes, hits ${hits.join(' ')}, flight ${frames} frames, wake ${trail}`);
+    if (count === 2 && hits[0] !== 1) problems.push('ignored the farther foe under the aim');
+    if (count === 3 && hits[0] !== 0) problems.push('a tap stopped picking the nearest foe');
     if (hits.length !== 8 || hits.includes(-1) || new Set(hits.slice(0, count)).size !== count)
       problems.push('wrong pass count or target order');
     if (frames < (options.film ? 45 : 60) || (count === 1 && far < 2)) problems.push('arrow did not loop back');

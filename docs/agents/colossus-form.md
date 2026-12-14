@@ -4,7 +4,7 @@ The owner's design (Kenneth): "He turns into a towering stone-and-iron giant, ab
 Every step shakes the ground and knocks foes aside, his swings are huge slams, and the camera pulls back to show it.
 It changes how the warrior plays for that window."
 
-Every number below is `COLOSSUS` in `src/data/colossusForm.ts` (live in a dev build: `lab --tune colossusForm.scale=2.4`),
+The form tuning is `COLOSSUS` in `src/data/colossusForm.ts` (live in a dev build: `lab --tune colossusForm.scale=2.4`),
 and the skill's own in `src/data/classes/warrior.ts` (cost, cooldown, duration). The figures in its tooltip and the
 guide are read from them.
 
@@ -25,7 +25,13 @@ guide are read from them.
 - **Taken:** blows hurt him `taken` (60%) as much (`Player.takeDamage`).
 - **Unshaken:** nothing stuns, roots, seizes or knocks him back (`unshaken` in `Player.stun`, `root`, `seize`, and his
   knock cleared each frame).
-- **Pace:** he walks at `pace` (85%).
+- **Pace:** he walks at `pace` (60%).
+- **Temporary attacks** in `combat/skills/colossusActions.ts` replace primary and secondary in `skillAt` while active.
+  The bar refreshes without writing the loadout. The form stays accessible if bound to a mouse button. The corresponding
+  move shifts to 1 or 2. Molten Grip uses the right hand, lifting light foes before release and shoving heavy foes.
+  Faultbreaker launches nearby light foes. Both use the existing carry, toss and landing daze, including guest hit reports.
+- **Practice** keeps a finite, rolling timer while inside the outdoor yard. A second press shrinks him and leaving
+  the yard ends the form immediately. Runs and the Trial use their ordinary timer.
 - **Steps:** each `stride` (2.6 m) walked, and never two within `stepEvery` (0.7 s: at most 1.43 a second, under the
   1.5 Hz flash rule), the floor is shaken round the foot that came down: dust, grit, a dull dark ring (no flash),
   a small shake on his own screen, a thud, and every foe within `stepRadius` (3 m) struck for `stepDamage` (60) and
@@ -40,10 +46,10 @@ guide are read from them.
   boom always is (`setBoomScale` in `core/renderer.ts`). Through his own eyes only `eyes` (0.4) of the growth is
   shown: the view rises a little and the arms are a little larger, never twice (motion sickness), and the helm's
   pieces are hidden.
-- **The shell** (`entities/models/colossusShell.ts`): overlapping black plates with folded gold rims on his joints (greaves, tassets,
+- **The shell** (`entities/models/colossusShell.ts`): overlapping dark plates with tapered bronze crests on his joints (greaves, tassets,
   belt, back and breast, pauldrons, bracers, helm and crest), runes and a visor glowing ember (`COLOSSUS_GLOW`), each
-  piece growing in turn from the shins up to the helm. Both the plate and its lip follow the same flutes.
-  The kit lights the metal over a baked reflection mapped by each facet's slope (`finished`). In first person only the
+  piece growing in turn from the shins up to the helm. The bevels and seams follow the same swept profile.
+  The shared emissive atlas (`colossusMetal.ts`) wraps the surface with tapering fractures. In first person only the
   bracers show, since the raised collar and shoulder rims cross the camera. Geometry is shared across builds and its meshes draw alone (`heroAsOne` would merge them).
   Its pipelines are made at load: the skill's `warm()` returns `ColossusShell.samples()`.
 
@@ -79,6 +85,4 @@ class's Trial skill earned (`src/loot/pr1286Skills.ts`; `?skills=locked` locks i
 
 ## Not settled
 
-- The icon is a placeholder glyph (no `src/ui/skillArt/colossusForm.webp`): a painted one is Kenneth's to approve
-  (`npm run icons`).
 - The numbers are first ones, to tune by feel.
