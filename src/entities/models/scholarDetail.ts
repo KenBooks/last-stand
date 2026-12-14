@@ -79,7 +79,7 @@ export function scholarCloth(cap: boolean): CanvasTexture {
   const cv = document.createElement('canvas'), random = mulberry(29);
   cv.width = 128; cv.height = 512;
   const c = cv.getContext('2d')!, y = cap ? 451 : 330;
-  c.fillStyle = cap ? '#561b19' : '#604634';
+  c.fillStyle = cap ? '#771d2e' : '#661932';
   c.fillRect(0, 0, 128, 512);
   c.fillStyle = cap ? '#411118' : '#491e19';
   c.fillRect(0, y - 41, 128, 82);
