@@ -10,7 +10,7 @@
 import { G } from '../state';
 import { emit, on } from '../events';
 import { BIOME_IDS } from '../data/biomes';
-import { CHAMBER, TRIALS_WAVE } from '../data/trials';
+import { CHAMBER, TRIALS_WAVE } from '../data/sunkenTrials';
 import { CLASS_IDS } from '../data/classes/index';
 import { peekProfile, saveProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';

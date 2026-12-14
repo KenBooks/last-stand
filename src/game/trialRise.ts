@@ -26,7 +26,7 @@ import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import type { RoomId } from '../data/houses';
 import { STONE } from '../data/houses/trials';
-import { CHAMBER } from '../data/trials';
+import { CHAMBER } from '../data/sunkenTrials';
 import {
   darkenFrame, faceCamera, frameDarkened, settleCamera, showOverlays, showPanels, stageCamera, type Shot,
 } from '../core/renderer';

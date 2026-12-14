@@ -97,6 +97,28 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   It lets the worker run on real time, waits for a wave and a foe on the host, then checks the guest receives the wave.
   Its canary holds the worker too, while keeping the ordinary co-op startup so the host begins at a live countdown.
 - `clips.ts`: a skill's recorded sounds (`src/audio/sfx/`), each fetched and decoded the first time it's wanted (Moonleap's as a hero binds it, a wave starts with a hero who has it, or the leap is aimed or cast: `wantMoonClips`), and played by `playClip` in `audio.ts` through the effects' level, compressor, volume and hall as a voice is, counted in the budget. Till a clip is in, or where it never comes (offline before it was fetched, no WebAudio), its procedural stand-in plays, so a press is never silent. `lab moonleap` reads each as WebAudio is asked to play it; `lab sound <module>.<sound>` renders it (`--clips=false`: its stand-in).
+- `flight.ts`: a staged shot's eased flight (`Shot.ease` in `renderer.ts`, the curio spots'), a film's crane (from
+  the owner: "more cinematic and less jarring", "motion should be smoooth like a movie"). Seven numbers (the camera's
+  place, its look as a yaw, a pitch and how far off the point looked at stands, its view's width) on a quintic
+  Hermite curve in a set time: no speed and no acceleration at either end, from where they are at the speed they
+  have, so a flight turned aside mid-way never jerks. The cubic before it was smooth in speed alone, its acceleration
+  at its most in its first frame (a kick, the change of each frame's step, 0.33% of its way; 0.003 to 0.09% now). The
+  look carried as a point slid in a straight line past the camera between two shots facing apart, a whip of 20
+  degrees a frame (desk to the door's bookcase); as a turn it turns at the pace its time sets, which grows with the
+  turn (`SPOT_EASE.flight`: half round in 2.6 s). The shot's yaw is taken the short way round from where the flight
+  is going, not from where it is: half round, the short way flipped as it turned and the flight was aimed again
+  midway. A step along one piece's row flies straight (`Shot.straight`: from the owner, "only move back and forth
+  when moving between locations"); to another piece it bows out into the room (`ShotArc`: the mean of the two shots' ways back, by the way it flies) and
+  up, and each number may move in a window of its time (`Window`). As it's aimed its way is tried against what
+  the camera keeps off (`aimClear`: the camera's own wall, the room's with the loft's deck whole, and the room's
+  `flight` wall, the loft's railing and stair; 16 points a way), and the first way clear taken: its bow, then wider,
+  then none (between two spots behind the loft's stair every bow crossed it; none clear, the straight one),
+  and on a change of floor (2 m) its height first, in the middle or last, then a crane's, up and then across (from
+  the reading shelf beside the loft to its chest, which went through its railing). A shot flown on an arc is left
+  by a crane too (`rig.crane`, `leaveArc`: the quintic, bowed back off the spot and up, its time by its turn,
+  `LEAVE_TURN`); one flown straight on the old 0.55 s glide (`STAGE_LEAVE`), which `SPOT_EASE.plain` plays. A view
+  switch turns to the hero in its first 40%: from a spot that was a whip round in a fifth of a second. `lab decor
+  --ease` films every step round the room and the close (`decorSpotFilm.ts`).
 - `ghostLayers.ts`: (history: the count went with the WebGL renderer) the count is drawn only while a kind it counts may thin (`ghostsCounted`, `mayThin` in `seeThrough.ts`: its strength, its whole share, its door or its sight's cone above none): over the shoulder nothing that blends thins, and the count's render was 40 to 50 draws, a walk of the whole scene and 0.8 to 1.5 ms of the GPU a frame there for a target of none (`lab perf --village --ab`: its `ghosts` 0.8 to 1.5 ms on main, none now). Read as the frame begins, from what the update set: the frame something starts to thin is counted.
 - `input.ts`: a body's aim goes `AIM_INTO` in from where the eye's ray meets the foe, towards the foe's middle, not on along the ray: from the camera's height the ray is steep, and carried on along it a shot meeting a foe's side was aimed past it (Briarflight's middle arrow felled nothing, `lab death`). Through the crosshair a point met on a head goes in along the ray instead (`onHead`, #750): towards the body's middle, 15 cm put a small head's point at its neck, and a shot at the Rift Witch's head struck her hood or went by (`lab headshots`).
 - `input.ts`: Cmd (`metaleft`/`metaright`) let go lets go of every key, and a key pressed with Cmd is never held: with Cmd down a Mac's browser hands the page no other key's keyup, so W let go then, and the S of Cmd+S, stayed held and walked him on with every key up (#535, from play: "Pressing Ctrl+S, Command+S, or Ctrl/Command with another key can sometimes leave movement stuck"). `lab cursor --parts keys` plays it (`page/cursorKeys.ts`; `--canary` reads Cmd as before, `readMetaAsBefore`). A key still held through Cmd's release is held again by its next press.

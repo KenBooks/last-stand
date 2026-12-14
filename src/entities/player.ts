@@ -26,6 +26,7 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
+import { challengeEnergyBonus } from '../game/challengeReward';
 import { combatAllowedAt, inVillageYard, yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
@@ -550,6 +551,10 @@ export class Player {
   /** how long his hands take before he sits and once he's sat (`Model.sitHands`) */
   sitHands(floor: boolean): SitHands {
     return this.model.sitHands?.(floor) ?? NO_HANDS;
+  }
+
+  gathering(): boolean {
+    return heroEmote.gathering(this);
   }
 
   /** His height as the camera frames him: grown under Colossus Form, lowered with his neck as he sits. */
@@ -1695,8 +1700,8 @@ export class Player {
     // (sat, or going down or up: the sit turns him)
     if (this.sitting.placed) this.aimHold = 0;
     // (reading, the reading's pose faces him: turned by the view, he was turned by the mouse a frame at a time and his
-    // legs stepped under the pose, #964; held by a cutscene, he faces as it says)
-    else if (look !== null && !d && !this.seized) { if (!heroReading.keepsFacing(this)) this.facing = look; }
+    // legs stepped under the pose, #964)
+    else if (look !== null && !d && !this.seized) { if (!heroReading.keepsFacing(this) && !(this.local && flippingGlass())) this.facing = look; }
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
     // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
     // 36 degrees out past its range, Kenneth's round 6)

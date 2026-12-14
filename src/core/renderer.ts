@@ -637,6 +637,7 @@ export function setView(v: ViewMode): void {
   const cam = G.camera;
   rig.fromPos.copy(cam.position); rig.fromQuat.copy(cam.quaternion); rig.fromFov = cam.fov;
   rig.blend = 0;
+  rig.leave = 0;
   rig.glideFor = CAMERA.switchTime;
   rig.fromScene = false;
   if (v !== 'top') rig.look = CAMERA[v].pitch;
@@ -930,6 +931,16 @@ export function stageCamera(shot: Shot | null, cut = false, backFor = CAMERA.swi
     rig.blend = 0;
     rig.glideFor = backFor;
     rig.fromView = rig.view;
+    // (its time by how far it turns too, toward the hero: no faster than `LEAVE_TURN` degrees a second on the whole)
+    const turn = (cam.getWorldDirection(_back).angleTo(_backTo.copy(rig.focus).sub(cam.position).normalize()) * 180) / Math.PI;
+    // (a shot flown on an arc is left as a crane: its time by its turn too, on a quintic, bowed back; one flown straight
+    // on its old glide)
+    const arc = stage.shot.ease ? stage.shot.arc : undefined;
+    const leave = stage.shot.leave ?? STAGE_LEAVE;
+    rig.leave = !stage.shot.ease ? 0 : arc ? Math.max(leave, Math.min(LEAVE_TURN_MOST, turn / LEAVE_TURN)) : leave;
+    rig.crane = !!arc;
+    if (arc) bowOf(arc, backFrom(stage.pos, stage.look, _back), cam.position.distanceTo(rig.focus), rig.leaveArc);
+    else rig.leaveArc.set(0, 0, 0);
     rig.fromScene = scene;
     rig.sized = false;
     rig.fromSpeed.copy(staged.speed);
@@ -947,11 +958,14 @@ export const cameraStaged = (): boolean => !!stage.shot;
 
 /** The camera on its staged shot, gliding there. */
 function onStage(cam: PerspectiveCamera, shot: Shot, dt: number): void {
-  const k = 1 - Math.exp(-(shot.glide ?? STAGE_GLIDE) * dt);
   stageMoved(cam, dt);
-  stage.pos.lerp(shot.pos, k);
-  stage.look.lerp(shot.look, k);
-  stage.fov += (shot.fov - stage.fov) * k;
+  if (shot.ease) flyTo(shot, shot.ease, dt);
+  else {
+    const k = 1 - Math.exp(-(shot.glide ?? STAGE_GLIDE) * dt);
+    stage.pos.lerp(shot.pos, k);
+    stage.look.lerp(shot.look, k);
+    stage.fov += (shot.fov - stage.fov) * k;
+  }
   cam.position.copy(stage.pos);
   cam.lookAt(stage.look);
   if (cam.fov !== stage.fov || cam.near !== 0.3) { cam.fov = stage.fov; cam.near = 0.3; cam.updateProjectionMatrix(); }
@@ -1395,18 +1409,24 @@ export function updateCamera(dt: number, focus: Vec3, height: number, floor = 0)
     fov = rig.fromFov + (fov - rig.fromFov) * lens;
     near = 0.5 + (near - 0.5) * lens;
   } else if (rig.blend < 1) {
-    rig.blend = Math.min(1, rig.blend + dt / rig.glideFor);
-    const e = ease(rig.blend);
+    rig.blend = Math.min(1, rig.blend + dt / (rig.leave || CAMERA.switchTime));
+    // (back from a staged shot, a crane's move: no speed or acceleration at either end, bowed back off the spot and
+    // up at its middle)
+    // (a view's switch after one leaves no crane: `rig.leave` is none then)
+    const crane = !!rig.leave && rig.crane;
+    const e = crane ? smoother(rig.blend) : ease(rig.blend);
     cam.position.lerpVectors(rig.fromPos, cam.position, e);
     if (crane) cam.position.addScaledVector(rig.leaveArc, arcBump(rig.blend));
   }
-  if (rig.blend < 1 && rig.leave) {
+  // glideBack already turned the camera and set the lens for a cutscene exit.
+  const switching = rig.blend < 1 && !rig.fromScene;
+  if (switching && rig.leave) {
     // (back from a staged shot: turned from its look to the view's own the whole way, as it moves)
     const e = rig.crane ? smoother(rig.blend) : ease(rig.blend);
     cam.quaternion.slerpQuaternions(rig.fromQuat, _quat.copy(cam.quaternion), e);
     fov = rig.fromFov + (fov - rig.fromFov) * e;
     near = 0.5 + (near - 0.5) * e;
-  } else if (rig.blend < 1) {
+  } else if (switching) {
     const e = ease(rig.blend);
     // aim at the character all the way (turning to it early), and settle into the new view's own
     // framing (over the shoulder, through the eyes) only over the last stretch
@@ -1489,8 +1509,6 @@ function stageMoved(cam: PerspectiveCamera, dt: number): void {
   staged.turn.copy(cam.quaternion);
   staged.shown = true;
 }
-/** smoother 0 to 1 (its speed and its acceleration none at both ends) */
-const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** The glide back from a cutscene's shot, as long as it needs (round 28, Kenneth: "continuous, no pop"): its place
  *  and its look each eased by one smoother curve from where the shot left them onto the view as it is this frame,

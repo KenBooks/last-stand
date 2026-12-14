@@ -33,7 +33,7 @@ import { faceCamera, holdAdaptation, lookBy, settleCamera, zoomBy, type ViewMode
 import { groundHeight } from '../../../src/world/ground';
 import { acceptTrials, openRuins, trialsOf, wakeChamber } from '../../../src/game/trialsQuest';
 import { insideOf } from '../../../src/data/houses';
-import { CRACK, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { TUNNEL, TUNNEL_BOUNDS } from '../../../src/world/trials/shape';
 import { chamberSeenFrom } from '../../../src/world/houses/trials';
 import type { Room } from '../../../src/world/rooms';

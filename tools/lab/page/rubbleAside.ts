@@ -13,7 +13,7 @@
 // Its canary (`--canary vanish`) hides the rubble as its span begins, as before: it must be caught.
 import type { Lab, Pictured } from './lab';
 import { boundsOf, Mat4, Quat, Vec3, type Mesh, type Node } from './sceneApi.ts';
-import { STAIR } from '../../../src/data/trials';
+import { STAIR } from '../../../src/data/sunkenTrials';
 import { STONE_TURN } from '../../../src/world/trials/stone';
 import { ASIDE_CANARY } from '../../../src/world/trials/stairRubble';
 import { STAIR_BACK } from '../../../src/world/trials/stair';

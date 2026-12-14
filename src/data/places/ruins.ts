@@ -3,7 +3,7 @@
 // `trials`), which stays shut until Hollis's quest has begun (game/trialsQuest.ts's lock on the room). Its id is still
 // the crack's, the way down's first look. Read by data/village.ts with every other place's file in this folder.
 import type { VillageObject } from '../village';
-import { CRACK, CRACK_OUT } from '../trials';
+import { CRACK, CRACK_OUT } from '../sunkenTrials';
 
 const s = Math.sin(CRACK.facing), c = Math.cos(CRACK.facing);
 

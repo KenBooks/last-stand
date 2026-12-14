@@ -1525,7 +1525,6 @@ function update(dt: number): void {
   updateRooms();
   updateTrial(dt);
   stepPr1286Go(dt); // PR 1286's test shortcut
-  updateGhost(G.time, dt);
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
   // goTo; in the boot's task it was 120 to 176 ms of a return's loading)
   if (revealed && villageActive()) prepareWalks(HERO_RADIUS);

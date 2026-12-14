@@ -7,7 +7,7 @@
 import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
 import { CLASSES } from '../../../data/classes/index';
-import { TRIAL_ANY, TRIALS } from '../../../data/trials';
+import { TRIAL_ANY, TRIALS } from '../../../data/sunkenTrials';
 import { TRIAL_REWARDS } from '../../../data/trialRewards';
 import { G } from '../../../state';
 import { peekProfile } from '../../../loot/profile';

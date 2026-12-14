@@ -7,7 +7,7 @@ import {
   type Cottage, type Spot,
 } from '../data/village';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
-import { BACK_GROUND, BACK_WAYS } from '../data/trials';
+import { BACK_GROUND, BACK_WAYS } from '../data/sunkenTrials';
 
 /** a cottage's size: its walls (across, deep, tall: to their plate), its roof's rise over them, its overhang and its
  *  slates' thickness */

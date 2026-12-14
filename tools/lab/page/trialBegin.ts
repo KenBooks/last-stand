@@ -26,7 +26,7 @@ import { caveMusic } from '../../../src/game/caveMusic';
 import { intoRoomNow } from '../../../src/game/rooms';
 import { CAVE } from '../../../src/data/music';
 import { ENEMIES } from '../../../src/data/enemies';
-import { CRACK, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { frameDarkened } from '../../../src/core/renderer';
 import { isReadying } from '../../../src/game/warm';
 import { trialsOpen } from '../../../src/ui/screens/trials/trials';

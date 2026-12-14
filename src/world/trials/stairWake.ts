@@ -20,7 +20,7 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER } from '../../data/sunkenTrials';
 import { nearGlow } from '../../core/materials';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry, TAU } from '../../util';

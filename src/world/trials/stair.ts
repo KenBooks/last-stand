@@ -14,7 +14,7 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
-import { CHAMBER, STAIR } from '../../data/trials';
+import { CHAMBER, STAIR } from '../../data/sunkenTrials';
 import { nearGlow } from '../../core/materials';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { valueNoise3 } from '../../core/patterns';

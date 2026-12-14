@@ -74,10 +74,10 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 | Track | Piece | Plays | Made with | Loop in the track (s) |
 | --- | --- | --- | --- | --- |
 | `merchants-cozy-satchel.mp3` | Merchant's Cozy Satchel | inside Odo's Wares | `--from 0.801 --to 168.8004 --crossfade 3` | 4.301088 to 172.300363 |
-| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.3156 to 73.318 |
-| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.3119 to 75.5877 |
-| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
-| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
+| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.315601 to 73.317959 |
+| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.311882 to 75.58771 |
+| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.959229 to 79.839864 |
+| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.711882 to 106.693741 |
 | `cave-shaft-of-light.mp3` | The Shaft of Light | the Trials' stone chamber | `--from 52.004 --to 109.5169` | 54.504 to 112.0169 |
 | `cave-iron-crown-siege.mp3` | Iron Crown Siege | the Trial's fight in the Deep | `--from 56.314 --to 92.3138 --crossfade 1.5` | 58.314195 to 94.313832 |
 | `ruins-waiting.mp3` | Glass-Bedded Ruins | by the open ruins, before he goes down | `--from 9.1 --to 23.6` | 11.4629 to 21.8393 |
@@ -123,6 +123,8 @@ TypeScript, run by Node itself. Each module has one job:
 - `loops.ts`: finds the loops.
 - `track.ts`: makes the track.
 - `seam.ts`: checks the seam and the crossfade's level.
+- `chunks.ts`: lays out and writes the chunks.
+- `joins.ts`: checks the chunks' joins (pure: the lab runs it on the browser's own decoding).
 - `sfx.ts`: reads, cuts and loops a sound effect.
 - `similarity.ts`: draws the map.
 - `containers.ts`: what an MP3's and a WebM's headers say of them, read without decoding.

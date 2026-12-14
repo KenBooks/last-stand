@@ -10,7 +10,7 @@ import { intoChamber } from './trialTunnel';
 import { stand } from './houses';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
-import { CRACK } from '../../../src/data/trials';
+import { CRACK } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { holdHour } from '../../../src/game/clock';
 import { wakingNow } from '../../../src/game/ruinsWake';

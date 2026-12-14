@@ -29,7 +29,7 @@ import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { lockRoom } from '../../../src/game/rooms';
 import { openRuins, trialsLock, trialsOf, type TrialsQuestApi, wakeChamber } from '../../../src/game/trialsQuest';
 import { rubbleSounds } from '../../../src/core/sounds/rubble';
-import { CHAMBER, CRACK, CRACK_OUT, RUINS, STAIR, TRIALS_WAVE } from '../../../src/data/trials';
+import { CHAMBER, CRACK, CRACK_OUT, RUINS, STAIR, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 

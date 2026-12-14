@@ -35,7 +35,7 @@ function playingNow(): string {
 export function notHeard(id: TrackId): string | null {
   const tracks = musicShown();
   const it = tracks.find((track) => track.id === id);
-  if (!it?.buffer) return `${id} not decoded`;
+  if (!it?.decoded) return `${id} not decoded`;
   if (!it.playing || it.level < HEARD_LEAST) return `${id} not heard (${playingNow()})`;
   const louder = tracks.find((track) => track.id !== id && track.playing && track.level >= it.level);
   return louder ? `${louder.id} as loud as ${id} (${playingNow()})` : null;
@@ -45,7 +45,7 @@ export function notHeard(id: TrackId): string | null {
 export async function heardIn(lab: Lab, id: TrackId): Promise<void> {
   const asked = window.__labClock.realNow();
   await lab.step(1);
-  while (!musicShown().find((track) => track.id === id)?.buffer) {
+  while (!musicShown().find((track) => track.id === id)?.decoded) {
     if (window.__labClock.realNow() - asked > DECODE_MOST) return;
     await realWait(DECODE_POLL);
   }

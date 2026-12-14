@@ -14,7 +14,7 @@
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { STONE } from '../data/houses/trials';
-import { TRIAL_ARENA } from '../data/trials';
+import { TRIAL_ARENA } from '../data/sunkenTrials';
 import { DEEPSTONE_LIGHT } from '../data/foes/deepstone';
 import type { Enemy } from '../entities/enemy';
 import { darkenFrame, stageCamera, type Shot } from '../core/renderer';

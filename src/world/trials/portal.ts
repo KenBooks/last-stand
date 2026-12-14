@@ -16,7 +16,7 @@ import {
   AdditiveBlending, Color, Geometry, Mesh, Node, UnlitMaterial, type LitMaterial,
 } from '../../engine/api/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER } from '../../data/sunkenTrials';
 import { nearGlow } from '../../core/materials';
 import { mulberry } from '../../util';
 import { rockPiece } from './boulders';

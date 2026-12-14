@@ -7,7 +7,7 @@
 // the markers over the library's door and over Hollis light up till the quest is taken up (`hollisAwaits`); without,
 // the wave still to beat, from the quest's own data (`TRIALS_WAVE`). Either is shown `SEALED_SAY.held` s, then fades.
 import { G } from '../state';
-import { RUINS_KEY, TRIALS_WAVE } from '../data/trials';
+import { RUINS_KEY, TRIALS_WAVE } from '../data/sunkenTrials';
 import { discovered } from '../game/discovered';
 import { labelPoint, villageObject } from '../game/village';
 import { anchorLabel, textArt } from './floaters';

@@ -3,7 +3,7 @@
 // flagstones along the ways round either side of the hall to it, so the way down reads on the minimap and the map
 // (Kenneth's round 14: "make sure accesible from both sides"). From the stair's own data (data/trials.ts), so it
 // follows the stair where it's moved.
-import { alongPath, BACK_PATHS, CRACK, STAIR } from '../data/trials';
+import { alongPath, BACK_PATHS, CRACK, STAIR } from '../data/sunkenTrials';
 
 /** the stair's parts' inks: its well's dark, its steps' edges, its walls' and the court's stone, the edge round each */
 const INK = { well: '#1d1c1a', step: 'rgba(150,146,136,.75)', wall: '#b9b2a2', court: 'rgba(196,188,170,.7)',

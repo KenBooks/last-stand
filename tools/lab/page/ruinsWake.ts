@@ -28,7 +28,7 @@ import { Vec3 } from './sceneApi.ts';
 import { SCENE_STOW } from '../../../src/entities/floatPose';
 import { G } from '../../../src/state';
 import { RUINS_WAIT } from '../../../src/data/music';
-import { CRACK, RUINS_KEY, TRIALS_QUEST } from '../../../src/data/trials';
+import { CRACK, RUINS_KEY, TRIALS_QUEST } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { lockRoom } from '../../../src/game/rooms';
 import { holdHour } from '../../../src/game/clock';

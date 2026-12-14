@@ -15,7 +15,7 @@
 // Built with the village's other places by world/places.ts.
 import { Mesh, Node, Vec3, type Geometry, type Material } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { alongPath, BACK_PATHS, CRACK, RUINS_BARE } from '../../data/trials';
+import { alongPath, BACK_PATHS, CRACK, RUINS_BARE } from '../../data/sunkenTrials';
 import { G } from '../../state';
 import { boxWithUV } from '../props';
 import { wornBox } from '../trials/worn';
@@ -24,7 +24,7 @@ import { buildStair, driftMist, lantern, STAIR_BACK, STAIR_FOOT } from '../trial
 import { lookWake, RUINS_WAKE, settleFallen, wakeAll } from '../trials/stairWake';
 import { moveAside, settleAside } from '../trials/stairRubble';
 import { liftScene } from '../../core/renderer';
-import { CHAMBER, STAIR } from '../../data/trials';
+import { CHAMBER, STAIR } from '../../data/sunkenTrials';
 import { flashFree, type LightSlot } from '../../fx/lights';
 import { AHEAD } from '../../engine/pipelinesAside';
 import { mulberry, TAU } from '../../util';

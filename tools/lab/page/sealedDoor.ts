@@ -19,7 +19,7 @@ import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { lockRoom, intoRoomNow } from '../../../src/game/rooms';
 import { trialsLock, trialsOf } from '../../../src/game/trialsQuest';
 import { closeTalk, openTalk, talkOffered } from '../../../src/ui/screens/talk/talk';
-import { CRACK, RUINS_KEY, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, RUINS_KEY, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { anchoredLabels, floatersShown } from '../../../src/ui/floaters';
 import { hollisHandInMark, hollisHandInTalkMark } from '../../../src/ui/houseMarks';
 import { SEALED_SAY, saySealed, sealedDoorSay, type SealedSay } from '../../../src/ui/sealedDoorMark';

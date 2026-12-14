@@ -7,7 +7,7 @@ import { musicBytes } from './musicBytes';
 import { TRACKS, type Fade, type TrackId } from '../data/music';
 
 /** the music's level under the effects' */
-const LEVEL = 0.32;
+export const MUSIC_LEVEL = 0.32;
 
 /** What a track does now (for the lab's `music`). */
 export interface TrackShown {
@@ -74,7 +74,7 @@ export abstract class Track {
     const step = dt / (crossfade || (wanted ? this.fade.in : this.fade.out));
     this.level = Math.max(0, Math.min(1, this.level + (wanted ? step : -step)));
     const gain = this.equalPower ? Math.sin(this.level * Math.PI / 2) : this.level * this.level;
-    if (this.gain) this.gain.gain.value = LEVEL * (TRACKS[this.id].gain ?? 1) * gain;
+    if (this.gain) this.gain.gain.value = MUSIC_LEVEL * (TRACKS[this.id].gain ?? 1) * gain;
     if (this.level === 0) this.stop(ctx);
   }
 
@@ -165,7 +165,8 @@ export class WholeTrack extends Track {
 
   position(ctx: BaseAudioContext): number {
     if (!this.source) return this.offset;
-    return this.wrapped(this.offset + ctx.currentTime - this.startedAt);
+    const at = this.offset + ctx.currentTime - this.startedAt;
+    return TRACKS[this.id].once ? Math.min(at, this.buffer?.duration ?? at) : this.wrapped(at);
   }
 
   protected play(ctx: BaseAudioContext, from: number, output: GainNode): void {
@@ -173,7 +174,7 @@ export class WholeTrack extends Track {
     const [start, end] = TRACKS[this.id].loop;
     this.source = ctx.createBufferSource();
     this.source.buffer = this.buffer;
-    this.source.loop = true;
+    this.source.loop = !TRACKS[this.id].once;
     this.source.loopStart = start;
     this.source.loopEnd = end;
     this.source.connect(output);

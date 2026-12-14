@@ -25,7 +25,7 @@ import { holdToSkip } from './sceneSkip';
 import { DRAWN, RISE, wayStep } from '../../../src/game/trialRise';
 import { TRIAL } from '../../../src/game/trialState';
 import { deepstoneSounding, deepstoneSounds } from '../../../src/core/sounds/deepstone';
-import { CRACK, TRIAL_ARENA, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIAL_ARENA, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { STONE } from '../../../src/data/houses/trials';
 import { DEEPSTONE } from '../../../src/data/foes/deepstone';
 import { ENEMIES } from '../../../src/data/enemies';

@@ -26,7 +26,7 @@ import { Vec3, type Mesh, type Node, type UnlitMaterial } from './sceneApi.ts';
 import { SCENE_STOW } from '../../../src/entities/floatPose';
 import { STONE } from '../../../src/data/houses/trials';
 import { G } from '../../../src/state';
-import { CRACK, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { acceptTrials, chamberAwake, trialsOf, wakeChamber, type TrialsQuestApi } from '../../../src/game/trialsQuest';
 import {

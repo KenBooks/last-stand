@@ -6,7 +6,7 @@
 // ownership. Once a page for each hero, so the hunt can be played on from there till the next reload.
 // Bound by the lines marked "PR 1286's reset" in `profile.ts` and `game/trialsQuest.ts`: to remove, unbind those.
 import { saveKey, saveSlot } from './saveSlots';
-import { TRIALS_WAVE } from '../data/trials';
+import { TRIALS_WAVE } from '../data/sunkenTrials';
 import type { Profile } from '../types';
 
 /** PR 1286's preview */

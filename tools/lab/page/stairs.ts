@@ -5,7 +5,7 @@ import { stand, viewAs } from './houses';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
-import { CRACK, CRACK_OUT, STAIR } from '../../../src/data/trials';
+import { CRACK, CRACK_OUT, STAIR } from '../../../src/data/sunkenTrials';
 import { TERRACE } from '../../../src/data/village';
 import { LOFT } from '../../../src/data/houses/home';
 import { enterRoom } from '../../../src/game/rooms';

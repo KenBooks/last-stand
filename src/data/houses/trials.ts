@@ -4,7 +4,7 @@
 // shows the class's trial (game/trialsQuest.ts, ui/screens/trials). Read by data/houses.ts with every other house's
 // file in this folder.
 import type { House } from '../houses';
-import { CHAMBER, CRACK } from '../trials';
+import { CHAMBER, CRACK } from '../sunkenTrials';
 
 declare module '../houses' {
   interface RoomIds { trials: true }

@@ -6,7 +6,7 @@
 // from Hollis and played from its start.
 // Only on that PR's host, or in a dev build with `?pr1130Trials`. Bound by the lines marked "PR 1130" in
 // `profile.ts`: to remove it, unbind those, as with PR 423's (`pr423Gear.ts`).
-import { TRIALS_WAVE } from '../data/trials';
+import { TRIALS_WAVE } from '../data/sunkenTrials';
 import { saveKey } from './saveSlots';
 import type { Profile } from '../types';
 

@@ -26,10 +26,10 @@
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { on } from '../events';
-import { CRACK, CRACK_OUT, RUINS_KEY } from '../data/trials';
+import { CRACK, CRACK_OUT, RUINS_KEY } from '../data/sunkenTrials';
 import { RUINS_WAIT, WAKE_MUSIC, type TrackId } from '../data/music';
 import { inHall, VILLAGE_OBJECTS } from '../data/village';
-import { CHAMBER } from '../data/trials';
+import { CHAMBER } from '../data/sunkenTrials';
 import { liftScene, type Shot } from '../core/renderer';
 import { heldLook } from './shotsHeld';
 import { SceneCamera } from './sceneCamera';

@@ -24,6 +24,8 @@ import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
+import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../../../game/challengeReward';
+import { startHandOver } from '../artifact/handOver';
 import { acceptTrials, ruinsOpen, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
 import { hollisAwaits } from '../../sealedDoorMark';
 import { idOpen } from '../../domCache';
@@ -157,6 +159,8 @@ function go(to: string): void {
   // under the rest, so numbered in node order a card read 1, 5, 6 over 2, 3, 4, and the keys' focus, counted among
   // the buttons as drawn, lit the wrong one: a stable sort puts the numbers, the keys and the buttons in one order)
   replies = n.replies.filter((r) => !r.when || r.when(context!)).sort((a, b) => Number(!!a.chat) - Number(!!b.chat));
+  // (a way out always ends the list, in the row of what can be asked: the × and Esc were the only ones)
+  replies.push({ text: 'Leave', to: null, chat: true, leave: true });
   if (!before) {
     memory.heard.push(to);
     saveProfile(G.profile);

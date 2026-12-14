@@ -4,7 +4,7 @@
 // about the upright, rolled about its shaft, its halo faced to the eye.
 import { Mesh, Node, Vec3, type Quat, type UnlitMaterial } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER } from '../../data/sunkenTrials';
 import { KEY_GLOW, KEY_SIZE, keyMetal, keyParts } from './sunkenKey';
 import { coldGlow, haloPicture } from './stairWake';
 

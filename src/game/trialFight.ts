@@ -14,7 +14,7 @@ import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { emit } from '../events';
 import { STONE } from '../data/houses/trials';
-import { TRIAL_ARENA, TRIALS_WAVE } from '../data/trials';
+import { TRIAL_ARENA, TRIALS_WAVE } from '../data/sunkenTrials';
 import type { RoomId } from '../data/houses';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import { spawnEnemy } from '../entities/spawner';

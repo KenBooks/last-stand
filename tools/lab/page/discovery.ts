@@ -13,12 +13,12 @@ import type { Lab, Report } from './lab';
 import { stand } from './houses';
 import { G } from '../../../src/state';
 import { CLASS_IDS } from '../../../src/data/classes/index';
-import { CRACK } from '../../../src/data/trials';
+import { CRACK } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { leaveRoom } from '../../../src/game/rooms';
 import { holdWake, wakingNow } from '../../../src/game/ruinsWake';
 import { RUINS_WAKE } from '../../../src/world/trials/stairWake';
-import { RUINS_KEY } from '../../../src/data/trials';
+import { RUINS_KEY } from '../../../src/data/sunkenTrials';
 import { sealedDoorSay } from '../../../src/ui/sealedDoorMark';
 import { chamberAwake, trialsOf, wakeChamber, type TrialsQuestApi } from '../../../src/game/trialsQuest';
 import {

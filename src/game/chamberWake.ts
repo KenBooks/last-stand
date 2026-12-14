@@ -30,13 +30,13 @@ import { cueMusic, musicClock, musicReady, type MusicWanted } from '../core/musi
 import { stoneSounds } from '../core/sounds/stone';
 import { burst, debris, smokePuff } from '../fx/particles';
 import { flash, release, type LightSlot } from '../fx/lights';
-import { RIM_CRYSTALS, RIM_ORDER } from '../data/trials';
+import { RIM_CRYSTALS, RIM_ORDER } from '../data/sunkenTrials';
 import type { PoseName, PoseNow } from '../entities/scenePose';
 import { CHAMBER_WAKE, type ChamberLook } from '../world/trials/chamberWake';
 import { SceneClock } from './sceneClock';
 import { SHARD_MIDDLE } from '../world/trials/stone';
 import { guardReach, TUNNEL } from '../world/trials/shape';
-import { CHAMBER } from '../data/trials';
+import { CHAMBER } from '../data/sunkenTrials';
 import { showUi } from './trialRise';
 import { chamberAwake, wakeChamber } from './trialsQuest';
 

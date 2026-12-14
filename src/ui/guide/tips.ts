@@ -20,7 +20,8 @@ import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, priceTag, RESTOCK_EVERY, SHOP_SPOTS, WARES,
 } from '../../data/decor';
 import { INSIGHT_TIP } from './insights';
-import { CHAMBER, RUINS_KEY, TRIALS_QUEST, TRIALS_WAVE } from '../../data/trials';
+import { WAR_TABLE_TIP } from './warTable';
+import { CHAMBER, RUINS_KEY, TRIALS_QUEST, TRIALS_WAVE } from '../../data/sunkenTrials';
 
 export interface Tip { id: string; title: string; html: () => string }
 

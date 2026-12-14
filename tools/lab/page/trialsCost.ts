@@ -16,7 +16,7 @@ import * as quality from '../../../src/core/quality';
 import type { QualityLevel } from '../../../src/data/quality';
 import { acceptTrials, openRuins, trialsOf, wakeChamber } from '../../../src/game/trialsQuest';
 import { insideOf } from '../../../src/data/houses';
-import { CRACK, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { guardReach } from '../../../src/world/trials/shape';
 import { begun, kept, type Seen } from './trialFight';
 import { TexturesMade } from './texturesMade';

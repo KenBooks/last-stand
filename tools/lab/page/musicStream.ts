@@ -14,23 +14,13 @@ import { checkJoins, cleanJoin, type Lateness, type Samples } from '../../music/
 import { Ears } from './musicTap';
 import { FetchLog, hrefOf } from './fetchLog';
 import { forgetMusicBytes } from '../../../src/core/musicBytes';
-import quietBeginnings from '../../../src/audio/music/quiet-beginnings.mp3?url';
-import shadowedDusk from '../../../src/audio/music/shadowed-dusk.mp3?url';
-import sunlitBattle from '../../../src/audio/music/sunlit-battle.mp3?url';
-import cryptMotif from '../../../src/audio/music/crypt-motif.mp3?url';
-import merchantsCozySatchel from '../../../src/audio/music/merchants-cozy-satchel.mp3?url';
+import { WHOLE_TRACKS as WHOLE } from '../../../src/core/music';
 
 export interface MusicStreamOptions {
   tracks: TrackId[];
   /** plant faults the checks must catch */
   canary: boolean;
 }
-
-const WHOLE: Record<TrackId, string> = {
-  'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif,
-  'merchants-cozy-satchel': merchantsCozySatchel,
-};
 
 /** the most a visit may fetch before its first sound, and over `VISIT_S` of it (bytes): what it heard and the two
  *  chunks it fetches ahead, some 14 s of music at 44 kbps (a whole track was 1 to 1.7 MB) */

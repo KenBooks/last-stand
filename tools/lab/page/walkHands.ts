@@ -20,7 +20,7 @@ import { acceptTrials, openRuins, trialsOf } from '../../../src/game/trialsQuest
 import { curlOf, RELAXED_CURL } from './sceneHands';
 import type { Hand } from '../../../src/entities/models/hands';
 import { holdChamberWake } from '../../../src/game/chamberWake';
-import { CRACK, TRIALS_WAVE } from '../../../src/data/trials';
+import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 
 /** Its canaries: the right hand pushed into his thigh, the left shut in a fist. */
 export type WalkHandsCanary = 'thigh' | 'fist';

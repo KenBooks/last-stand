@@ -10,7 +10,7 @@ import type { Lab, Pictured } from './lab';
 import { Box3, Mesh, Raycaster, Vec3, type Geometry } from './sceneApi.ts';
 import { freeCamOn, placeFreeCam, setFreeCam } from '../../../src/dev/freeCam';
 import { holdHour } from '../../../src/game/clock';
-import { stairHole } from '../../../src/data/trials';
+import { stairHole } from '../../../src/data/sunkenTrials';
 import { RUINS_LAID } from '../../../src/world/places/ruins';
 import { STAIR_BED } from '../../../src/world/trials/stair';
 

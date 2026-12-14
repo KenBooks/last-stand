@@ -10,7 +10,7 @@ import { AdditiveBlending, Color, Mesh, Node, UnlitMaterial } from '../../engine
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES } from '../../data/houses';
 import { DEEP } from '../../data/houses/trialsDeep';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER } from '../../data/sunkenTrials';
 import { runeCircle } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { particles, col } from '../../fx/particles';

@@ -271,7 +271,7 @@ function leaveTheVillageBehind(): void {
   clearFloaters();
 }
 
-const enterWarm = whenWarm(['rooms'], (id: RoomId): void => {
+const enterWarm = whenWarm<[RoomId, string?]>(['rooms'], (id, owner = ''): void => {
   pendingJoin = null;
   withFolk(id, () => {
     if (owner && (id !== 'records' || !invitations.has(owner) || roomHere() || G.mode !== 'menu')) return;
@@ -280,15 +280,34 @@ const enterWarm = whenWarm(['rooms'], (id: RoomId): void => {
   });
 }, (id: RoomId) => `Opening ${HOUSES[id].name}`);
 
+/** where a party stands at the war table, slot by slot, either side of its middle (m apart) */
+const AT_TABLE_APART = 0.9;
+
+/** The hero back at the Homestead's war table, his partners beside him by slot: a battle begun there and left
+ *  (main.ts `enterMenu`; #995, from play: "place war table at house -- Homestead"). */
+export const backToWarTable = whenWarm(['rooms'], (slot: number): void => {
+  withFolk('records', () => {
+    if (G.mode !== 'menu') return;
+    goIntoRoom('records');
+    const o = HOUSE_OBJECTS.find((x) => x.id === 'warTable');
+    if (roomHere() !== 'records' || !o?.stand) return;
+    const facing = Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]);
+    const aside = G.players.length > 1 ? (slot - (G.players.length - 1) / 2) * AT_TABLE_APART : 0;
+    const at = { x: o.stand[0] + Math.cos(facing) * aside, z: o.stand[1] - Math.sin(facing) * aside };
+    resolveWorld(at, HERO_RADIUS);
+    placeHero({ ...at, facing });
+  });
+}, () => `Opening ${HOUSES.records.name}`);
+
 /** The hero into house `id`'s room (its programs warmed first, under the loading bar if they aren't yet); a way in
  *  still shut (`lockRoom`) says so over him, and nothing opens. */
-export function enterRoom(id: RoomId): void {
+export function enterRoom(id: RoomId, owner = ''): void {
   const shut = locks[id]?.();
   if (shut) {
     if (shut !== LOCK_HANDLED) floatText(G.player.pos.x, 2.6, G.player.pos.z, shut, 'info', '#e8c27a');
     return;
   }
-  enterWarm(id);
+  enterWarm(id, owner);
 }
 
 const enterJoined = whenWarm(['rooms'], (id: RoomId, slot: number, still: () => boolean): void => {
@@ -341,6 +360,7 @@ export function leaveRoom(quiet = false, giveBackZoom = !quiet): void {
   // (a room reached from another goes back into it by its way out, as its owner has it: never out to the village)
   const back = HOUSES[id].from ? backs[id] : undefined;
   if (back && !quiet) { back(); return; }
+  visitHome('');
   G.arena.showRoom(null);
   emit('roomLeft', id, quiet);
   showFoes(true);

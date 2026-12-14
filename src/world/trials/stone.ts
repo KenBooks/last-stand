@@ -10,7 +10,7 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { STONE } from '../../data/houses/trials';
-import { CHAMBER } from '../../data/trials';
+import { CHAMBER } from '../../data/sunkenTrials';
 import { canvasOf, ctx2d, granite, pbrMaterialMaps, runeCircle, textureFromCanvas, veins } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { mulberry, rand, TAU } from '../../util';

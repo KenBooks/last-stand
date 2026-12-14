@@ -11,7 +11,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { STONE } from '../../data/houses/trials';
 import type { KeptOff } from './flags';
-import { TRIAL_ARENA } from '../../data/trials';
+import { TRIAL_ARENA } from '../../data/sunkenTrials';
 import { mulberry, TAU } from '../../util';
 import { additive } from '../../core/materials';
 import { weatheredBoulder } from './boulders';

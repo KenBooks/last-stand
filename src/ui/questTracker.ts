@@ -15,7 +15,7 @@ import { refreshParchments } from '../world/parchments';
 import { refreshCirclet } from '../world/trophies/circlet';
 import { visitedHome } from '../game/home';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
-import { TRIALS_QUEST } from '../data/trials';
+import { TRIALS_QUEST } from '../data/sunkenTrials';
 import { ruinsOpen, trialsFound, trialsOf, trialsStarted } from '../game/trialsQuest';
 import { G } from '../state';
 import { initQuestPanel } from './questPanel';
@@ -47,7 +47,7 @@ function shows(): Shows {
 
 function render(): void {
   refreshParchments(parchmentShown);
-  refreshCirclet(questDone());
+  refreshCirclet(visitedHome()?.circlet ?? questDone());
   showing = shows();
   if (!showing) { setShown(false); return; }
   setShown(true);
@@ -121,7 +121,7 @@ export function initQuestTracker(): void {
  *  column, hud.ts `updateVillageMinimap`) */
 export function updateQuestTracker(_visible: boolean): void {
   refreshParchments(parchmentShown);
-  refreshCirclet(questDone());
+  refreshCirclet(visitedHome()?.circlet ?? questDone());
   if (shows() === showing && wanted() === shown) return;
   render();
 }

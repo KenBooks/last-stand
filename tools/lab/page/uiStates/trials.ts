@@ -26,7 +26,7 @@ async function open(lab: Lab): Promise<void> {
 }
 
 const STATE: Steps = {
-  order: 249,
+  order: 259,
   open,
   close: () => closeTrials(),
   check: (canary, lab) => screenShown('trials', TRIALS_CARD, canary, lab),

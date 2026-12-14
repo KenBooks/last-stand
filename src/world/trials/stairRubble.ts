@@ -11,7 +11,7 @@
 // `lab ruinswake` holds every piece out of the stair and resting by the end, its flight over the walls, its turns
 // under the stone's cap and its steps smooth.
 import { boundsOf, Box3, Euler, Quat, Vec3, type Mesh, type Node } from '../../engine/api/index.ts';
-import { STAIR } from '../../data/trials';
+import { STAIR } from '../../data/sunkenTrials';
 import { mulberry } from '../../util';
 import { gapUnder, settleOnto, solidsIn } from './settle';
 

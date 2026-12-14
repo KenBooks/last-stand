@@ -13,7 +13,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { type RoomId } from '../../data/houses';
 import { STONE } from '../../data/houses/trials';
-import { CHAMBER, RIM_CRYSTALS, RIM_ORDER } from '../../data/trials';
+import { CHAMBER, RIM_CRYSTALS, RIM_ORDER } from '../../data/sunkenTrials';
 import { granite, limestone, pbrMaterialMaps } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { particles, col } from '../../fx/particles';
@@ -734,6 +734,5 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     // (the cavern is never half shown, and joins no house's scene: its rock is cut away or drawn, nothing a ghost)
     ghostNow: () => [],
     showSide() {},
-    ghostSide() {},
   };
 }

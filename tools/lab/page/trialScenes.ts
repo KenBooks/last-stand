@@ -18,7 +18,7 @@ import { drawnCanvas } from './pixels';
 import { frameRect } from '../../../src/core/renderer';
 import { Vec3 } from '../../../src/engine/api';
 import { libraryHearths, scholarTalk } from '../../../src/world/houses/library';
-import { TRIALS_WAVE } from '../../../src/data/trials';
+import { TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { intoRoomNow, leaveRoom } from '../../../src/game/rooms';
 import { acceptTrials, trialsOf } from '../../../src/game/trialsQuest';

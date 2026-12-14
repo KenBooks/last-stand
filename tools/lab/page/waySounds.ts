@@ -169,7 +169,7 @@ const db = (level: number): number => 20 * Math.log10(Math.max(level, 1e-9));
 
 /** Each one's peak at the effects' master against the cave music's at the music's (dB). */
 function loudnessLines(lines: string[], problems: string[]): void {
-  const music = musicShown().find((track) => track.id === CAVE.chamber)?.buffer;
+  const music = musicShown().find((track) => track.id === CAVE.chamber)?.pieces.keys().next().value;
   const effects = effectsOutput()?.gain.value ?? 0;
   const musicGain = (musicOutput() as GainNode | null)?.gain.value ?? 0;
   if (!music) {

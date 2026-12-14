@@ -9,7 +9,7 @@
 // are the stair's own (`stair.ts`), laid against this wall's cells.
 import { Mesh, type Geometry, type Material } from '../../engine/api/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
-import { STAIR } from '../../data/trials';
+import { STAIR } from '../../data/sunkenTrials';
 import { mulberry } from '../../util';
 import {
   boxSides, laidStone, MASONRY_CANARY, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall,

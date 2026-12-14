@@ -36,7 +36,7 @@ import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
 import { statusRowAhead, updateStatusRow } from './statusRow';
 import { showTarget } from './targetFrame';
-import { TRIAL } from '../game/trialState';
+import { TRIAL as guardianTrial } from '../game/trialState';
 import { drawWaveBadge } from './waveBadge';
 import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
@@ -625,9 +625,9 @@ export function updateHud(): void {
   // (the Trial is fought outside a run, from the village: its boss's bar shown at the top as a run's is, from play:
   // "only the small bar over the head"; hidden again as it ends)
   if (!r) {
-    if (TRIAL.on) updateTarget();
+    if (guardianTrial.on) updateTarget();
     else if (trialFramed) showTarget(null, false);
-    trialFramed = TRIAL.on;
+    trialFramed = guardianTrial.on;
     return;
   }
   // objectives

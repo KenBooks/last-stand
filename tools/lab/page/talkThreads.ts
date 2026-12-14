@@ -17,13 +17,16 @@ import { closeTalk, openTalk, talkNode, talkOffered, talkOpen } from '../../../s
 import { questDone, questOf, questStarted } from '../../../src/game/hollisQuest';
 import { trialsOf, trialsStarted, type TrialsQuestApi } from '../../../src/game/trialsQuest';
 import { discover, forgetDiscovered } from '../../../src/game/discovered';
+import { saySealed, hollisAwaits } from '../../../src/ui/sealedDoorMark';
+import { challengeRewardDone } from '../../../src/game/challengeReward';
+import { trialKey } from '../../../src/data/trials';
 import { closeArtifact } from '../../../src/ui/screens/artifact/artifact';
 
 /** What `lab talkthreads` is asked. */
 export interface TalkThreadsOptions { canary: boolean }
 
 /** the nodes his talk opens on, and Something else's: none of them needs a way back */
-const HUBS = new Set(['none', 'quest', 'questHand', 'questDone', 'hub']);
+const HUBS = new Set(['none', 'quest', 'questHand', 'questDone', 'challengeHand', 'door', 'hub']);
 /** the most replies a walk clicks in a row before it calls the thread endless */
 const DEEPEST = 12;
 
@@ -34,6 +37,8 @@ interface QuestState {
   pages: 'none' | 'some' | 'all' | 'done';
   trials: 'dormant' | 'key' | 'open' | 'found';
   ruinsSeen: boolean;
+  doorTried?: boolean;
+  medallion?: boolean;
 }
 const STATES: QuestState[] = [
   { name: 'nothing yet', wave: 0, pages: 'none', trials: 'dormant', ruinsSeen: false },
@@ -42,6 +47,8 @@ const STATES: QuestState[] = [
   { name: 'every page found', wave: 12, pages: 'all', trials: 'dormant', ruinsSeen: false },
   { name: 'the Trials offered', wave: 15, pages: 'done', trials: 'dormant', ruinsSeen: false },
   { name: 'the Trials offered, the ruins seen', wave: 15, pages: 'done', trials: 'dormant', ruinsSeen: true },
+  { name: 'the sealed door tried', wave: 15, pages: 'done', trials: 'dormant', ruinsSeen: false, doorTried: true },
+  { name: 'the medallion earned', wave: 15, pages: 'done', trials: 'open', ruinsSeen: true, medallion: true },
   { name: 'the key taken', wave: 15, pages: 'done', trials: 'key', ruinsSeen: false },
   { name: 'the chamber found', wave: 15, pages: 'done', trials: 'found', ruinsSeen: true },
 ];
@@ -60,6 +67,7 @@ const DONE_BY: Record<string, () => boolean> = {
   quest: questStarted,
   trials: () => trialsStarted() && talkNode() === 'keyGiven',
   reward: questDone,
+  challengeReward: challengeRewardDone,
 };
 
 /** A reply as a card offered it, with the clicks from his first node that reach its card. */
@@ -77,6 +85,11 @@ function trialsApi(): TrialsQuestApi {
 /** The hero's quests set as `state` has them. */
 function setState(state: QuestState): void {
   G.profile.records.bestWave = state.wave;
+  G.profile.questChallenges = undefined;
+  G.profile.records.trials = state.medallion
+    ? { [trialKey('timed', 'crypt')]: [{ t: 60, at: 1, with: [], reached: 10, kills: 10 }] } : {};
+  hollisAwaits(true);
+  if (state.doorTried) saySealed('hollis');
   const hunt = questOf();
   const ids = PARCHMENTS.map((spot) => spot.id);
   hunt.started = state.pages !== 'none';
@@ -220,6 +233,7 @@ function neverOffered(offered: Set<TalkReply>): string[] {
 /** What a profile keeps of his talk and the quests, put back as the walk ends. */
 function keptProfile(): () => void {
   const profile = G.profile as unknown as Record<string, unknown>;
+  const boards = G.profile.records.trials, medallion = G.profile.questChallenges;
   const kept = JSON.stringify({
     talk: profile.talk, hunt: profile.questHollis, trials: profile.questTrials, wave: G.profile.records.bestWave,
   });
@@ -227,6 +241,9 @@ function keptProfile(): () => void {
     const back = JSON.parse(kept) as { talk: unknown; hunt: unknown; trials: unknown; wave: number };
     Object.assign(profile, { talk: back.talk, questHollis: back.hunt, questTrials: back.trials });
     G.profile.records.bestWave = back.wave;
+    G.profile.records.trials = boards;
+    G.profile.questChallenges = medallion;
+    hollisAwaits(true);
     forgetDiscovered();
   };
 }

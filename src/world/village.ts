@@ -71,7 +71,7 @@ import { FENCE, STANDS_FREE, Wall } from './wall';
 import { buildPlaces } from './places';
 import { buildVillageParchments } from './parchments';
 import { PARCHMENTS } from '../data/quests/hollis';
-import { alongPath, BACK_PATHS, CRACK, RUINS_BARE, STAIR, stairHole } from '../data/trials';
+import { alongPath, BACK_PATHS, CRACK, RUINS_BARE, STAIR, stairHole } from '../data/sunkenTrials';
 import { groundDisk } from './groundDisk';
 import { buildDoor, doorSign } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
@@ -784,7 +784,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   // A slope through the worn tread centres, flat from the last step to the portal.
   levels.paint(...stairHole(), (_x, z) =>
     -STAIR.rise * Math.min(STAIR.steps, Math.max(0, (CRACK.z - z) / STAIR.tread + 0.5)), true);
-  const M = makeMats();
+  const pools = new LanternPools();
+  const M = makeMats(pools);
   const lights: PointLight[] = [];
 
   const sky = buildDaySky();
@@ -1093,8 +1094,8 @@ const lerpRGB = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a
 
 /** The ground: a meadow's sward out past the fog (bare earth where the mask has no grass), the cobbled square round the
  *  fountain, its edge wandering, and the cobbled roads winding from it. */
-function buildGround(scene: Node, M: Mats, mask: MaskUniforms): void {
-  const earth = meadowGround(new LitMaterial({ ...pbrMaterialMaps(soil(), 90, 1.1), color: 0xe0c8a4 }), mask);
+function buildGround(scene: Node, M: Mats, mask: MaskUniforms, pools: LanternPools): void {
+  const earth = meadowGround(new LitMaterial({ ...pbrMaterialMaps(soil(), 90, 1.1), color: 0xe0c8a4 }), mask, pools);
   // (cut where the ruins' sunken stair goes down: world/places/ruins.ts builds it in the hole)
   const ground = new Mesh(groundDisk(220, 96, [stairHole()]), earth);
   ground.receiveShadow = true;

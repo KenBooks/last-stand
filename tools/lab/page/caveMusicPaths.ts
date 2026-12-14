@@ -13,7 +13,7 @@
 import type { Lab, Report } from './lab';
 import { realWait } from './lab';
 import { G } from '../../../src/state';
-import { CRACK } from '../../../src/data/trials';
+import { CRACK } from '../../../src/data/sunkenTrials';
 import { CAVE, RUINS_WAIT, type TrackId } from '../../../src/data/music';
 import { musicShown } from '../../../src/core/music';
 import { CAVE_FADE } from '../../../src/game/caveMusic';
@@ -74,7 +74,7 @@ async function atStair(lab: Lab): Promise<void> {
 /** A track decoded, waited for on the browser's time (false: it never was). */
 async function decoded(id: TrackId): Promise<boolean> {
   const asked = window.__labClock.realNow();
-  while (!musicShown().find((track) => track.id === id)?.buffer) {
+  while (!musicShown().find((track) => track.id === id)?.decoded) {
     if (window.__labClock.realNow() - asked > DECODE_MOST) return false;
     await realWait(DECODE_POLL);
   }

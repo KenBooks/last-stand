@@ -1,153 +1,105 @@
-// The Trials (from Kenneth's design, .tmp/trials-plan.md): pure data, no behaviour. Old broken ruins stand in the
-// ground behind the hall of heroes, from the first visit, a broad stair sunk among them going down into the hill;
-// once a hero has reached wave 15 on a battleground, Brother Hollis asks him to find what lies under them
-// (game/trialsQuest.ts), and only then is the fallen stone choking the stair cleared, into the stone chamber: a great
-// cavern under the village, an island over a deep drop with a magic stone at its middle (world/houses/trials.ts).
-// Using the stone shows the trial of the class played, and its Begin wakes the guardians (part 2, game/trialFight.ts).
-// x is east, z south, as data/village.ts has it; this file imports nothing, so the village's places and its houses
-// both read it without a loop.
+// The war table's timed modes (#995, steered toward #981's challenges, its "Survival Challenge" first: "survive for as
+// long as possible against continuously spawning enemies... Track record times on a leaderboard"): what each is, how
+// it runs and how its records are kept. Survival: foes never stop coming and grow stronger with the clock, its record
+// the longest stand. Gauntlet: the battleground's first waves back to back, bosses and all, its record the fastest
+// clear. Both are training runs (game/run.ts, `TrainingOpts.trial`): no loot or score, the shades' blows always land,
+// no cheats; a party plays them together, every hero on the clock. game/trials.ts runs them, ui/warTable.ts offers them.
+import type { BiomeId } from './biomes';
+import { isChallenge, type ChallengeId } from './challenges';
 
-/** The ruins behind the hall (the middle of the ground they stand on, x and z: between its back wall and the palisade,
- *  reached round either side of the hall), and the way down among them, the sunken stair (`CRACK`, its old name
- *  kept: the crack in a boulder it was, from Kenneth, "redo it, make entry wider"): the middle of its top step's edge
- *  (x, z on the ground, on the hall's middle line, clear of its back wall) and the way it opens (rad about y: 0
- *  faces +z), toward the hall, its steps going down away from it, into the hill under the palisade. */
-export const RUINS = { x: -1.5, z: -39.5 };
-export const CRACK = { x: -1.5, z: -37.6, facing: 0 };
-/** how far out of the stair's top a hero stands to use it, and comes out of the cave (m) */
-export const CRACK_OUT = 1.3;
-/** The sunken stair: the half width of its steps (m: 3.6 m wide, from Kenneth, "make entry wider"), how thick its
- *  walls are, how many steps, each one's rise and tread, and the landing at its foot before the door into the hill. */
-export const STAIR = { half: 1.8, wall: 0.5, steps: 13, rise: 0.24, tread: 0.36, landing: 1.3 } as const;
-/** The ground cut out for the stair (x0, z0, x1, z1: the village's ground has a hole there, world/groundDisk.ts). */
-export function stairHole(): [number, number, number, number] {
-  // (cut a little inside the walls' outer faces, so the ground meets their tops with no seam of the sky between)
-  const run = STAIR.steps * STAIR.tread + STAIR.landing + STAIR.wall - 0.12, side = STAIR.half + STAIR.wall - 0.12;
-  return [CRACK.x - side, CRACK.z - run, CRACK.x + side, CRACK.z];
+/** A timed mode's id. */
+export type TrialId = 'survival' | 'gauntlet';
+export const TRIAL_IDS: readonly TrialId[] = ['survival', 'gauntlet'];
+
+export interface TrialDef {
+  name: string;
+  /** a line on its tile */
+  line: string;
+  /** what the record is, said on the board's heading */
+  board: string;
+  /** how it goes, a line each, shown on the card */
+  how: readonly string[];
+  /** Begin's words */
+  begin: string;
 }
-/** The ground behind the hall the ruins take (x0, z0, x1, z1), and the ways round either side of it: no tree grows
- *  there and nothing stands across them (`builtAt`, world/villagePlan.ts). From Kenneth: "make sure accessible from
- *  both sides". */
-export const BACK_GROUND = { x0: -14.5, z0: -48, x1: 12.5, z1: -33.5 } as const;
-export const BACK_WAYS = { west: [-13, -9.4], east: [6.4, 11.5], z0: -37, z1: -24 } as const;
-/** The old paths round either side of the hall to the stair (x, z corners, from the grass beside the terrace to the
- *  court before the stair): flagstones laid along them (world/places/ruins.ts), the grass trodden over them. */
-export const BACK_PATHS: readonly (readonly (readonly [number, number])[])[] = [
-  [[-12.8, -24], [-10.9, -28], [-10.7, -34], [-9.2, -36.1], [-6.4, -36.5]],
-  [[9.8, -24], [8.3, -28], [8.1, -34], [6.6, -36.1], [3.4, -36.5]],
-];
-/** The ground the ruins leave bare or thin (x0, z0, x1, z1, the share of its grass left): the paved court before the
- *  stair, and the ruins' ground, trodden. */
-export const RUINS_BARE: readonly (readonly [number, number, number, number, number])[] = [
-  [-6.6, -37.9, 3.6, -34.1, 0.12], [-13, -45.5, 11, -37.9, 0.6],
-];
-/** Points every `step` m along `line` (its corners joined straight), its first corner the first. */
-export function alongPath(line: readonly (readonly [number, number])[], step: number): [number, number][] {
-  const points: [number, number][] = [];
-  let carried = 0;
-  for (let i = 1; i < line.length; i++) {
-    const [ax, az] = line[i - 1], [bx, bz] = line[i], long = Math.hypot(bx - ax, bz - az);
-    for (let d = carried; d < long; d += step) points.push([ax + ((bx - ax) * d) / long, az + ((bz - az) * d) / long]);
-    carried = (((carried - long) % step) + step) % step;
+
+export const TRIALS: Record<TrialId, TrialDef> = {
+  survival: {
+    name: 'Survival',
+    line: 'Hold out as long as you can',
+    board: 'Longest stands',
+    how: [
+      'Foes never stop coming, and grow stronger every 40 seconds.',
+      'No bosses, no rests between waves.',
+      'A fallen partner can be raised. When nobody stands, the clock stops.',
+    ],
+    begin: 'Begin Survival',
+  },
+  gauntlet: {
+    name: 'Gauntlet',
+    line: 'Ten waves against the clock',
+    board: 'Fastest clears',
+    how: [
+      'Fight waves 1–10, including bosses.',
+      'The clock pauses between waves.',
+      'Clear wave 10 to set a time. A wipe ends the run.',
+    ],
+    begin: 'Begin the Gauntlet',
+  },
+};
+
+/** How the modes run: survival's level climbs every `every` s; the gauntlet's waves, and the rest before each next. */
+export const TRIAL = { survival: { every: 40 }, gauntlet: { waves: 10 }, between: 2, kept: 5 } as const;
+
+/** A time on a mode's board: how long (s), when it was set (ms since the epoch), who fought beside him (their names),
+ *  the wave or level reached and the foes slain. */
+export interface TrialRecord { t: number; at: number; with: string[]; reached: number; kills: number }
+/** A board: a timed mode's, or a challenge's (data/challenges.ts), each kept apart on every battleground. */
+export type BoardId = TrialId | ChallengeId;
+/** Whether `id` names a board. */
+export const isBoard = (id: unknown): id is BoardId => TRIAL_IDS.includes(id as TrialId) || isChallenge(id);
+
+/** A hero's times, by board and battleground (`survival:forest`, `giants:crypt`). */
+export type TrialRecords = Record<string, TrialRecord[]>;
+
+/** The key a board's times on a battleground are kept under. */
+export const trialKey = (mode: BoardId, biome: BiomeId): string => `${mode}:${biome}`;
+
+/** Whether time `a` beats time `b` on board `mode`: survival's longer, the gauntlet's and every challenge's shorter. */
+export const beats = (mode: BoardId, a: number, b: number): boolean => (mode === 'survival' ? a > b : a < b);
+
+/** `m`'s times as a profile holds them, cleaned (anything else dropped): each mode's best `TRIAL.kept`, best first. */
+export function readTrialRecords(m: unknown): TrialRecords {
+  const out: TrialRecords = {};
+  if (!m || typeof m !== 'object') return out;
+  for (const [key, list] of Object.entries(m as Record<string, unknown>)) {
+    const mode = key.split(':')[0];
+    if (!isBoard(mode) || !/^[a-z]+:[a-z]+$/.test(key) || !Array.isArray(list)) continue;
+    const kept = list.flatMap((x): TrialRecord[] => {
+      const r = x as Partial<TrialRecord>;
+      if (typeof r?.t !== 'number' || !Number.isFinite(r.t) || r.t <= 0) return [];
+      return [{
+        t: r.t, at: typeof r.at === 'number' ? r.at : 0,
+        with: Array.isArray(r.with) ? r.with.filter((n): n is string => typeof n === 'string').slice(0, 3).map((n) => n.slice(0, 24)) : [],
+        reached: typeof r.reached === 'number' ? r.reached : 0, kills: typeof r.kills === 'number' ? r.kills : 0,
+      }];
+    });
+    out[key] = bestFirst(mode, kept).slice(0, TRIAL.kept);
   }
-  return points;
+  return out;
 }
 
-/** The wave a hero must have reached on a battleground (the crypt or the Thornwood) before Hollis asks. */
-export const TRIALS_WAVE = 15;
+/** `list` sorted best first for mode `mode` (a copy). */
+export const bestFirst = <T extends { t: number }>(mode: BoardId, list: readonly T[]): T[] =>
+  [...list].sort((a, b) => (beats(mode, a.t, b.t) ? -1 : beats(mode, b.t, a.t) ? 1 : 0));
 
-/** Hollis's quest, as the tracker and his talk name it. */
-export const TRIALS_QUEST = {
-  id: 'trials-under-ruins',
-  title: 'What Lies Beneath',
-  giver: 'Brother Hollis',
-  blurb: 'Something sleeps under the old ruins behind the hall of heroes. Find a way down and see it.',
-  /** the first step, while the sealed door is still to be opened by the key Hollis gives (round 20) */
-  unlock: 'Unlock the Sunken Door with the Sunken Key',
-  unlockHint: 'The door at the foot of the sunken stair, in the ruins behind the hall of heroes',
-  /** the step, while it's to do and once it's done */
-  step: 'Descend the sunken stair in the ruins behind the hall of heroes',
-  stepDone: 'You found the Stone Chamber',
-  /** what's next once the chamber is found: the trial's fight */
-  next: 'Touch the stone in the chamber and outlast its guardians',
-} as const;
+/** `s` seconds as a clock reads them: 4:56, 1:02:10. */
+export function trialClock(s: number): string {
+  const t = Math.max(0, Math.floor(s));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
+}
 
-/** The key Hollis gives with his quest (round 20, Kenneth: "when you go to Hollis and you use the key, small cutscene
- *  of the ruins starting to form"): its name, what it says, and what the sealed door says to a hero who has it. Kept
- *  once the door is open, a keepsake: the door stays open for that hero for good, so nothing is left to spend it on, and
- *  a key turned once and kept is the story's (the guide names it). */
-export const RUINS_KEY = {
-  name: 'Sunken Key',
-  line: 'An old key of dark bronze, cold in the hand. Its bit is cut in the shape of a rune that glows when it nears the sunken door.',
-  /** the door's prompt to a hero with the key (held, as a door's is) */
-  verb: 'Unlock with Sunken Key',
-  /** the door's prompt to a hero without it */
-  tryIt: 'Try',
-  door: 'Sunken Door',
-  /** the stair's name while the ruins show awake (discovered with another hero) and this hero's way is still shut */
-  way: 'The way down',
-  /** its say's title then: the door looks open, so it never says the door is sealed (round 25) */
-  sealedToYou: 'sealed to you',
-  /** the door's line to a hero without it (the quest not begun) */
-  sealed: 'The Sunken Door is sealed. Speak to Brother Hollis in the library',
-  /** the door's say to a hero who has reached the wave and not taken the quest up (ui/sealedDoorMark.ts) */
-  askHollis: 'Speak to Brother Hollis in the library',
-  /** the door's say to a hero who hasn't reached the wave yet */
-  notYet: (wave: number): string => `First beat wave ${wave} on a battleground`,
-} as const;
-
-/** Floor crystal clusters in build order, and the order in which their lights catch from the camera's side. */
-export const RIM_CRYSTALS = [-1.62, -0.92, 1.4, 2.45] as const;
-export const RIM_ORDER = [2, 3, 0, 1] as const;
-
-/** The stone chamber: its name, the light of its stone and what its stone says when used. */
-export const CHAMBER = {
-  name: 'The Stone Chamber',
-  stoneName: 'Waking Stone',
-  stoneVerb: 'Touch the stone',
-  /** the line the stair says while the quest hasn't begun (its door sealed and fallen stone at its foot till then) */
-  locked: RUINS_KEY.sealed,
-  /** the stone's veins of light (hex) and how fast their glow comes and goes (cycles a second: under 1.5) */
-  vein: 0x6fd8ff,
-  core: 0x9fffe8,
-  pulse: 0.22,
-} as const;
-
-/** Each class's trial as the stone shows it (part 3 names the skill it earns; for now its name and what waits). */
-export interface TrialOf { title: string; guardian: string; says: string }
-export const TRIALS: Record<string, TrialOf> = {
-  mage: {
-    title: 'The Trial of the Kindled Mind',
-    guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'Pull enemies into a black hole and swallow the closest ones.',
-  },
-  ranger: {
-    title: 'The Trial of the Patient Eye',
-    guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'Leap above the fight and fire arrows that seek enemy heads.',
-  },
-  warrior: {
-    title: 'The Trial of the Unbroken Line',
-    guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'Become a giant whose footsteps knock enemies back.',
-  },
-};
-/** a class with no trial of its own written yet */
-export const TRIAL_ANY: TrialOf = {
-  title: 'The Trial of the Stone',
-  guardian: 'the Deepstone Guardian and its sentinels',
-  says: 'The stone waits. Whoever outlasts its guardians earns a power of their own.',
-};
-
-/** Where the Trial is fought on the Guardian's Deep's island (data/houses/trialsDeep.ts), as angles round the Waking
- * Stone (rad: 0 toward the way in, +z) and reaches from it (m): the broken columns (the beam's cover), the sentinels'
- * plinths, and where the Deepstone Guardian comes in, behind the stone from the way in (world/trials/ruins.ts,
- * game/trialFight.ts). */
-export const TRIAL_ARENA = {
-  columns: [0.7, -0.7, 1.75, -1.75, 2.65, -2.65],
-  columnReach: 11,
-  sentinels: [1.2, -1.2, 2.2, -2.2],
-  sentinelReach: 15.5,
-  deepstone: Math.PI,
-  deepstoneReach: 15,
-} as const;
+/** Boards rank to the tenth. Show what separated two finishes in the same second. */
+export const recordClock = (s: number): string => `${trialClock(s)}.${Math.round(s * 10) % 10}`;

@@ -22,6 +22,8 @@ const QUALITY = 5;
 const RATE = 44100;
 /** how far off its loop's end the canary puts the seam (s) */
 const CANARY_OFF = 0.037;
+/** how late the canary reads every other chunk (frames) */
+const CANARY_LATE = 37;
 /** how far the onsets' canary shifts the piece (s), and how far round `--near` onsets are looked for by default */
 const ONSET_SHIFT = 0.25;
 const ONSET_WITHIN = 1.0;
@@ -334,6 +336,8 @@ export function main(args: string[]): void {
   else if (line.command === 'make') {
     const [wav, mp3] = pathsOf(line, 2);
     make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
+  } else if (line.command === 'joins') {
+    joinsCheck(pathsOf(line, 1)[0], line.options.canary === true);
   } else if (line.command === 'onsets') {
     showOnsets(pathsOf(line, 1)[0], seconds(line, 'near'), seconds(line, 'within', ONSET_WITHIN),
       line.options.canary === true);

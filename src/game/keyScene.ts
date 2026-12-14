@@ -10,7 +10,7 @@ import { HOLLIS_LINES, hollisMouth } from './hollisVoice';
 import { hollisScore, readyHollis } from '../core/hollisScore';
 import { on } from '../events';
 import { HOUSE_OBJECTS, sceneBounds } from '../data/houses';
-import { CHAMBER } from '../data/trials';
+import { CHAMBER } from '../data/sunkenTrials';
 import { heldLook } from './shotsHeld';
 import { SceneCamera } from './sceneCamera';
 import { skipHeld, skipShown } from './sceneSkip';

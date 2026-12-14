@@ -12,7 +12,9 @@ import { stand, useByE } from './houses';
 import { G } from '../../../src/state';
 import { villageObject } from '../../../src/game/village';
 import { STONE } from '../../../src/data/houses/trials';
-import { faceCamera, settleCamera } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
+import { putAway } from '../../../src/perf/consent';
+import { faceCamera, lookBy, settleCamera, viewPitch } from '../../../src/core/renderer';
 import { trialsOpen } from '../../../src/ui/screens/trials/trials';
 
 /** the frames the stone's light is read over: 6 s at the lab's 60, more than one whole pulse of 0.22 a second */
@@ -103,6 +105,8 @@ function stoneGroup(): Node {
 async function lightSeries(lab: Lab): Promise<{ stone: number[]; veins: number[]; round: number[] }> {
   const box = stoneBox();
   if (!box) throw new Error('lab: trials: the stone is behind the camera');
+  if (box.top < 0 || box.top + box.height > innerHeight || box.left < 0 || box.left + box.width > innerWidth)
+    throw new Error('lab: trials: the stone is outside the camera frame');
   const stone: number[] = [];
   const veins: number[] = [];
   const round: number[] = [];
@@ -199,7 +203,12 @@ export async function stoneChecked(lab: Lab, moments: Pictured[], canary: boolea
   const facing = Math.atan2(-SIDE_STAND, -SIDE_STAND);
   await stand(lab, [STONE.x + SIDE_STAND, STONE.z + SIDE_STAND], facing);
   // (the camera brought round behind him: left as the last stand had it, the stone stood at the frame's corner)
+  // The stone floats above eye level. At the walking pitch the sample can land
+  // on the loading report instead of the veins, with the rock above the frame.
+  putAway();
+  const pitch = viewPitch();
   faceCamera(facing);
+  lookBy(0, (-0.16 - pitch) / CAMERA.lookSpeed);
   settleCamera(G.player.pos);
   await lab.step(30);
   const cost = await frameCost(lab);
@@ -222,6 +231,7 @@ export async function stoneChecked(lab: Lab, moments: Pictured[], canary: boolea
       group.visible = true;
     }
   }
+  lookBy(0, (pitch - viewPitch()) / CAMERA.lookSpeed);
   const card = await cardProblems(lab, moments, canary);
   lines.push(...card.lines);
   problems.push(...card.problems);

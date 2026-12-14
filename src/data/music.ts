@@ -30,7 +30,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // (looped from 9.5 s back from where the music comes back to sound so, 67.9 s on; its ending cut)
   'sunlit-battle': { loop: [11.959229, 79.839864] },
   // (nothing in it comes back: looped whole, from its last downbeat before its fade to its first)
-  'crypt-motif': { loop: [2.7119, 106.6937] },
+  'crypt-motif': { loop: [2.711882, 106.693741] },
   // (The Shaft of Light: its harmony comes back 57.5 s on from 52 s; the piece's end cut)
   'cave-shaft-of-light': { loop: [54.504, 112.0169] },
   // (Iron Crown Siege: the opening plays once, then 96 beats loop. Keep six decimals to align the samples.)
@@ -54,6 +54,19 @@ export const WAKE_MUSIC = { ruins: 'ruins-awakening', chamber: 'chamber-awakenin
 /** The ruins' waiting music (round 24): by the open ruins in the village, from the end of their waking till he goes
  *  down (game/ruinsWake.ts). Named `ruins-`, so fetched as needed and kept, as the cutscenes' are. */
 export const RUINS_WAIT: TrackId = 'ruins-waiting';
+
+/** A track's chunks, as `npm run music -- make` lays them out (`src/audio/music/<id>/chunks.json`, the chunks beside
+ *  it): Opus in WebM at `rate`, each holding its span of the track and `pad` frames of the music either side, which
+ *  the player crossfades `fade` frames of at each join, centred on it. */
+export interface ChunkManifest {
+  rate: number;
+  pad: number;
+  fade: number;
+  /** the loop's first frame and the frame past its last, each a join (`TRACKS`' loop, lined up to the sample) */
+  loop: [number, number];
+  /** each chunk's span [from, to) in the track's frames, in playing order: the intro's, then the loop's */
+  chunks: [number, number][];
+}
 
 /** how the music fades where it plays (s): in from silence, and out to it */
 export interface Fade {

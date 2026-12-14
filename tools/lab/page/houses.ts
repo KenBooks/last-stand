@@ -52,11 +52,9 @@ const WALK = 150;
 const PLACED_WITHIN = 0.3;
 /** how far inside its walls' inner faces the hero walked into the back wall must still stand (m) */
 const KEPT_IN = 0.1;
-/** where across each room (x, m) a walk from the door to the back wall meets nothing standing in it (Homestead's
- *  between the round table and the stair, on under the loft's west end to the back wall; the records' far over to the
- *  west: held into a wall a body slides along it toward its door, and from 1.6 m off the open doorway into the
- *  Homestead he slid into it and through) */
-const LANES: Partial<Record<RoomId, number>> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: -3.2 };
+/** Clear lanes (x, m) to the back wall. Both Homestead walks pass under the west end of the loft.
+ *  Odo's west aisle ends between his crate and a curio stand. Pass the east end of the counter. */
+const LANES: Partial<Record<RoomId, number>> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: 2.67 };
 /** how far from its back wall's face a walk down its lane may stop (m): the library's cases stand out from the wall */
 const BACK_STOP: Partial<Record<RoomId, number>> = { home: 0.85, records: 0.85, tavern: 0.85, library: 1.45, merchant: 0.85 };
 /** the houses of the village, timber rooms of the kit's: the stone chamber under the ruins is `lab trials`' */
