@@ -52,8 +52,14 @@ guide are read from them.
   belt, back and breast, pauldrons, bracers, helm and crest), runes and a visor glowing ember (`COLOSSUS_GLOW`), each
   piece growing in turn from the shins up to the helm. The bevels and seams follow the same swept profile.
   The shared emissive atlas (`colossusMetal.ts`) wraps the surface with tapering fractures. In first person only the
-  bracers show, since the raised collar and shoulder rims cross the camera. Geometry is shared across builds and its meshes draw alone (`heroAsOne` would merge them).
+  bracers and gauntlets show, since the raised collar and shoulder rims cross the camera. Geometry is shared across builds and its meshes draw alone (`heroAsOne` would merge them).
   Its pipelines are made at load: the skill's `warm()` returns `ColossusShell.samples()`.
+- **Gauntlets** (`entities/models/colossusHands.ts`) follow the palm and all fifteen finger joints in one draw per hand.
+  Each plate is drawn in its joint's coordinates using identity inverse binds. The visible hand turns independently of the wrist.
+  Molten Grip opens on the approach and release using the linear cast phase, since the punch pose reverses partway through the lift.
+  In first person the model takes its scale in `Player.pose`, before `viewArms` anchors the neck. Scaling from the feet in the
+  later effect put both knuckles above the frame (projected y +2.92 and +3.31, with the top at +1).
+  `lab colossus --class warrior` checks the index finger closes and shows the reach, slam and first-person guard.
 
 ## Its end
 

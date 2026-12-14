@@ -8,9 +8,11 @@ import { floats, Geometry, Material, Mesh, Node, Vec2, Vec3 } from '../../engine
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { createKit } from '../../core/materials';
+import { ARMS_LAYER, WORLD_LAYER } from '../../core/layers';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry } from '../../util';
 import { forgeSkin } from './colossusMetal';
+import { gauntlet, gauntletSkin } from './colossusHands';
 import type { Joints } from './rig';
 import type { Model } from '../../types';
 
@@ -174,9 +176,6 @@ const G = {
   boot: once(() => join(
     plate(3, 1.86, 5, [[-54, 79], [-42, 85], [-7, 80], [12, 68], [24, 37]]).translate(0, 0, 0.071),
     plate(1, 1.24, 19, [[-8, 74], [2, 88], [41, 86], [70, 70]]))),
-  gauntlet: once(() => join(
-    plate(2, 0.96, 19, [[-102, 66], [-94, 93], [-62, 98], [-20, 88], [8, 62]]),
-    plate(3, 1.04, 9, [[-143, 49], [-136, 74], [-107, 84], [-73, 77]]))),
   greave: once(() => join(
     plate(3, 1.09, 15, [[-368, 75], [-363, 87], [-354, 88], [-328, 80], [-282, 79], [-158, 103],
       [-136, 109], [-94, 103], [-76, 89]]),
@@ -307,8 +306,6 @@ const SPECS: readonly PieceSpec[] = [
   { geo: G.heart, mat: 'rune', on: 'chest', at: [0, 0, 0], order: 0.55 },
   { geo: G.pauldronL, mat: 'stone', on: 'shoulderL', at: [0.02, 0, 0], order: 0.6 },
   { geo: G.pauldronR, mat: 'stone', on: 'shoulderR', at: [-0.02, 0, 0], order: 0.6 },
-  { geo: G.gauntlet, mat: 'stone', on: 'handL', at: [0, 0, 0], order: 0.77 },
-  { geo: G.gauntlet, mat: 'stone', on: 'handR', at: [0, 0, 0], order: 0.77 },
   { geo: G.pauldronRim, mat: 'iron', on: 'shoulderL', at: [0.02, 0, 0], order: 0.65 },
   { geo: G.pauldronRim, mat: 'iron', on: 'shoulderR', at: [-0.02, 0, 0], order: 0.65 },
   { geo: G.pauldronHeat, mat: 'rune', on: 'shoulderL', at: [0.02, 0, 0], order: 0.68 },
@@ -341,12 +338,17 @@ export class ColossusShell {
   private readonly pieces: Piece[] = [];
   private readonly rune: Material & { emissiveIntensity?: number };
   private readonly basalt: Material & { emissiveIntensity?: number };
+  private readonly fists: Mesh[] = [];
+  private readonly molten: ReturnType<Kit['std']>;
 
   constructor(model: Model, kit: Kit = model.kit) {
     const j = model.joints;
     const mats = shellMaterials(kit);
     this.rune = mats.rune as Material & { emissiveIntensity?: number };
     this.basalt = mats.stone;
+    this.molten = kit.std({ color: 0x211426, emissive: 0xffffff, emissiveMap: gauntletSkin(),
+      emissiveIntensity: 2, roughness: 0.39, metalness: 0.48 });
+    if (model.hands) for (const h of [model.hands.L, model.hands.R]) this.fists.push(gauntlet(h, this.molten));
     const rnd = mulberry(91);
     for (const spec of SPECS) {
       const mesh = new Mesh(spec.geo(), mats[spec.mat]);
@@ -371,7 +373,7 @@ export class ColossusShell {
   }
 
   /** Grown `k` of the way (0..1): each piece from nothing to its size in its turn, shins first, helm last, overshooting
-   *  a little as it sets. `glow`: the runes' light now (1, full). `helm`: whether to show the whole suit (only bracers
+   *  a little as it sets. `glow`: the runes' light now (1, full). `helm`: whether to show the whole suit (only arms
    *  through his own eyes). */
   grow(k: number, glow: number, helm: boolean, charge: number): void {
     for (const p of this.pieces) {
@@ -381,11 +383,19 @@ export class ColossusShell {
     }
     this.rune.emissiveIntensity = HEAT * (glow + charge);
     this.basalt.emissiveIntensity = 1.45 + 1.1 * glow + 2.6 * charge;
+    // A form cast after entering first person was not in viewArms' cached arm list.
+    for (const mesh of this.fists) {
+      mesh.visible = k > 0.44;
+      mesh.layers.set(helm ? WORLD_LAYER : ARMS_LAYER);
+    }
+    this.molten.emissiveIntensity = (0.88 + 0.94 * glow + 1.15 * charge) * Math.min(1, Math.max(0, (k - 0.44) * 3));
   }
 
   /** Falling off him `k` of the way (0..1): each piece drops out and down from where it rode, turning, and shrinks to
    *  nothing, the helm first and the greaves last (the reverse of its growth). */
   crumble(k: number, helm: boolean): void {
+    for (const mesh of this.fists) mesh.visible = k < 0.3;
+    this.molten.emissiveIntensity = 2 * Math.max(0, 1 - k / 0.3);
     for (const p of this.pieces) {
       const own = Math.min(1, Math.max(0, (k - (1 - p.spec.order) * 0.4) / 0.6));
       this.place(p, 1 - own * own, own, helm);
@@ -401,9 +411,14 @@ export class ColossusShell {
   }
 
   /** Gone: every piece hidden and back where it rides. */
-  hide(): void { for (const p of this.pieces) this.place(p, 0, 0, false); }
+  hide(): void {
+    for (const mesh of this.fists) mesh.visible = false;
+    for (const p of this.pieces) this.place(p, 0, 0, false);
+  }
 
   dispose(): void {
+    for (const mesh of this.fists) mesh.removeFromParent();
+    this.fists.length = 0;
     for (const p of this.pieces) p.mesh.removeFromParent();
     this.pieces.length = 0;
   }
@@ -413,6 +428,7 @@ export class ColossusShell {
     const shown = s > 0.001 && (helm || p.spec.on === 'elbowL' || p.spec.on === 'elbowR');
     p.mesh.visible = shown;
     if (!shown) return;
+    if (p.spec.on === 'elbowL' || p.spec.on === 'elbowR') p.mesh.layers.set(helm ? WORLD_LAYER : ARMS_LAYER);
     p.mesh.scale.setScalar(s);
     p.mesh.position.set(p.spec.at[0] + p.off.x * fall, p.spec.at[1] + p.off.y * fall * fall, p.spec.at[2] + p.off.z * fall);
     p.mesh.rotation.set(p.spin.x * fall * 2, p.spin.y * fall * 2, p.spin.z * fall * 2);

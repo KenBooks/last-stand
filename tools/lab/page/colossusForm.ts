@@ -4,6 +4,7 @@
 // everything is as it was before it: his model's scale, his blows, the camera, what a blow takes, the stun. No
 // pipeline is first asked for in it. Every warrior skill there was before it is still his, on the keys it was.
 import { Vec3 } from './sceneApi.ts';
+import { armsLens } from './inFrame';
 import type { Lab, Pictured, Report } from './lab';
 import type { Fixture } from './lab';
 import { G } from '../../../src/state';
@@ -261,12 +262,23 @@ async function checkEyes(lab: Lab, options: ColossusFormOptions, check: Check, m
   const wanted = 1 + (COLOSSUS.scale - 1) * COLOSSUS.eyes;
   check(Math.abs(k - wanted) < 1e-3, `through his eyes grown ${k.toFixed(3)}, not ${wanted.toFixed(3)}`);
   await shoot(lab, options, moments, 'grown: first person');
+  await lab.step(FPS);
+  await shoot(lab, options, moments, 'gauntlets: first person');
+  const guard = Object.values(hero.model.hands!).map(hand => {
+    const p = hand.f[1].j[0].getWorldPosition(new Vec3()).project(armsLens());
+    const position = [p.x, p.y, p.z].map(n => n.toFixed(2)).join(',');
+    check(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1, `guard knuckle off screen at ${position}`);
+    return position;
+  });
+  check(hero.tryCast(hero.skillAt('mouse0')!, 'mouse0', hero.pos.clone().add(new Vec3(0, 0, 3))), 'first person grab refused');
+  await lab.step(13);
+  await shoot(lab, options, moments, 'grip: first person');
   const ends = hero.colossus!.until;
   await lab.until(() => G.time >= ends + COLOSSUS.shrink * 0.4, 12 * FPS, 'the form never ended');
   await shoot(lab, options, moments, 'its end: first person');
   await lab.until(() => !hero.colossus, 2 * FPS, 'the form never finished ending');
   check(hero.model.root.scale.x === before, `through his eyes his size after it ${hero.model.root.scale.x} against ${before}`);
-  return `through his eyes ${k.toFixed(2)}x, back to his own`;
+  return `through his eyes ${k.toFixed(2)}x, guard knuckles at ${guard.join(' and ')}, back to his own`;
 }
 
 /** Exercise both temporary bindings against living enemies and check their actual
@@ -290,7 +302,12 @@ async function checkMoves(lab: Lab, options: ColossusFormOptions, check: Check, 
   husk.pos.copy(at(2, 0));
   brute.pos.copy(at(0, 4));
   check(hero.tryCast(grip, 'mouse0', aim), 'grab refused');
-  await lab.step(27, () => ({ aim }));
+  const knuckles = hero.model.hands!.R.f[0].j[0];
+  await lab.step(13, () => ({ aim }));
+  const open = knuckles.quaternion.clone();
+  if (options.pictures) moments.push(lab.picture('molten reach', ['front', 'right', 'left', 'below'], ['grip opening'], { focus: 'handR', distance: 3.4 }));
+  await lab.step(14, () => ({ aim }));
+  check(open.angleTo(knuckles.quaternion) > 0.35, 'grab never curled the index finger');
   check((husk.carried?.grip?.lift ?? 0) > 0.5, 'small foe never lifted');
   await shoot(lab, options, moments, 'giant grip');
   if (options.pictures) moments.push(lab.picture('giant lift', ['left'], ['hand and captive'], { focus: 'hips', distance: 11 }));
@@ -303,10 +320,14 @@ async function checkMoves(lab: Lab, options: ColossusFormOptions, check: Check, 
   await lab.step(28, () => ({ aim }));
   check(!brute.carried && !brute.tossed && brute.knock.x > 0 && brute.life < brute.maxLife, 'brute was not punched back');
   await lab.step(28);
+  brute.pos.copy(at(0, 6));
+  husk.pos.copy(at(0, -6));
   other.pos.copy(at(-2, 0));
   other.dazed = 0;
   check(hero.tryCast(quake, 'mouse2', aim), 'quake refused');
-  await lab.step(48, () => ({ aim }));
+  await lab.step(36, () => ({ aim }));
+  if (options.pictures) moments.push(lab.picture('faultbreaker fists', ['front', 'rightHigh', 'below'], ['closed gauntlets'], { focus: 'handR', distance: 4.8 }));
+  await lab.step(12, () => ({ aim }));
   await shoot(lab, options, moments, 'molten slam');
   check(!!other.tossed && other.tossed.vx < 0, 'slam did not launch a small foe outwards');
   await lab.until(() => !other.tossed, 90, 'slam never landed');

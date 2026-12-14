@@ -218,7 +218,8 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
           }
         }
       }
-      p.model.root.scale.setScalar(f.base * formSize(p));
+      // In first person Player.pose already scaled the arms before camera placement.
+      if (!p.eyes) p.model.root.scale.setScalar(f.base * formSize(p));
       if (p.local) setBoomScale(1 + (FORM.boom - 1) * formGrowth(p));
       // (his steps: a stride's ground covered, and never two closer than the flash rule lets a ring come)
       if (!f.ending && f.grown >= 1) {

@@ -1997,6 +1997,9 @@ export class Player {
         openHands(this.model.hands, stowed, t, this.scenePose ? poseCurl(this.scenePose) : undefined);
       }
     }
+    // viewArms anchors the model at the eyes using its current scale. Growing it
+    // afterwards about the feet lifts the gauntlets entirely above the frame.
+    if (this.eyes && this.colossus) this.model.root.scale.setScalar(this.colossus.base * formSize(this));
     // (dev builds: a joint taken past a body's range is reported; through the eyes the arms keep hand-placed poses)
     if (import.meta.env.DEV && this.local && dead < 0 && !this.eyes && this.model.joints) watchBody(this.model.joints, action?.name ?? (move > 0.05 ? 'moving' : 'standing'));
     this.model.kit.u.uHit.value = this.hitT * 0.5;
