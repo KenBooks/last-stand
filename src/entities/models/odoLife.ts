@@ -158,7 +158,7 @@ export interface Doing {
   look: Vec3;
   /** a nod (0 to 1, down and back), the coin, the gem and the quill held, his right hand in a pinch for the coin or
    *  the gem */
-  nod: number; coin: boolean; gem: boolean; quill: boolean; pinch: boolean;
+  nod: number; coin: boolean; gem: boolean; quill: boolean; pinch: 'coin' | 'gem' | null;
   /** where the duster's feathers brush the shelf, while they do (the shop's frame: it raises the dust) */
   dusting: Vec3 | null;
 }
@@ -404,7 +404,7 @@ export class OdoLife {
   constructor(readonly shop: OdoShop, seed = 5) {
     this.walker = new Walker(shop.desk);
     const arm = (): ArmGoal => ({ w: 0, at: new Vec3(), turn: new Quat(), curl: 0.15, drum: 0, spread: 0.15, round: 0 });
-    this.doing = { L: arm(), R: arm(), onCounter: false, bend: 0, crouch: 0, twist: 0, look: V(0, 1.4, 2), nod: 0, coin: false, gem: false, quill: false, pinch: false, dusting: null };
+    this.doing = { L: arm(), R: arm(), onCounter: false, bend: 0, crouch: 0, twist: 0, look: V(0, 1.4, 2), nod: 0, coin: false, gem: false, quill: false, pinch: null, dusting: null };
     this.me = { dt: 0, d: this.doing };
     this.rng = mulberry(seed);
   }
@@ -932,39 +932,55 @@ export class OdoLife {
     // (palm down over it, fingers to it; at his eye, the hand up on its side, fingers up and in, the coin between him
     // and the candle's light)
     const down = isGem ? handTurn(V(0.1, -0.9, 0.35), V(0, -0.35, -0.9), new Quat())
-      : handTurn(V(0.15, -0.35, 0.9), V(0, -1, -0.3), new Quat());
+      : handTurn(V(0.32, -0.035, 1), V(0.03, -1, 0), new Quat());
     const fingersUp = V(0.25, 0.85, 0.35).normalize();
     const up = handTurn(fingersUp, V(0.75, -0.1, -0.65), new Quat());
     const eye = V(-0.05, 1.5, WEIGHING.eye), roll = new Quat();
-    yield* this.atDesk(8, 2.48, (k, finish) => {
+    yield* this.atDesk(8, isGem ? 2.48 : 2.8, (k, finish) => {
       // (his hands' rest by his sides, not on the counter: stood up to the scale or the bowl, a hand at rest on the
       // counter lay under the pan or in the bowl)
       d.onCounter = false;
       // (his hand to just outside it, in to it, up with it, and back the same way: reached for in a line from the
       // counter, his hand came up through the pan from under it and through the bowl's side)
-      const reach = span(k, 0, 1, 0.1), slide = span(k, 0.1, 0.9, 0.08), lift = span(k, 0.18, 0.82, 0.13);
-      // (and to it from over where he takes it out: brought from his side straight to it, his fingers came up under the
-      // pan's rim)
+      const reach = span(k, 0, 1, 0.1);
+      const lift = isGem ? span(k, 0.18, 0.82, 0.13) : span(k, 0.205, 0.795, 0.145);
       const turnIt = 0.55 * Math.sin(clamp((k - 0.36) / 0.38, 0, 1) * Math.PI * 2) * lift * finish;
-      const onIt = this.toMe(from, _p).add(_p2.set(0, 0.002, 0));
-      // (out of the pan toward him, low under where its chains close in; out of the bowl, up)
-      const out = _p4.copy(onIt);
-      if (isGem) out.y += WEIGHING.up;
-      else out.add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.out)).add(_p2.set(0, WEIGHING.low, 0));
-      const above = _p5.copy(out).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.back)).add(_p2.set(0, WEIGHING.over, 0));
-      // (and to over it from before him, clear of it: from his side to over it, then down, his fingers came in under
-      // the pan's rim on his hand's way up and back, from the lab)
-      const clear = _p6.copy(above).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.clear));
-      const held = lift <= 0 ? alongPath(slide, clear, above, out, onIt, _p3)
-        : lift < WEIGHING.outOf ? _p3.lerpVectors(onIt, out, smooth(lift / WEIGHING.outOf))
-          : _p3.lerpVectors(out, eye, smooth((lift - WEIGHING.outOf) / (1 - WEIGHING.outOf)));
+      const onIt = this.toMe(from, _p);
+      onIt.y += isGem ? 0.002 : 0.003;
+      const out = _p4.copy(onIt), clear = _p6, held = _p3;
+      if (isGem) {
+        out.y += WEIGHING.up;
+        const above = _p5.copy(out).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.back));
+        above.y += WEIGHING.over;
+        clear.copy(above).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.clear));
+        if (!lift) alongPath(span(k, 0.1, 0.9, 0.08), clear, above, out, onIt, held);
+      } else {
+        // Bring the forearm up beside the pan. Pulling the pinch back under his shoulder
+        // folded the wrist over itself as the elbow crossed the line of the reach.
+        clear.copy(onIt).add(_p2.set(-0.09, 0.075, -0.145));
+        out.add(_p2.set(-0.015, WEIGHING.low, -WEIGHING.out));
+        if (!lift) {
+          const slide = span(k, 0.085, 0.915, 0.073);
+          held.lerpVectors(clear, onIt, slide);
+          held.y += 0.022 * Math.sin(Math.PI * slide); // thumb over the rolled rim
+        }
+        // Close the fingertips after landing. On the way back, leave the coin before opening.
+        d.R.curl = span(k, 0.125, 0.875, 0.06);
+      }
+      if (lift > 0) {
+        if (lift < WEIGHING.outOf) {
+          const slide = smooth(lift / WEIGHING.outOf);
+          held.lerpVectors(onIt, out, slide);
+          if (!isGem) held.y += 0.012 * Math.sin(Math.PI * slide);
+        } else held.lerpVectors(out, eye, smooth(along(lift, WEIGHING.outOf, 1)));
+      }
       // (turned up to his eye once it's out and rising: turned as it came out, his hand hung palm up under the pan)
-      const turning = smooth(clamp((lift - WEIGHING.outOf) / (0.6 - WEIGHING.outOf), 0, 1));
+      const turning = smooth(along(lift, WEIGHING.outOf, isGem ? 0.6 : 0.94));
       d.R.turn.copy(down).slerp(_q.copy(up).premultiply(roll.setFromAxisAngle(fingersUp, turnIt)), turning);
       d.R.at.copy(this.coinPinch).applyQuaternion(d.R.turn).negate().add(held);
       d.R.w = reach;
-      d.pinch = true;
-      const holding = lift > 0.02;
+      d.pinch = isGem ? 'gem' : 'coin';
+      const holding = isGem ? lift > 0.02 : k >= 0.19 && k <= 0.81;
       d.coin = holding && !isGem;
       d.gem = holding && isGem;
       d.bend = 0.14 * reach * (1 - lift); d.twist = -0.1 * reach * (1 - lift);
@@ -1206,7 +1222,7 @@ const DUSTER_CARRY = { at: new Vec3(-0.25, 0.98, 0.25), turn: new Quat().setFrom
  *  counter than his desk; how far a coin comes out of the pan toward him and how `low` over it (his fingertips, under
  *  his pinch, over the pan's rim) before it's lifted, and how far `over` that and `back` toward him his hand comes to
  *  it from (his fingertips reach on past his pinch, over the pan, never under it) and from `clear` before that, a gem `up` out of the bowl, and the share of the lift that brings it out (`outOf`) */
-const WEIGHING = { aside: 0.2, closer: 0.06, out: 0.15, low: 0.06, over: 0.1, back: 0.08, clear: 0.06, eye: 0.32, up: 0.12, outOf: 0.3 };
+const WEIGHING = { aside: 0.2, closer: 0.06, out: 0.125, low: 0.06, over: 0.1, back: 0.08, clear: 0.06, eye: 0.32, up: 0.12, outOf: 0.3 };
 
 /** the point `t` (0 to 1) of the way along the path through `points` in turn, each leg an even share, into `out` */
 function alongPath(t: number, ...rest: [...Vec3[], Vec3]): Vec3 {
@@ -1218,7 +1234,7 @@ function alongPath(t: number, ...rest: [...Vec3[], Vec3]): Vec3 {
 /** the doing's defaults each frame: arms at rest, standing straight, looking ahead */
 function resetDoing(d: Doing): void {
   for (const a of [d.L, d.R]) { a.w = 0; a.curl = 0.15; a.drum = 0; a.spread = 0.15; a.round = 0; }
-  d.onCounter = false; d.bend = 0; d.crouch = 0; d.twist = 0; d.nod = 0; d.coin = false; d.gem = false; d.quill = false; d.pinch = false; d.dusting = null;
+  d.onCounter = false; d.bend = 0; d.crouch = 0; d.twist = 0; d.nod = 0; d.coin = false; d.gem = false; d.quill = false; d.pinch = null; d.dusting = null;
   d.look.set(0, 1.35, 2.2);
 }
 

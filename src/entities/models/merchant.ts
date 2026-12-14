@@ -131,16 +131,17 @@ function ledgerPoints(hand: Hand): LedgerPoint[] {
 /** His hand pinching a coin: the thumb's pad against the index and middle fingers' pads, the fingers bent at their
  *  middle joints and nearly straight at the last, the ring and little fingers curled loosely under; never the coin
  *  stuck to a flat open palm. */
-function coinGrip(h: Hand): void {
+function coinGrip(h: Hand, close = 1): void {
   poseHand(h, 0, 0.12);
   const bends: [number, number, number][] = [[0.62, 0.62, 0.18], [0.7, 0.66, 0.2], [0.95, 1.1, 0.7], [1.05, 1.15, 0.75]];
   h.f.forEach((f, i) => {
     const [a, b, c] = bends[i];
-    f.j[0].rotation.set(a, 0, h.s * (i - 1.2) * 0.04);
-    f.j[1].rotation.set(b, 0, 0);
+    const grip = i < 2 ? close : 1;
+    f.j[0].rotation.set(lerp(0.4, a, grip), 0, h.s * (i - 1.2) * 0.04);
+    f.j[1].rotation.set(lerp(0.46, b, grip), 0, 0);
     f.j[2].rotation.set(c, 0, 0);
   });
-  h.thumb.j[0].rotation.set(0.7, h.s * 0.85, -h.s * 0.3);
+  h.thumb.j[0].rotation.set(lerp(0.57, 0.7, close), h.s * lerp(0.75, 0.85, close), -h.s * 0.3);
   h.thumb.j[0].rotateY(h.s * -1.3);
   h.thumb.j[1].rotation.set(0.22, 0, 0);
   h.thumb.j[2].rotation.set(0.12, 0, 0);
@@ -632,6 +633,8 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
       side.at.lerp(target, placed ? 1 : Math.min(ease, 1.85 * dt / Math.max(1e-6, side.at.distanceTo(target))));
       side.turn.slerp(qb, placed ? 1 : Math.min(ease, 7 * dt / Math.max(1e-6, side.turn.angleTo(qb))));
       pole.copy(poleHang).lerp(tmp.set(s * 0.8, -0.7, -0.4), (1 - counter) * wt).normalize();
+      // Keep the elbow behind the reach, then give it room beside his ribs as he lifts the coin.
+      if (s < 0 && d.pinch === 'coin') pole.lerp(tmp.set(-0.55, -0.24, -1), wt).normalize();
       if (s < 0 && life.serving && d.onCounter) pole.lerp(tmp.set(-0.22, -1, -0.35), wt).normalize();
       reachArm(side.shoulder, side.elbow, P.upperL, P.foreL, chestLocal(tmp.copy(side.at)), pole, 1, ARM_SOFT);
       side.elbow.updateWorldMatrix(true, false);
@@ -640,7 +643,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
         penGrip(side.fingers);
         placeQuill();
       } else if (side.s < 0 && d.pinch) {
-        coinGrip(side.fingers);
+        coinGrip(side.fingers, d.pinch === 'coin' ? goal.curl : 1);
         placeCoin();
       } else if (goal.round > 0 || holdsJar(s)) {
         // (round a jar's belly, as it closes on one, holds one or lets one go)

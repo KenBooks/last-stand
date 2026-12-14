@@ -2,6 +2,11 @@
 
 From [`COMMANDS.md`](../COMMANDS.md): Odo's day in his shop, in full.
 
+`npm run lab -- odo --tasks weigh` follows the coin to and from the pan before the gem. The side views
+show the wrist bend in degrees. The palm must stay within 50° of the forearm and within 35° as the
+coin changes hands between the stack and the fingertips. Its centre must then be within 10 mm of
+the top of the stack. Both transfers must occur.
+
 `npm run lab -- odo --motion` reopens the shop on each task, including both coin and gem, and pictures the
 first pose before a step. It makes his card portrait while he has the duster, checks that it stays in his
 hand, then follows the greeting and the four ways of waiting. Wrist speeds are measured relative to his
