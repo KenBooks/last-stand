@@ -23,6 +23,7 @@ import { seedPr1376Bows } from './pr1376Bows'; // PR 1376's test bows: to remove
 import { seedPr1384Gear } from './pr1384Gear'; // PR 1384's wardrobe
 import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove, unbind these lines only
 import { seedPr1349Stash } from './pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
+import { seedPr1339Gear } from './pr1339Gear'; // PR 1339's full bag and stash: to remove, unbind these lines only
 import { seedPr1403Drag } from './pr1403Drag'; // PR 1403's full bag: to remove, unbind these lines only
 import { seedPr1321Curios } from './pr1321Curios'; // PR 1321's test curios: to remove, unbind these lines only
 import { seedPr1414Curios } from './pr1414Curios'; // PR 1414's test curios: to remove, unbind these lines only
@@ -66,6 +67,7 @@ function fresh(classId: string): Profile {
   seedPr1304Trophies(p); // PR 1304's test trophies
   seedPr1302Gear(p, true); // PR 1302's test gear
   seedPr1349Stash(p, true); // PR 1349's test stash
+  seedPr1339Gear(p); // PR 1339's full bag and stash
   seedPr1352Homestead(p); // PR 1352's Homestead seed
   seedPr1376Bows(p, true); // PR 1376's test bows
   seedPr1384Gear(p, true); // PR 1384's wardrobe
@@ -163,6 +165,7 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1304Trophies(loaded)) saveProfile(loaded); // PR 1304's test trophies
       if (seedPr1302Gear(loaded, false)) saveProfile(loaded); // PR 1302's test gear
       if (seedPr1349Stash(loaded, false)) saveProfile(loaded); // PR 1349's test stash
+      if (seedPr1339Gear(loaded)) saveProfile(loaded); // PR 1339's full bag and stash
       if (seedPr1352Homestead(loaded)) saveProfile(loaded); // PR 1352's Homestead seed
       if (seedPr1376Bows(loaded, false)) saveProfile(loaded); // PR 1376's test bows
       if (seedPr1384Gear(loaded, false)) saveProfile(loaded); // PR 1384's wardrobe
@@ -432,6 +435,16 @@ export function addToInventory(p: Profile, item: Item): boolean {
   p.inventory.unshift(item);
   saveProfile(p);
   return true;
+}
+
+/** A floor pickup fills the bag first, then a compatible empty equipment slot, then the stash. */
+export function addFromFloor(p: Profile, item: Item): 'inventory' | 'equipped' | 'stash' | false {
+  if (addToInventory(p, item)) return 'inventory';
+  if (wearInFreeSlot(p, item)) return 'equipped';
+  if (isFull(p, 'stash')) return false;
+  p.stash.unshift(item);
+  saveProfile(p);
+  return 'stash';
 }
 
 /** Keep the best gear that fits and report how many lower-ranked items were discarded. */

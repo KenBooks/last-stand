@@ -37,8 +37,9 @@ import { updateBurns, clearBurns } from './combat/burn';
 import { barPiecesReady } from './ui/barPieceStore';
 import { updateChargeMark } from './ui/chargeMark';
 import { onPr1352 } from './loot/pr1352Homestead'; // PR 1352's Homestead seed: to remove, unbind these lines only
-import { loadProfile, savedClass, saveClass, addToInventory, wearInFreeSlot, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
-import { initGround, updateGround, clearGround } from './game/groundItems';
+import { loadProfile, savedClass, saveClass, addFromFloor, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
+import { initGround, updateGround, clearGround, groundDrops, throwItem } from './game/groundItems';
+import { pr1339Floor } from './loot/pr1339Gear'; // PR 1339's legendary on the floor: to remove, unbind these lines only
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave, restartTrial } from './game/run';
@@ -377,13 +378,14 @@ async function boot() {
   initReadying();
   // (the fight's loading bar rastered under the loading screen too, hidden as the lobby is entered: ui/readying.ts)
   layOutReadyingAhead();
-  // an item picked up off the lobby floor goes back in the stash, marked new
+  pr1339Floor(() => G.profile?.classId, () => (G.mode === 'menu' && G.player ? groundDrops().filter((d) => Math.hypot(d.x - G.player.pos.x, d.z - G.player.pos.z) < 8).length : 1), throwItem); // PR 1339's floor
+  // Mark stored pickups as new. An item put straight on the hero is already visible.
   initGround((it) => {
-    // (a full inventory: on in an empty slot it fits, if one is)
-    if (addToInventory(G.profile, it)) markNew([it]);
-    else if (!wearInFreeSlot(G.profile, it)) return false;
+    const into = addFromFloor(G.profile, it);
+    if (!into) return false;
+    if (into !== 'equipped') markNew([it]);
     renderMenu();
-    return true;
+    return into;
   });
   initSync();
   initSession({ startRun: guestStarted, inProgress: (w) => showInProgress(w, guestWatch), startDuel: whenWarm(['fight'], guestDuel, READYING.fight), hostGone, changed: () => { renderCoop(); renderPvp(); sendLobbyChoice(); } });
