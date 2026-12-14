@@ -5,6 +5,10 @@ The in-game guide (`#guide` in `index.html`, styles `src/ui/styles/_guide.scss`)
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's are [`src/ui/AGENTS.md`](../AGENTS.md).
 
 - `index.ts`: the modal, its sections and entries, where it was left (`last-stand.guide-page` in local storage), and the dev build's warning of notes missing.
+- `portraits.ts` drops queued Guide work on close. A model already being built or drawn finishes, as do
+  pictures requested by other screens. In `stalls --scenario openings --js` the Cantor and Twins took
+  167 and 285 ms frames while walking to the stash and hall after G closed. Keep the Guide's requests
+  distinct from a study or talk. `lab guide` checks that closing drains the queue and reopening resumes it.
 - `foes.ts`: a foe's or boss's page from `data/enemies.ts` (each foe's file in `data/foes/`; the list by where it's met, then the cheaper first, stats grown by `SCALING`, elites by `HERO`, a boss's fight by `BOSS_AI`, throws, evasion), `data/biomes.ts` (where and from which wave it comes), its blow against the hero's own armour or resistance now.
 - `heroes.ts`: a class's page from its data: base figures, every skill as its tooltip states it (`skillTooltip`: the played hero's own figures, the others' base ones), the weapon styles (gear made from the class's own bases, each style shown where its default loadout differs: `STYLE_TRIES`), the staffs' schools, loadouts and combos, the gear bases per slot.
 - `tips.ts`: banking, loot chances, items and the lobby floor, block, daze and freeze, staying alive, waves and score, co-op, duels (`PVP`, `DUEL_WINS` and `WINS_USUAL` in `game/duel.ts`), controls, each figure from `data/balance.ts`, `data/waves.ts`, `data/items.ts` and the classes' skills.

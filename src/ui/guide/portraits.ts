@@ -102,7 +102,9 @@ const waiting = new Map<Who, ((pic: HTMLCanvasElement | null) => void)[]>();
 let pending: Who[] = [];
 /** a picture couldn't be drawn here (no WebGL): every foe shows its glyph */
 let failed = false;
-/** the browser's store read (once) and the rest queued */
+/** Pictures wanted independently of the guide (a study, a talk, a curio). */
+const separate = new Set<Who>();
+/** The guide has asked for the full list since it last closed. */
 let started = false;
 
 /** Each piece's name, when it began and how long it took (ms, by `perfClock`: a harness's, `lab guide`, reads the
@@ -163,10 +165,11 @@ function copied(from: CanvasImageSource): HTMLCanvasElement {
 }
 
 /** `id`'s picture, as it's made behind the lobby (or at once if it is); null where none can be made. */
-export function portrait(id: Who): Promise<HTMLCanvasElement | null> {
+export function portrait(id: Who, forGuide = false): Promise<HTMLCanvasElement | null> {
   const have = made.get(id);
   if (have || failed) return Promise.resolve(have ?? null);
-  if (isFolk(id) || isCurio(id)) startAlone(id); else startPortraits();
+  if (forGuide) startPortraits();
+  else startAlone(id);
   return new Promise((done) => waiting.set(id, [...(waiting.get(id) ?? []), done]));
 }
 
@@ -184,6 +187,7 @@ export function portraitAlone(id: Who): Promise<HTMLCanvasElement | null> {
  *  plate): the guide's are made once the guide is opened, not because he was talked to or traded with, or a foe was
  *  studied. */
 function startAlone(id: Who): void {
+  separate.add(id);
   if (made.has(id) || pending.includes(id) || making.some((m) => m.id === id)) return;
   // (the pictures the browser kept read first, once: the curios menu's cards were all made again each visit, some
   // 25 frames a picture, while each was kept as it was made)
@@ -277,18 +281,30 @@ export function forgetPortraits(): void {
   requeue();
 }
 
-/** The pictures queued to be made, once the guide is first opened (once; those the browser kept are read first). */
+/** Drop the guide's backlog. Let the current picture finish, as well as any requested by other screens. */
+export function stopGuidePortraits(): void {
+  started = false;
+  const keep = (id: Who) => separate.has(id) || id === staging || making.some((picture) => picture.id === id);
+  pending = pending.filter(keep);
+  // A first opening may still be waiting for the cache, before any pictures have been queued.
+  for (const id of waiting.keys()) if (!keep(id)) settle(id, null);
+  if (own && !pending.includes(own)) own = null;
+}
+
+/** Read the cache once. Each opening resumes the pictures still missing. */
 export function startPortraits(): void {
   if (started || failed) return;
   started = true;
   void readKept().then(() => {
-    pending = everyone().filter((id) => !made.has(id));
-    if (pending.length && !queued(JOB)) buildLater(JOB, steps(), () => undefined);
+    if (!started) return;
+    for (const id of everyone()) if (!made.has(id) && !pending.includes(id)) pending.push(id);
+    requeue();
   });
 }
 
 /** A picture made: kept, and given to whoever waits for it. */
 function settle(id: Who, pic: HTMLCanvasElement | null): void {
+  separate.delete(id);
   if (pic) made.set(id, pic);
   for (const done of waiting.get(id) ?? []) done(pic);
   waiting.delete(id);
@@ -307,6 +323,8 @@ interface Making extends Framed {
 }
 /** the picture being made (one at a time: each is two draws of the engine's in a frame of the game's) */
 let making: Making[] = [];
+/** The model whose generator is partway through its build. */
+let staging: Who | null = null;
 /** the most frames a picture is drawn again while its pipelines compile, before it's given up */
 const MOST_TRIES = 900;
 
@@ -438,6 +456,7 @@ function* steps(): Generator<void, void, undefined> {
       continue;
     }
     const next = pending[0];
+    staging = next;
     try {
       const m = yield* stagedSteps(next);
       making.push(m);
@@ -446,7 +465,7 @@ function* steps(): Generator<void, void, undefined> {
       console.warn(`guide: no portrait of ${next}`, err);
       pending = pending.filter((who) => who !== next);
       settle(next, null);
-    }
+    } finally { staging = null; }
     if (!portraitPlant.allAtOnce) yield;
   }
 }

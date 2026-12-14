@@ -4,6 +4,18 @@ From `src/entities/models/AGENTS.md`: how a hero's shadow, far detail and WebGPU
 
 The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
+**Bulwark's animated hall heroes** (`heroAsOne.ts`, `game/hall.ts`). The original pieces handed over for still
+poses and the merged slots drawn when the hero moves have separate geometry. Prepare both in `hallHeroSteps`,
+one merged slot at a time after the hall's material changes. Keep slots with the cached player offstage and
+check their signatures again on the next draw. The roof of the village dais mutes casting on both loose and
+merged meshes. Keep the actual casting choice in the signature so walking onto the dais and then opening
+selection can use the same buffers. Disposing a player still releases his slots.
+
+`npm run stalls -- --scenario hall --variants qualityHigh --view third --scale 1.25 --seconds 8 --listed 40 --js`
+showed 100 ms in `mergeHeroSlotIndexed` in a 215 ms opening frame. `lab behind --boot high` checks the first
+draw's slot reuse, restored casters and the cost of the background pieces. Counting new players alone missed
+the merge because all three player objects were already built.
+
 **Under the engine a hero's parts are drawn each on its own and batched by the engine** (`src/engine/AGENTS.md`): three's WebGL path and three's WebGPU drawing of the scene were taken out: the Rust engine alone draws the game (`src/engine/AGENTS.md`, `src/engine/STATE.md`). `castAsOne.ts` and `drawAsOne.ts` worked inside three's passes, which the engine never runs, and were taken out (their code is in git history before the commit that removed them: `git log --diff-filter=D -- src/entities/models/castAsOne.ts`); `stillAsOne.ts` is off (`stillAsOne.on`); what holds under it is the fewer triangles: each part casts from its shadow's coarse index (`casterGeometry` in `farDetail.ts`) and is drawn from fewer from afar. The rest below is how three drew him, kept for what was measured.
 
 - **A hero's shadow is cast as one** (taken out: `models/castAsOne.ts`, `Player.shadow`; #270): his rigid pieces of one front-sided material that never change shape (`castsAsOne`: no custom depth material, no alpha test, positions `StaticDrawUsage`) are merged into one skinned mesh the shadow map alone draws (`inShadowsOnly`), each piece a bone of its own that is the piece itself, drawn with `SKIN_DEPTH` (compiles nothing). It's made again only when a piece is shown or hidden or the quality cuts it from casting (`applyShadowDetail`), never per frame; a piece on a layer the camera doesn't see (the body through the eyes) is shrunk to nothing through its bone's inverse (three makes a skeleton's matrices again as it draws: zeroed before, the hidden body still cast), and the pieces cast alone are taken off for the draw and put back after (`aroundShadows` in `world/culling.ts`). The mesh hangs from the player's object, not the model: the first person sorts the model's meshes onto its layers once. A geometry whose positions change (a cloth, a skirt, a bowstring) must say so (`DynamicDrawUsage`), or it casts as it was merged; one that changes anyway is let go of to cast alone, with an error in dev. It saves 31 to 36 shadow draws a hero, about 0.1 ms of the ranger's and the mage's shadow pass in Chrome, the warrior's within the noise: the draws it saves were cheap ones. Check its look with `npm run lab -- shadows` (each weapon style, armoured and bare, each view); `?castAsOne=0` casts each piece alone.

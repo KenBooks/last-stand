@@ -108,19 +108,20 @@ export function followOnAll(): void {
   for (const tree of followed) tree.on();
 }
 
-/** Whether a mutation of a screen's root element can affect other screens' rules: modals and `#saves` are read by
- *  `#pause`, `#readying` and `#befriend-ask`; `#tooltip` moving or hiding concerns no other screen. */
-function readByOthers(target: Element): boolean {
-  return target.classList.contains('modal') || target.id === 'saves';
-}
-
-/** The trees a mutation of `target` concerns: every tree inside `target` (or every tree when `target` is read by
- *  others), else the tree `target` is inside. A tree's own element written (its class, an attribute) is told to
+/** The trees a mutation of `target` concerns: every tree inside `target`, else the tree `target` is inside.
+ *  A tree's own element written (its class, an attribute) is told to
  *  the tree, which knows what of it its rules read (`SheetTree.changed`: a switch follows a few nodes, the rest
  *  the whole tree). */
 function concerned(target: Node, change: Change = ANY): void {
-  if (target instanceof Element && readByOthers(target)) {
-    for (const tree of followed) againFor(tree, change);
+  if (target instanceof Element && (target.classList.contains('modal') || target.id === 'saves')) {
+    // Only these sheets read another modal's visibility. Refreshing the entire lobby on Escape
+    // also made unrelated sheets read their layout while the browser was still styling the menu.
+    for (const tree of followed) {
+      const root = tree.element;
+      if (target.contains(root) || root.contains(target) || root.id === 'readying'
+        || (target.id === 'bug-report' && root.id === 'pause')
+        || (target.id === 'inspect' && root.id === 'befriend-ask')) againFor(tree, change);
+    }
     return;
   }
   // (fast O(depth) parent walk for mutations inside a registered tree: avoids O(trees) `.contains()` scans per cell)

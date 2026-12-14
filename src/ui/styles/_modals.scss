@@ -136,6 +136,9 @@ body.touch #item-sheet .dc-buttons .btn { min-height: calc(32px / var(--ui, 1));
 .pb-page.off { visibility: hidden; }
 // The kit sizes the menu. Its offscreen HTML copy only needs the current tab for focus and reading.
 #pause.kit-mirror .pb-page.off { display: none; }
+// Keep the mirror outside the viewport so Chrome can skip its layout. Unlike hidden content,
+// content-visibility:auto still exposes the active controls to focus and screen readers.
+#pause.kit-mirror, #guide.kit-mirror { left: -100vw !important; content-visibility: auto; }
 .pause-box .controls-help { gap: 4px 14px; font-size: 14px; width: fit-content; margin: 0 auto; }
 .pb-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-content: start; }
 .pb-opt-col { display: flex; flex-direction: column; min-width: 0; }

@@ -1,7 +1,7 @@
 // What the player does while the stalls are measured (tools/stalls), with the page's own controls alone (real key
 // presses and mouse moves sent to the page, its buttons clicked): a production build has no dev hooks to drive it.
 import {
-  chooseIfAsked, choiceClosed, deciding, focusHero, heroesShown, inRun, itemBoxes, markPhase,
+  chooseIfAsked, choiceClosed, deciding, focusHero, inRun, itemBoxes, markPhase,
   runOver, scoresShown,
 } from './page.mjs';
 import { latencyLine, pressInTurn, watchLatency } from './latency.mjs';
@@ -129,15 +129,11 @@ const HEROES_MS = 10_000;
 /** Whether the hero selection screen has gone. (Run in the page.) */
 const heroesGone = () => !document.getElementById('heroes').checkVisibility();
 
-/** how long the village's hero is given to walk to the hall's dais from anywhere in it (ms) */
-const HALL_WALK_MS = 30_000;
-
 /** The hero selection screen opened from the lobby and waited for: the village's hall of heroes picked on its map
  *  (M, its name clicked: he walks to its dais the first time, and uses it where he stands after). */
 async function openHeroes(page) {
-  await tap(page, 'm');
-  await page.click('.vm-name[data-use="heroes"]');
-  await page.waitForFunction(heroesShown, null, { timeout: HALL_WALK_MS, polling: 100 });
+  const why = await goTo(page, 'heroes');
+  if (why) throw new Error(why);
 }
 
 /** Whether the tree has a hero selection screen. */
@@ -328,6 +324,34 @@ async function sweep(page, ms, { itemMs }) {
   await sweepFor(page, items, (ms * 3) / 4, itemMs);
   return [`the mouse over the world, then swept along the stash's ${items.length} items in view, ${itemMs} ms each `
     + `(the ${slots.length} slots left alone)`];
+}
+
+/** First openings from one boot. Include the walk for the two places reached by the map.
+ * Check the actual open and closed states even when the kit draws the screen off the page. */
+async function openings(page, ms) {
+  const stay = ms / 10;
+  async function press(phase, key, selector) {
+    await page.evaluate(markPhase, phase);
+    await tap(page, key);
+    await page.waitForSelector(selector, { state: 'attached', timeout: 5000 });
+    await page.waitForTimeout(stay);
+  }
+  await page.evaluate(markPhase, 'away');
+  await page.waitForTimeout(stay);
+  await press('open pause', 'Escape', '#pause:not(.hidden)');
+  await press('resume', 'Escape', '#pause.hidden');
+  await press('open inventory', 'i', '#menu:not(.stowed)[data-open="inventory"]');
+  await press('close inventory', 'i', '#menu.stowed');
+  await press('open guide', 'g', '#guide:not(.hidden)');
+  await press('close guide', 'g', 'body:has(#guide.hidden) #pause.hidden');
+  for (const place of ['stash', 'heroes']) {
+    await page.evaluate(markPhase, `walk to and open ${place}`);
+    const why = await goTo(page, place);
+    if (why) throw new Error(why);
+    await page.waitForTimeout(stay);
+    if (place === 'stash') await press('close stash', 'Escape', '#menu.stowed');
+  }
+  return ['Opened pause, inventory, guide, stash and hero selection'];
 }
 
 /** how many times `heroes` opens the hero selection screen and goes back */
@@ -522,15 +546,13 @@ async function hall(page, ms) {
   await page.evaluate(markPhase, 'away');
   await page.waitForTimeout(ms / 10);
   await page.evaluate(markPhase, 'walking in');
-  await tap(page, 'm');
-  await page.click('.vm-name[data-use="heroes"]');
-  await page.waitForFunction(heroesShown, null, { timeout: HALL_WALK_MS, polling: 100 });
+  await openHeroes(page);
   await page.evaluate(markPhase, 'on the screen');
   await page.waitForTimeout(ms / 10);
   await page.evaluate(markPhase, 'choosing');
   const other = await page.evaluate(otherHero);
-  await page.click(`#heroes .hs-tabs [data-c="${other}"]`);
-  await page.click('#heroes .hs-choose');
+  await page.evaluate(focusHero, other);
+  await tap(page, 'Enter');
   await page.waitForFunction(heroesGone, null, { timeout: HEROES_MS });
   await page.waitForTimeout(ms / 10);
   return [`walked into the hall by the map, and chose the ${other} on its screen`];
@@ -584,5 +606,5 @@ async function resolution(page, ms) {
 
 export const SCENARIOS = {
   fight, lobby, firing, firingPast, status, storm, hover, sweep, heroes, switch: switchHero, pause, choosing, hall,
-  walks, latency, resolution, drag,
+  walks, latency, openings, resolution, drag,
 };

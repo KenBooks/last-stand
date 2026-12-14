@@ -1,5 +1,14 @@
 # `tools/stalls`
 
+- `--scenario hall --variants qualityHigh --view third --scale 1.25 --seconds 8 --listed 40 --js`
+  walks to the dais via the village map and chooses a different hero. Use the shared map walk and
+  tab helper for the engine-drawn controls. A browser click on the mirrored map label timed out
+  behind the canvas. Check both sides of the phase boundary, as the first draw can end in either.
+
+- `--scenario openings --variants qualityVerylow --view third --scale 1.25 --seconds 5 --listed 35 --js`
+  opens Pause, Inventory and the Guide from one boot, then walks to the stash and hall. Those last two
+  phases include the map and walk. Inspect the stacks before attributing a stall to the screen itself.
+  On #1444 the worst frames on both routes were building portraits for the already closed Guide.
 - `--scenario status` starts the warrior's run, lets it settle 3 s and casts his war cry (4): the HUD's first status
   effect, an icon in the row over the health bar (from play: "there is a lag when first status effect is applied, like
   0.5sec but noticeable"). Read its `first status effect` phase's worst frames with `--listed 40`. Chrome rasters

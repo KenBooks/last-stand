@@ -16,7 +16,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   the page may change what the `:has()` reads, so Chrome restyles every element the rest of the selector can match,
   and with a `*` that's the whole page. The ghosts' rule while a kit modal shows restyled 3,000 elements at each of the
   guide's page clicks, 6 to 14 ms of the click (`lab guidewalk`); with all 28 `:has()` rules out it was 0.7. Keep
-  such a state as a class on the body, set by code where it changes (`kit-modal`, `kit-screen`: `ui/kitShown.ts`,
+  such a state on the body, set by code where it changes (`data-kit-modal`, `data-kit-screen` in `ui/kitShown.ts`,
   one observer on the modals' classes). **A `:has()` anchored on the body costs at every change of the page,
   whatever follows it**, one element by its id too (`body:has(#inspect:not(.hidden)) #befriend-ask`): with seven
   such rules any element put in or taken out anywhere, and any `.hidden` toggled, cost 0.6 ms of the page's styles

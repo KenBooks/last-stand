@@ -6,6 +6,7 @@
 import { realWait, type Lab, type Report } from './lab';
 import { G } from '../../../src/state';
 import { Player, heroLights } from '../../../src/entities/player';
+import { HERO_AS_ONE, heroCastersOf } from '../../../src/entities/models/heroAsOne';
 import { CLASS_IDS } from '../../../src/data/classes/index';
 import * as behind from '../../../src/game/behind';
 import * as hall from '../../../src/game/hall';
@@ -86,9 +87,15 @@ function guideMadeUnopened(): string[] {
   return portraitPieces.map((piece) => piece.what);
 }
 
+/** The lobby passes its own time budget to buildBehind. Raising the default no longer forces a stall.
+ *  Run the queued hero builds in a single measured piece, leaving the real frame budget intact. */
+function* allAtOnce(): Generator<void, void, undefined> {
+  for (const id of CLASS_IDS) behind.finishNow(`hall ${id}`);
+  for (const id of CLASS_IDS) behind.finishNow(`spare ${id}`);
+}
+
 /** The heroes let go and built again behind the lobby, timed by the browser's clock (`canary`: all in one frame). */
 async function builtAgain(lab: Lab, canary: boolean): Promise<Building> {
-  const { ms, most } = behind.BEHIND;
   const now = perfClock.now;
   perfClock.now = realNow;
   hall.queueHallBehind();
@@ -98,22 +105,52 @@ async function builtAgain(lab: Lab, canary: boolean): Promise<Building> {
   if (lights.staff.parent !== G.scene || lights.hand.parent !== G.scene) {
     throw new Error('lab: behind: disposing cached spares detached the active hero lights');
   }
-  if (canary) Object.assign(behind.BEHIND, { ms: Infinity, most: Infinity });
+  if (canary) {
+    hall.queueHallBehind();
+    behind.buildLater('all heroes', allAtOnce(), () => {});
+    behind.buildFirst('all heroes');
+  }
   try {
     return await frameByFrame(lab);
   } finally {
     perfClock.now = now;
-    Object.assign(behind.BEHIND, { ms, most });
+  }
+}
+
+/** Player.built alone misses rebuilding the geometry of an existing hero. Force a real draw, including
+ *  the shadow casters which were muted on the village dais. The canary forces a fresh merge. */
+async function openingMeshes(lab: Lab, canary: boolean): Promise<{ made: number; kept: number }> {
+  const drawing = lab.drawing, keep = HERO_AS_ONE.keep;
+  try {
+    lab.drawing = true;
+    if (canary) HERO_AS_ONE.keep = 0;
+    await openHall(lab);
+    await lab.step(1);
+    let made = 0, kept = 0;
+    const heroes = hall.hallHeroes();
+    if (heroes.length !== CLASS_IDS.length) throw new Error('lab: behind: incomplete hall');
+    for (const { id, player } of heroes) {
+      const merge = player.heroAsOne;
+      if (!merge.merged || !heroCastersOf(player.obj).length) {
+        throw new Error(`lab: behind: ${id} was not drawn merged with shadows in the hall`);
+      }
+      made += merge.lastRebuild.made;
+      kept += merge.lastRebuild.kept;
+    }
+    return { made, kept };
+  } finally {
+    HERO_AS_ONE.keep = keep;
+    lab.drawing = drawing;
   }
 }
 
 /** The heroes built by the hall's opening and by another hero chosen there (`canary`: the spares let go first). */
 async function builtByChoosing(
   lab: Lab, canary: boolean,
-): Promise<{ opening: number; choosing: number; programs: number }> {
+): Promise<{ opening: number; choosing: number; programs: number; made: number; kept: number }> {
   const was = G.player.cls.id;
   const before = Player.built;
-  await openHall(lab);
+  const meshes = await openingMeshes(lab, canary);
   await lab.step(SETTLE);
   const opening = Player.built - before;
   // (it opens on the lobby's own hero: stepped along until it's another's)
@@ -141,7 +178,7 @@ async function builtByChoosing(
   } finally {
     lab.drawing = drawing;
   }
-  return { opening, choosing, programs: PIPELINES.made - compiled };
+  return { opening, choosing, programs: PIPELINES.made - compiled, ...meshes };
 }
 
 /** Auto can change detail with the hall open. Back alone must not sculpt the new detail on the input thread. */
@@ -181,7 +218,7 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
   if (building.heroes !== heroes) {
     throw new Error(`lab: behind: ${building.heroes} heroes were built behind the lobby, not ${heroes}`);
   }
-  const { opening, choosing, programs } = await builtByChoosing(lab, canary);
+  const { opening, choosing, programs, made, kept } = await builtByChoosing(lab, canary);
   const changed = await afterDetailChange(lab, canary);
   const lines = [
     `${heroes} heroes built behind the lobby in ${building.frames} frames, ${building.pieces} pieces: the longest `
@@ -196,16 +233,20 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
   const unopened = guideMadeUnopened();
   const named = unopened.length ? unopened.slice(0, SLOWEST_LISTED).join(', ') : 'none';
   lines.push(`the guide's pictures made with the guide never opened: ${named}`);
+  const meshes = `merged hero slots at the hall's opening: ${kept} kept, ${made} made`;
+  lines.push(meshes);
   const slow = building.longest > MOST_MS;
   const builtThen = opening + choosing > 0;
   if (canary) {
     const missed = [slow ? '' : 'the building in one frame was missed', builtThen ? '' : 'the lost spare was missed',
+      made ? '' : 'the fresh merge was missed',
       changed.misses ? '' : 'the missing worker detail was missed',
       unopened.length ? '' : 'the guide\'s pictures made unopened were missed'];
-    const said = 'canary: one frame, the spares let go and the guide\'s pictures made unopened';
+    const said = 'canary: one frame, fresh merges, the spares let go and the guide\'s pictures made unopened';
     return { text: [...lines, said].join('\n'), problems: missed.filter(Boolean) };
   }
   const problems = [slow ? lines[0] : '', builtThen ? lines[2] : '', programs ? lines[3] : '',
+    made || !kept ? meshes : '',
     changed.misses || changed.building.longest > MOST_MS ? lines[4] : '', unopened.length ? lines[7] : '']
     .filter(Boolean);
   return { text: lines.join('\n'), problems };
