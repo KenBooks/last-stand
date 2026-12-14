@@ -69,7 +69,7 @@ import { HOME_CHEST } from './data/houses/home';
 import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { inOwnHouseRoom } from './game/home';
 import { closeHomestead, homesteadOpen, showHomestead } from './ui/screens/homestead/homestead';
-import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, offersHomes, holdUse, holdShare } from './game/village';
+import { initVillage, prepareLamps, updateVillage, clearVillageHover, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, offersHomes, holdUse, holdShare } from './game/village';
 import { updateChallengeVeil } from './ui/challengeVeil';
 import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
@@ -155,7 +155,7 @@ import { frameScreens, initScreens } from './ui/screens';
 import { cancelTrade, endTrades, onTradeChange, tradeBusy } from './net/trade';
 import { initCoop, renderCoop, updateCoopHud, updateNameTags, touchReviving, joinInvited, hideRunBits, openCoop, coopOpen, layOutCoopAhead, nameOf } from './ui/coop';
 import { updatePingInput } from './ui/ping';
-import { updateSitHint } from './ui/sitHint';
+import { clearSitHint, updateSitHint } from './ui/sitHint';
 import { updateAttributes } from './ui/attributes';
 import { updateScoreboard } from './ui/scoreboard';
 import type { BiomeId } from './data/biomes';
@@ -1010,6 +1010,11 @@ function labHurry(): void {
   void seatEveryFolk();
 }
 
+function clearWorldHover(): void {
+  clearSitHint();
+  clearVillageHover();
+}
+
 /** The pause menu. Solo it stops the game; in co-op the game goes on and the character stands idle. */
 function openPause(open: boolean) {
   // (kept open while the profiler runs, the game's frames held till it's done: closing it, Esc, cancels it,
@@ -1018,6 +1023,7 @@ function openPause(open: boolean) {
     cancelProfile();
     return;
   }
+  if (open) clearWorldHover();
   G.menuOpen = open;
   G.paused = open && !isCoop();
   G.player.idle = hallOpen() || (open && isCoop());
@@ -1038,6 +1044,7 @@ function openReport() {
   if (bugReportOpen()) return;
   reportAlone = !G.menuOpen;
   if (reportAlone) {
+    clearWorldHover();
     G.menuOpen = true;
     G.paused = !isCoop();
     G.player.idle = hallOpen() || isCoop();

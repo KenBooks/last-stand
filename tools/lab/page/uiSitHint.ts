@@ -4,6 +4,9 @@
 // (`SIT.look`), the prompt shown and within the window; then put on the floor beside him, and the prompt gone. The
 // canary makes the shown prompt clear (its alpha 0), which must be caught as not shown.
 import { Vec3 } from './sceneApi.ts';
+import { coopOpen, openCoop } from '../../../src/ui/coop';
+import { outlinedLook } from '../../../src/ui/overlay/outline';
+import { openCoopDialog } from './uiCoop';
 import { G } from '../../../src/state';
 import { SIT } from '../../../src/entities/sitting';
 import { sitHintLabel } from '../../../src/ui/sitHint';
@@ -88,8 +91,47 @@ export async function openSitHint(lab: Lab): Promise<void> {
   await lab.step(REST_FRAMES);
 }
 
+// Keep the same seat under the mouse. Pause freezes the simulation, while
+// Play together lets it run, so check both the old pick and a fresh one.
+async function behindMenus(lab: Lab, found: Found): Promise<void> {
+  const outline = outlinedLook()?.root;
+  const blocked = (where: string) => {
+    if (G.player.sitting.pointed || hintVisible() || (outline && outlinedLook()?.root === outline))
+      found.problems.push('sitHint: seat still targeted behind ' + where);
+  };
+  const restored = async (where: string) => {
+    await lab.step(REST_FRAMES);
+    if (!G.player.sitting.pointed || !hintVisible() || !outline || outlinedLook()?.root !== outline)
+      found.problems.push('sitHint: seat not restored after ' + where);
+  };
+  const escape = () => lab.step(1, () => ({ keys: ['escape'] }));
+  await escape();
+  if (!G.menuOpen || !G.paused) throw new Error('sitHint: Escape did not pause the game');
+  blocked('Pause');
+  await lab.step(2);
+  await escape();
+  await restored('Pause');
+
+  const address = location.href;
+  try {
+    await openCoopDialog(lab);
+    if (!coopOpen()) throw new Error('sitHint: Play together did not open');
+    blocked('Play together');
+    await lab.step(LEAVE_FRAMES, () => ({ aim: G.player.pos }));
+    await lab.step(REST_FRAMES);
+    blocked('Play together on re-entry');
+    await lab.step(1, () => ({ keys: ['e'] }));
+    if (G.player.sitting.asking) found.problems.push('sitHint: E used a seat through Play together');
+  } finally {
+    openCoop(false);
+    history.replaceState(null, '', address);
+  }
+  await restored('Play together');
+  found.lines.push('  sit hint: checked selection through Pause and Play together and on return');
+}
+
 /** The hint shown and within the window, with the seat outlined (the canary hides it first). */
-export function sitHintShown(canary: boolean): Found {
+export async function sitHintShown(canary: boolean, lab: Lab): Promise<Found> {
   if (!pointed) {
     const seats = G.arena.seats;
     const standing = seats.filter(seatStands);
@@ -116,6 +158,7 @@ export function sitHintShown(canary: boolean): Found {
   if (!within) problems.push('sitHint: the hint to sit reaches past the window');
   lines.push(`  sit hint: drawn at ${Math.round(box.x)},${Math.round(box.y)} `
     + `${Math.round(box.w)}x${Math.round(box.h)} of ${innerWidth}x${innerHeight}`);
+  await behindMenus(lab, { lines, problems });
   return { lines, problems };
 }
 

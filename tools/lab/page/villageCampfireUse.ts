@@ -11,6 +11,8 @@ import { G } from '../../../src/state';
 import { pointerLocked } from '../../../src/core/input';
 import { groundHeight } from '../../../src/world/ground';
 import { stands } from '../../../src/world/walkPath';
+import { seatTopAt } from '../../../src/world/seats';
+import { campfireLog } from './villageSatUse';
 import { fireLeftToItsObject, villageObject } from '../../../src/game/village';
 import { leaveSeatsTo } from '../../../src/entities/sitting';
 import { coopOpen } from '../../../src/ui/coop';
@@ -171,8 +173,19 @@ export async function campfireUsedFromAbove(lab: Lab, canary: boolean): Promise<
     const line = `from above, the cursor on the fire: its floor ${seatLit ? 'outlined to sit on' : 'left alone'}, `
       + `E ${opened ? 'opened Play together' : sat ? 'sat him down' : 'did nothing'}`;
     if (canary) return { lines: [line], problems: [], caught: seatLit && !opened, moments: [prompt] };
-    const fine = !seatLit && opened;
-    return { lines: [line], problems: fine ? [] : [line], caught: null, moments: [prompt] };
+    const problems = !seatLit && opened ? [] : [line];
+    if (opened) {
+      const log = campfireLog(villageObject('campfire')!);
+      const x = (log.ax + log.bx) / 2, z = (log.az + log.bz) / 2;
+      const aim = new Vec3(x, seatTopAt(log, x, z), z);
+      await lab.step(REACT, () => ({ aim }));
+      if (G.player.sitting.pointed) problems.push('campfire: log selected behind Play together');
+      await lab.step(1, () => ({ aim, keys: ['e'] }));
+      await lab.step(REACT, () => ({ aim }));
+      if (coopOpen() || G.player.sitting.asking || !G.player.sitting.pointed)
+        problems.push('campfire: E must close Play together and uncover the log without sitting');
+    }
+    return { lines: [line], problems, caught: null, moments: [prompt] };
   } finally {
     leaveSeatsTo(fireLeftToItsObject);
     history.replaceState(null, '', address);
