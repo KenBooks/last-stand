@@ -11,15 +11,14 @@
 // dark and its ridges pale, over a mottle of lighter and darker stone (`slateMaps`); the same swirls are traced in
 // gold before a great attack (`traced`). Every shell's texture is laid by its own size (`layUV`), so a swirl is the
 // same size on a pauldron as on a greave. Its helm is crested, its mask a long shield of plate with a ridge running
-// up into the crest, a heavy brow and two narrow eyes of cold light; the Guardian's crown curls into two horns. Pink
-// and blue crystals grow out of its back and its pauldrons (the shard fan's colours). Its chest holds a lantern of
+// up into the crest, a heavy brow and two narrow eyes of cold light. Violet and blue crystals grow out of the
+// Guardian's back and pauldrons (the shard fan's colours). Its chest holds a lantern of
 // the eyes' light behind two plates on joints of their own, each cracked off as its phases come (shrunk to nothing on
-// its joint: a crowd draws a hidden mesh), its light brightening as they go. A Sentinel is the plainer guard: no
-// horns, a low crest, a single lame to a pauldron, a short tabard, gold on its belt and main rims alone and one small
-// cluster of crystals. Both kneel asleep till they wake (`dormant`: down on one knee, bowed over the other, `kneel`),
+// its joint: a crowd draws a hidden mesh), its light brightening as they go. A Sentinel wears a low crest,
+// a single lame to a pauldron, a short tabard, silver edges and smaller blue crystals. Both kneel asleep till they wake (`dormant`: down on one knee, bowed over the other, `kneel`),
 // rising through `wake` (the helm lifting, a shudder as the stone stirs, then up off the knee to a planted stance),
 // and walk heavily on planted feet (the leg IK), the body sinking onto each and the chest rolling against the hips.
-// Swirls stand in relief on the pauldrons, the chest, the vambraces, the greaves and the tabard (`relief`,
+// Swirls stand in relief on the greaves and tabard (`relief`,
 // `flatSwirl`), rivets round the great rims (`rivets`), and its carvings breathe a faint light while it's awake (its
 // aura's part on the body; the motes and the glow round its feet are entities/deepstone.ts's).
 import { CanvasTexture, Color, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vec2, Vec3 } from '../../engine/api/index.ts';
@@ -34,21 +33,21 @@ import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { tunable } from '../../core/tuning';
-import { SHARD_COLOURS, DEEPSTONE_GOLD, DEEPSTONE_LIGHT } from '../../data/foes/deepstone';
+import { DEEPSTONE_GOLD, DEEPSTONE_LIGHT, SHARD_COLOURS } from '../../data/foes/deepstone';
 import { SENTINEL } from '../../data/foes/sentinel';
 
 type Guardian = 'deepstone' | 'sentinel';
 /** each guardian's size (its rig's scale) and its slate's colour, light and dark */
 const GUARDIANS: Record<Guardian, { scale: number; slate: number; dark: number }> = {
-  deepstone: { scale: 3.0, slate: 0x7c858e, dark: 0x41484f },
-  sentinel: { scale: 1.45, slate: 0x80878e, dark: 0x4a5158 },
+  deepstone: { scale: 3.0, slate: 0xa2afbf, dark: 0x586478 },
+  sentinel: { scale: 1.45, slate: 0x89b3b3, dark: 0x446071 },
 };
 /** the cool light its slate catches at glancing angles, and how strongly */
 const RIM = { color: 0xa8c4d8, strength: 0.22 };
 /** how small a plate cracked off is drawn (never 0: a zero scale's inverse is NaN, black lines on screen) */
 const GONE = 1e-3;
-/** the size of one tile of the carving on the armour (rig units: 0.72 m on the Guardian) */
-const TILE = 0.5;
+/** the size of one tile of the carving on the armour (rig units) */
+const TILE = 0.66;
 const V = (x: number, y: number, z: number): Vec3 => new Vec3(x, y, z);
 /** where the Guardian's belt lanterns hang from (rig units, its left; mirrored for its right): outside its tassets'
  *  backs, inside its arms' swing, and how far they swing with its walk (rad) */
@@ -289,7 +288,7 @@ function slateMaps(): { color: CanvasTexture; normal: CanvasTexture } {
   const at = (x: number, y: number): number => h[((y + CARVE) % CARVE) * CARVE + ((x + CARVE) % CARVE)];
   const colour = canvasOf(CARVE), cg = ctx2d(colour), cimg = cg.createImageData(CARVE, CARVE);
   const normal = canvasOf(CARVE), ng = ctx2d(normal), nimg = ng.createImageData(CARVE, CARVE);
-  const steep = 5, light = new Vec3(-0.45, -0.6, 0.66).normalize();
+  const steep = 2.3, light = new Vec3(-0.45, -0.6, 0.66).normalize();
   for (let y = 0; y < CARVE; y++) for (let x = 0; x < CARVE; x++) {
     const i = y * CARVE + x, o = i * 4;
     const dx = (at(x + 1, y) - at(x - 1, y)) * steep, dy = (at(x, y + 1) - at(x, y - 1)) * steep;
@@ -301,8 +300,8 @@ function slateMaps(): { color: CanvasTexture; normal: CanvasTexture } {
     // (lit from above-left: a ridge's upper flank pale, its lower dark; the groove round a ridge's foot darker still)
     const lit = nx * light.x + ny * light.y + nz * light.z, foot = Math.max(0, 0.35 - h[i]) * (1 - h[i]);
     const pit = grain() < 0.006 ? 0.55 : 1, worn = Math.max(0, h[i] - 0.72) * 0.55;
-    const stone = 0.78 + (big[i] - 0.5) * 0.4 + (small[i] - 0.5) * 0.22 + (grain() - 0.5) * 0.12;
-    const v = Math.max(0, Math.min(1, stone * pit * (0.6 + 0.58 * lit) * Math.max(0.2, 1 - foot * 1.5) + worn));
+    const stone = 0.86 + (big[i] - 0.5) * 0.46 + (small[i] - 0.5) * 0.4 + (grain() - 0.5) * 0.12;
+    const v = Math.max(0, Math.min(1, stone * pit * (0.81 + 0.28 * lit) * (1 - foot * 0.72) + worn * 0.4));
     cimg.data[o] = cimg.data[o + 1] = cimg.data[o + 2] = v * 255;
     cimg.data[o + 3] = 255;
   }
@@ -450,9 +449,8 @@ function lames(S: Sculpt, rule: (k: number) => Rule, top: number, bottom: number
 
 /** A flat plate: `outline` (x, y) bevelled to `thick` (rig units) with hard chamfers, its face at z 0 looking +z;
  *  `bend` curves it round a column of that radius about y (0: flat), `cup` round a row about x. */
-function slab(outline: [number, number][], thick: number, bend = 0, cup = 0): Geometry {
+function slab(outline: [number, number][], thick: number, bend = 0, cup = 0, bevel = thick * 0.45): Geometry {
   const shape = new shapes.Outline().setFromPoints(outline.map(([x, y]) => new Vec2(x, y)));
-  const bevel = thick * 0.45;
   const geo = shapes.extrude(skipping() ? new shapes.Outline().setFromPoints([new Vec2(0, 0), new Vec2(0.01, 0), new Vec2(0, 0.01)]) : shape, {
     depth: Math.max(1e-3, thick - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8,
     bevelSegments: 1, curveSegments: 1,
@@ -499,6 +497,36 @@ function outlineEdge(points: [number, number][], thick: number, bend = 0, cup = 
     return V(px, py, pz);
   });
   return taperTube(pts, () => thick, Math.max(4, pts.length * 3), 5);
+}
+
+/** Six facets of the prism in lathe UVs. Keep the root dark inside its socket and catch light along the seams. */
+let facets: CanvasTexture | undefined;
+function prismLight(): CanvasTexture {
+  if (facets) return facets;
+  const c = canvasOf(192, 128), g = ctx2d(c);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  for (const [i, value] of [0.94, 0.42, 0.72, 0.37, 0.85, 0.53].entries()) {
+    const x = i * 32, grad = g.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.25, '#cceaff');
+    grad.addColorStop(0.5, '#7791cf');
+    grad.addColorStop(1, '#110b2a');
+    g.globalAlpha = value;
+    g.fillStyle = grad;
+    g.fillRect(x, 0, 32, 128);
+    g.globalAlpha = 1;
+    g.fillStyle = '#e4faff';
+    g.fillRect(x, 0, 2, 96);
+    g.beginPath();
+    g.moveTo(x, 32);
+    g.lineTo(x + 32, 32);
+    g.lineTo(x, 38);
+    g.fill();
+  }
+  facets = new CanvasTexture(c);
+  facets.needsUpdate = true;
+  return facets;
 }
 
 /** A crystal: a six-sided prism with a pointed tip, `long` from its foot along +y and `wide` across, faceted. */
@@ -631,8 +659,10 @@ const SENTINEL_HITS: Record<string, number> = {
 /** How strongly its carvings are traced in gold through an action (0 at rest): rising over a great attack's warning to
  *  its hit, fading after. */
 function traced(a: AnimState['action']): number {
-  if (!a || !GREAT.has(a.name)) return 0;
-  const h = a.hit ?? 0.5;
+  if (!a) return 0;
+  const h = a.name === 'hurl' ? SENTINEL_HITS.hurl : a.name === 'slash' ? SENTINEL_HITS.slash
+    : GREAT.has(a.name) || a.name === 'swipe' || a.name === 'slam' ? a.hit ?? 0.5 : 0;
+  if (!h) return 0;
   return a.t < h ? ramp(a.t, 0, h) ** 1.5 : 1 - ramp(a.t, h, Math.min(1, h + 0.35));
 }
 
@@ -647,20 +677,21 @@ function buildGuardian(kind: Guardian): Model {
   const carvedMaps = slateMaps();
   const stone = (color: number) => kit.rim({
     color, roughness: 0.62, metalness: 0.18, map: carvedMaps.color,
-    normalMap: carvedMaps.normal, normalScale: new Vec2(2.6, 2.6),
+    normalMap: carvedMaps.normal, normalScale: new Vec2(1.15, 1.15),
     emissive: new Color(DEEPSTONE_GOLD), emissiveMap: swirls(), emissiveIntensity: 0,
   }, RIM.color, RIM.strength);
   const slate = stone(C.slate), dark = stone(C.dark);
   // (a glint of its own, so its edges still read as gold where the cave gives a metal little to reflect)
-  const gold = kit.std({ color: 0xe0ad52, metalness: 0.85, roughness: 0.3, emissive: new Color(DEEPSTONE_GOLD), emissiveIntensity: 0.22 });
+  const gold = kit.std({ color: deepstone ? 0xd59a55 : 0x9ec8d3, metalness: 0.68, roughness: 0.36,
+    emissive: new Color(deepstone ? 0xffb75c : 0x96d7ee), emissiveIntensity: deepstone ? 0.155 : 0.105 });
   const under = kit.rim({ color: 0x343f4b, roughness: 0.75, normalMap: grime.normalMap }, RIM.color, RIM.strength * 0.6);
   const slit = kit.glow(DEEPSTONE_LIGHT, 4);
   const core = kit.glow(DEEPSTONE_LIGHT, 3);
   // (lit, so their facets show, and glowing from within)
   const gem = (c: number) => kit.std({
-    color: new Color(c).multiplyScalar(0.6), emissive: new Color(c), emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.2,
+    color: c, emissive: new Color(c), emissiveMap: prismLight(), emissiveIntensity: 0.7, roughness: 0.16, metalness: 0.28,
   });
-  const pink = gem(SHARD_COLOURS[0]), blue = gem(SHARD_COLOURS[1]);
+  const violet = gem(SHARD_COLOURS[0]), blue = gem(SHARD_COLOURS[1]);
 
   const j = buildHumanoid({ skin: under }, {
     hipY: 0.9, hipW: 0.2, torsoL: 0.6, chestW: 0.3, chestD: 0.24, waistW: 0.18, shoulderW: 0.38,
@@ -683,10 +714,13 @@ function buildGuardian(kind: Guardian): Model {
     else S.add(slab(outline, thick, bend, cup), mat, l, pos, rot);
     if (deepstone || plain) {
       const ring: [number, number][] = [...outline, outline[0]];
-      if (r) S.pair(outlineEdge(ring, 0.0085, bend, cup), gold, l, r, pos, rot);
-      else S.add(outlineEdge(ring, 0.0085, bend, cup), gold, l, pos, rot);
+      if (r) S.pair(outlineEdge(ring, 0.005, bend, cup), gold, l, r, pos, rot);
+      else S.add(outlineEdge(ring, 0.005, bend, cup), gold, l, pos, rot);
     }
   };
+
+  const seal = (width: number, height: number) =>
+    slab([[0, height], [-width, 0], [0, -height], [width, 0]], 0.009);
 
   // --- legs: banded thighs, a pointed knee, banded greaves with a shin ridge, pointed sabatons
   S.skinPair(lim(P.thighL + 0.06, 0.1, 0.085), under, j.thighL, j.kneeL, j.thighR, j.kneeR, P.thighL - 0.12, P.thighL);
@@ -718,10 +752,10 @@ function buildGuardian(kind: Guardian): Model {
     [-0.08, 0.13], [-0.12, 0.08],
   ];
   const foot = (): Geometry => {
-    const geo = slab(footSide, 0.17);
+    const geo = slab(footSide, 0.19, 0, 0, 0.015);
     if (skipping()) return geo;
     // (turned to lie along the foot, narrowed to its toe)
-    geo.translate(0, 0, 0.085).rotateY(-Math.PI / 2);
+    geo.translate(0, 0, 0.095).rotateY(-Math.PI / 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       // (narrowed a little to its toe, which stays broad and round)
@@ -731,9 +765,14 @@ function buildGuardian(kind: Guardian): Model {
     geo.computeVertexNormals();
     return geo;
   };
-  S.pair(foot(), slate, j.ankleL, j.ankleR, [0, -0.1, -0.02]);
-  for (const z of [0.06, 0.15]) trimPair(() => taperTube([V(-0.075, 0, 0), V(0, 0.03, 0), V(0.075, 0, 0)], () => 0.008, 8, 5),
-    j.ankleL, j.ankleR, false, [0, z > 0.1 ? -0.04 : 0.0, z]);
+  S.pair(foot(), slate, j.ankleL, j.ankleR, [0, -0.124, -0.02]);
+  // A level sole below the toe cap. Keep its lower face at the original ankle clearance for leg IK.
+  S.pair(slab([[-0.098, -0.13], [0.098, -0.13], [0.106, 0.145], [0.08, 0.24], [-0.08, 0.24], [-0.106, 0.145]],
+    0.045, 0, 0, 0.009), dark, j.ankleL, j.ankleR, [0, -0.174, 0], [Math.PI / 2, 0, 0]);
+  for (const z of [0.07, 0.155]) {
+    S.pair(slab([[-0.091, -0.03], [-0.084, 0.02], [0, 0.044], [0.084, 0.02], [0.091, -0.03]],
+      0.08, 0, 0, 0.01), slate, j.ankleL, j.ankleR, [0, z > 0.1 ? -0.05 : -0.024, z + 0.04], [0.27, 0, 0]);
+  }
 
   // --- waist and hips: banded lames under the cuirass, a belt with two medallions, tassets, the tabards
   const waistRule = (k: number) => oval(0.25 + k * 0.012, 0.2 + k * 0.01, 0.18 + k * 0.01);
@@ -799,7 +838,22 @@ function buildGuardian(kind: Guardian): Model {
   ];
   S.add(shell(chestP, chestRule, 32), slate, j.chest);
   S.add(edge(0.53, -0.208, chestRule, 0.013, 36), gold, j.chest);
-  S.pair(relief(chestP, chestRule, 0.72, 0.1, 0.3, 0.075, 1, 0.011, 1.0), slate, j.chest, null);
+  // Raised wings run from the lantern into the collar, following the arc of the breastplate.
+  const mantle: [number, number][] = [[0.071, 0.069], [0.135, 0.084], [0.31, 0.11],
+    [0.248, 0.036], [0.135, -0.024], [0.096, -0.014]];
+  const breast: [number, number, number] = [0, 0.151, 0.348];
+  S.pair(slab(mantle, 0.036, 0.345), dark, j.chest, null, breast, [-0.28, 0, 0]);
+  S.pair(outlineEdge(mantle.slice(2), 0.006, 0.345, 0), gold, j.chest, null, breast, [-0.28, 0, 0]);
+  S.pair(slab([[0.12, 0.06], [0.249, 0.085], [0.133, 0.003]], 0.012, 0.345)
+    .translate(0, 0, 0.008), slate, j.chest, null, breast, [-0.28, 0, 0]);
+  // Nested ribs frame the lantern without covering its opening as the shutters break.
+  for (let tier = 0; tier < 2; tier++) {
+    const rib: [number, number][] = [[0.005, -0.092], [0.128, -0.044], [0.259, 0.058],
+      [0.212, 0.067], [0.11, 0.025], [0.005, -0.022]];
+    const seat: [number, number, number] = [0, 0.039 - tier * 0.081, 0.284 - tier * 0.039];
+    S.pair(slab(rib, 0.038, 0.285), tier ? dark : slate, j.chest, null, seat, [0.36, 0, 0]);
+    S.pair(outlineEdge(rib.slice(0, 3), 0.004, 0.285, 0), gold, j.chest, null, seat, [0.36, 0, 0]);
+  }
   S.add(rivets(0.6, -0.17, chestRule, 0.011, 12, Math.PI * 1.6, -Math.PI * 0.8), deepstone ? gold : dark, j.chest);
   trim(() => edge(0.4, 0.335, chestRule, 0.011), j.chest, true);
   // (the breastbone's gold line from the collar down to the lantern, and from it to the cuirass's foot)
@@ -826,7 +880,7 @@ function buildGuardian(kind: Guardian): Model {
   // (the lantern: its light in a round window of gold, behind two plates on joints of their own)
   const front = 0.3;
   S.add(shapes.sphere(0.085, 16, 12), core, j.chest, [0, 0.14, front - 0.05]);
-  S.add(shapes.torus(0.096, 0.018, 8, 24), gold, j.chest, [0, 0.14, front + 0.006]);
+  S.add(shapes.torus(0.102, 0.009, 6, deepstone ? 12 : 6), gold, j.chest, [0, 0.14, front + 0.006]);
   S.add(shapes.cylinder(0.115, 0.105, 0.065, 24).rotateX(Math.PI / 2), dark, j.chest, [0, 0.14, front - 0.035]);
   const plateL = joint(j.chest, 0.004, 0.14, front), plateR = joint(j.chest, -0.004, 0.14, front);
   /** half the shutter: a low dome over the window, its side `s` (+1 its left) */
@@ -835,20 +889,21 @@ function buildGuardian(kind: Guardian): Model {
     return shapes.lathe(profile, 12, s > 0 ? 0 : Math.PI, Math.PI).rotateX(Math.PI / 2);
   };
   for (const [p, s] of [[plateL, 1], [plateR, -1]] as const) {
-    S.add(shutter(s), slate, p);
-    trim(() => shapes.box(0.008, 0.19, 0.012).translate(0, 0, 0.044), p);
+    S.add(shutter(s), dark, p);
   }
+  // Split seal follows each half away. Its cold light gives way to the exposed, pulsing weak spot.
+  S.pair(slab([[0.002, 0.089], [0.065, 0], [0.002, -0.089], [0.023, 0]], 0.012), gold,
+    plateL, plateR, [0, 0, 0.05]);
+  S.pair(slab([[0, 0.063], [0.021, 0], [0, -0.063]], 0.006), slit, plateL, plateR, [0, 0, 0.05]);
 
   // --- shoulders: huge pauldrons with a hard rim, lames under them, a pointed flange standing up at the front
   const big = 0.235;
   const pauldron = oval(1, 1, 1, (p) => p.multiplyScalar(big), -0.42, [0.035, -0.02, 0]);
   const pauldronP: Point[] = [
-    [1.0, -0.09], [1.08, -0.06, 1], [1.06, -0.03, 1], [1.02, 0.18], [0.94, 0.46], [0.72, 0.76], [0.38, 0.94], [0.02, 1],
+    [1, -0.09], [1.08, -0.06, 1], [1.06, -0.03, 1], [1, 0.22], [0.87, 0.47, 1], [0.45, 0.78], [0.02, 0.86],
   ];
-  S.pair(shell(pauldronP, pauldron, 26), slate, j.shoulderL, j.shoulderR);
-  trimPair(() => edge(1.08, -0.06, pauldron, 0.014), j.shoulderL, j.shoulderR, true);
-  S.pair(relief(pauldronP, pauldron, Math.PI / 2 - 0.15, 0.4, 0.62, 0.5, 1, 0.013), slate, j.shoulderL, j.shoulderR);
-  S.pair(relief(pauldronP, pauldron, 0.35, 0.62, 0.32, 0.26, -1, 0.009), slate, j.shoulderL, j.shoulderR);
+  S.pair(shell(pauldronP, pauldron, 16), slate, j.shoulderL, j.shoulderR);
+  trimPair(() => edge(1.08, -0.06, pauldron, 0.007), j.shoulderL, j.shoulderR, true);
   S.pair(rivets(1.05, 0.02, pauldron, 0.012, 9, Math.PI * 1.5, -Math.PI * 0.25), deepstone ? gold : dark,
     j.shoulderL, j.shoulderR);
   const pauldronLames = deepstone ? 2 : 1;
@@ -860,9 +915,18 @@ function buildGuardian(kind: Guardian): Model {
     const prof: Point[] = [[r0 * 0.86, low + 0.02], [r0 * 1.06, low, 1], [r0 * 1.04, low + 0.04, 1], [r0, low + 0.18], [r0 * 0.96, high]];
     S.pair(shell(prof, rule, 16, ARC, ARC_FROM), k % 2 ? slate : dark, j.shoulderL, j.shoulderR);
   }
-  // (the flange: a tall plate standing up along the pauldron's front, drawn to a point over the shoulder)
-  const flange: [number, number][] = [[-0.13, 0], [0.12, 0], [0.12, 0.06], [0.04, 0.13], [0.0, 0.23], [-0.06, 0.11], [-0.13, 0.05]];
-  plate(flange, 0.03, slate, j.shoulderL, j.shoulderR, [0.02, 0.12, 0.13], [0.15, 0.1, -0.35], 0.3, 0, true);
+  // A broad wing over each shoulder, with a cut-away lower edge on the lighter guard.
+  const flange: [number, number][] = deepstone
+    ? [[-0.136, 0.04], [-0.064, 0.143], [0.046, 0.18], [0.219, 0.302], [0.186, 0.158],
+      [0.251, 0.117], [0.14, 0.085], [0.062, -0.048], [-0.023, 0.041]]
+    : [[-0.138, 0.067], [-0.05, 0.151], [0.15, 0.195], [0.206, 0.093], [0.107, 0.1],
+      [0.039, -0.038], [-0.02, 0.054]];
+  const mount: [number, number, number] = [0.02, 0.021, 0.246], sweep: [number, number, number] = [-0.36, 0.24, -0.27];
+  S.pair(slab(flange, 0.045, 0.32), dark, j.shoulderL, j.shoulderR, mount, sweep);
+  S.pair(outlineEdge(flange.slice(0, 4), 0.007, 0.32, 0), gold, j.shoulderL, j.shoulderR, mount, sweep);
+  S.pair(slab([[-0.102, 0.094], [0.062, 0.152], [0.134, 0.183], [0.038, 0.003]], 0.016, 0.32)
+    .translate(0, 0, 0.012), slate, j.shoulderL, j.shoulderR, mount, sweep);
+  S.pair(seal(0.018, 0.044).translate(0.037, 0.089, 0.023), slit, j.shoulderL, j.shoulderR, mount, sweep);
 
   // --- arms: banded upper arms, couters with a pointed wing, huge vambraces with a pointed cuff, heavy gauntlets
   S.skinPair(lim(P.upperL + 0.06, 0.1, 0.09), under, j.shoulderL, j.elbowL, j.shoulderR, j.elbowR, P.upperL - 0.12, P.upperL);
@@ -886,7 +950,13 @@ function buildGuardian(kind: Guardian): Model {
   ];
   S.pair(shell(vambP, vamb, 26), slate, j.elbowL, j.elbowR);
   trimPair(() => edge(1.1, -0.32, vamb, 0.012), j.elbowL, j.elbowR, true);
-  S.pair(relief(vambP, vamb, Math.PI / 2, -0.17, 0.75, 0.07, 1, 0.009), slate, j.elbowL, j.elbowR);
+  const bracer: [number, number][] = [[0, 0.132], [-0.071, 0.055], [-0.055, -0.065],
+    [0, -0.121], [0.055, -0.065], [0.071, 0.055]];
+  const wrist: [number, number, number] = [0, -0.168, 0.147];
+  S.pair(slab(bracer, 0.029, 0.14), dark, j.elbowL, j.elbowR, wrist, [-0.11, 0, 0]);
+  S.pair(outlineEdge(bracer.slice(1), 0.0045, 0.14, 0), gold, j.elbowL, j.elbowR, wrist, [-0.11, 0, 0]);
+  S.pair(seal(0.03, 0.078), slate, j.elbowL, j.elbowR, [0, -0.17, 0.156], [-0.11, 0, 0]);
+  S.pair(seal(0.013, 0.04), slit, j.elbowL, j.elbowR, [0, -0.17, 0.163], [-0.11, 0, 0]);
   S.pair(rivets(1.1, -0.28, vamb, 0.01, 7, Math.PI * 1.2, Math.PI * 0.4), deepstone ? gold : dark, j.elbowL, j.elbowR);
   // (the fist: the back of the hand under a lame, the curled fingers' block in two knuckle rows, the thumb across)
   const ball = (x: number, y: number, z: number, seed: number) =>
@@ -928,41 +998,27 @@ function buildGuardian(kind: Guardian): Model {
   const brow: [number, number][] = [[-0.11, 0.035], [0.11, 0.035], [0.1, 0.0], [0.0, -0.035], [-0.1, 0.0]];
   plate(brow, 0.03, slate, j.head, null, [0, 0.178, 0.185], [-0.35, 0, 0], 0.13, 0, true);
   // (the eyes: narrow openings under the brow, slanting down to the ridge, lit from inside)
-  for (const s of [1, -1]) S.add(shapes.box(0.058, 0.014, 0.02), slit, j.head, [s * 0.042, 0.146, 0.18], [0, s * 0.35, s * 0.28]);
+  for (const s of [1, -1]) S.add(shapes.box(0.064, 0.019, 0.024), slit, j.head, [s * 0.042, 0.139, 0.181], [0, s * 0.35, s * 0.28]);
   // (cheek plates flaring out at the sides, pointed at their feet)
   const cheek: [number, number][] = [[0, 0.07], [0.06, 0.06], [0.07, -0.04], [0.02, -0.11], [0, -0.03]];
   plate(cheek, 0.022, dark, j.head, null, [0.09, 0.07, 0.11], [0, 0.75, 0], 0.15);
   plate(cheek.map(([x, y]) => [-x, y] as [number, number]).reverse(), 0.022, dark, j.head, null,
     [-0.09, 0.07, 0.11], [0, -0.75, 0], 0.15);
-  // (the crest: a fin from the brow over the crown to the nape, swept to a point before)
-  const high = deepstone ? 0.11 : 0.05;
-  const crest: [number, number][] = [];
-  for (let i = 0; i <= 10; i++) {
-    const a = (0.22 + (i / 10) * 0.73) * Math.PI;
-    crest.push([Math.cos(a) * 0.17, 0.12 + Math.sin(a) * (0.2 + high * Math.sin(a))]);
-  }
-  for (let i = 10; i >= 0; i--) {
-    const a = (0.22 + (i / 10) * 0.73) * Math.PI;
-    crest.push([Math.cos(a) * 0.13, 0.12 + Math.sin(a) * 0.19]);
-  }
-  S.add(slab(crest, 0.03), slate, j.head, [0.015, 0, 0], [0, -Math.PI / 2, 0]);
-  trim(() => outlineEdge(crest.slice(0, 11), 0.009, 0, 0, -0.015), j.head, true, [0, 0, 0], [0, -Math.PI / 2, 0]);
-  if (deepstone) {
-    // (the crown: its sides curling out and down into two horns, their tips swept up, edged in gold)
-    const curl = (s: number, k: number): Vec3[] => {
-      const pts: Vec3[] = [];
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10, a = t * Math.PI * 1.55;
-        const r = 0.085 * (1 - 0.45 * t);
-        pts.push(V(s * (0.1 + Math.sin(a) * r + t * 0.06), 0.27 + (Math.cos(a) - 1) * r * 0.9 + k, 0.02 - t * 0.02));
-      }
-      return pts;
-    };
-    for (const s of [1, -1]) {
-      S.add(taperTube(curl(s, 0), (t) => 0.045 * (1 - 0.7 * t), 16, 8), dark, j.head);
-      S.add(taperTube(curl(s, 0.0), (t) => 0.01 * (1 - 0.5 * t), 16, 5).translate(0, 0.03, 0.03), gold, j.head);
-    }
-  }
+  // A split crown for the keeper. The smaller guards wear a single swept crest and short temple fins.
+  const spire: [number, number][] = deepstone
+    ? [[0, -0.07], [-0.084, 0.04], [-0.046, 0.092], [0, 0.235], [0.046, 0.092], [0.084, 0.04]]
+    : [[0, -0.07], [-0.066, 0.044], [0, 0.168], [0.066, 0.044]];
+  plate(spire, 0.033, slate, j.head, null, [0, 0.216, 0.189], [-0.55, 0, 0], 0.14, 0, true);
+  S.add(seal(0.028, 0.061), gold, j.head, [0, 0.258, 0.176], [-0.55, 0, 0]);
+  S.add(seal(0.014, 0.038), slit, j.head, [0, 0.262, 0.182], [-0.55, 0, 0]);
+  const temple: [number, number][] = deepstone
+    ? [[0, -0.08], [0.05, -0.04], [0.112, 0.16], [0.071, 0.12], [0.034, 0.063], [-0.03, 0.025]]
+    : [[0, -0.08], [0.055, 0.014], [0.104, 0.071], [-0.025, 0.017]];
+  S.pair(slab(temple, 0.043), slate, j.head, null, [0.091, 0.199, 0.093], [-0.26, 0.42, 0]);
+  S.pair(outlineEdge(temple.slice(0, 4), 0.006, 0, 0), gold, j.head, null,
+    [0.091, 0.199, 0.093], [-0.26, 0.42, 0]);
+  S.pair(slab([[0, 0.066], [0.034, 0.076], [0.014, -0.05], [0, -0.086]], 0.013),
+    dark, j.head, null, [0.026, 0.05, 0.18], [0, 0.48, -0.09]);
 
   // --- its detail (round 18, Kenneth: "a more detailed model"): runes of its light cut into its plates, its
   // gauntlets' fingers plated and its knuckles spiked, a ring of runes on its back, and on the Guardian two lanterns
@@ -1021,41 +1077,25 @@ function buildGuardian(kind: Guardian): Model {
     }
   }
 
-  // --- crystals: pink and blue shards grown out of its back and its pauldrons
-  const shards: [Node, [number, number, number], [number, number, number], number, number, Material][] = deepstone ? [
-    // (a fan out of its back, standing over its shoulders either side of the helm)
-    [j.chest, [0.12, 0.28, -0.19], [-0.35, 0, -0.5], 0.5, 0.06, blue],
-    [j.chest, [-0.1, 0.27, -0.2], [-0.4, 0, 0.55], 0.44, 0.055, pink],
-    [j.chest, [0.02, 0.24, -0.23], [-0.75, 0, 0.1], 0.3, 0.045, blue],
-    [j.chest, [0.2, 0.2, -0.18], [-0.45, 0, -0.95], 0.32, 0.045, pink],
-    [j.chest, [-0.2, 0.19, -0.18], [-0.45, 0, 0.95], 0.34, 0.048, blue],
-    // (a cluster breaking out of each pauldron's crown)
-    [j.shoulderL, [0.08, 0.19, -0.03], [-0.25, 0, -0.55], 0.3, 0.045, pink],
-    [j.shoulderL, [0.13, 0.15, 0.03], [0.1, 0, -0.95], 0.22, 0.038, blue],
-    [j.shoulderL, [0.03, 0.2, -0.07], [-0.55, 0, -0.25], 0.2, 0.035, blue],
-    [j.shoulderR, [-0.08, 0.19, -0.03], [-0.25, 0, 0.55], 0.3, 0.045, blue],
-    [j.shoulderR, [-0.13, 0.15, 0.03], [0.1, 0, 0.95], 0.22, 0.038, pink],
-    [j.shoulderR, [-0.03, 0.2, -0.07], [-0.55, 0, 0.25], 0.2, 0.035, pink],
-    // (and out of each vambrace's outer side)
-    [j.elbowL, [0.12, -0.15, -0.02], [0, 0, -1.35], 0.16, 0.032, blue],
-    [j.elbowL, [0.12, -0.21, 0.02], [0.3, 0, -1.6], 0.12, 0.026, pink],
-    [j.elbowR, [-0.12, -0.15, -0.02], [0, 0, 1.35], 0.16, 0.032, pink],
-    [j.elbowR, [-0.12, -0.21, 0.02], [0.3, 0, 1.6], 0.12, 0.026, blue],
-  ] : [
-    [j.chest, [0.06, 0.28, -0.2], [-0.45, 0, -0.4], 0.28, 0.045, blue],
-    [j.chest, [-0.06, 0.25, -0.21], [-0.55, 0, 0.5], 0.22, 0.04, pink],
-    [j.shoulderL, [0.08, 0.18, -0.03], [-0.25, 0, -0.6], 0.16, 0.032, blue],
-  ];
-  for (const [parent, at, turn, long, wide, mat] of shards) S.add(crystal(long, wide), mat, parent, at, turn);
+  // Short, socketed clusters follow the wings. The keeper carries a second, taller pair behind its crown.
+  if (deepstone) {
+    S.pair(crystal(0.53, 0.064), blue, j.chest, null, [0.14, 0.26, -0.153], [-0.38, 0, -0.39]);
+    S.pair(crystal(0.39, 0.053), violet, j.chest, null, [0.186, 0.235, -0.14], [-0.45, 0, -0.77]);
+    S.pair(crystal(0.27, 0.052), violet, j.shoulderL, j.shoulderR, [0.054, 0.13, 0], [-0.48, 0, -0.68]);
+  }
+  S.pair(crystal(deepstone ? 0.255 : 0.195, 0.04), blue, j.shoulderL, j.shoulderR, [0.128, 0.09, 0], [-0.45, 0, -1]);
+  S.pair(crystal(0.172, 0.035), blue, j.elbowL, j.elbowR, [0.104, -0.16, 0.012], [-0.1, 0, -1.16]);
+  S.pair(crystal(0.113, 0.025), blue, j.elbowL, j.elbowR, [0.12, -0.203, 0.018], [-0.14, 0, -1.28]);
   // (a Sentinel's stone to hurl, torn from the floor: a slab of its slate with its light glowing out of its cracks,
   // held in its right fist at no size but while it throws; what flies is drawn from it, entities/deepstone.ts `stoneAt`)
   let held: Node | null = null;
   if (!deepstone) {
     held = joint(j.handR, 0, -0.17, 0.05);
-    S.add(shapes.dodecahedron(0.15, 0).scale(1, 0.8, 1.1), slate, held);
-    // (its light through three cracks across it, thin slabs standing just out of its faces: a glow inside it was hidden)
-    for (const [turnX, turnY] of [[0.3, 0.2], [1.2, 1.4], [-0.6, 2.4]]) {
-      S.add(shapes.box(0.27, 0.014, 0.2), slit, held, [0, 0, 0], [turnX, turnY, 0.5]);
+    S.add(shapes.dodecahedron(0.157, 0).scale(1, 0.87, 1.1), dark, held);
+    // The same cluster at hand and in flight. Reuse the crystals and glow of its armour.
+    for (const [turnX, turnZ] of [[0.3, 0.2], [1.2, 1.4], [-0.6, 2.4]]) {
+      S.add(crystal(0.22, 0.074), blue, held, [0, 0, 0], [turnX, 0, turnZ]);
+      S.add(shapes.box(0.293, 0.012, 0.22), slit, held, [0, 0, 0], [turnX, turnZ, 0.5]);
     }
     held.scale.setScalar(NO_SIZE);
   }
@@ -1121,12 +1161,17 @@ function buildGuardian(kind: Guardian): Model {
         awake = asleep ? 0 : smooth(ramp(k, WAKE.lift, WAKE.settle));
       } else if (a.name === 'swipe') {
         // its right gauntlet drawn back across its body, then swept out through the hit
-        const up = ramp(k, 0, h) * (1 - ramp(k, h, h + 0.12)), out = ramp(k, h - 0.06, h + 0.06) * (1 - ramp(k, h + 0.2, 1));
-        j.shoulderR.rotation.x += -1.5 * up - 0.9 * out;
-        j.shoulderR.rotation.z += 0.9 * up - 1.0 * out;
+        const swing = smooth(ramp(k, h - 0.09, h + 0.08));
+        const up = smooth(ramp(k, 0, h - 0.1)) * (1 - swing), out = swing * (1 - smooth(ramp(k, h + 0.17, 1)));
+        j.shoulderR.rotation.x += -1.5 * up - 1.12 * out;
+        j.shoulderR.rotation.z += 0.95 * up - 1.16 * out;
         j.elbowR.rotation.x += -1.2 * up - 0.2 * out;
-        j.spine.rotation.y += 0.5 * up - 0.6 * out;
-        j.shoulderL.rotation.x += 0.3 * out;
+        j.spine.rotation.y += 0.61 * up - 0.8 * out;
+        j.neck.rotation.y += -0.42 * up + 0.49 * out;
+        j.spine.rotation.x += 0.18 * out;
+        j.body.position.y -= 0.075 * out;
+        j.shoulderL.rotation.x += 0.38 * out;
+        j.shoulderL.rotation.z += 0.28 * up;
       } else if (a.name === 'shards' || a.name === 'slam' || a.name === 'attack') {
         // both fists raised over the helm, then driven into the floor, a knee bending under it
         const up = ramp(k, 0, h - 0.1) * (1 - ramp(k, h - 0.08, h)), down = ramp(k, h - 0.08, h) * (1 - ramp(k, h + 0.15, 1));
@@ -1256,13 +1301,16 @@ function buildGuardian(kind: Guardian): Model {
     const phaseNow = st.boss?.phase ?? 0, open = (st.boss?.weak ?? 0) > 0;
     plates.forEach((p, i) => p.scale.setScalar(deepstone && phaseNow > i ? GONE : 1));
     const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 0.7);
-    const blaze = a?.name === 'smite' ? 5 * traced(a) : 0;
+    const charge = traced(a);
+    const blaze = a?.name === 'smite' ? 5 * charge : 0;
     core.emissiveIntensity = (deepstone ? 3 + phaseNow * 2.2 : 1.5) + (open ? 4 + 2 * pulse : 0) + blaze;
     slit.emissiveIntensity = 4 * glowSlit * (1 + phaseNow * 0.25);
     // (its aura's part on the body: the carvings breathing a faint light while it's awake, slowly, under a beat in
     // four seconds; traced bright through a great attack)
-    const breath = awake * (0.22 + 0.12 * Math.sin(t * 1.4));
-    const gleam = 2.2 * traced(a) + breath;
+    const breath = awake * (0.055 + 0.028 * Math.sin(t * 1.4));
+    blue.emissiveIntensity = 0.06 + awake * 0.52 + charge * 1.8;
+    violet.emissiveIntensity = 0.06 + awake * 0.46 + charge * 1.6;
+    const gleam = (deepstone ? 1.45 : 0.86) * charge + breath;
     slate.emissiveIntensity = gleam;
     dark.emissiveIntensity = gleam * 0.7;
   }

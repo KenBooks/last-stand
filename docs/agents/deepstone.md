@@ -4,6 +4,13 @@
 Guardian's behaviour is `src/entities/deepstone.ts` (`src/entities/AGENTS.md`), its fight `src/game/trialFight.ts`, and
 `npm run lab -- trialfight` pictures and measures it (`tools/lab/page/TRIALS.md`).
 
+Compare `trial-deepstone-portrait` with `trial-sentinel-portrait` in `lab trialfight`. The keeper has a three-point
+crown, bronze trim and a fan of amethyst and ice crystals. The guards have shorter crests, silver rims and only
+blue crystals. `prismLight` lays six faces out in the lathe's UVs, sharing one small emission map. A uniform glow
+erased the facets. Their light rises with the windup, as do the recessed carvings. The chest seal is split and
+parented to the shutters so it goes with them as the lantern is exposed. Keep the boot bevel small independently
+of the slab's thickness. The old bevel nearly spanned the boot and tapered it to a point.
+
 The Deepstone Guardian and its Sentinels, after Kenneth's reference picture (a massive armoured
 knight of carved slate edged in gold). Round 12 read as "stacked tubes with loose hoops floating round it",
 round 13 (from Kenneth: "need a better model") as smooth, rounded and plain. Its armour is turned shells
@@ -20,8 +27,8 @@ made a normal map and baked into the colour map as a carving lit from above over
 (`slateMaps`, 512² each: 1 MB apiece on the GPU, the glow map 256²); every shell's uvs are laid by its size
 (`layUV`, `TILE`) with an offset of its own, so a swirl is one size everywhere and no two plates are stamped
 alike. A square root of a share a hair under 0 made the mask's normals NaN, a black face under any light:
-clamp it. Pink and blue crystals (the shard fan's colours) grow out of its back, pauldrons and vambraces, lit
-so their facets show. The Guardian is 28.3k triangles in 72 meshes, a Sentinel 24.5k (`lab live eval`, by
+clamp it. Violet and blue crystals (the shard fan's colours) grow out of its back, pauldrons and vambraces, lit
+so their facets show. Before the crown and boots changed, the Guardian was 28.3k triangles in 72 meshes, a Sentinel 24.5k (`lab live eval`, by
 geometry). The sculpt's cache is the page's: `lab live` keeps its first build through a change, so stop and
 start it to see one. The crypt's moon lights the Guardian from behind in `lab live` (its face black there,
 lit in the chamber): judge it in the chamber with `lab trialfight` (`trial-deepstone-whole`, `trial-deepstone-close`).
@@ -36,7 +43,7 @@ two segments plated with a gold spike on each knuckle, a ring of runes in gold r
 a spine of ridged plates below it, and on the Guardian two lanterns of its light hung on short chains from its belt
 behind the tassets (`LANTERN_HANG`, a third larger than first drawn, swung by its stride). No material of their own
 (nothing to compile). A Sentinel holds a stone in its right fist at no size but through its throw (`held`,
-`userData.stone`: a slab of its slate crossed by three thin slabs of its light standing out of its faces; a glow
+`userData.stone`: a cluster of crystals and three seams of light on a lump of slate; a glow
 inside it was hidden), and what flies is drawn from its meshes. Its poses: `slash` (the gauntlet wound back and
 across, swept out through the arc), `hurl` (bent to tear the stone up, drawn back over the shoulder, flung over),
 and the Guardian's `smite` (fists locked over the helm, a tremor at the top, hammered down into a lunge; its carvings

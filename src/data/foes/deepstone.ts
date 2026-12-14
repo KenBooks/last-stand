@@ -1,5 +1,5 @@
 // The Deepstone Guardian: the guardian of the stone chamber under the ruins, the boss of the Trial (game/trialFight.ts).
-// A towering armoured keeper (near six metres) of slate plate carved in swirls and trimmed in gold, a horned and crested helm with a burning
+// A towering armoured keeper (near six metres) of slate plate carved in swirls and trimmed in gold, a three-pointed crown with a burning
 // slit for a face, and a lantern of cold light shut in its chest behind plates that crack off as it's hurt. Its stats
 // at wave 1 (`EnemyDef`; the trial spawns it at `TRIAL_WAVE`), how to fight it (the guide's words) and its numbers
 // (`DEEPSTONE`): read by data/enemies.ts with every other foe's file in this folder.
@@ -12,7 +12,7 @@ export const DEEPSTONE_LIGHT = 0x5fe8ff;
 /** the gold its carvings are traced in before its great attacks */
 export const DEEPSTONE_GOLD = 0xffc24a;
 /** the two crystals of the cave its shard fan raises, lane by lane */
-export const SHARD_COLOURS = [0xff5ad8, 0x5aa8ff] as const;
+export const SHARD_COLOURS = [0xc385ff, 0x63daff] as const;
 
 /** The Guardian's attacks' numbers (its warnings' times are its `bossKit`'s). */
 export const DEEPSTONE = {
@@ -24,9 +24,10 @@ export const DEEPSTONE = {
    *  off it, the floor cracking open and crystals bursting up in a ring round it. Every third blow up close, its
    *  warning long (its `bossKit`'s) so a step back or aside clears it. */
   smite: { ahead: 3.1, radius: 3.4, hurt: 1.5, throw: 9, every: 3 },
-  /** its slam's fan of crystal lanes: how many and how far apart (rad), how long and wide each runs (m), how fast the
+  /** its slam's fan of crystal lanes: how many and how far apart (rad), start, length and width (m), the delay
+   *  between the centre and successive pairs of lanes (s), how fast the
    *  crystals erupt along it (m/s), how far apart they rise (m), and the share of its damage each lane deals */
-  shards: { lanes: 5, spread: 0.24, length: 13, width: 1.3, speed: 16, step: 1.7, hurt: 0.9 },
+  shards: { lanes: 5, spread: 0.24, start: 1.2, gap: 0.21, length: 13, width: 1.3, speed: 16, step: 1.7, hurt: 0.9 },
   /** its beam from the lantern in its chest: how far it reaches (m), how wide it burns (m), how long it lasts (s), a tick of
    *  its hurt every `every` s, the share of its damage a tick deals, how long before it fires its aim is locked (s),
    *  and how fast it swings after the hero as it burns (rad/s: Kenneth's round 16, "laser eye should follow charecter
@@ -77,9 +78,9 @@ export const FOES: FoeFile = {
     note: {
       role: 'Guardian of the Stone Chamber',
       does: 'An ancient keeper of the cave under the ruins, nearly six metres of carved slate trimmed in gold, runes of cold light cut into its plates and a lantern of it shut in its chest. It kneels asleep behind the stone, and rises from its knee the moment you come close to it, strike it, or bring down all four of its sentinels. Up close it sweeps its gauntlet through a wide arc, and now and then locks its fists over its helm and smites the floor before it, throwing you back; further off it slams the floor and sends a fan of crystals erupting along the ground, gathers light into its lantern and burns a spiralling beam from it that swings after you as it burns, raises its gauntlet to strike bolts of light down where you are running to, and stamps out a ring of runes that throws up the floor as it rolls.',
-      strengths: ['Its gold carvings light up before every great attack, and each of them covers a lot of ground.', 'Its beam reaches 44 metres, across the whole island, lands where its warning line ends, and follows you while it burns.', 'Far off, it strikes bolts of light ahead of where you are running.', 'Its smite up close hits harder than anything else it does, and throws you off your feet.', 'Cannot be knocked back and shakes off freezes quickly.', 'In its last phase it attacks faster and its stamp rings out twice.'],
+      strengths: ['Its crystals and carvings brighten as it charges. Each great attack covers a lot of ground.', 'Its beam reaches 44 metres, across the whole island, lands where its warning line ends, and follows you while it burns.', 'Far off, it strikes bolts of light ahead of where you are running.', 'Its smite up close hits harder than anything else it does, and throws you off your feet.', 'Cannot be knocked back and shakes off freezes quickly.', 'In its last phase it attacks faster and its stamp rings out twice.'],
       weaknesses: ['Every attack is warned: lanes on the floor for the crystals, an aim line for the beam, runes for the stamp and the bolts.', 'Its smite is the slowest of its blows: when its fists lock over its helm, get out of the ring before it.', 'Its beam turns slower than you run: keep moving across it. Stop or turn as its bolts are warned and they miss.', 'Its beam stops at the ruined pillars: step behind one.', 'Its chest plates crack off as it is hurt, and after a great attack its lantern lies open to heavier blows.'],
-      beat: ['Keep your distance and your shots off it while it kneels: deal with its sentinels first, one at a time.', 'Watch the carvings: when they glow gold, get ready to move.', 'Step between the crystal lanes, not along them.', 'When the aim line locks and the lantern blazes, put a pillar between you and it.', 'Jump or dash through the stamp\'s ring, or be far away when it reaches you.', 'Spend your strongest blows while the lantern is open.'],
+      beat: ['Keep your distance and your shots off it while it kneels: deal with its sentinels first, one at a time.', 'Watch the carvings: when they glow gold, get ready to move.', 'The middle crystal lane erupts first, then each pair farther out. Step into a gap or jump across the wave.', 'When the aim line locks and the lantern blazes, put a pillar between you and it.', 'Jump or dash through the stamp\'s ring, or be far away when it reaches you.', 'Spend your strongest blows while the lantern is open.'],
       vs: {
         warrior: 'Raise your shield toward it for its gauntlet, and charge in while its lantern is open.',
         mage: 'Keep at range between the crystal lanes and burn it down while it recovers from its beam.',

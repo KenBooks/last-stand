@@ -77,7 +77,7 @@ const STONE_DUST = 0x5a6070;
 /** how much wider than warned the guardians' new blows strike (the slash, the stone, the smite): 1, as warned; the
  *  lab's canary (`lab trialfight --canary`) widens them, and a hero stood just outside a warning must then be hurt;
  *  `met` counts this game's hero met by each, which the lab reads (a counter, nothing kept) */
-export const GUARDIAN_HITS = { wider: 1, met: { slash: 0, stone: 0, smite: 0 } };
+export const GUARDIAN_HITS = { wider: 1, met: { slash: 0, stone: 0, smite: 0, shards: 0 } };
 /** a thrown stone's fall (m/s²): heavier than the world's, as the Cinder Brute's chunk's, so its arc reads as a throw */
 const STONE_FALL = 22;
 
@@ -256,7 +256,9 @@ function hurl(e: Enemy): void {
   e.startAction('hurl', whole, [[H.windup / whole, () => {
     const p = e.target;
     if (!p) return;
-    const from = releaseFrom(e, _from), far = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
+    const held = e.model.root.userData.stone as Node | undefined;
+    const from = held ? held.getWorldPosition(_from) : releaseFrom(e, _from);
+    const far = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
     const flight = H.flight[0] + H.flight[1] * far;
     fx('sentinelHurl', e.id, from.x, from.y, from.z, p.pos.x, p.pos.z, flight, e.damage);
   }]]);
@@ -385,7 +387,7 @@ function bladeAt(x: number, z: number, facing: number, { reach, arc }: { reach: 
   holder.position.set(x, high, z);
   holder.rotation.y = facing;
   holder.scale.setScalar(reach);
-  const slope = 0.16;
+  const boss = name === 'deepstone swipe', slope = boss ? 0.2 : 0.12;
   function ribbon(inner: number, radius: number, lift: number, color: number, strength: number, lag: number) {
     const blade = slashMesh(arc * 2, inner, color);
     const p = blade.mesh.geometry.attributes.position;
@@ -398,12 +400,12 @@ function bladeAt(x: number, z: number, facing: number, { reach, arc }: { reach: 
     return { u, strength, lag, dispose: blade.dispose };
   }
   const blades = [
-    ribbon(0.38, 1, 0, 0x279aff, 0.8, 0),
+    ribbon(0.38, 1, 0, boss ? 0xb875ff : 0x279aff, 0.8, 0),
     ribbon(0.91, 1, 0, 0xbaffff, 1.45, 0),
-    ribbon(0.94, 0.87, 0.055, DEEPSTONE_LIGHT, 0.85, 0.09),
+    ribbon(0.94, 0.87, 0.055, boss ? DEEPSTONE_GOLD : DEEPSTONE_LIGHT, 0.85, 0.09),
   ];
   G.scene.add(holder);
-  const sweep = 0.16, fade = 0.3, sparks = 16;
+  const sweep = boss ? 0.2 : 0.14, fade = 0.3, sparks = boss ? 22 : 16;
   let t = 0, sparked = 0;
   addEffect({
     update(dt: number) {
@@ -499,13 +501,22 @@ export function stoneAt(id: number, ox: number, oy: number, oz: number, tx: numb
   G.scene.add(stone);
   const ring = telegraph({ x: tx, z: tz }, H.radius, flight, DEEPSTONE_LIGHT);
   ring.group.name = 'guardian stone warning';
+  glyphMarker({ x: tx, z: tz }, { radius: H.radius * 0.78, color: DEEPSTONE_LIGHT, intensity: 1, life: flight });
   sfx.swing();
-  let t = 0, shed = 0;
+  let t = 0, shed = 0, trail = 0;
+  // Sample the arc in game time so the cold tail stays connected on slow frames.
+  const ice = col(0xbafaff, 2.2), dusk = col(0x384ad0, 0.5);
   addEffect({
     update(dt: number) {
       t = Math.min(flight, t + dt);
       stone.position.set(ox + vel.x * t, oy + vel.y * t - 0.5 * STONE_FALL * t * t, oz + vel.z * t);
       stone.rotation.set(t * 7, t * 4, t * 2);
+      for (; trail <= t; trail += 1 / 55) {
+        particles.glow.spawn({
+          x: ox + vel.x * trail, y: oy + (vel.y - 0.5 * STONE_FALL * trail) * trail, z: oz + vel.z * trail,
+          vx: 0, vy: 0.12, vz: 0, life: 0.22, size: 0.32, sizeEnd: 0.035, color: ice, colorEnd: dusk, gravity: 0, drag: 0,
+        });
+      }
       shed += dt;
       if (shed > 0.05) {
         shed = 0;
@@ -544,7 +555,8 @@ function thrownStone(foe: Enemy | null): Node {
  *  struck within the burst. */
 function stoneLands(foe: Enemy | null, x: number, y: number, z: number, damage: number): void {
   const H = SENTINEL.hurl, at = { x, y, z }, p = G.player;
-  shockwave(at, { color: DEEPSTONE_LIGHT, intensity: 2, from: 0.3, to: H.radius * 1.1, life: 0.4 });
+  shockwave(at, { color: DEEPSTONE_LIGHT, intensity: 2, from: 0.3, to: H.radius, life: 0.4 });
+  crystalBurst(at, { count: 7, radius: H.radius * 0.68, color: DEEPSTONE_LIGHT, life: 0.55, scale: 0.92 });
   crackDecal(at, { size: H.radius * 1.4, color: DEEPSTONE_LIGHT, intensity: 1.8, life: 2.5 });
   debris(at, { count: 14, color: 0x4a5058, speed: 5, size: 0.12, life: 1 });
   burst({ x, y: y + 0.2, z }, { count: 16, color: 0xd8fbff, colorEnd: DEEPSTONE_LIGHT, intensity: 3, speed: 5, up: 4, life: 0.5, size: 0.09, gravity: 9 });
@@ -552,6 +564,7 @@ function stoneLands(foe: Enemy | null, x: number, y: number, z: number, damage: 
   flash({ color: DEEPSTONE_LIGHT, intensity: 10, distance: 7, life: 0.3, pos: { x, y: y + 1, z } });
   addShake(0.2);
   sfx.crumble();
+  sfx.shatter();
   if (!p.active || Math.hypot(p.pos.x - x, p.pos.z - z) > H.radius * GUARDIAN_HITS.wider + p.radius) return;
   GUARDIAN_HITS.met.stone++;
   hurtPlayer(p, damage * H.hurt, 'physical', new Vec3(x, 0, z), { foe, attack: 'stone' });
@@ -614,15 +627,21 @@ export function smiteAt(id: number, x: number, z: number, damage: number): void 
   if (taken > 0) p.knock.set((dx / Math.max(0.3, d)) * M.throw, 0, (dz / Math.max(0.3, d)) * M.throw);
 }
 
-/** the lanes' ways out of a fan from `facing` */
-const laneWays = (facing: number): number[] =>
-  Array.from({ length: W.shards.lanes }, (_, i) => facing + (i - (W.shards.lanes - 1) / 2) * W.shards.spread);
+/** The middle lane breaks first, then the pair on either side. Use the same clock for the floor and the hit. */
+function shardLanes(facing: number) {
+  const s = W.shards;
+  return Array.from({ length: s.lanes }, (_, i) => {
+    const offset = i - (s.lanes - 1) / 2, a = facing + offset * s.spread;
+    return { a, dx: Math.sin(a), dz: Math.cos(a), delay: Math.abs(offset) * s.gap,
+      color: SHARD_COLOURS[i % 2], bursts: 0, ended: false };
+  });
+}
 
-/** Its shard fan's lanes burning onto the floor from (x, z) over its `warn` s. */
 export function shardWarnAt(_id: number, x: number, z: number, facing: number, warn: number): void {
   const s = W.shards;
-  laneWays(facing).forEach((a, i) => laneMark(x + Math.sin(a) * 1.2, z + Math.cos(a) * 1.2, a, s.length, s.width, warn,
-    SHARD_COLOURS[i % 2]));
+  for (const lane of shardLanes(facing)) {
+    laneMark(x + lane.dx * s.start, z + lane.dz * s.start, lane.a, s.length, s.width, warn + lane.delay, lane.color);
+  }
 }
 
 /**
@@ -631,7 +650,7 @@ export function shardWarnAt(_id: number, x: number, z: number, facing: number, w
  * each lane's end, and this game's hero struck once if a lane's eruption passes where he stands.
  */
 export function shardFanAt(id: number, x: number, z: number, facing: number, damage: number): void {
-  const s = W.shards, foe = foeById(id), ways = laneWays(facing);
+  const s = W.shards, foe = foeById(id), lanes = shardLanes(facing);
   const fists = { x: x + Math.sin(facing) * 2.2, y: 0.1, z: z + Math.cos(facing) * 2.2 };
   sfx.slam();
   addShake(0.55);
@@ -641,40 +660,41 @@ export function shardFanAt(id: number, x: number, z: number, facing: number, dam
   debris(fists, { count: 14, color: 0x3a3f46, speed: 6, size: 0.14, life: 1.2 });
   smokePuff(fists, { count: 8, color: STONE_DUST, alpha: 0.35, size: 1, sizeEnd: 3, speed: 3, life: 1.3 });
   flash({ color: SHARD_COLOURS[0], intensity: 18, distance: 14, life: 0.7, pos: { x: fists.x, y: 1.5, z: fists.z } });
-  let t = 0, done = 0, struck = false, ended = false;
+  let t = 0, struck = false;
   addEffect({
     update(dt: number) {
       t += dt;
-      const reach = Math.min(s.length + 1.2, 1.2 + t * s.speed);
-      while (done * s.step + 1.6 <= reach) {
-        const d = done * s.step + 1.6;
-        ways.forEach((a, i) => {
-          const at = { x: x + Math.sin(a) * d, y: 0.1, z: z + Math.cos(a) * d }, c = SHARD_COLOURS[i % 2];
-          crystalBurst(at, { count: 5, radius: s.width * 0.5, color: c, life: 1.1, scale: 1.3 + d * 0.04 });
-          burst(at, { count: 5, color: c, intensity: 3, speed: 2.5, up: 4, life: 0.6, size: 0.1, gravity: 5 });
-          if (done % 2 === 0) debris(at, { count: 2, color: 0x3a3f46, speed: 2.5, size: 0.1, life: 0.8 });
-        });
-        if (done % 2 === 0) sfx.shatter();
-        done++;
-      }
-      if (!ended && reach >= s.length + 1.2) {
-        ended = true;
-        ways.forEach((a, i) => lightPillar({ x: x + Math.sin(a) * (s.length + 1.2), z: z + Math.cos(a) * (s.length + 1.2) },
-          { color: SHARD_COLOURS[i % 2], intensity: 2.4, radius: 0.7, height: 6, life: 0.6 }));
-      }
-      const p = G.player;
-      if (!struck && p.active && !p.airborne) {
-        for (const a of ways) {
-          const dx = p.pos.x - x, dz = p.pos.z - z, along = dx * Math.sin(a) + dz * Math.cos(a);
-          const across = Math.abs(dx * Math.cos(a) - dz * Math.sin(a));
-          if (along < 1 || along > reach || along < reach - s.speed * 0.15) continue;
-          if (across > s.width / 2 + p.radius) continue;
-          struck = true;
-          hurtPlayer(p, damage * s.hurt, 'arcane', new Vec3(x, 0, z), { foe, attack: 'shards' });
-          break;
+      const p = G.player, last = s.start + s.length;
+      let sound = false, active = false;
+      for (const lane of lanes) {
+        if (lane.ended) continue;
+        const age = t - lane.delay;
+        if (age < 0) { active = true; continue; }
+        const reach = Math.min(last, s.start + age * s.speed);
+        const { dx, dz, color } = lane;
+        while (s.start + 0.4 + lane.bursts * s.step <= reach) {
+          const d = s.start + 0.4 + lane.bursts * s.step;
+          const at = { x: x + dx * d, y: 0.1, z: z + dz * d };
+          crystalBurst(at, { count: 4, radius: s.width * 0.5, color, life: 0.82, scale: 1.05 + d * 0.055 });
+          burst(at, { count: 5, color, intensity: 3, speed: 2.5, up: 4, life: 0.6, size: 0.1, gravity: 5 });
+          if (lane.bursts % 2 === 0) debris(at, { count: 2, color: 0x3a3f46, speed: 2.5, size: 0.1, life: 0.8 });
+          if (lane.bursts === 0) sound = true;
+          lane.bursts++;
         }
+        if (reach >= last) {
+          lane.ended = true;
+          lightPillar({ x: x + dx * last, z: z + dz * last }, { color, intensity: 1.8, radius: s.width / 2, height: 5, life: 0.5 });
+        } else active = true;
+        if (struck || !p.active || p.airborne) continue;
+        const rx = p.pos.x - x, rz = p.pos.z - z, along = rx * dx + rz * dz;
+        if (along < s.start || along > reach || along < reach - s.speed * Math.max(dt, 0.15)) continue;
+        if (Math.abs(rx * dz - rz * dx) > s.width / 2 + p.radius) continue;
+        struck = true;
+        GUARDIAN_HITS.met.shards++;
+        hurtPlayer(p, damage * s.hurt, 'arcane', new Vec3(x, 0, z), { foe, attack: 'shards' });
       }
-      return !ended;
+      if (sound) sfx.shatter();
+      return active;
     },
     dispose() {},
   });

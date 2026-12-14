@@ -33,10 +33,10 @@ export const FOES: FoeFile = {
     },
     note: {
       role: 'Guardian of the Stone Chamber',
-      does: 'A lesser guardian of carved slate, kneeling asleep at its shrine at the edge of the Stone Chamber until the trial wakes it. Its face slit kindles first, the stone shudders, and it rises off its knee, then walks at you with heavy steps. Up close it brings both fists down on the floor, or sweeps its gauntlet through a wide arc; further off it tears a stone from the floor and throws it at where you stand.',
+      does: 'A lesser guardian of carved slate, kneeling asleep at its shrine at the edge of the Stone Chamber until the trial wakes it. Its face slit kindles first, the stone shudders, and it rises off its knee, then walks at you with heavy steps. Up close it brings both fists down on the floor, or sweeps its gauntlet through a wide arc. At range it tears a crystal from the floor and hurls it at your feet.',
       strengths: ['Hard stone: it takes a while to break.', 'Its slam strikes all round where it lands, and its sweep covers a wide arc before it.', 'Its thrown stone reaches you across the island.'],
       weaknesses: ['They wake one at a time: a glowing slit tells you which is next.', 'Slow and heavy: easy to walk away from.', 'Every slam is marked by a ring first, every sweep by an arc burning onto the floor.', 'Its stone lands where you stood as it threw: keep moving and it misses.'],
-      beat: ['Break each one as it wakes, before the next joins it.', 'Step out of the ring, or behind its arc, then strike while it recovers.', 'Far off, step aside of the ring under its stone.'],
+      beat: ['Break each one as it wakes, before the next joins it.', 'Step out of the ring, or behind its arc, then strike while it recovers.', 'Watch the blue trail. Get outside the ring before it fills and the crystal bursts.'],
       vs: {
         warrior: 'Strike it as its fists land; its heavy steps can\'t follow a charge.',
         mage: 'Freeze it as it walks and keep your distance.',

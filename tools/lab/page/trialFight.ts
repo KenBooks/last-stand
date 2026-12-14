@@ -22,7 +22,7 @@ import { acceptTrials, openRuins, trialsOf, wakeChamber } from '../../../src/gam
 import { TRIAL_FIGHT, trialUnderway } from '../../../src/game/trialFight';
 import { victoryPlaying } from '../../../src/game/victoryScene';
 import { holdToSkip } from './sceneSkip';
-import { DRAWN, RISE, wayStep } from '../../../src/game/trialRise';
+import { DRAWN, RISE, showUi, wayStep } from '../../../src/game/trialRise';
 import { TRIAL } from '../../../src/game/trialState';
 import { deepstoneSounding, deepstoneSounds } from '../../../src/core/sounds/deepstone';
 import { CRACK, TRIAL_ARENA, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
@@ -35,6 +35,7 @@ import { faceCamera, frameDarkened, settleCamera, type ViewMode } from '../../..
 import type { Enemy } from '../../../src/entities/enemy';
 import type { Obstacle } from '../../../src/types';
 import { beamWidths } from './deepstoneBeamWidth';
+import { GUARDIAN_HITS } from '../../../src/entities/deepstone';
 import { GUARDIAN_WALK } from '../../../src/entities/models/deepstone';
 import { SENTINEL } from '../../../src/data/foes/sentinel';
 import { readWalk, walkLine } from './trialWalk';
@@ -311,6 +312,21 @@ export async function leftByTheWayBack(lab: Lab, seen: Seen): Promise<void> {
   await backInChamber(lab, seen, 'the way back');
 }
 
+/** Keep the same three-quarter framing for both rigs. Stay inside the nearest columns and clear of the hero. */
+async function portrait(lab: Lab, seen: Seen, foe: Enemy): Promise<void> {
+  const height = foe.model.height, angle = foe.facing + 0.38;
+  const eye = foe.pos.clone().setY(height * 0.56);
+  eye.x += Math.sin(angle) * height * 1.44;
+  eye.z += Math.cos(angle) * height * 1.44;
+  showUi(false);
+  try {
+    seen.moments.push(await fromFreeCamera(lab, `trial-${foe.type}-portrait`, eye, foe.pos.clone().setY(height * 0.52),
+      'helm, chest and gauntlets from the front'));
+  } finally {
+    showUi(true);
+  }
+}
+
 /** The sentinels: standing as statues, the first waking, then each struck down as it wakes till the Guardian comes. */
 async function sentinels(lab: Lab, seen: Seen, canary: boolean): Promise<Enemy | null> {
   const all = foesOf('sentinel');
@@ -344,6 +360,7 @@ async function sentinels(lab: Lab, seen: Seen, canary: boolean): Promise<Enemy |
   await lab.until(() => first.action?.name !== 'wake', 3 * FPS, 'the sentinel never finished waking', kept);
   // (its throw held off while its walk is read: walking at him from the lane's far end, it stopped to throw)
   first.brain.hurlAt = Infinity;
+  await portrait(lab, seen, first);
   seen.lines.push(walkLine('a Sentinel', await readWalk(lab, first, atLane(first), standFor(lab, first)),
     seen.problems));
   if (canary) {
@@ -405,6 +422,7 @@ async function deepstoneClose(lab: Lab, seen: Seen, deepstone: Enemy, canary: bo
   await standBefore(lab, HELD_AT, 8, 'first', 0);
   await lab.step(SETTLE, holding(deepstone));
   await shot(lab, seen, 'trial-deepstone-front', 'the Deepstone Guardian face on, through his eyes');
+  await portrait(lab, seen, deepstone);
   // (and its whole body framed on itself, from its side and above, he stood off past the camera: the over-the-shoulder
   // shot shows its back over his, and from before it the camera stood in the Waking Stone's lightning)
   await standBefore(lab, HELD_AT, DEEPSTONE_SHOT.stand, 'third', DEEPSTONE_SHOT.aside);
@@ -443,6 +461,37 @@ async function attack(lab: Lab, seen: Seen, deepstone: Enemy, which: (typeof ATT
   seen.lines.push(`its ${which.name}: warned ${which.warn.toFixed(2)} s, pictured warning and landing`);
   deepstone.cd = 99;
   await lab.step(FPS, holding(deepstone));
+}
+
+/** Stand in the outer lane until the wave arrives, then in the overlap near the caster. Even there a single
+ *  cast may only hit once. The canary stands in the centre instead, which must hit before the outer beat. */
+async function shardTiming(lab: Lab, seen: Seen, boss: Enemy, canary: boolean): Promise<void> {
+  const s = DEEPSTONE.shards, outer = (s.lanes - 1) / 2, hold = holding(boss);
+  const hits = GUARDIAN_HITS.met;
+  boss.cancelAction();
+  boss.cd = 99;
+  const cast = (distance: number, angle: number) => {
+    G.player.pos.set(HELD_AT.x + distance * Math.sin(angle), 0, HELD_AT.z + distance * Math.cos(angle));
+    hits.shards = 0;
+    fx('shardFan', boss.id, HELD_AT.x, HELD_AT.z, 0, boss.damage);
+  };
+  const distance = 8, wait = Math.round(((distance - s.start) / s.speed + (outer - 0.5) * s.gap) * FPS);
+  const whole = Math.ceil((s.length / s.speed + outer * s.gap) * FPS) + 2;
+  cast(distance, outer * s.spread);
+  await lab.step(wait, hold);
+  const early = hits.shards;
+  await lab.step(whole - wait, hold);
+  const landed = hits.shards;
+  cast(2.4, 0);
+  await lab.step(whole, hold);
+  seen.lines.push(`crystal fan: outer lane before its beat ${early}, after ${landed}, overlapping lanes ${hits.shards}`);
+  if (early || landed !== 1 || hits.shards !== 1) seen.problems.push('the crystal fan hit early, missed or hit twice');
+  if (canary) {
+    cast(distance, 0);
+    await lab.step(wait, hold);
+    if (!hits.shards) seen.problems.push('canary missed: the centre lane had not struck by the outer lane check');
+    await lab.step(whole - wait, hold);
+  }
 }
 
 /** The beam's meshes as drawn, if one burns. */
@@ -574,6 +623,7 @@ export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<
   if (deepstone) {
     await deepstoneClose(lab, seen, deepstone, options.canary);
     for (const which of ATTACKS) await attack(lab, seen, deepstone, which);
+    await shardTiming(lab, seen, deepstone, options.canary);
     await deepstoneSmite(lab, deepstone, HELD_AT, seen, options.canary);
     const held = await behindColumn(lab, deepstone, false);
     seen.lines.push(held.line);
