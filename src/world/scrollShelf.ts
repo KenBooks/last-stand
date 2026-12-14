@@ -28,7 +28,7 @@ export const shelf: { glow: LitMaterial | null; at: Vec3 } = { glow: null, at: n
 
 /** A unit scroll along +z from -0.5 to 0.5, radius 1: a roll of paper with rounded ends and its loose edge a lip, and
  *  its ends' rolled layers, a spiral just out from each end (apart: drawn darker). */
-function scrollGeometries(): { roll: Geometry; spiral: Geometry } {
+export function scrollGeometries(): { roll: Geometry; spiral: Geometry } {
   const profile = [[0, -0.485], [0.55, -0.49], [0.9, -0.497], [0.985, -0.48], [1, -0.455], [1, 0.455], [0.985, 0.48],
     [0.9, 0.497], [0.55, 0.49], [0, 0.485]].map(([r, y]) => new Vec2(r, y));
   const tube = shapes.lathe(profile, 14).rotateX(Math.PI / 2);

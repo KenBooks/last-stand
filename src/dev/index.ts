@@ -13,6 +13,7 @@ import type { BiomeId } from '../data/biomes';
 import { offerStartsUpTo } from '../ui/menus';
 import { startPr1341 } from './pr1341';
 import { startPr1377 } from './pr1377';
+import { startPr1424 } from './pr1424';
 
 /** the last starting wave the village's cards offer in the developer mode */
 const DEV_STARTS = 50;
@@ -92,6 +93,7 @@ export function initDev(hooks: DevHooks): DevApi {
   offerStartsUpTo(DEV_STARTS);
   startPr1341(hooks, cheats); // PR 1341's preview seed: to remove, unbind this line and delete pr1341.ts
   startPr1377(); // PR 1377's preview seed: to remove, unbind this line and delete pr1377.ts
+  startPr1424();
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
     if (e.code === 'F8') { e.preventDefault(); togglePanel(); }
