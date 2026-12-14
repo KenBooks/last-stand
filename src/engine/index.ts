@@ -225,6 +225,10 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     }
 
     RUST.backend = engine.backend() === 'webgl2' ? 'webgl2' : 'webgpu';
+    // Desktop WebGPU can draw Low with the full shaders' existing lite branch. Pick once before warm-up:
+    // swapping shader sets on the first climb to High compiled 59 pipelines in play (#1373). Keep the
+    // specialized shaders on touch devices, where they save 1.4–2.7 ms a frame on the S25.
+    if (RUST.backend === 'webgpu' && matchMedia('(pointer: fine)').matches) TUNE.plainShader = 0;
     setWebGL2Readback(RUST.backend === 'webgl2');
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;

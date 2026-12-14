@@ -26,7 +26,7 @@ import type { Report } from './lab';
 import { AUTO_QUALITY } from '../../../src/data/quality';
 import type { QualityLevel } from '../../../src/data/quality';
 import {
-  autoAtBottom, autoSettled, autoTrying, bootAuto, holdQuality, loadingFrame, noteGpuFrame, qualityLevel,
+  autoAtBottom, autoSettled, autoTrying, bootAuto, holdQuality, loadingFrame, noteGpuFrame, noteRefresh, qualityLevel,
   qualitySetting, sampleQuality, sampleHallQuality, endHallQuality, setQuality, useQuality,
 } from '../../../src/core/quality';
 import { STATE } from '../../../src/perf/traceFormat';
@@ -36,6 +36,7 @@ import { removeCookie, writeCookie } from '../../../src/core/cookies';
 import { bestCases } from './autoBest';
 import { roomCases } from './autoRoom';
 import { climbTable, jumpCases } from './autoJump';
+import { backCases } from './autoBack';
 
 /** Auto's cookie, the level it settled on (`AUTO_COOKIE` in src/core/quality.ts) */
 const AUTO_COOKIE = 'last-stand-quality-auto';
@@ -491,6 +492,9 @@ function gpuCases(canary: boolean, problems: string[]): string[] {
 export function autoQuality(options: AutoOptions): Report {
   // (the cases below are of Auto's steps and trials against a target of 50 frames a second, as they were written:
   // played with nothing read of the device's best; the target it reads has cases of its own, `autoBest.ts`)
+  // These fixed-target cases include old recordings without a display rate. Don't inherit
+  // the host's refresh estimate from boot. The room and jump cases supply their own rates.
+  noteRefresh(0);
   const read = AUTO_QUALITY.probeWindows;
   AUTO_QUALITY.probeWindows = 0;
   try {
@@ -499,6 +503,7 @@ export function autoQuality(options: AutoOptions): Report {
     const lines = bestCases(options.canary, report.problems!);
     lines.push(...roomCases(options.canary, report.problems!));
     lines.push(...jumpCases(options.canary, report.problems!));
+    lines.push(...backCases(options.canary, report.problems!));
     if (options.table) lines.push(...climbTable());
     return { ...report, text: `${report.text}\n${lines.join('\n')}` };
   } finally {

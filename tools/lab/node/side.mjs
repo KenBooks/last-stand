@@ -112,13 +112,12 @@ async function warmAll(mostMs) {
  * not (`warmAll`), and as a `first` visit or not. The lab's own boot asks for everything the game warms after the
  * lobby shows and waits for it. A first visit has no saved hero (no class cookie): the game boots its default hero and
  * opens on the hero selection screen, its other heroes warmed after the loading screen leaves, and it's cold too.
- * Every page is at the game's plain address, as a player's is: the game has one
- * renderer (the Rust engine, `src/engine`), and no address asks for another; but `hdr`, a page booted at `?hdr=1`,
+ * `webgl2` chooses Bulwark's fallback by the player's cookie. `hdr` boots the page at `?hdr=1`,
  * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once); and
  * `noOpus`, a browser whose decoder refuses Opus from the page's first script (`opusRefused.mjs`: Safari's before
  * 17.4), so the music meets it as it boots.
  */
-export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false, noOpus: false });
+export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false, noOpus: false, webgl2: false });
 
 /** the cookie that chose the village while it was a beta a player opted into: the game reads none now, and it is set
  *  for an `--ab` side from before the village was the only lobby, whose page boots the village by it */
@@ -133,6 +132,7 @@ export function bootOf(options) {
     first,
     hdr: Boolean(options.hdr),
     noOpus: Boolean(options['no-opus']),
+    webgl2: Boolean(options.webgl2),
   };
 }
 
@@ -143,11 +143,12 @@ export function bootText(boot) {
   const kind = boot.first ? ', a first visit' : boot.cold ? ', cold' : '';
   const hdr = boot.hdr ? ', in HDR' : '';
   const opus = boot.noOpus ? ', without Opus' : '';
-  return `${at}${kind}${hdr}${opus}`;
+  return `${at}${kind}${hdr}${opus}${boot.webgl2 ? ', WebGL2' : ''}`;
 }
 
 /** Whether two boots are the same. */
 function sameBoot(a, b) {
+  if (Boolean(a.webgl2) !== Boolean(b.webgl2)) return false;
   const alike = a.quality === b.quality && a.cold === b.cold;
   const sameKind = Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
   return alike && sameKind && Boolean(a.noOpus) === Boolean(b.noOpus);
@@ -796,6 +797,7 @@ export class Side {
     // (a first visit's has no saved hero: the game boots its default one, and opens on the hero selection screen)
     const hero = first ? {} : { 'last-stand-class': heroClass };
     const cookies = { ...BOOT_COOKIES, [VILLAGE_COOKIE]: '1', ...settled, ...hero };
+    if (how.webgl2) cookies['last-stand-renderer'] = 'webgl2';
     await context.addCookies(Object.entries(cookies).map(([name, value]) => ({ name, value, url: this.url })));
     const page = await context.newPage();
     // (the maps made once kept in the context's store, under a name for their code: src/core/kept.ts `keepAs`)
