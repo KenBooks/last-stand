@@ -454,6 +454,57 @@ function boards(): PBRData {
   }, 3);
 }
 
+/** Four metres of sawn oak. Each course wraps through the ends of the tile, including its cut, knots and nail pair. */
+function floorboards(): PBRData {
+  const sway = latticeFbm(15, 4, 151), fibres = latticeNoise(201, 17, 153);
+  const wear = latticeFbm(5, 6, 155), grit = latticeNoise(447, 401, 157);
+  const courses = 14;
+  return buildPBR(512, (u, v, o) => {
+    const at = u * courses + 0.5, row = wrap(Math.floor(at), courses), x = fract(at);
+    const along = fract(v + hash3(row, 1, 31)), cut = 0.34 + 0.32 * hash3(row, 2, 31);
+    const piece = along < cut ? 0 : 1;
+    const y = piece ? along - cut : along, length = piece ? 1 - cut : cut;
+    const side = Math.min(x, 1 - x), end = Math.min(y, length - y);
+    const own = hash3(row, piece, 33), noise = grit(u, v);
+    const edge = Math.min(side / courses, end);
+    const groove = 1 - smoothstep(0, 0.0028 + noise * 0.001, edge);
+    const nail = 1 - smoothstep(0.0009, 0.0028, Math.hypot((side - 0.18) / courses, end - 0.013));
+    // Deflect the grain around an occasional knot. Let it run straight at the board ends.
+    const dx = x - (0.22 + hash3(row, piece, 39) * 0.56);
+    const dy = (y - length * (0.28 + own * 0.44)) * courses;
+    const r = dx * dx + dy * dy * 0.36;
+    const bend = hash3(row, piece, 41) < 0.46 ? Math.max(0, 1 - 9 * r) : 0;
+    const knot = bend * (1 - smoothstep(0.001, 0.013, r));
+    const grain = x * 6 + sway(u, v) * 1.6 + own * 9 + dx * bend * bend * 12;
+    const late = smoothstep(0.35, 0.94, fract(grain)) * 0.64 + fibres(u, v) * 0.36;
+    const worn = wear(u, v);
+    const tone = (0.78 + own * 0.30 + worn * 0.19 + (noise - 0.5) * 0.11)
+      * (1 - 0.59 * groove - 0.46 * nail - 0.48 * knot);
+    o.r = (0.413 - 0.105 * late) * tone;
+    o.g = (0.314 - 0.094 * late + 0.02 * worn) * tone;
+    o.b = (0.204 - 0.068 * late + 0.025 * worn) * tone;
+    o.h = 0.78 + late * 0.106 + noise * 0.022 - groove * 0.54 - nail * 0.23 - knot * 0.12;
+    o.rough = 0.86 - worn * 0.17 + groove * 0.09 + (noise - 0.5) * 0.075;
+  }, 1.85);
+}
+
+/** Mottled lime over sand. A few fine fissures follow the boundaries between patches of drying plaster. */
+function limewash(): PBRData {
+  const cloud = latticeFbm(4, 4, 162), sand = latticeNoise(211, 211, 165);
+  const trowel = latticeNoise(13, 22, 168), cells = latticeCells(6, 6, 0.85, 171);
+  const cell: Cells = { f1: 0, f2: 0, id: 0, cx: 0, cy: 0 };
+  return buildPBR(256, (u, v, o) => {
+    const n = cloud(u, v), grit = sand(u, v), patch = trowel(u, v);
+    cells(u + patch * 0.013, v + n * 0.015, cell);
+    const crack = (1 - smoothstep(0, 0.032, cell.f2 - cell.f1)) * smoothstep(0.55, 0.75, n);
+    const pits = Math.max(0, grit - 0.77) * 0.8;
+    const lime = 0.78 + 0.29 * (n - 0.5) + 0.09 * (patch - 0.5) + 0.08 * (grit - 0.5) - pits - 0.28 * crack;
+    o.r = lime; o.g = lime * 0.986; o.b = lime * 0.955;
+    o.h = n * 0.4 + patch * 0.21 + grit * 0.063 - pits - crack * 0.32;
+    o.rough = 0.8 + 0.14 * grit;
+  }, 2);
+}
+
 /** Hammered iron (the chest's straps), sdf-harness's hammered metal: shallow dents side by side, each its own shade. */
 function hammered(): PBRData {
   const dents = latticeCells(16, 16, 0.9, 87);
@@ -1002,7 +1053,7 @@ function fur(): PBRData {
 }
 
 /** Every recipe, by name; its arguments are part of what it makes. */
-export const RECIPES = { cobblestone, ashlar, flagstone, marble, slate, rock, granite, limestone, moss, grunge, wood, boards, hammered, burlap, forestFloor, soil, bark, leather, oiled, skin, wool, felt, mail, cloth, steel, fur, bowWood, face: faceData };
+export const RECIPES = { cobblestone, ashlar, flagstone, marble, slate, rock, granite, limestone, moss, grunge, wood, boards, floorboards, limewash, hammered, burlap, forestFloor, soil, bark, leather, oiled, skin, wool, felt, mail, cloth, steel, fur, bowWood, face: faceData };
 export type RecipeName = keyof typeof RECIPES;
 export type RecipeArgs<N extends RecipeName> = Parameters<(typeof RECIPES)[N]>;
 export const recipeKey = (name: RecipeName, args: readonly unknown[]): string => `${name}(${args.join(',')})`;
@@ -1036,5 +1087,6 @@ export const PRELOAD: { [N in RecipeName]: [N, RecipeArgs<N>] }[RecipeName][] = 
   ['face', ['warrior']], ['face', ['mage']], ['face', ['ranger']],
   ['rock', [17]], ['marble', [33, 5]], ['cobblestone', []], ['slate', [33, 2, 2]], ['bark', []], ['forestFloor', []], ['soil', []],
   ['flagstone', [47, 5]], ['moss', [5]], ['granite', [7]], ['limestone', [11]], ['ashlar', [33, 2, 2]], ['ashlar', [21, 6, 3]], ['grunge', []], ['wood', []], ['burlap', []],
+  ['floorboards', []], ['limewash', []],
   ['boards', []], ['hammered', []], ['leather', []], ['oiled', []], ['skin', []], ['wool', []], ['felt', []], ['mail', []], ['cloth', []], ['fur', []], ['bowWood', []],
 ];

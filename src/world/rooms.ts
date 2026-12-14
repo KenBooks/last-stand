@@ -21,7 +21,9 @@ import type { Rounds } from './scholarRounds';
 import { HOUSES, roomAt, roomBehind, ROOM_IDS, type RoomId, type TrophyKind, type TrophyPlace } from '../data/houses';
 import type { Odo } from '../entities/models/merchant';
 import type { EnemyId } from '../data/enemies';
-import { ashlar, bannerCloth, boards, ctx2d, canvasOf, flagstone, grunge, pbrMaterialMaps, textureFromCanvas, wood } from '../core/textures';
+import { ashlar, bannerCloth, ctx2d, canvasOf, flagstone, floorboards, limewash, pbrMaterialMaps, textureFromCanvas, wood } from '../core/textures';
+import { roomContact } from './roomContact';
+import { wovenRug } from './roomRugs';
 import { LAMP_SOFT } from '../core/lamps';
 import { lettered } from '../core/lettered';
 import { particles, col } from '../fx/particles';
@@ -213,9 +215,9 @@ export interface Mats {
 
 function makeMats(): Mats {
   return {
-    floor: new LitMaterial({ ...pbrMaterialMaps(boards(), 1, 0.8), color: 0x9c8067, vertexColors: true }),
+    floor: new LitMaterial({ ...pbrMaterialMaps(floorboards(), 0.5, 0.68), color: 0x9c8067, vertexColors: true }),
     // (named: `lab houses` reads every wall's plaster by it)
-    plaster: new LitMaterial({ ...pbrMaterialMaps(grunge(), 1, 0.75), color: 0xc3b9ad, name: 'room plaster' }),
+    plaster: new LitMaterial({ ...pbrMaterialMaps(limewash(), 1, 0.8), color: 0xc3b9ad, name: 'room plaster' }),
     timber: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x4a3222 }),
     panel: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x6e4a2e }),
     oak: new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0x8a6440 }),
@@ -339,7 +341,7 @@ export type LanternBody = (g: Node, wall: Vec3, at: Vec3, out: Vec3) => void;
 
 /** A wall lantern on the wall at (x, y, z), its arm out along (dx, dz): an iron frame round a glowing pane, its light;
  *  `body` builds the lantern and its bracket instead of the kit's frame. */
-export function lantern(g: Node, M: Mats, x: number, y: number, z: number, dx: number, dz: number, lit = LANTERN,
+export function lantern(g: Node, M: Mats, x: number, y: number, z: number, dx: number, dz: number, lit: typeof LANTERN & { out?: number } = LANTERN,
   body?: LanternBody): void {
   const at = new Vec3(x + dx * 0.32, y - 0.2, z + dz * 0.32);
   if (body) body(g, new Vec3(x, y, z), at, new Vec3(dx, 0, dz));
@@ -358,7 +360,8 @@ export function lantern(g: Node, M: Mats, x: number, y: number, z: number, dx: n
   flame.userData.light = l;
   // (well out from its wall: 0.47 m off it, its light fell on the plaster at some 30 times the room's and blew out
   // to a flat orange disc round every lantern, from play "we need to fix the overglow"; the room's light is the same)
-  l.position.set(at.x + dx * LANTERN_OUT, at.y + 0.18, at.z + dz * LANTERN_OUT);
+  const out = lit.out ?? LANTERN_OUT;
+  l.position.set(at.x + dx * out, at.y + 0.18, at.z + dz * out);
   g.add(l);
 }
 
@@ -381,7 +384,6 @@ export function chandelier(room: Node, M: Mats, x: number, high: number, z: numb
   const g = new Node();
   g.name = 'chandelier';
   room.add(g);
-  keepApart(g, true);
   const ring = new Mesh(shapes.torus(0.55, 0.03, 6, 28).rotateX(Math.PI / 2), M.iron);
   ring.position.set(x, y, z);
   g.add(ring);
@@ -400,6 +402,8 @@ export function chandelier(room: Node, M: Mats, x: number, high: number, z: numb
     const a = (k / 8) * Math.PI * 2;
     candle(g, M, x + Math.cos(a) * 0.55, y + 0.02, z + Math.sin(a) * 0.55, 0.13);
   }
+  // Mark the finished wheel. Marking its empty parent lets the room merge take the ring and chains.
+  keepApart(g, true);
   const l = new PointLight(CHANDELIER.color, CHANDELIER.intensity, CHANDELIER.reach, 2 + LAMP_SOFT * 0.5);
   l.position.set(x, y + 0.25, z);
   staticShadow(l);
@@ -445,6 +449,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
   const plane = shapes.plane(hx * 2 + 0.2, hz * 2 + past.back + past.front, Math.ceil(hx * 16), Math.ceil(hz * 16)).rotateX(-Math.PI / 2)
     .translate(0, 0, (past.front - past.back) / 2);
   const floor = new Mesh(plane, M.floor);
+  floor.userData.roomSurface = true;
   const uv = floor.geometry.attributes.uv;
   if (opensBack || opensFront) {
     const position = floor.geometry.attributes.position, at = roomAt(id);
@@ -622,26 +627,12 @@ export function hearth(g: Node, M: Mats, at: Vec3, turn: number, high: number, u
 
 /** A rug laid on the floor at (x, z), `w` by `d`, in a woven pattern of `colours`. */
 export function rug(g: Node, M: Mats, x: number, z: number, w: number, d: number, colours: readonly string[], seed: number): void {
-  const c = canvasOf(256, 256 * (d / w) | 0), cx = ctx2d(c), rng = mulberry(seed);
-  const W = c.width, H = c.height;
-  cx.fillStyle = colours[0]; cx.fillRect(0, 0, W, H);
-  cx.strokeStyle = colours[1]; cx.lineWidth = 10; cx.strokeRect(14, 14, W - 28, H - 28);
-  cx.strokeStyle = colours[2]; cx.lineWidth = 4; cx.strokeRect(30, 30, W - 60, H - 60);
-  // (a lozenge in the middle, rows of small ones round it)
-  cx.fillStyle = colours[1];
-  const lozenge = (px: number, py: number, s: number) => { cx.beginPath(); cx.moveTo(px, py - s); cx.lineTo(px + s * 0.7, py); cx.lineTo(px, py + s); cx.lineTo(px - s * 0.7, py); cx.fill(); };
-  lozenge(W / 2, H / 2, Math.min(W, H) * 0.25);
-  cx.fillStyle = colours[2];
-  lozenge(W / 2, H / 2, Math.min(W, H) * 0.12);
-  for (let px = 50; px < W - 40; px += 26) { lozenge(px, 46, 6); lozenge(px, H - 46, 6); }
-  // (worn: speckled lighter and darker)
-  for (let k = 0; k < 1800; k++) {
-    cx.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,240,210,0.06)';
-    cx.fillRect(rng() * W, rng() * H, 2, 2);
-  }
   const m = M.rug.clone();
-  m.map = textureFromCanvas(c);
-  const mesh = new Mesh(shapes.plane(w, d).rotateX(-Math.PI / 2), m);
+  m.map = wovenRug(w, d, colours, seed);
+  m.vertexColors = true;
+  m.alphaTest = 0.36;
+  const mesh = new Mesh(shapes.plane(w, d, Math.ceil(w * 9), Math.ceil(d * 9)).rotateX(-Math.PI / 2), m);
+  mesh.userData.roomSurface = true;
   mesh.position.set(x, 0.006, z);
   mesh.receiveShadow = true;
   g.add(mesh);
@@ -956,6 +947,9 @@ export interface Build { g: Node; M: Mats; wall: Wall; obstacles: Obstacle[]; up
 
 export function begin(id: RoomId, group: Node, seed: number): Build {
   const M = makeMats(), wall = new Wall('village');
+  if (id === 'library') M.floor.color.setHex(0x918374);
+  if (id === 'tavern') M.floor.color.setHex(0x9c7c61);
+  if (id === 'merchant') M.floor.color.setHex(0x9c7460);
   const { sides, door } = shell(group, M, id, wall);
   return { g: group, M, wall, obstacles: [], updaters: [], rng: mulberry(seed), sides, door, seats: [] };
 }
@@ -968,6 +962,7 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   // (what stands against each wall, cut away with it: gathered into one group a wall, merged within itself, apart
   // from the room's whole; each frame merged on its own was a draw a material a frame, 10 to 25 a room)
   b.g.updateMatrixWorld(true);
+  roomContact(id, b.g, new Set(b.sides.map(s => s.group)));
   const against = SIDE_NAMES.map((name) => {
     const objects = b.g.children.filter((child) => child.userData.againstWall === name);
     if (!objects.length) return [];
@@ -1004,7 +999,9 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   });
   ghosts.free.take(b.g, kept);
   // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
-  liveFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat()]), b.updaters);
+  // The light is already on the room. Cut its wheel and flames with the roof in overhead view.
+  const wheels = b.g.children.filter(child => child.name === 'chandelier');
+  liveFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat(), ...wheels]), b.updaters);
   for (const seat of b.seats) {
     for (const target of seat.outline) keepApart(target.root);
     for (const mesh of seat.meshes) keepApart(mesh);
@@ -1031,6 +1028,7 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
       for (const ghost of [...ghosts.sides, ghosts.free]) ghost.ease(dt);
     },
     cutAway(eye, close = false) {
+      for (const wheel of wheels) wheel.visible = close;
       b.sides.forEach((s, i) => {
         const past = !(close && s.opening) && s.outside(eye);
         // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past.
@@ -1051,6 +1049,7 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
       if (!shown) ghosts.sides[at].toward = 0;
     },
     showAll() {
+      for (const wheel of wheels) wheel.visible = true;
       for (const s of b.sides) s.group.visible = true;
       for (const objects of against) for (const object of objects) object.visible = true;
     },
