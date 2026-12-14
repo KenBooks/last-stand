@@ -22,7 +22,8 @@ export function cottageTrim(g: Node, M: Finish, block: Board, h: number, rise: n
         end * run / 2, M.chimneyLead);
       verge.rotation.x = end * Math.atan2(rise, run);
     }
-    beam(w + 2 * eave, 0.14, 0.12, 0, h - 0.05, end * run, M.chimneyLead);
+    // Keep the lip above the slate's lower corner. Any lower hides the door sign from overhead.
+    beam(w + 2 * eave, 0.12, 0.09, 0, h + 0.038, end * run, M.chimneyLead);
     if (wing && end > 0) continue;
     for (const x of [-2.94, -1.02, 1.02, 2.94]) {
       beam(0.14, 0.16, 0.49, x, h - 0.15, end * (d / 2 + 0.23), M.planks);
