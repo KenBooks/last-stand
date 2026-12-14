@@ -36,6 +36,26 @@ visibility cone and all"; on its portico its columns alone, the room's seen thro
 - **The hall opens for him from above** (`hallInside` in `game/village.ts`): stood at its door looking in, the wall over it is past him, so it doesn't thin of itself, and it hid all he could see through the door. From outside with the camera out front, `fadeHallDoor` (`HALL_DOOR_ON` on `hallFront` and `hallBeam`) opens only the pixels whose camera ray enters the Hall's interior volume (`seeSightCone` in `core/seeThrough.ts` / `shaderPorts.ts`) and strikes seen interior floor or wall in the player's true 1st/3rd-person cone of view (`seeSeenSoftAt`, smoothed over 5 angular taps of settled cast reaches), widening outward as rays travel deeper into the Hall while keeping the lower brick wings behind Save slots, Chronicle, and Stash 100% solid (`hallFront` whole stays 0) until he walks inside, letting `hallRoof` clear too (`seesIn`); from play, "here should open the wall above hero, so user can see in the cone up" and #760 (`--only doorConeOpens`, by marks on the floor, as floor and wall are too alike in the dark to read by their light). `wholeDepthMaterial` on `hallFront`/`hallBeam` enables whenever `HALL_DOOR_ON > 0`, writing solid wing/corner depth while discarding depth in the thinned cone so interior columns and the seen aisle draw cleanly through it. What he sees through the door is the room as seen from the doorway (`SightDoor`, `seeThroughDoor` in `sight.ts`, with both outer and inner 0.6 m jambs in `wedgeReach`): by his rays alone, the jambs cut the floor beside the door out of it, two dark wedges either side that read as slanted walls narrowing the hall ("you should not be ignoring the door, in field of view calc"). The doorway cone is open while the rays round him see the floor past the door (`seesThroughDoor`), as far out as the dais's heroes stand for him (`HALL_SEEN`), and with it the roof thins as from inside: shut from 4 m out, a step down the stair saw nothing of the room from above where over the shoulder he saw in ("when player is down even one stair, then in top down he cannot see into the hall"; `--only doorConeFromStair`). A portico's column keeps all its depth while he's outside (`wholeDepthMaterial`, a program of its own: under the walls' key it was drawn with their code): it stands in the open he sees, and its depth let go where the floor it hides is seen, the fog read the ground behind it and laid a band of fog in steps over the column drawn whole ("that shade on portico's column on the right side, that one looks weird"). Stood outside it, past a wall from the camera, that wall thins for him as any does ("and here cannot see hero"; `--only heroSeenPastHall`). While the hall alone is thinned for him, what stands free stays whole (`propsLeftWhole`): the terrace's coping stood in dots across the frame ("also this is broken"; `--only noDotsBesideHall`).
 - From above, `roof` thins every roof alike by `ROOF_GHOST_ABOVE`, past him too (`ROOF_K`'s w far under 0, no change to the shader), and what's built opens `BUILT_OPENS` m wider while it alone hides him (`builtOpen`; `world/AGENTS.md`).
 
+## Limited Vision at the War Table
+
+`mist.ts` samples two drifting fields around the nominal six-metre reach. The sight rays, foes, minimap and
+`ui/sightVeil.ts` share that contour. Keep the texture in world coordinates, including the offset of each
+layer, so a run moves the opening through the clouds. The old painted opening dragged the clouds along and
+kept the same shape through a turn. Only the light wisps should trail far behind.
+
+The engine darkens the mist itself beyond sight. Two layers reaching full brightness at the sight
+boundary drew a luminous ring even when the texture was drifting correctly. Let the light build
+outside that boundary, with gaps in each bank. The rows further out on the upper layer give its
+rolling folds room to bend. Check the end of the film too, when the hero stops and the fog keeps moving.
+
+`npm run lab -- training --mist --film` runs, turns and stops in the Crypt. It reads the half-visible distance
+along 64 directions from the game's sight texture. Even after rotating the initial outline for the best match,
+the shape must change by at least 18 cm on average (the old one changed by 4 cm). `--canary` supplies a rotated
+copy. After settling, the hero stands still for five seconds. The low bank's translucent front should
+advance and recede even relative to the drifting sight boundary. The check measures its radial span
+at the nominal reach, averaged over the directions. The old front slid sideways with zero independent
+travel. The canary holds the first sample. Plain `training` checks hidden foes, a firing witch and all three views.
+
 ## A house from above: the rule, and the portico case
 
 Under the Rust engine a house seen from above is opened by one rule, the engine's (`src/engine/AGENTS.md`, Bulwark's

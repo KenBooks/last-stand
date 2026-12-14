@@ -26,7 +26,7 @@ import { hollisHasGift } from '../game/challengeReward';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 import { seenWithin } from '../core/sight';
-import { mistCentre, mistEdge, mistTurn } from '../core/mist';
+import { mistCentre, mistRevision, mistRim } from '../core/mist';
 
 /** Camera yaw quantization steps per radian for static background caching (~0.11 deg). */
 const YAW_QUANT = 500;
@@ -161,6 +161,7 @@ export class MinimapGpu {
   /** Limited Vision's clearing follows the same drifting banks as the scene. */
   private readonly blind: Panel;
   private blindKey = '';
+  private readonly blindEdge = new Float32Array(mistRim.length);
   private readonly playerLayer: Panel;
 
   private readonly enemyPool: DotSlot[] = [];
@@ -319,18 +320,19 @@ export class MinimapGpu {
     const px = half + (mx * cos - mz * sin) * toPanel;
     const py = half + (mx * sin + mz * cos) * toPanel;
     const r = within * S * toPanel, side = half * 2;
-    const angle = Math.atan2(sin, cos) - mistTurn();
+    const angle = Math.atan2(sin, cos);
     this.blind.show(true);
     // Repaint only when the boundary has moved by about half a panel pixel.
     const key = `mist|${side}|${quantHalf(px)}|${quantHalf(py)}|${quantHalf(r)}|${quantHalf(angle * r)}`;
-    if (key === this.blindKey) return;
+    if (key === this.blindKey && mistRim.every((ray, i) => Math.abs(r * ray.reach - this.blindEdge[i]) < 0.5)) return;
     this.blindKey = key;
-    this.blind.picture(key, side, side, (c) => {
+    this.blind.picture(key + '|' + mistRevision(), side, side, (c) => {
       c.beginPath();
       c.rect(0, 0, side, side);
-      for (let i = 0; i < 128; i++) {
-        const a = Math.PI * 2 * i / 128, radius = r * mistEdge(a);
-        const x = px + radius * Math.cos(a + angle), y = py + radius * Math.sin(a + angle);
+      for (let i = 0; i < mistRim.length; i++) {
+        const ray = mistRim[i], radius = r * ray.reach;
+        this.blindEdge[i] = radius;
+        const x = px + radius * (ray.x * cos - ray.z * sin), y = py + radius * (ray.x * sin + ray.z * cos);
         if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
       }
       c.closePath();
