@@ -2,7 +2,8 @@
 import { PLAYERS, offDuty, type Villager } from '../../../src/chess/villagers';
 import { fromFen, squareAt, START_FEN } from '../../../src/chess/rules';
 import { useOf } from '../../../src/game/villageUses';
-import { boardWorld, pieceOn, piecesMoving, chessTable, sideOf, showPosition } from '../../../src/world/chessTable';
+import { BOARD, boardWorld, pieceOn, piecesMoving, chessTable, sideOf, showPosition } from '../../../src/world/chessTable';
+import type { Hand } from '../../../src/entities/models/hands';
 import { chessMatch, ghostPlays, moveMatch, myRating } from '../../../src/net/chessMatch';
 import { openTalk } from '../../../src/ui/screens/talk/talk';
 import { visiting } from '../../../src/world/chessVisit';
@@ -19,6 +20,42 @@ import { goInto, goOut, SETTLE, standAt } from './decorStand';
 import { SCREEN_CANARY, screenShown } from './uiScreens';
 import { caught, type Steps } from './uiKit';
 import { type Lab, realWait } from './lab';
+
+// Check the pads against the outer frame, including the chair-to-table
+// transition. Only the hand actually playing a move may cross it.
+function checkRestingHands(name: string, hands: readonly Hand[]) {
+  const board = chessTable()!.board, edge = BOARD.sq * 4 + BOARD.frame;
+  for (const h of hands) {
+    for (const d of [...h.f, h.thumb]) {
+      const p = board.worldToLocal(d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * 0.45, 0)));
+      const clearance = Math.max(Math.abs(p.x), Math.abs(p.z)) - edge - d.r * h.vis.scale.x;
+      if (p.y >= -d.r * h.vis.scale.x && clearance < 0.008) throw new Error(name + ' resting finger near board at ' +
+        JSON.stringify(p) + ', clearance ' + clearance + ', time ' + visiting()?.elapsed);
+    }
+  }
+}
+
+async function checkReturn(lab: Lab, name: string) {
+  const reach = visiting()!.reach, h = reach.resting;
+  const wrist = reach.movingHand.vis.parent!, last = wrist.getWorldPosition(new Vec3());
+  let back = 0;
+  await lab.until(() => {
+    const now = wrist.getWorldPosition(new Vec3());
+    if (!piecesMoving()) {
+      back++;
+      if (last.distanceTo(now) > 0.045) throw new Error(name + ' wrist jumped ' + last.distanceTo(now) + ' m at ' + back);
+    }
+    last.copy(now);
+    checkRestingHands(name, [h]);
+    for (const d of [...h.f, h.thumb]) {
+      const low = d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * 0.45, 0)).y - d.r * h.vis.scale.x;
+      if (low < chessTable()!.top - 0.001) throw new Error(name + ' resting pad below table ' + (chessTable()!.top - low));
+    }
+    return !piecesMoving() && !reach.busy;
+  }, 240, 'Move never finished');
+  if (back < 20) throw new Error('Skipped hand return');
+  checkRestingHands(name, [reach.movingHand]);
+}
 
 function checkKeeperFacing() {
   const root = G.arena.rooms.tavern.keeper!()!.root;
@@ -122,7 +159,13 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
           await lab.until(() => rounds.doing === beat, 2200, 'Missed ' + beat);
         }
       }
-      await lab.until(() => !!chessMatch()?.visitor || !visiting() || !!visiting()?.returning, 2100, p.name + ' never started');
+      const rooms = G.arena.rooms;
+      const hands = id === 'hollis' ? rooms.library.folk!()!.hands : id === 'bertram' ? rooms.tavern.keeper!()!.handBones
+        : Object.values(rooms.merchant.odo!()!.hands);
+      await lab.until(() => {
+        checkRestingHands(p.name, hands);
+        return !!chessMatch()?.visitor || !visiting() || !!visiting()?.returning;
+      }, 2100, p.name + ' never started');
       if (!chessMatch()?.visitor) throw new Error(p.name + ' lost seat at ' + G.player.pos.x + ',' + G.player.pos.z
         + ' on ' + JSON.stringify(route) + ' after ' + visiting()?.elapsed + ' s');
       const m = chessMatch()!;
@@ -132,6 +175,7 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       await lab.until(() => G.player.sitting.sat, 150, 'Could not sit opposite ' + p.name);
       if (m.me !== side || G.player.sitting.seat !== chessTable()?.seats[side] || !G.player.sitting.guided) throw new Error('Wrong chair');
       if (id === 'bertram') checkKeeperFacing();
+      checkRestingHands(p.name, hands);
       if (side === 'w') {
         document.querySelector<HTMLElement>(direct ? '#chess [data-view="seat"]' : '#chess [data-view="room"]')!.click();
         await lab.step(SETTLE * 6);
@@ -153,31 +197,20 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       }
       if (m.game.moves.length !== plies) throw new Error(p.name + ' never played');
       const hand = visiting()!.reach;
-      await lab.until(() => hand.holding, 100, 'No pickup');
+      await lab.until(() => {
+        checkRestingHands(p.name, hand.busy ? [hand.resting] : hands);
+        return hand.holding;
+      }, 100, 'No pickup');
       if (hand.bend > 0.41 || hand.distance > 0.032) throw new Error(p.name + ' grip at pickup: ' + hand.distance);
       await lab.step(48);
       if (!hand.holding) throw new Error('Released the piece instead of pausing to think');
       await lab.step(15);
       if (!hand.holding || hand.bend > 0.41 || hand.distance > 0.032) throw new Error(p.name + ' grip in motion: ' + hand.distance);
+      // Board starts show both hands at rest. Dialogue starts show the carry.
+      if (direct) await checkReturn(lab, p.name);
     },
     async close(lab) {
-      const reach = visiting()!.reach, h = reach.resting;
-      const wrist = reach.movingHand.vis.parent!, last = wrist.getWorldPosition(new Vec3());
-      let back = 0;
-      await lab.until(() => {
-        const now = wrist.getWorldPosition(new Vec3());
-        if (!piecesMoving()) {
-          back++;
-          if (last.distanceTo(now) > 0.045) throw new Error(p.name + ' wrist jumped ' + last.distanceTo(now) + ' m at ' + back);
-        }
-        last.copy(now);
-        for (const d of [...h.f, h.thumb]) {
-          const low = d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * 0.45, 0)).y - d.r * h.vis.scale.x;
-          if (low < chessTable()!.top - 0.001) throw new Error(p.name + ' resting pad below table ' + (chessTable()!.top - low));
-        }
-        return !piecesMoving() && !reach.busy;
-      }, 240, 'Move never finished');
-      if (back < 20) throw new Error('Skipped hand return');
+      if (!direct) await checkReturn(lab, p.name);
       if (!direct && id === 'bertram') {
         // Follow the body throughout the glide, including a quick reversal.
         for (const [view, frames] of [['side', 26], ['room', 72], ['side', 72], ['top', 72], ['room', 72]] as const) {

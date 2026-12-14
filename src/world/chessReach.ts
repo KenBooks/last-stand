@@ -32,7 +32,7 @@ function closeOn(d: Digit, target: Vec3, weight: number) {
   }
 }
 
-export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, consider = false) {
+export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, npc = false) {
   const forward = new Vec3(Math.sin(spot.yaw), 0, Math.cos(spot.yaw));
   const left = new Vec3(forward.z, 0, -forward.x);
   const seat = new Vec3(spot.x, 0, spot.z);
@@ -42,11 +42,13 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
   const at = new Vec3();
   // Keep the free hand at the rim while the other reaches. Its fingers point in along the edge,
   // clear of the corner pieces, the candle and the captured men.
+  const edge = BOARD.sq * 4 + BOARD.frame;
+  const setback = npc ? edge + 0.19 : 0.375;
   const rests = hands.map(h => ({
-    h, at: board.clone().addScaledVector(forward, -0.375).addScaledVector(left, h.s * 0.19).addScaledVector(up, 0.04),
+    h, at: board.clone().addScaledVector(forward, -setback).addScaledVector(left, h.s * 0.19).addScaledVector(up, 0.04),
     pads: [...h.f, h.thumb],
     pole: new Vec3(h.s * 0.55, -1, -0.6),
-    turn: new Quat().setFromAxisAngle(up, spot.yaw - h.s * 0.76)
+    turn: new Quat().setFromAxisAngle(up, spot.yaw - h.s * (npc ? 0.9 : 0.76))
       .multiply(new Quat().setFromAxisAngle(new Vec3(1, 0, 0), -1.49)),
   }));
   const top = board.y - BOARD.thick;
@@ -56,12 +58,14 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
       const h = rest.h, wrist = h.vis.parent!, elbow = wrist.parent!, shoulder = elbow.parent!, chest = shoulder.parent!;
       const curl = h === hands[0] ? worry * 0.12 + study * (0.05 + Math.sin(clock * 6) * 0.035) : 0;
       poseHand(h, 0.15 + curl, 0.18);
-      let rise = 0;
+      // Bring the hand up on the near side of the rim before reaching in.
+      const arc = weight < 1 ? Math.sin(Math.PI * weight) : 0;
+      let rise = arc * 0.14, back = arc * 0.11;
       // A level wrist alone doesn't keep the pads on the surface when the chest
       // turns. Fit the elbow to the lowest finger after the final torso pose.
       for (let pass = 0; pass < 3; pass++) {
         const from = weight < 1 && shoulder.quaternion.clone(), bend = weight < 1 && elbow.quaternion.clone();
-        target.copy(rest.at).y += rise;
+        target.copy(rest.at).addScaledVector(forward, -back).y += rise;
         reachArm(shoulder, elbow, elbow.position.length(), wrist.position.length(), chest.worldToLocal(target), rest.pole);
         if (from && bend) {
           shoulder.quaternion.copy(from.slerp(shoulder.quaternion, weight));
@@ -70,14 +74,18 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
         wrist.quaternion.slerp(relaxed(elbow, rest.turn, 0.31, h), weight);
         if (weight < 1 || pass === 2) break;
         h.vis.updateWorldMatrix(true, true);
-        let low = Infinity;
+        let low = Infinity, over = 0;
         for (const d of rest.pads) {
           point.set(0, -d.len[2] + d.r * 0.45, 0).applyMatrix4(d.j[2].matrixWorld);
-          low = Math.min(low, point.y - d.r * h.vis.scale.x);
+          const radius = d.r * h.vis.scale.x;
+          low = Math.min(low, point.y - radius);
+          // A far reach can twist the free hand toward the back rank.
+          if (npc) over = Math.max(over, point.sub(board).dot(forward) + radius + edge + 0.016);
         }
         const lift = top + 0.003 - low;
-        if (lift < 0.001) break;
-        rise += lift;
+        if (lift < 0.001 && over < 0.001) break;
+        rise += Math.max(0, lift);
+        back += over;
       }
     }
   }
@@ -85,7 +93,7 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
     if (!piece) {
       piece = n;
       time = 0;
-      pause = consider ? 0.9 : 0;
+      pause = npc ? 0.9 : 0;
       releasing = false;
       hand = hands[n.getWorldPosition(at).sub(seat).dot(left) >= 0 ? 0 : 1];
     }

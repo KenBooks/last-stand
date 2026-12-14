@@ -16,6 +16,7 @@ Follow the [root instructions](../../AGENTS.md). Keep the rules free of the engi
 
 - `net/chessMatch.ts` checks that partners share a building. A Homestead game belongs to its owner and guests. Keep it out of public spectator updates. A disconnect or disagreement on the end cancels settlement.
 - `ui/screens/chess/` opens from a board or conversation. Respect the occupied chair when picking a side. Seat, Top, Side, Room and Detail use keys 1–5. Keep first-person hands visible while reaching.
+- `world/chessReach.ts` keeps villagers’ resting fingers on the tabletop outside the board frame. Check both hands from chair release through settling and the free hand throughout a move. The board-start lab pictures show the pose after the piece lands.
 - `world/chessTable.ts` measures each kind once per set before pooling. Use those heights for hit tests so the tall glass swan stays selectable. In `chessMarks.ts` the drag preview and drop must agree. Keep the piece in place until the hand moves it. The reset continues after closing the panel. See [board and animation notes](../../docs/agents/chess.md).
 
 ## Verification

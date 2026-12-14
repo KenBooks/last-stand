@@ -23,6 +23,13 @@ Paths here are relative to `src/world/`. The rules and matches are covered in
 
 ## Board and movement
 
+`chessVisit.ts` blends Hollis's seat release into `chessReach.brace` while his chair is in position.
+His ordinary sit ends with both hands on a book, which puts them across the back rank at the chess table.
+Keep the same blend in reverse on rising and leave his reading desk alone. Bertram and Odo lift their
+hands on the near side of the rim. Check the finger pads after wrist limits and torso rotation, including
+the free hand during a reach. In the lab the three `chess*Board` states show the settled hands and the
+dialogue starts show a piece in motion. Both test clearance from the outer frame.
+
 `chessTable.ts` builds the tavern board from individually cut maple and walnut veneers, alternating the grain.
 The moulded walnut frame has maple stringing and a single alpha-tested atlas of coordinates. The board draws
 as four meshes casting no shadow. The candle stands by the a-file. The keeper skips this table.

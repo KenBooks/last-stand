@@ -84,6 +84,15 @@ function visit(id: Villager, side: Colour) {
           if (returning) return true;
           sit = 1;
         }
+        // His normal chair routine lifts both hands to the pages of an open
+        // book. Blend into the rim pose as he releases the seat, and reverse
+        // that blend when he gets up. Keep the actual reading desk untouched.
+        const act = scholar.act;
+        if (act.atChess && act.sit === 1 && act.reachL < 1) {
+          const t = Math.min(1, (1 - act.reachL) / 0.7);
+          reach.brace(t * t * (3 - 2 * t));
+          root.updateMatrixWorld(true);
+        }
         scholar.page.visible = false;
         return;
       }
@@ -140,7 +149,7 @@ function visit(id: Villager, side: Colour) {
         gait.standOrWalk(gait.stands(speed));
         const weight = sitPose(j, { w: sit, hip, foot: 0.28, before: 0, after: 0 }, elapsed);
         if (weight) gait.plant(dt, null, weight);
-        if (sit > 0.45 && (returning || progress < 1)) reach.brace((sit - 0.45) / 0.55);
+        if (sit > 0 && (returning || progress < 1)) reach.brace(sit);
         if (odo && progress > 0 && progress < 1) chairHands(spot!, progress, odo.hands.L, odo.hands.R);
       }
     }
