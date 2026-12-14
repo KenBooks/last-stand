@@ -6,6 +6,14 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 - **The pieces are never committed**: they are the owner's WAVs, and what the tool writes stays in its own `out/`.
 - **A track made again prints its loop**, which goes in `TRACKS` (`src/data/music.ts`); then run `npm run lab -- music` to hear it played as the game plays it.
+- **`check:music` checks packaging, never sound** (`check.ts`; the owner, as it was made: "I will listen to all
+  audio myself, but its hard for me as a human to check it was packaged correctly", and the gate "does not need to
+  check that all audio is coherent"). It reads headers alone (`containers.ts`), so it runs on every PR in under a
+  second with no ffmpeg. A first version decoded every track for its seam, joins and levels: 12 s for four, 25 s for
+  five, growing with every track, and ffmpeg to install on the runner. A rule is added with its canary in
+  `test/check.test.ts`.
+- The MP3s' Xing tag doesn't say their VBR quality: ffmpeg's muxer writes its quality field as 0 whatever `-q:a`
+  was, so `mp3-rate` bounds their bitrate instead.
 - `seam --canary` must catch a seam put 37 ms off: a check that hears nothing there measured nothing.
 - **The chunks are coded CELT alone** (`-application lowdelay` in `encodeOpus`, `audio.ts`): in libopus's default
   mode each file's first 300 ms or so came out 3 to 4 samples out of line with the track (a hybrid mode at its

@@ -16,6 +16,7 @@ npm run music -- make piece.wav src/audio/music/x.mp3 --from 9.46 --to 77.34   #
 npm run music -- seam src/audio/music/x.mp3 --start 11.959229 --end 79.839864 --canary
 npm run music -- joins src/audio/music/x.mp3 --canary                 # its chunks' joins, the seam among them
 npm run music -- levels src/audio/music/*.mp3                     # how loud each is
+npm run check:music                                               # every track packaged as make packages it
 ```
 
 ## How a track is made
@@ -71,6 +72,11 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 - **Crypt Motif:** nothing in it comes back. Its best match held for about 4 s, so the track loops the whole piece,
   from its first downbeat to its last downbeat before the fade.
 
+`npm run check:music` checks every track's files on each PR, in under a second: what `make` wrote is all there,
+laid out, coded and named as `make` writes it, and matches `TRACKS` and the table above. It reads headers alone, so
+it says nothing of how a track sounds: that is for the checks above and for listening. Its rules are in
+`src/audio/music/AGENTS.md`; `--rules` lists them.
+
 Which track plays where is each biome's `music` (`src/data/biomes.ts`). `npm run lab -- music` plays every biome's
 music through in the game and judges it (`tools/lab/README.md`).
 
@@ -89,8 +95,10 @@ TypeScript, run by Node itself. Each module has one job:
 - `chunks.ts`: lays out and writes the chunks.
 - `joins.ts`: checks the chunks' joins (pure: the lab runs it on the browser's own decoding).
 - `similarity.ts`: draws the map.
+- `containers.ts`: what an MP3's and a WebM's headers say of them, read without decoding.
+- `check.ts`: the gate's rules; `gate.ts` its command line, which `check.mjs` runs.
 - `cli.ts`: the command line, which `music.mjs` runs below normal priority.
 - `dsp/`: the analysis, as librosa computes it: the FFT, STFT, mel spectrogram and MFCCs, the constant-Q chroma with
   its tuning estimate, resampling, onset strength and the beat tracker.
 
-Its tests: `node --test "tools/music/test/*.test.ts"` (a couple of seconds).
+Its tests: `npm run music:test` (a couple of seconds, no ffmpeg; also in the PR checks).
