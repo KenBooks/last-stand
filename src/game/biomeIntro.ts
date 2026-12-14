@@ -91,7 +91,7 @@ export function beginIntro(announce: () => void): boolean {
   if (now || isCoop() || (navigator.webdriver && !INTRO_LAB.on && !replay)) return false;
   if (replay !== 'replay' && replay !== biome && introSeen(biome)) return false;
   seeIntro(biome);
-  const card = introCard(`The ${BIOMES[biome].title}`);
+  const card = introCard(BIOMES[biome].title);
   now = { biome, announce, t: 0, held: 0, still: reducedMotion(), finger: null, events: new AbortController(), card };
   listen(now);
   G.player.seize(INTRO.for + 1);

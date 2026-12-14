@@ -1583,7 +1583,7 @@ export class Lab {
   /** the game's camera in one of its own views; the crop is round the hero, as large as the player sees him */
   private aimGameView(view: ViewName): Crop {
     renderer.setView(view === 'third' ? 'third' : 'top');
-    if (view !== 'third') renderer.setZoom(view === 'lobby' ? CAMERA.lobbyZoom : 1);
+    if (view !== 'third') renderer.setZoom(view === 'lobby' ? CAMERA.lobbyZoom : CAMERA.runZoom ?? 1);
     // (a long step: every glide and ease of the camera at its end)
     for (let i = 0; i < 3; i++) renderer.updateCamera(10, this.player.pos, this.framedHeight());
     const camera = G.camera;

@@ -1,11 +1,11 @@
 // First solo visit, return and skip, through the game's real start and pause actions.
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
-import { RUN } from '../../../src/data/balance';
-import type { BiomeId } from '../../../src/data/biomes';
+import { CAMERA, RUN } from '../../../src/data/balance';
+import { BIOMES, type BiomeId } from '../../../src/data/biomes';
 import { INTRO, INTRO_LAB, introPlaying, introTime, introPanels } from '../../../src/game/biomeIntro';
 import { forgetIntros, introSeen, SEEN_KEY } from '../../../src/game/biomeIntroSeen';
-import { cameraStaged, viewMode, viewSettled } from '../../../src/core/renderer';
+import { cameraStaged, cameraTargetZoom, cameraZoom, viewMode, viewSettled } from '../../../src/core/renderer';
 import { isViewModelActive } from '../../../src/entities/viewModel';
 import { drawnSeen } from '../../../src/ui/kit/press';
 import { Vec3 } from './sceneApi';
@@ -26,6 +26,10 @@ async function begin(lab: Lab, biome: BiomeId, firstPerson = false): Promise<voi
   document.getElementById('btn-start')!.click();
   await lab.until(() => G.mode === 'run', 600, `biomeintro: the run in the ${biome} never began`);
   await lab.step(2);
+  if (cameraTargetZoom() !== CAMERA.runZoom) throw new Error(`${biome}: wrong starting zoom`);
+  if (introPlaying() && introPanels()?.label.said !== BIOMES[biome].title) {
+    throw new Error(`${biome}: unexpected title "${introPanels()?.label.said}"`);
+  }
 }
 
 async function givenBack(lab: Lab, when: string, problems: string[]): Promise<void> {
@@ -34,6 +38,9 @@ async function givenBack(lab: Lab, when: string, problems: string[]): Promise<vo
   if (!G.player.obj.visible || G.player.seized) problems.push(`${when}: hero still hidden or seized`);
   if (!hudShown() || introPanels()) problems.push(`${when}: HUD or title not restored`);
   if (cameraStaged() || !viewSettled()) problems.push(`${when}: camera not returned`);
+  if (viewMode() === 'top' && Math.abs(cameraZoom() - CAMERA.runZoom) > 0.001) {
+    problems.push(`${when}: returned to zoom ${cameraZoom()} instead of ${CAMERA.runZoom}`);
+  }
   if (viewMode() === 'first' && !isViewModelActive(G.player.model)) problems.push(`${when}: arms missing`);
   if (!(G.run!.timer < RUN.countdown)) problems.push(`${when}: countdown still held`);
 }

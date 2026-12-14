@@ -923,7 +923,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   G.player.sandbox = false;
   practising = false;
   syncAway();
-  setZoom(1);
+  setZoom(CAMERA.runZoom);
   G.arena.restoreProps();
   startRun(wave, training, duel, watching, topts);
   renderSpoils();
