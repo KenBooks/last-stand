@@ -347,7 +347,7 @@ export const buildForest: BiomeBuilder = (scene) => {
   for (const [x, z] of BONFIRES) {
     const g = new Node(), u0 = updaters.length;
     scene.add(g);
-    buildBonfire(g, x, z, stone, bonfireBark, updaters);
+    buildBonfire(g, x, z, stone, bonfireBark, updaters, true, 165);
     obstacles.push({ x, z, r: 0.9, h: 1, mark: { shape: 'bonfire' } });
     breakable.add(obstacles.length - 1, 12, 0x5a4a38, groupLook(g, updaters, u0), 'ember');
     seats.push(fireSeat(obstacles[obstacles.length - 1], [{ root: g }]));
@@ -619,10 +619,10 @@ export const buildForest: BiomeBuilder = (scene) => {
       // daylight: its ordinary scenes are about 2.3 times as bright as the night crypt's
       adapt: 2.3,
       background: FOG,
-      fog: { color: FOG, near: 26, far: 92 },
-      hemi: { sky: 0xcfe4ff, ground: 0x4a5a2c, intensity: 1.4 },
+      fog: { color: FOG, near: 24, far: 80 },
+      hemi: { sky: 0xb4d4f0, ground: 0x495944, intensity: 1.52 },
       // the sun: the shared key light
-      moon: { color: 0xfff0d6, intensity: 4.0, pos: [SUN.x, SUN.y, SUN.z] },
+      moon: { color: 0xffdfa9, intensity: 4.35, pos: [SUN.x, SUN.y, SUN.z] },
       env: FOREST_ENV,
       envIntensity: 0.6,
     },
@@ -1038,12 +1038,12 @@ function buildGlowcaps(scene: Node, x: number, z: number, rng: () => number, cap
     for (const geo of geos) geo.dispose();
   }
   for (const geo of [stemGeo, capGeo, gillGeo]) geo.dispose();
-  const light = new PointLight(0x40ffc8, 5, 10, 2);
-  light.position.set(x, 1.9, z);
+  const light = new PointLight(0x40ffc8, 14, 6.5, 3.2);
+  light.position.set(x, 1.35, z);
   scene.add(light);
   const due = runPhase({ acc: 0 });
   updaters.push((dt, t) => {
-    light.intensity = 4.2 + Math.sin(t * 1.7 + x) * 0.8;
+    light.intensity = 14 + Math.sin(t * 1.7 + x) * 1.4;
     due.acc += dt;
     while (due.acc > 0.12) {
       due.acc -= 0.12;
@@ -1056,7 +1056,7 @@ function buildGlowcaps(scene: Node, x: number, z: number, rng: () => number, cap
 }
 
 export function buildBonfire(scene: Node, x: number, z: number, stone: Material | null, wood: Material, updaters: Updater[],
-  casts = true): FireSpec {
+  casts = true, intensity = BONFIRE_LIGHT): FireSpec {
   // (`stone` null: the caller lays a ring of its own, the village's campfire's, `fireRing.ts`)
   if (stone) bonfireRing(scene, x, z, stone);
   // a teepee of logs leaning in over the bed, two more lying across it; where the flames lick them, charred and
@@ -1085,12 +1085,12 @@ export function buildBonfire(scene: Node, x: number, z: number, stone: Material 
   // (from play, "there is no light from fire": at 18, under the village's lamps, it added 14 levels of red to what it lit)
   // (soft close to, as the lamps are: by the square alone, a hero beside it burned white, "blinding reflections from fire",
   // and the ring's stones peach)
-  const light = new PointLight(BONFIRE_COLOUR, BONFIRE_LIGHT, BONFIRE_REACH, 2 + BONFIRE_SOFT);
+  const light = new PointLight(BONFIRE_COLOUR, intensity, BONFIRE_REACH, 2 + BONFIRE_SOFT);
   light.position.set(x, BONFIRE_LIGHT_UP, z);
   if (casts) staticShadow(light);
   scene.add(light);
   const fire: FireSpec = {
-    at: new Vec3(x, 0.03, z), radius: 0.5, height: 1.5, dish: 0, light, intensity: BONFIRE_LIGHT,
+    at: new Vec3(x, 0.03, z), radius: 0.5, height: 1.5, dish: 0, light, intensity,
     smoke: 6, smokeColour: 0x8a8580, embers: 10, logs: logs.ends,
   };
   buildFire(scene, fire, updaters);

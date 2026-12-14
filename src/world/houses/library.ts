@@ -35,10 +35,10 @@ import {
   parchment, rug, stool, table, writing, keepApart, type Build, type Furniture, type Mats, type Room,
 } from '../rooms';
 
-/** the library's light: as every room's, its sky's share warmer and fuller, for the books down every wall to read
+/** the library's light: as every room's, its sky's share fuller, for the books down every wall to read
  *  (at the rooms' own, the cases stood as dark walls) */
 const libraryLook = (): typeof ROOM_LOOK =>
-  ({ ...ROOM_LOOK, hemi: { sky: 0xa8845a, ground: 0x4a3220, intensity: 0.95 }, envIntensity: 0.18 });
+  ({ ...ROOM_LOOK, hemi: { sky: 0xada9a4, ground: 0x644732, intensity: 0.95 }, envIntensity: 0.18 });
 // (made as the room is built, never as this module loads: world/rooms.ts imports it, and its `ROOM_LOOK` isn't made yet
 // then)
 

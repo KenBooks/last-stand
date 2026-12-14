@@ -5,6 +5,7 @@
 import { rustLook } from '../engine/custom';
 import { inlaidStone } from '../engine/looks/inlaidStone';
 import { standingSigil } from './standingSigil';
+import { candlePools } from './candlePools';
 import { beaconLook, dampLook, outsideLook } from '../engine/looks/crypt';
 import {
   AdditiveBlending, Attribute, Bezier3Curve3, CatmullRom3, Color, DataTexture, DoubleSide, Euler, floats, Geometry,
@@ -350,7 +351,7 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
     const g = new Node(), u0 = updaters.length;
     g.name = 'brazier';
     scene.add(g);
-    buildBrazier(g, x, z, a, iron, graniteMat, updaters);
+    buildBrazier(g, x, z, a, iron, graniteMat, updaters, 0, 32);
     obstacles.push({ x, z, r: 1.45, h: 1.8, mark: { shape: 'brazier' } });
     breakable.add(obstacles.length - 1, 30, 0x3a3a48, groupLook(g, updaters, u0));
     seats.push(fireSeat(obstacles[obstacles.length - 1], [{ root: g }]));
@@ -459,7 +460,8 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
   // (the Ossuary Cantor's risen graves: its headstones in the same stone, drawn as they are, shrunk away till they rise)
   buildRisenGraves(scene, stoneGeo, carved);
 
-  // --- Candles: warm points of light round the props (no lights: emissive tips + bloom) ------
+  // --- Candles: the little pools all draw together, leaving the light slots for the breakable fires. ---
+  scene.add(candlePools(candleSpots));
   buildCandles(scene, candleSpots, rng, wax, flameMat, updaters);
 
   // --- Weeds along the wall and round the props ------------------------------------------
@@ -549,9 +551,9 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
     seats,
     look: {
       background: FOG,
-      fog: { color: FOG, near: 23, far: 80 },
-      hemi: { sky: 0x8090c8, ground: 0x1c1826, intensity: 1.05 },
-      moon: { color: 0xc4d0ff, intensity: 2.7, pos: [-16, 34, 12] },
+      fog: { color: FOG, near: 21, far: 72 },
+      hemi: { sky: 0x7492bb, ground: 0x242132, intensity: 0.92 },
+      moon: { color: 0xc3d9ff, intensity: 3.05, pos: [-23, 31, 12] },
       env: CRYPT_ENV,
       envIntensity: 0.55,
     },
@@ -1093,13 +1095,13 @@ function buildBeacon(scene: Node, x: number, z: number, stone: Material, iron: M
     return ring;
   });
   scene.add(flame, core);
-  const light = new PointLight(0x5aa8ff, 6, 12, 2);
+  const light = new PointLight(0x579dff, 13, 8, 2.75);
   light.position.set(x, 2.0, z);
   scene.add(light);
   const due = runPhase({ acc: 0 });
   updaters.push((dt, t) => {
-    const f = Math.sin(t * 7 + x) * 0.5 + Math.sin(t * 13 + z) * 0.5;
-    light.intensity = 6 + f * 0.9;
+    const f = Math.sin(t * 2.1 + x) * 0.65 + Math.sin(t * 4.3 + z) * 0.35;
+    light.intensity = 13 + f * 1.25;
     core.scale.setScalar(1 + f * 0.12);
     rings[0].rotation.set(0.35 + Math.sin(t * 0.7 + x) * 0.1, t * 0.8, 0.2);
     rings[1].rotation.set(-0.5, -t * 1.3, Math.sin(t * 0.9 + z) * 0.15);
