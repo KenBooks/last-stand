@@ -6,6 +6,45 @@ import { readTrainingOpts } from '../../../src/types';
 import { startRun } from '../../../src/game/run';
 import { seenShareAt, seenWithin, SIGHT } from '../../../src/core/sight';
 import { mistReach } from '../../../src/core/mist';
+import { viewMode, viewSettled } from '../../../src/core/renderer';
+
+// lab.useView skips the glide. Press V at normal speed and follow both banks through the switch.
+async function mistViews(lab: Lab, film: boolean, canary: boolean, moments: Pictured[], problems: string[]) {
+  const fog = G.scene.getObjectByName('Limited Vision');
+  const layers = fog?.children.filter((child): child is Mesh => child instanceof Mesh);
+  if (!fog?.visible || !layers || viewMode() !== 'top') throw new Error('no overhead fog');
+  const banks = layers.filter(layer => layer.visible);
+  if (banks.length < 2) throw new Error('missing overhead banks');
+  function opacity(layer: Mesh): number {
+    if (Array.isArray(layer.material)) throw new Error('expected one material per bank');
+    return layer.visible ? layer.material.opacity : 0;
+  }
+  const last = layers.map(opacity);
+  let jump = 0;
+  let frame = 0;
+  for (const view of ['third', 'first', 'top'] as const) {
+    let gliding = false;
+    for (let i = 0; i < 42; i++, frame++) {
+      await lab.step(1, () => ({ keys: i === 0 ? ['v'] : [] }));
+      if (!viewSettled()) gliding = true;
+      const hide = canary && frame === 0;
+      if (hide) banks[0].visible = false;
+      for (const [index, layer] of layers.entries()) {
+        const now = fog.visible ? opacity(layer) : 0;
+        jump = Math.max(jump, Math.abs(now - last[index]));
+        last[index] = now;
+      }
+      if (hide) banks[0].visible = true;
+      if (film ? frame % 3 === 0 : i === 0 || i === 15 || i === 39) {
+        moments.push(await lab.screenNow('switch-' + String(frame / 3).padStart(3, '0')));
+      }
+    }
+    if (!gliding || !viewSettled() || viewMode() !== view) problems.push(`no camera glide to ${view}`);
+    if (view === 'third' && banks.some(bank => !opacity(bank))) problems.push('lost the overhead fog at the shoulder');
+  }
+  if ((jump > 0.3) !== canary) problems.push(canary ? 'missed a disappearing bank' : 'switch popped the fog');
+  return jump;
+}
 
 // Read the translucent front of the low bank relative to the local sight distance. A texture
 // sliding across a fixed opening cannot pass, even when the sight rays themselves are drifting.
@@ -116,7 +155,8 @@ export async function mistWalk(lab: Lab, canary: boolean, film = false): Promise
   }
   const travel = farthest.reduce((sum, far, i) => sum + far - nearest[i], 0) / Math.max(1, first.length);
   if ((travel < 0.75) !== canary) problems.push(canary ? 'missed a fixed bank' : 'little roll at rest');
+  const jump = await mistViews(lab, film, canary, moments, problems);
   const text = `Mist reshaped by ${change.toFixed(2)} m, largest step ${step.toFixed(2)} m, lag ${lag.toFixed(2)} m`
-    + `, idle bank travel ${travel.toFixed(2)} m`;
+    + `, idle bank travel ${travel.toFixed(2)} m, largest opacity step ${jump.toFixed(2)}`;
   return { text, problems, moments };
 }
