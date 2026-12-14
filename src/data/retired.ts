@@ -19,3 +19,16 @@ export const HEDGEWARD: SkillDef = {
   wall: { width: 3.6, height: 1, life: 8 },
   icon: { glyph: 'ᚦ', color: '#3fd17a' },
 };
+
+/** Former Ranger Trial. Its implementation and clips remain available to the Moonleap lab. */
+export const MOONLEAP: SkillDef = {
+  key: '3', impl: 'moonleap', name: 'Moonleap',
+  desc: 'Hold to aim and release to leap up to 22 metres. For 4 seconds, draw twice as fast and dodge melee attacks and slams. Projectiles can still hit you. Up to 6 aimed Nockshots seek heads for guaranteed critical hits. Against bosses, they increase your critical chance instead.',
+  // (Kenneth's: "a very long superhero style jump in slow mo... in that time you have time to hit enemies, while the
+  // arrow helps aim on its own for headshots". Listed before Snarebloom, which stays key 3's default: a class's
+  // defaults take the last skill listed for a key. 6 arrows: a Nockshot drawn to full and reloaded twice as fast
+  // in its 4 s; a 30 s cooldown, as it's a leap away from danger and a volley of sure crits at once)
+  tags: ['movement', 'physical'], cost: 40, cooldown: 30, castTime: 0, aimed: true, ripsThrough: true,
+  range: 22, duration: 4, missiles: 6,
+  icon: { glyph: '☾', color: '#bcd7ff' },
+};

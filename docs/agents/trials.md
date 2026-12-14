@@ -107,8 +107,8 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   (`Player.locked`): out of his book, off its key, refused by a binding; a class's Trial skill is listed last on its
   key, so its default loadout put it there and the key read empty (`Player.unlocked` gives the key its own skill
   before it). Earned, it goes onto its key (`SkillDef.key`) in place of what was there, which stays in his book
-  (`skillEarned` says what it displaced). The three named (`hollowStar`, `moonleap`, `colossusForm`) came on branches of
-  their own (Hollow Star #1307, Moonleap, Colossus Form, which took Reaver's Return's place, #1322) and were brought
+  (`skillEarned` says what it displaced). The three named (`hollowStar`, `crimsonFlight`, `colossusForm`) came on branches of
+  their own (Hollow Star #1307, Crimson Flight replacing Moonleap, Colossus Form, which took Reaver's Return's place, #1322) and were brought
   onto the Trials' (Victor: "Because this is a trials skill, lets keep it on trials PR"), each without its old preview
   seed: PR 1286's preview gives every hero his earned once (`loot/pr1286Skills.ts`; `?skills=locked` forgets it,
   `?go=win` forgets and wins it). A class's Trial skill sits on any key (Colossus Form on 4). `npm run lab --

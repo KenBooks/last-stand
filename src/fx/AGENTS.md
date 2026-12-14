@@ -20,6 +20,8 @@ An effect's material is wrapped in `nearGlow()` and its light held to the budget
 
 ## Gotchas
 
+- `crimsonArrow.ts` samples one flight at 90 Hz. `lightStrip.ts` lays a camera-facing ribbon through those world
+  positions. The retired Moonleap uses the same strip with a different texture.
 - `moonlight.ts` follows Moonleap's posed bow after `viewArms`, on its layer. The wake samples
   the model root's real path at fixed time intervals. Keep it out of the eyes' view, where that
   root moves with the camera. Both meshes belong to the cast and are removed on interruption.

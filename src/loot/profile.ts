@@ -137,8 +137,13 @@ function read(key: string, classId: string, repair?: { needed: boolean }): Profi
     || inventory.some((item, i) => item !== p.inventory[i]) || stash.some((item, i) => item !== p.stash[i]);
   p.inventory = inventory;
   p.stash = stash;
-  arrange(p, took);
-  if (repair) repair.needed = split || changed;
+  // The roster also reads inactive heroes through this path. Replace earned skills on
+  // read, just as loadLoadout replaces their bindings, and persist on the next full load.
+  const replaced = CLASSES[classId].replaced;
+  const migrated = replaced && Array.isArray(p.trialSkills)
+    && p.trialSkills.some((id: string) => Object.hasOwn(replaced, id));
+  if (migrated) p.trialSkills = [...new Set(p.trialSkills.map((id: string) => Object.hasOwn(replaced, id) ? replaced[id] : id))];
+  if (repair) repair.needed = split || changed || !!migrated;
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
   return p;

@@ -185,6 +185,10 @@ async function leap(lab: Lab, options: MoonleapOptions, fault: Fault): Promise<L
   await lab.setup({ ...options.fixture, at: SPOT, facing: FACING, nocked: true });
   // (the set-up builds the hero afresh: the one before it is gone)
   const hero = G.player;
+  // Keep the retired leap playable only in its own lab, like Hedgeward.
+  const { MOONLEAP } = await import('../../../src/data/retired');
+  const { SKILL_IMPLS } = await import('../../../src/combat/skills/index');
+  hero.known.set('moonleap', { def: MOONLEAP, impl: SKILL_IMPLS.moonleap });
   bindKnown('moonleap');
   // (the bar built again, as the loadout book's binding does: bound under it, key 3 still showed Snarebloom's face)
   buildHotbar(G.player);

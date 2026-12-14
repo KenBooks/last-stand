@@ -18,7 +18,7 @@ import { earnedSkills } from '../../../src/loot/earnedSkills';
 import { loadProfile, peekProfile, saveProfile } from '../../../src/loot/profile';
 import { saveSlot } from '../../../src/loot/saveSlots';
 import { discover, discovered } from '../../../src/game/discovered';
-import { loadLoadout } from '../../../src/loot/loadout';
+import { loadLoadout, saveLoadout } from '../../../src/loot/loadout';
 import { trialsAvailable, trialsOf, wonTrial } from '../../../src/game/trialsQuest';
 import { REWARD_HOLD, type Earned } from '../../../src/game/trialReward';
 import { on } from '../../../src/events';
@@ -174,6 +174,18 @@ export async function trialReward(lab: Lab, options: TrialRewardOptions): Promis
     await lab.step(2);
     lines.push(`won again: ${heard.length - 1} earned`);
     if (heard.length !== 1) problems.push(`a second win earned it again (${heard.length} earnings)`);
+    if (real === 'crimsonFlight' && !options.canary) {
+      // An older save bound Moonleap to a custom key and had already claimed the reward.
+      Object.assign(G.profile, { trialSkills: ['moonleap'] });
+      saveProfile(G.profile);
+      saveLoadout(cls, p.gear, { ...p.loadout, '2': 'moonleap' });
+      const old = peekProfile(cls.id, saveSlot())!;
+      const restored = loadProfile(cls.id);
+      const custom = loadLoadout(cls, p.gear)['2'];
+      lines.push(`former Moonleap save: ${earnedSkills(restored)} on custom key 2: ${custom}`);
+      if (!earnedSkills(old).includes(real) || earnedSkills(restored).join() !== real || custom !== real || p.known.has('moonleap'))
+        problems.push('the retired skill or its binding did not migrate');
+    }
     if (!options.canary) checkPreview(lines, problems);
   } finally {
     off();

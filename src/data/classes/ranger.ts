@@ -62,15 +62,12 @@ const ranger: ClassDef = {
       icon: { glyph: '⇊', color: '#6f9bff' },
     },
     {
-      key: '3', impl: 'moonleap', name: 'Moonleap',
-      desc: 'Hold to aim and release to leap up to 22 metres. For 4 seconds, draw twice as fast and dodge melee attacks and slams. Projectiles can still hit you. Up to 6 aimed Nockshots seek heads for guaranteed critical hits. Against bosses, they increase your critical chance instead.',
-      // (Kenneth's: "a very long superhero style jump in slow mo... in that time you have time to hit enemies, while the
-      // arrow helps aim on its own for headshots". Listed before Snarebloom, which stays key 3's default: a class's
-      // defaults take the last skill listed for a key. 6 arrows: a Nockshot drawn to full and reloaded twice as fast
-      // in its 4 s; a 30 s cooldown, as it's a leap away from danger and a volley of sure crits at once)
-      tags: ['movement', 'physical'], cost: 40, cooldown: 30, castTime: 0, aimed: true, ripsThrough: true,
-      range: 22, duration: 4, missiles: 6,
-      icon: { glyph: '☾', color: '#bcd7ff' },
+      key: '3', impl: 'crimsonFlight', name: 'Crimson Flight',
+      desc: 'Fire one enchanted arrow that hunts enemies within 22 metres. It strikes up to 8 times in 5 seconds, seeking fresh targets first. If only one foe remains, it circles back. You can keep shooting while it flies.',
+      // The last skill listed on 3 remains the default until the Trial is won.
+      tags: ['physical'], cost: 40, cooldown: 25, castTime: 0.8, fireAt: 0.44, freeMove: true,
+      range: 22, damage: 175, speed: 32, duration: 5,
+      icon: { glyph: '➶', color: '#ff514c' },
     },
     {
       key: '3', impl: 'snarebloom', name: 'Snarebloom Arrow',
@@ -108,7 +105,7 @@ const ranger: ClassDef = {
   // and his coat is light)
   gearLife: 1.45,
   // (from the owner: "players who have hedgeward bound on 3... need to autorebind to new skill")
-  replaced: { hedgeward: 'snarebloom' },
+  replaced: { hedgeward: 'snarebloom', moonleap: 'crimsonFlight' },
   starterGear: [{ slot: 'weapon', rarity: 'common', ilvl: 1 }, { slot: 'chest', rarity: 'common', ilvl: 1 }],
 };
 
