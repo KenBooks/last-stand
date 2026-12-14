@@ -1,53 +1,81 @@
-// A short score for the ledger, on the music slider. Each phrase starts on its picture cue so a skip
-// or an interruption can fade it immediately without leaving scheduled music behind.
-import { audioContext, guard, musicOutput, noise } from './audio';
+// The Golden Medallion runs once on the picture's clock. The vault and the earned lights are
+// separate effects, so even a single victory gets exactly its own chime.
+import { audioContext, effectsBus, guard, musicOutput, voice } from './audio';
 import { foregroundScore } from './music';
+import { filmTrack } from './filmTrack';
+import { hollisLines } from './hollisVoice';
+import recording from '../audio/music/hollis-voice.mp3?url';
+import whole from '../audio/music/golden-medallion.mp3?url';
+import { vaultSounds } from './sounds/vault';
 
-const latch = guard(() => {
-  noise({ freq: 430, sweep: 170, dur: 0.19, gain: 0.08 });
-  noise({ freq: 3100, q: 3, dur: 0.08, gain: 0.045 });
-});
+const chime = guard((index: number) => {
+  const v = voice(0, 0);
+  const midi = [74, 77, 81, 84, 86][index % 5];
+  for (const [partial, strength] of [[1, 0.105], [2.01, 0.02625], [3.98, 0.013125]]) {
+    const gain = v.c.createGain();
+    gain.connect(v.out);
+    gain.gain.setValueAtTime(0, v.t);
+    gain.gain.linearRampToValueAtTime(strength, v.t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.00005, v.t + 1.9);
+    v.osc('sine', 440 * 2 ** ((midi - 69) / 12) * partial, gain);
+  }
+  v.start();
+  v.stopAt(v.t + 1.9);
+  return v;
+}, 'cue');
 
-export function ledgerScore(offline?: OfflineAudioContext) {
-  const ctx = offline ?? audioContext(), output = offline?.destination ?? musicOutput();
-  const bus = ctx && output ? ctx.createGain() : null;
-  if (bus && output) {
-    bus.connect(output);
-    if (!offline) foregroundScore(true);
+const song = filmTrack('golden-medallion', whole);
+const speaking = filmTrack('hollis-voice', recording, hollisLines);
+
+/** Only ask once the hero has the offer. Leave the decoded audio to the film. */
+export function prepareLedgerScore(): void {
+  song.prepare();
+  speaking.prepare();
+}
+
+export function ledgerScore(offline?: OfflineAudioContext, music = offline?.destination ?? musicOutput()) {
+  const ctx = offline ?? audioContext(), dialogue = effectsBus();
+  const zero = ctx?.currentTime ?? 0;
+  const bed = ctx && music ? song.start(ctx, music, !!offline, zero) : null;
+  const hollis = ctx && dialogue ? speaking.start(ctx, dialogue, !!offline, zero) : null;
+  if (bed) {
+    // Leave space for the quiet lines and fade the last chord before the reward card.
+    const gain = bed.gain;
+    gain.setValueAtTime(0.319, zero);
+    gain.setValueAtTime(0.319, zero + 2.5);
+    gain.linearRampToValueAtTime(0.225, zero + 5);
+    gain.setValueAtTime(0.225, zero + 8);
+    gain.linearRampToValueAtTime(0.161, zero + 10.5);
+    gain.setValueAtTime(0.161, zero + 14.5);
+    gain.linearRampToValueAtTime(0.225, zero + 17.5);
+    gain.setValueAtTime(0.225, zero + 19);
+    gain.linearRampToValueAtTime(0.298, zero + 22);
+    gain.setValueAtTime(0.298, zero + 25.25);
+    gain.linearRampToValueAtTime(0, zero + 26);
   }
-  // A low bowed fifth and a figure of three plucked notes, returned an octave higher in the stones.
-  function note(midi: number, duration: number, bell = false) {
-    if (!bus || !ctx || (!offline && ctx.state !== 'running')) return;
-    const now = ctx.currentTime;
-    for (const [partial, strength] of bell ? [[1, 0.016], [2.01, 0.004], [3.98, 0.002]] : [[1, 0.017], [2.003, 0.005], [3, 0.002]]) {
-      const oscillator = ctx.createOscillator(), gain = ctx.createGain();
-      oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12) * partial;
-      oscillator.connect(gain).connect(bus);
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(strength, now + (bell ? 0.012 : 0.7));
-      gain.gain.exponentialRampToValueAtTime(0.00005, now + duration);
-      oscillator.start(now);
-      oscillator.stop(now + duration);
-    }
+  const ready = Promise.all([bed?.ready, hollis?.ready]);
+  if (!offline) {
+    foregroundScore(true);
+    // A missing recording offline leaves the claim, captions and effects working.
+    void ready.catch(() => {});
   }
-  const phrases = [
-    [1.25, 50, 57], [3.8, 62], [4.6, 65], [5.3, 69], [6.5, 46, 53],
-    [9, 48, 55], [11, 50, 57], [13, 62, 65], [16, 46, 53], [19, 48, 55], [22, 50, 57, 66],
-  ];
-  let next = 0, bolts = 0, lit = 0;
+  const vault = vaultSounds();
+  let lit = 0;
+  const bells: ReturnType<typeof chime>[] = [];
   return {
+    ready,
+    get chimes() { return bells.filter(Boolean).length; },
     play(t: number, count: number) {
-      while (next < phrases.length && t >= phrases[next][0]) {
-        const [at, ...chord] = phrases[next++];
-        if (t - at < 0.5) for (const pitch of chord) note(pitch, chord.length === 1 ? 2 : 5, chord.length === 1);
-      }
-      const clicks = Number(t >= 4.7) + Number(t >= 5.3) + Number(t >= 6.5);
-      if (clicks > bolts) { latch(); bolts = clicks; }
-      if (count > lit) { note([74, 77, 81, 84, 86][lit % 5], 1.9, true); lit = count; }
+      bed?.play(t);
+      hollis?.play(t);
+      vault.play(t);
+      while (lit < count) bells.push(chime(lit++));
     },
     stop() {
-      if (!ctx || !bus) return;
-      bus.gain.setTargetAtTime(0, ctx.currentTime, 0.045);
+      vault.stop();
+      bed?.stop();
+      hollis?.stop();
+      for (const bell of bells) if (bell && bell.c.currentTime < bell.t + 1.9) bell.end(0.045);
       if (!offline) foregroundScore(false);
     },
   };

@@ -32,7 +32,7 @@ export interface Chunks {
 }
 
 /** `id`'s chunks, if it has them all. */
-export function chunksOf(id: TrackId): Chunks | null {
+export function chunksOf(id: TrackId | 'golden-medallion' | 'hollis-voice'): Chunks | null {
   const manifest = MANIFESTS[`../audio/music/${id}/chunks.json`];
   if (!manifest) return null;
   const name = (index: number) => `../audio/music/${id}/${id}.${String(index).padStart(2, '0')}.webm`;

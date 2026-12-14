@@ -1,29 +1,42 @@
 # Brother Hollis and the Marshal’s Medallion
 
-The film runs for 26 seconds from **Take the medallion**. It ends on the artifact card. Hollis speaks through timed subtitles in the game. Use the following brief for a recorded performance and an orchestral version of the in-game cue.
+The film runs for 26 seconds from **Take the medallion**. It ends on the artifact card. Hollis’s recorded voice and the subtitles share the pauses in `src/core/hollisVoice.ts`. The score is **The Golden Medallion**. Hollis opens the binding, turns the wheel with his left hand and lifts the door by its brass pull with his right. He takes the velvet tray from the folding rails. The camera moves over his hands to show the stones lighting up.
 
-## Voice prompt
+## Original voice prompt
 
-> Play Brother Hollis, the elderly keeper of a village library. You are speaking to one visitor across a candlelit desk. A low, slightly weathered voice, clear consonants, soft breath, no theatrical growl. Let a smile through the opening joke. Keep the next question conspiratorial, almost a whisper. When you finally see the medallion, say “There you are” to an old friend. Turn back to the visitor on “Watch the rim.” Give them a moment to see the light. Speak plainly and warmly about what it does. Put the weight on “all” and take quiet pride in “earned.” Deliver the seven lines below as separate clean, dry takes. No narration, sound effects, music or added words.
+> Play Brother Hollis, the elderly keeper of a village library. You are speaking to one visitor across a candlelit desk. A low, slightly weathered voice, clear consonants, soft breath, no theatrical growl. Let a smile through the opening joke. Keep the next question conspiratorial, almost a whisper. When you finally see the medallion, say “There you are” to an old friend. Turn back to the visitor on “Watch the rim.” Give them a moment to see the light. Speak plainly and warmly about what it does. Put the weight on “all” and take quiet pride in “earned.” Deliver the eight lines below as separate clean, dry takes. No narration, sound effects, music or added words.
 
 | Start | Hollis | Direction |
 | --- | --- | --- |
-| 0.0 s | Forty winters, and no one’s ever asked to borrow this book. | A private joke. Look down at the last word. |
-| 3.9 s | A good place for a vault, wouldn’t you say? | Let the latch answer. |
-| 7.6 s | There you are. The Marshal’s Medallion. | Pause as his hands close under the rim. |
-| 11.3 s | Watch the rim. It remembers your victories. | Finish before the first light at 14 s. |
-| 14.6 s | Each new challenge won at the War Table lights one stone. | Emphasize “new.” Repeating a win adds nothing. |
-| 18.7 s | Each stone gives all your heroes one percent more maximum energy. | A promise to every hero on this save. |
-| 23.0 s | Take it. You’ve earned that light. | Finish by 25.6 s. |
+| 0.28 s | Forty winters, and no one’s ever asked to borrow this book. | A private joke. Look down at the last word. |
+| 5.08 s | A good place for a vault, wouldn’t you say? | Let the latch answer. |
+| 8.44 s | There you are. The Marshal’s Medallion. | Pause as his hands close under the rim. |
+| 11.55 s | Watch the rim. | Lower the voice as the camera comes over his hands. |
+| 12.87 s | It remembers your victories. | Leave a beat before the first light. |
+| 15.04 s | Each new challenge won at the War Table lights one stone. | Emphasize “new.” Repeating a win adds nothing. |
+| 18.70 s | Each stone gives all your heroes one percent more maximum energy. | A promise to every hero on this save. |
+| 23.17 s | Take it. You’ve earned that light. | Finish by 25.6 s. |
 
-## Music prompt
+## Original music prompt
 
 > Write an original 26-second instrumental fantasy chamber cue for a secret in a candlelit library. D minor, 60 BPM, intimate and close. Leave room in the middle register for an older man speaking. Open with a breath of room tone and a soft bowed D and A. At 3.8 seconds, pluck D, F, A on a gut-string harp as the leather cover opens and a brass dial turns. Leave space for the two latch clicks. At 6.5 seconds, let a low B-flat and F bloom beneath the reveal. At 9 seconds, bring in viola as two hands lift a small gold medallion. At 11 seconds, bring back the opening fifth. At 14 seconds, let one clear glass harmonic answer the first light. Warm the harmony under the blessing. At 22 seconds resolve quietly to D major, let the last line stand alone and decay to silence by 26 seconds. No drums, vocals, choir, trailer hits or loop. Deliver a 48 kHz stereo WAV and a separate dry glass-note stem.
 
-Keep the glass notes separate from the backing track. The game sounds one at 14 seconds and one every 0.42 seconds thereafter for each additional distinct win. A single win makes one light. Ten fill the rim. The first clear of a challenge counts once across all heroes and battlegrounds in a save slot.
+The song plays once through the Music slider. The dialogue, glass notes and latch clicks use Effects. The first stone sounds at 14.65 seconds and one every 0.42 seconds thereafter for each additional distinct win. A single win makes one light. Ten fill the rim. The first clear of a challenge counts once across all heroes and battlegrounds in a save slot.
+
+## Sound effects prompts
+
+### Vault opening
+
+> Create a 1.5-second stereo Foley recording of a palm-sized iron safe hidden in a leather ledger, close to the listener in a quiet wood-paneled library. Start with a short, low clack as the last bolt slides free. Let a heavy little iron lid swing forward on two old brass hinges, with a dry, slightly uneven creak that swells and eases. At 1.20 seconds the lid meets its stop with a muted knock and a brief metallic shiver. Keep it intimate and clear under dialogue. No music, voices, magical chimes, electronic motors or background ambience. Deliver a dry 48 kHz WAV.
+
+### Medallion rising
+
+> Create a 1.5-second stereo Foley recording of a miniature brass scissor lift raising a velvet tray inside an antique book. Begin with a soft sliding sound and twelve delicate, distinct ratchet ticks. Space them farther apart at the start and end, faster in the middle. Add a restrained double click as the tray settles at 1.25 seconds, followed by a short natural decay. Keep it lighter and quieter than the vault opening. No music, voices, bells, electronic motors or magical shimmer. Deliver a dry 48 kHz WAV.
+
+The game synthesizes the mechanisms on the Effects slider. The cover releases at 2.95 s, the dial clicks at 4.99 s, the door opens at 5.30 s and the lift starts at 6.55 s. The first glass note belongs to the first stone.
 
 ## Review
 
 - `npm run lab -- training --gift 1` follows the offer, the vault, the lift, the lights and the reward card.
-- `npm run lab -- training --gift 10 --film --screen 960x540@1` writes a 20 fps sequence and `score.wav` in `tools/lab/out/training/frames`. The WAV contains the cutscene music and latch sounds, without the surrounding village music.
+- `npm run lab -- training --gift 10 --film --screen 960x540@1` writes a 20 fps sequence and `score.wav` in `tools/lab/out/training/frames`. The mix includes the song, Hollis’s voice, glass notes and latch sounds. `vault.wav` renders just the mechanisms on the film clock. `dialogue.wav` keeps the identical voice and effects for auditioning other music.
 - `npm run lab -- training --gift 1 --skip --screen 751x298@1` checks a reduced-motion run and a touch skip while the vault is open.

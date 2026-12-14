@@ -614,8 +614,7 @@ export function build(group: Node): Room {
   gift.name = 'library circlet';
   gift.visible = false;
   g.add(gift);
-  // (and the Marshal's Medallion the same way, as he gives it for the war table's challenges: lying on his palms, then
-  // risen off them as he holds it up, ui/screens/artifact/handOver.ts)
+  // The Marshal's Medallion and its salver move as one from the vault into his hands.
   const giftMedallion = buildHeldMedallion();
   giftMedallion.name = 'library medallion';
   giftMedallion.scale.setScalar(HELD_MEDALLION_SCALE);

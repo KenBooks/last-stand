@@ -476,50 +476,25 @@ export const model: TrophyModel = (g: Node, _def: TrophyDef, _M: Mats) => {
 
 // --- in Hollis's hand ---
 
-/** the medallion as Hollis holds it out (world/houses/library.ts, inside his gift: its origin on his palms), and its
- *  pivot, turned and lifted as it rises off them (`liftMedallion`) */
-let held: { root: Node; pivot: Node } | null = null;
+let held: Node | null = null;
 
-/** The medallion as it lies on Hollis's open palms, its face up, its bale toward him: built once, for his gift. */
+/** The disc stays seated on the salver throughout the hand-over. Its back is at local z = 0. */
 export function buildHeldMedallion(): Node {
-  const root = new Node(), pivot = new Node();
-  root.name = 'held medallion';
-  root.add(pivot);
-  pivot.add(buildMedallion());
-  held = { root, pivot };
-  liftMedallion(0);
+  const root = new Node();
+  held = buildMedallion();
+  held.rotation.x = -Math.PI / 2;
+  root.add(held);
   return root;
 }
 
-const RISE = { y: 0.085, z: 0.01 };
-
-/** Centre and outward direction of the raised medallion, independent of its gentle sway. */
-export function raisedMedallion(centre: Vec3, front: Vec3): boolean {
-  if (!held) return false;
-  held.root.localToWorld(centre.set(0, RISE.y, RISE.z));
-  front.set(0, 0, 1).transformDirection(held.root.matrixWorld);
-  return true;
-}
-
-/** The medallion in his hand as it rises off his palms (`k` 0 to 1): from lying face up on them to standing in the
- *  air over them, a hand's breadth up, its face turned to the hero, swaying a little with the time `t` (s). */
-export function liftMedallion(k: number, t = 0): void {
-  if (!held) return;
-  const e = k * k * (3 - 2 * k);
-  // (lying face up, its back on his palms; risen, its face toward the hero, tipped back a little to the camera)
-  held.pivot.rotation.set(-Math.PI / 2 + e * (Math.PI / 2 - 0.47), Math.sin(t * 1.7) * 0.08 * e, 0);
-  held.pivot.position.set(0, DISC.thick * 0.5 * (1 - e) + e * (RISE.y + Math.sin(t * 2.3) * 0.004), e * RISE.z);
-}
-
-/** The medallion's middle in the world as Hollis holds it (null: not built), for the hand-over's camera and light. */
+/** Track the disc itself as the camera comes over Hollis's hands. */
 export function heldMedallionAt(out: Vec3): Vec3 | null {
   if (!held) return null;
-  held.pivot.updateWorldMatrix(true, false);
-  return held.pivot.getWorldPosition(out);
+  held.updateWorldMatrix(true, false);
+  return held.localToWorld(out.set(0, 0, DISC.fieldZ));
 }
 
-/** Its stones' glow: at rest (0) as every medallion's, up to `k` 1 as it rises in Hollis's hand (shared by every
- *  medallion: only his shows while it glows, the one in the cabinet not yet won). */
+/** Only the gift is visible when the rim lights. */
 export function glowMedallion(k: number): void {
   lifting = k;
   const m = made;

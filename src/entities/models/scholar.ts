@@ -1014,7 +1014,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     if (sitHoldR > 0) { sitTurn(act.handR!, qb); qa.slerp(qb, sitHoldR); }
     setHand(j.handR, qa.clone());
     // (resting, his fingers lie nearly flat on the page: curled as a hand is at rest in the air, their tips dug in)
-    poseHand(handL, lerp(lerp(0.14, 1.0, beard), 0.6, specs), 0.15, specs, clock, 0);
+    // The ledger's wheel turns in his seated left hand. The other palm supports the lid.
+    poseHand(handL, act.presenting ? act.grip : lerp(lerp(0.14, 1.0, beard), 0.6, specs), 0.15, specs, clock, 0);
     poseHand(handR, lerp(0.12 + 0.04 * Math.sin(clock * 0.7), 0.25, reach), 0.15, 0, clock, 0);
 
     // --- the page ---

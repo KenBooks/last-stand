@@ -6,11 +6,11 @@ import { wasPressed } from '../../../core/input';
 import { stageCamera } from '../../../core/renderer';
 import { ledgerScore } from '../../../core/ledgerScore';
 import { flashFree, release, type LightSlot } from '../../../fx/lights';
-import { CHALLENGE_REWARD } from '../../../data/quests/challenges';
+import { hollisLines } from '../../../core/hollisVoice';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { hollisVault, scholarTalk } from '../../../world/houses/library';
 import { ease } from '../../../world/hollisVault';
-import { glowMedallion, liftMedallion, raisedMedallion, refreshMedallion } from '../../../world/trophies/medallion';
+import { glowMedallion, heldMedallionAt, refreshMedallion } from '../../../world/trophies/medallion';
 import { visitedHome } from '../../../game/home';
 import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
@@ -20,16 +20,8 @@ export const FILM_SECONDS = 26;
 const GUARD = 0.35;
 
 /** The score and the shared mesh follow the same first clear, then clockwise round the rim. */
-export const lightsAt = (t: number, count: number) => Math.min(count, Math.max(0, 1 + Math.floor((t - 14) / 0.42)));
-const lines: [number, string][] = [
-  [0, 'Forty winters, and no one’s ever asked to borrow this book.'],
-  [3.9, 'A good place for a vault, wouldn’t you say?'],
-  [7.6, 'There you are. The Marshal’s Medallion.'],
-  [11.3, 'Watch the rim. It remembers your victories.'],
-  [14.6, 'Each new challenge won at the War Table lights one stone.'],
-  [18.7, `Each stone gives all your heroes ${CHALLENGE_REWARD.energyPerClear}% more maximum energy.`],
-  [23, 'Take it. You’ve earned that light.'],
-];
+export const lightsAt = (t: number, count: number) => Math.min(count, Math.max(0, 1 + Math.floor((t - 14.65) / 0.42)));
+const lines = hollisLines.map(({ spoken, delay, text }) => ({ at: spoken + delay - 0.1, text }));
 const now = () => performance.now() / 1000;
 const caption = () => document.getElementById('hollis-scene')!;
 let scene: {
@@ -52,22 +44,27 @@ function picture(t: number, still: boolean): void {
     shot(at(0.28 - move(0, 2.3) * 0.1, 1.44, 1.28), at(0, 1.24, 0), 31);
   } else if (t < 7.4) {
     const k = move(2.3, 5.1);
-    shot(at(-0.13 + k * 0.24, 1.56 - k * 0.11, 0.78), at(0, 0.86, 0.57), 40);
+    // Leave room for the hand on the pull as it rises toward the lens.
+    const lift = still ? 0.65 : ease(t, 4.7, 0.95) - ease(t, 5.8, 1.25);
+    shot(at(-0.058 + k * 0.11, 1.55 - k * 0.09 + 0.085 * lift, 0.76),
+      at(0, 0.86, 0.579 - 0.059 * lift), 37);
   } else if (t < 11.4) {
     const k = move(8.8, 2.6);
-    shot(at(0.45 - k * 0.19, 1.39, 1.12 + k * 0.26), at(0, 0.96 + k * 0.15, 0.49 - k * 0.18), 37);
+    shot(at(0.43 - k * 0.17, 1.34, 1.09 + k * 0.29), at(0, 0.928 + k * 0.19, 0.518 - k * 0.185), 36);
   } else {
-    const look = new Vec3(), front = new Vec3();
-    if (!raisedMedallion(look, front)) return;
+    const look = heldMedallionAt(new Vec3());
+    if (!look) return;
+    const front = at(0, 0, 1).sub(at(0, 0, 0)).normalize();
     const k = still ? Number(t >= 13) : ease(t, 11.4, 2.5);
     const leave = still ? Number(t >= 22.7) : ease(t, 21.6, 2.4);
     const side = new Vec3(-front.z, 0, front.x);
-    const pos = look.clone().addScaledVector(front, 0.94 - 0.51 * k + 0.62 * leave)
-      .addScaledVector(side, 0.27 - 0.17 * k - 0.58 * leave);
-    pos.y += 0.24 + 0.14 * (1 - k) + 0.08 * leave;
-    look.y -= 0.023 * k * (1 - leave);
-    look.addScaledVector(front, -0.24 * leave);
-    shot(pos, look, 33 - 1.5 * k + 3 * leave);
+    const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.84 * leave)
+      .addScaledVector(side, -0.26 + 0.24 * k + 0.42 * leave);
+    pos.y += 0.186 + 0.284 * k - 0.09 * leave;
+    // Centre the tray before the lens gets close, keeping the pearl clear of the caption.
+    look.addScaledVector(front, 0.022 - 0.255 * (1 - k) ** 2 - 0.226 * leave);
+    look.y -= 0.036 * (1 - k);
+    shot(pos, look, 36 - 5 * k + 4 * leave);
   }
 }
 
@@ -110,7 +107,6 @@ function end(): void {
   scene.crest?.classList.remove('hidden');
   G.player.show(scene.shown);
   scholarTalk.talking = false;
-  liftMedallion(0);
   glowMedallion(0);
   release(scene.light);
   G.player.idle = scene.idle;
@@ -144,17 +140,15 @@ function frame(): void {
     return;
   }
   let line = 0;
-  while (line + 1 < lines.length && lines[line + 1][0] <= t) line++;
+  while (line + 1 < lines.length && lines[line + 1].at <= t) line++;
   if (line !== scene.line) {
     scene.line = line;
-    caption().querySelector('[aria-live]')!.textContent = lines[line][1];
+    caption().querySelector('[aria-live]')!.textContent = lines[line].text;
     scholarTalk.lines++;
   }
   const lit = lightsAt(t, scene.count);
   refreshMedallion(false, lit);
-  const rise = Math.min(1, Math.max(0, (t - 11.1) / 1.8));
-  liftMedallion(rise, scene.reduced ? 0 : t);
-  glowMedallion(rise + 2 * ease(t, 13.6, 1.2));
+  glowMedallion(ease(t, 11.1, 1.8) + 2 * ease(t, 14.2, 1.2));
   scene.score.play(t, lit);
   picture(t, scene.reduced);
 }

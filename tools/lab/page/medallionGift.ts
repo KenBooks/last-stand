@@ -1,4 +1,4 @@
-// The real conversation, the medallion rising from Hollis's hands and the artifact card.
+// The real conversation, the salver in Hollis's hands and the artifact card.
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { CHALLENGE_IDS } from '../../../src/data/challenges';
@@ -15,6 +15,8 @@ import { heldMedallionAt } from '../../../src/world/trophies/medallion';
 import { shownBox, wordsCut } from '../../../src/ui/kit/press';
 import { Vec3, type Mesh } from './sceneApi.ts';
 import { stand, useByE } from './houses';
+import { vaultSounds } from '../../../src/core/sounds/vault';
+import { VAULT } from '../../../src/data/vault';
 import { ledgerScore } from '../../../src/core/ledgerScore';
 import { playInto } from '../../../src/core/audio';
 import { wavBytes } from './soundMeasure';
@@ -43,13 +45,39 @@ function camera(lab: Lab) {
   };
 }
 
-/** Render the same score and latch cues on the film's clock, independent of capture speed. */
-async function soundtrack(count: number): Promise<string> {
-  const rate = 44100;
-  const offline = new OfflineAudioContext(2, rate * (FILM_SECONDS + 1), rate);
+/** Check the middle of both movements without the voice, score or end stops masking a silent cue. */
+async function vaultTrack() {
+  const rate = 44100, offline = new OfflineAudioContext(2, rate * 9, rate);
   const restore = playInto(offline);
   try {
-    const score = ledgerScore(offline);
+    const fx = vaultSounds();
+    for (const t of [VAULT.cover.at, VAULT.dial, VAULT.door.at, VAULT.lift.at]) {
+      void offline.suspend(t).then(() => { fx.play(t); return offline.resume(); });
+    }
+    const audio = await offline.startRendering();
+    for (const { at, duration } of [VAULT.door, VAULT.lift]) {
+      const middle = audio.getChannelData(0).subarray((at + 0.3 * duration) * rate, (at + 0.7 * duration) * rate);
+      if (!middle.some(sample => Math.abs(sample) > 0.005)) throw new Error(`silent vault movement at ${at}s`);
+    }
+    return base64Of(wavBytes([audio.getChannelData(0), audio.getChannelData(1)], rate));
+  } finally {
+    restore();
+  }
+}
+
+/** Render the same score and latch cues on the film's clock, independent of capture speed. */
+async function soundtrack(count: number) {
+  const rate = 44100;
+  const offline = new OfflineAudioContext(4, rate * (FILM_SECONDS + 1), rate);
+  // Keep the identical dialogue and effects to audition alternate music against the same pictures.
+  const music = offline.createChannelSplitter(2), stems = offline.createChannelMerger(4);
+  music.connect(stems, 0, 2);
+  music.connect(stems, 1, 3);
+  stems.connect(offline.destination);
+  const restore = playInto(offline);
+  try {
+    const score = ledgerScore(offline, music);
+    await score.ready;
     for (let frame = 1; frame <= FILM_SECONDS * 20; frame++) {
       const t = frame / 20;
       void offline.suspend(t).then(() => {
@@ -59,7 +87,18 @@ async function soundtrack(count: number): Promise<string> {
       });
     }
     const audio = await offline.startRendering();
-    return base64Of(wavBytes([audio.getChannelData(0), audio.getChannelData(1)], rate));
+    if (score.chimes !== count) throw new Error(`expected ${count} stone chimes, heard ${score.chimes}`);
+    // Sustained strings before the first click distinguish the song from the effects alone.
+    const intro = audio.getChannelData(2).subarray(rate * 2, rate * 3);
+    if (!intro.some(sample => Math.abs(sample) > 0.005)) throw new Error('missing medallion music');
+    const speech = [audio.getChannelData(0), audio.getChannelData(1)];
+    if (!speech[0].subarray(rate, rate * 2).some(sample => Math.abs(sample) > 0.01))
+      throw new Error('missing Hollis dialogue');
+    const mix = speech.map((channel, i) => {
+      const song = audio.getChannelData(i + 2);
+      return channel.map((sample, j) => sample + song[j]);
+    });
+    return { score: base64Of(wavBytes(mix, rate)), dialogue: base64Of(wavBytes(speech, rate)) };
   } finally {
     restore();
   }
@@ -67,7 +106,7 @@ async function soundtrack(count: number): Promise<string> {
 
 /** Walk through the real claim, from the hidden vault to the final energy bonus. */
 export async function medallionGift(lab: Lab, count: number, canary: boolean,
-  film = false, skip = false): Promise<Report & { score?: string; frames?: string[] }> {
+  film = false, skip = false): Promise<Report & { score?: string; dialogue?: string; vaultFx?: string; frames?: string[] }> {
   if (!Number.isInteger(count) || count < 1 || count > CHALLENGE_IDS.length) {
     throw new Error('Choose a valid number of clears');
   }
@@ -96,6 +135,11 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const gift = room.group.getObjectByName('library medallion')!;
   const vault = room.group.getObjectByName('Hollis vault')!;
   const door = vault.getObjectByName('vault door')!;
+  const wheel = vault.getObjectByName('vault wheel')!;
+  const rails = vault.getObjectByName('vault rails')!;
+  const tray = gift.getObjectByName('velvet salver')!;
+  const disc = gift.getObjectByName('medallion')!;
+  const hands = ['L', 'R'].map(side => room.folk!()!.root.getObjectByName('scholar hand' + side)!);
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
   const snap = async (name: string) => {
     // Keep the longest subtitles and the reward in high-resolution comparisons. Check every beat below.
@@ -108,9 +152,10 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   take.click();
   const start = performance.now();
   const shots = [
-    ['keeper', 1500], ['ledger', 2500], ['lock', 4500], ['vault', 7100],
-    ['reach', 8900], ['palms', 10900], ['rise', 12300], ['dark', 13700],
-    ['spark', 14200], ['close', 17900], ['blessing', 20800], ['give', 24700],
+    ['keeper', 1500], ['ledger', 2500], ['lock', 4100], ['twist', 4680],
+    ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7100],
+    ['reach', 8900], ['palms', 10900], ['push', 12300], ['dark', 13700],
+    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['give', 24700],
   ] as const;
   const overlay = document.getElementById('hollis-scene')!;
   const words = overlay.querySelector('[aria-live]')!;
@@ -131,8 +176,23 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   let seated = 0;
   for (const [name, time] of shots) {
     await advance(time);
-    if (canary && name === 'close') gift.position.x += 2;
+    if (canary && name === 'close') disc.position.y += 0.04;
     const at = heldMedallionAt(new Vec3())!.project(G.camera);
+    tray.updateWorldMatrix(true, false);
+    rails.updateWorldMatrix(true, false);
+    if (tray.worldToLocal(disc.getWorldPosition(new Vec3())).length() > 1)
+      problems.push(`${name}: disc detached from the velvet`);
+    // In the tray's frame the feet are 19 mm below the cushion. Check contact on both sides.
+    if (name === 'vault' && Math.abs(tray.worldToLocal(rails.getWorldPosition(new Vec3())).y + 19) > 1)
+      problems.push('tray off the rails');
+    if (time >= 8900) {
+      for (const hand of hands) {
+        const palm = tray.worldToLocal(hand.localToWorld(new Vec3(0, -0.08, -0.026)));
+        if (Math.abs(palm.y + 19) > 5 || Math.hypot(palm.x, palm.z) > 82)
+          problems.push(`${name}: ${hand.name} missed tray by ${(palm.y + 19).toFixed(1)} mm vertically, radius ${Math.hypot(palm.x, palm.z).toFixed(1)}`);
+      }
+    }
+    if (canary && name === 'close') disc.position.y = 0;
     const lit = stones.drawRange.count * CHALLENGE_IDS.length / stones.attributes.position.count;
     const line = shownBox(words);
     lines.push(`${name}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)} / ${lit} lit`);
@@ -143,14 +203,29 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
       problems.push(`${name}: scene missing or reward taken early`);
     if (time >= 7100 && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
       problems.push(`${name}: gift out of frame`);
-    if (name === 'lock' && door.rotation.x !== 0) problems.push('door already open');
+    if (time <= 5170 && door.rotation.x !== 0) problems.push('door opened before the wheel turned');
+    if (name === 'lock' && wheel.rotation.y !== 0) problems.push('wheel turned before the grip');
+    if (name === 'twist') {
+      wheel.updateWorldMatrix(true, false);
+      const offset = wheel.worldToLocal(hands[0].localToWorld(new Vec3(0, -0.114, -0.026))).length();
+      lines.push(`wheel contact: ${offset.toFixed(1)} mm`);
+      if (wheel.rotation.y >= -0.2 || offset > 30) problems.push('wheel missed the turning hand');
+    }
+    if (name === 'unlocked' && wheel.rotation.y > -1.1) problems.push('wheel did not finish turning');
+    if (name === 'pull' || name === 'swing' || name === 'tip') {
+      door.updateWorldMatrix(true, false);
+      const pull = door.localToWorld(new Vec3(-44, 4, -285));
+      const gap = hands[1].localToWorld(new Vec3(0, -0.176, -0.025)).distanceTo(pull) * 1000;
+      lines.push(`${name} contact: ${gap.toFixed(1)} mm`);
+      if (gap > 30) problems.push(`${name}: missed the brass handle`);
+    }
     if (name === 'vault') {
       seated = gift.position.y;
       if (door.rotation.x < 2) problems.push('vault never opened');
     }
     if (name === 'palms' && gift.position.y < seated + 0.14) problems.push('gift never lifted');
     if (name === 'close' && Math.hypot(at.x, at.y) > 0.26) problems.push('close: medallion off centre');
-    if (lit !== (time < 14000 ? 0 : name === 'spark' ? 1 : count)) problems.push(`${name}: wrong lights`);
+    if (lit !== (time < 14650 ? 0 : name === 'spark' ? 1 : count)) problems.push(`${name}: wrong lights`);
     if (!film) await snap(name);
     if (skip && name === 'vault') {
       const button = shownBox(overlay.querySelector('button')!);
@@ -169,5 +244,6 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   if (handOverOn() || G.player.obj.visible !== wasShown || G.player.idle !== wasIdle) problems.push('hero not restored');
   await lab.reduceMotion(reduced);
   const score = film && !skip ? await soundtrack(count) : undefined;
-  return { text: lines.join('\n'), problems, moments, score, frames };
+  const vaultFx = score ? await vaultTrack() : undefined;
+  return { text: lines.join('\n'), problems, moments, ...score, vaultFx, frames };
 }

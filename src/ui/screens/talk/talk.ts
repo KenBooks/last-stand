@@ -25,6 +25,7 @@ import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../../../game/challengeReward';
+import { prepareLedgerScore } from '../../../core/ledgerScore';
 import { startHandOver } from '../artifact/handOver';
 import { acceptTrials, ruinsOpen, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
 import { hollisAwaits } from '../../sealedDoorMark';
@@ -195,6 +196,7 @@ function offer(): void {
     e.textContent = words;
     return e;
   };
+  if (replies.some(r => r.act === 'challengeReward')) prepareLedgerScore();
   replies.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'tk-reply';

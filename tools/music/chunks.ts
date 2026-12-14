@@ -25,9 +25,9 @@ const LINE_UP = 4;
 const LINE_UP_WINDOW = 2400;
 
 /** A span of `from` to `to` cut into as few equal parts as keep each under `CHUNK_SECONDS`. */
-export function spans(from: number, to: number, rate: number): [number, number][] {
+export function spans(from: number, to: number, rate: number, seconds = CHUNK_SECONDS): [number, number][] {
   if (to <= from) return [];
-  const count = Math.ceil((to - from) / (CHUNK_SECONDS * rate));
+  const count = Math.ceil((to - from) / (seconds * rate));
   const cut = (part: number) => from + Math.round(((to - from) * part) / count);
   return Array.from({ length: count }, (_, part): [number, number] => [cut(part), cut(part + 1)]);
 }
@@ -61,6 +61,35 @@ export function layOut(audio: Audio, loopStart: number, loopEnd: number): ChunkM
   if (!once && end + pad > audio.length) throw new Error('the track ends too soon after its loop for the last join\'s pad');
   const chunks = [...spans(0, start, rate), ...spans(start, end, rate)];
   return { rate, pad, fade: Math.round(FADE * rate), loop: [start, end], chunks };
+}
+
+/** A film cue ends with its picture. The empty loop marks the end of the last span. */
+export function once(audio: Audio): ChunkManifest {
+  const { rate, length } = audio;
+  let chunks = spans(0, length, rate);
+  // Over a breath or quiet room tone the decoder's residual noise can be stronger than the
+  // signal used to check alignment. Find nearby audible material within the same span budget.
+  const mono = audio.mono(), step = 2 * Math.round(rate * FADE / 2);
+  function audible(at: number) {
+    let power = 0;
+    for (let j = at - step / 2; j < at + step / 2; j++) power += mono[j] ** 2;
+    return power > step * 0.01 ** 2;
+  }
+  if (chunks.slice(1).some(([at]) => !audible(at))) {
+    // Give either end room to move by 250 ms without making any chunk longer than three seconds.
+    chunks = spans(0, length, rate, CHUNK_SECONDS - 0.5);
+    for (let i = 1; i < chunks.length; i++) {
+      const cut = chunks[i][0];
+      if (audible(cut)) continue;
+      for (let d = step; d <= rate * 0.25; d += step) {
+        const at = [cut - d, cut + d].find(audible);
+        if (at === undefined) continue;
+        chunks[i - 1][1] = chunks[i][0] = at;
+        break;
+      }
+    }
+  }
+  return { rate, pad: Math.round(PAD * rate), fade: step, loop: [length, length], chunks };
 }
 
 /** The frames a chunk's file holds: its span and its pad either side, cut to the track. */

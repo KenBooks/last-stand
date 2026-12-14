@@ -68,6 +68,8 @@ export default {
         const name = `${side.filePrefix}film-${String(i).padStart(3, '0')}.jpg`;
         writeFileSync(join(dir, name), Buffer.from(jpeg, 'base64'));
       }
+      if (result?.vaultFx) writeFileSync(join(dir, `${side.filePrefix}vault.wav`), Buffer.from(result.vaultFx, 'base64'));
+      if (result?.dialogue) writeFileSync(join(dir, `${side.filePrefix}dialogue.wav`), Buffer.from(result.dialogue, 'base64'));
       if (result?.score) writeFileSync(join(dir, `${side.filePrefix}score.wav`), Buffer.from(result.score, 'base64'));
     }
     return text;

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { TRACKS, type TrackId } from '../../src/data/music.ts';
 import { type Audio, decode, encodeMp3, readWav, resample } from './audio.ts';
-import { CHUNK_RATE, KBPS, type ChunkManifest, decodeChunks, layOut, writeChunks } from './chunks.ts';
+import { CHUNK_RATE, KBPS, type ChunkManifest, decodeChunks, layOut, once, writeChunks } from './chunks.ts';
 import { checkJoins, cleanJoin, type Lateness } from './joins.ts';
 import { findLoops, likenessAlong, type Loop, loopFrom, loopSeconds, SHORTEST, WINDOW } from './loops.ts';
 import { ONSET_HOP, onsetsNear, padded } from './onsets.ts';
@@ -128,15 +128,15 @@ function make(path: string, out: string, start: number, end: number, fade: numbe
   if (!showJoins(own, manifest, dir)) process.exitCode = 1;
 }
 
-/** A one-shot song keeps its opening silence and its entire ending on the scene clock. */
-function makeOnce(path: string, out: string): void {
+/** Keep a film cue's timing and its original ending, including the decay. */
+function makeCue(path: string, out: string): void {
   const audio = decode(path, CHUNK_RATE);
-  const manifest = layOut(audio, audio.seconds, audio.seconds);
-  const dir = chunksDir(out);
+  const manifest = once(audio);
   mkdirSync(dirname(out), { recursive: true });
   encodeMp3(audio, out, QUALITY, RATE);
-  writeChunks(audio, dir, basename(dir), manifest);
-  console.log(out + ': ends at ' + audio.seconds.toFixed(6) + ' s');
+  const dir = chunksDir(out);
+  const bytes = writeChunks(audio, dir, basename(dir), manifest);
+  console.log(`${out}: ${audio.seconds.toFixed(3)} s, ${manifest.chunks.length} chunks, ${(bytes / 1024).toFixed(0)} KB`);
   if (!showJoins(audio, manifest, dir)) process.exitCode = 1;
 }
 
@@ -149,6 +149,7 @@ function chunksDir(mp3: string): string {
 function showJoins(own: Audio, manifest: ChunkManifest, dir: string, late?: Lateness): boolean {
   const joins = checkJoins(own, manifest, decodeChunks(dir, basename(dir), manifest), late);
   const failed = joins.filter((joined) => !cleanJoin(joined));
+  if (!joins.length) return true;
   const worst = (pick: (joined: (typeof joins)[number]) => number) => Math.max(...joins.map(pick));
   console.log(`  ${joins.length} joins: the largest step ` +
     `${worst((joined) => joined.stepRatio).toFixed(2)} of the track's own, the error at most ` +
@@ -352,7 +353,7 @@ export function main(args: string[]): void {
   } else if (line.command === 'map') showMap(pathsOf(line, 1)[0]);
   else if (line.command === 'make') {
     const [wav, mp3] = pathsOf(line, 2);
-    if (line.options.once) makeOnce(wav, mp3);
+    if (line.options.once) makeCue(wav, mp3);
     else make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
   } else if (line.command === 'chunks') {
     const [path] = pathsOf(line, 1);
