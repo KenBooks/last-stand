@@ -1105,6 +1105,10 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     if (party) lines.push(`${options.partners} partners walking round the hero (perf --partners)`);
     if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
     if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
+    // The standing village's material checks, counted outside the timed frames as for a wave.
+    if (options.village && !options.spin && !options.fly && !options.parts) {
+      lines.push(...censusLines(await bodyCensus(lab)));
+    }
     const spun: { phases: Phase[]; lines: string[]; problems?: string[] } | null = options.village && options.spin
       ? await spinPhases(lab, options.facing * Math.PI / 180)
       : options.village && options.fly ? await flyPhases(lab, options.canary)

@@ -13,7 +13,7 @@ import { lookOf } from './custom';
 import { BARE, TUNE, houseSmoothNow, type Grade } from './globals';
 import { quarteredNow } from './quarter';
 import type { Geometries } from './geometry';
-import { watchGeometries, watchMaterials } from './watchRules';
+import { geometryStamp, watchGeometries, watchMaterials } from './watchRules';
 import type { AnyMaterial, Materials } from './materials';
 import { SEE_FLAGS, type SeeKinds } from './seeKinds';
 import { OWN, OWN_FLOATS, OwnNumbers, kitOf, writeKit } from './ownNumbers';
@@ -217,6 +217,7 @@ export class Draws {
         this.pending.add(mesh);
       }
     }
+    this.seeKinds.noteFlagChanges();
     const changed = takeChanged();
     for (const material of this.materialWatch.toVisit(changed)) {
       const use = this.materialUse.get(material);
@@ -689,29 +690,11 @@ export class Draws {
  *  `rust.houseRule`): a material drawn nowhere now isn't asked again (`frame`), so its records kept the old flags. */
 function frameKeyOf(view: View): string {
   const arms = view.arms ? view.arms.layers.mask : -1;
-  const see = `${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
+  const see = `${TUNE.see}|${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
   const quarter = `${TUNE.effectsQuarter}|${BARE.level}`;
   const caster = view.grade.casterLeast ?? 0;
   const switches = `${TUNE.castAll}|${TUNE.lowRes}|${TUNE.sharpDrawn}`;
   return `${switches}|${caster}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
-}
-
-/** each geometry's attributes as a list, kept while its version stands (an attribute set or taken away moves it):
- *  walked by name each frame, the geometries' stamps were 1 s of a slowed CPU's wave 36 */
-const attributeLists = new WeakMap<Geometry, { version: number; attributes: { version: number }[] }>();
-
-/** What a geometry's records read of it: its own version, its attributes' and index's, and its range's (the draw
- *  range, the groups: told alone, a range never reached the engine, #1275). */
-function geometryStamp(geometry: Geometry): number {
-  let kept = attributeLists.get(geometry);
-  if (!kept || kept.version !== geometry.version) {
-    kept = { version: geometry.version, attributes: Object.values(geometry.attributes) };
-    attributeLists.set(geometry, kept);
-  }
-  let stamp = geometry.version * 65536 + geometry.rangeVersion * 2 ** 32;
-  const attributes = kept.attributes;
-  for (let i = 0; i < attributes.length; i++) stamp += attributes[i].version;
-  return stamp + (geometry.index?.version ?? 0) * 256;
 }
 
 /** each still mesh's radius in the world (m), found once: it doesn't move */
