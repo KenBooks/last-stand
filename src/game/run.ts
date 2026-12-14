@@ -142,6 +142,7 @@ export interface RunSummary {
 
 /** UI callbacks the run controller drives. */
 export interface RunUI {
+  intro?(announce: () => void): boolean;
   banner(title: string, sub?: string): void;
   showDecision(): void;
   hideDecision(): void;
@@ -236,6 +237,12 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
     rememberReached();
   }
   G.arena.setCalm(0);
+  // Give the player the full wave announcement after a first visit, including a boss's warning.
+  const announce = () => announceStart(wave, training);
+  if (training || !ui.intro?.(announce)) announce();
+}
+
+function announceStart(wave: number, training: boolean): void {
   const biome = BIOMES[G.arena.biome];
   const trial = trialOf();
   const challenge = challengeOf();

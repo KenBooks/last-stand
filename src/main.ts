@@ -42,6 +42,7 @@ import { initGround, updateGround, clearGround, groundDrops, throwItem } from '.
 import { pr1339Floor } from './loot/pr1339Gear'; // PR 1339's legendary on the floor: to remove, unbind these lines only
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
+import { beginIntro, endIntro, introPlaying, pauseIntro, previewIntro, updateBiomeIntro } from './game/biomeIntro';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave, restartTrial } from './game/run';
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
@@ -335,7 +336,7 @@ async function boot() {
   // (and its bars' numbers, empty till the lobby's first frame: their blurred shadows' glyphs were first rastered as
   // the hero walked into the yard, 1.2 s of a first visit's GPU process in some walks)
   updateHud();
-  initRun({ banner, showDecision, hideDecision, resetDecision, showSummary, hideSummary });
+  initRun({ intro: beginIntro, banner, showDecision, hideDecision, resetDecision, showSummary, hideSummary });
   initDuel({ banner, name: nameOf, face: faceCamera, result: showDuelResult, back: () => toMenu(), waiting: showDuelWait });
   // (the lobby shows before the fight's programs are warm: pressed early, what needs them goes ahead once they are)
   initMenus({ start: biomeFirst(whenWarm(['fight'], start, READYING.fight), start), toMenu, resume,
@@ -424,13 +425,15 @@ async function boot() {
   if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
-  if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
+  const developer = import.meta.env.DEV || (__DEV_TOOLS__ && previewHost());
+  if (developer) void loadDevMode();
+  const introBiome = developer && !invitedRoom() ? previewIntro() : null;
 
   await loadingStep('Conjuring spells', 0.55);
   enterMenu();
   await painted();
   // a first visit opens on the hero selection screen, no hero chosen yet: the logo's exit gathers into its logo
-  const firstVisit = !hasSavedClass();
+  const firstVisit = !introBiome && !hasSavedClass();
   if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
   initTraining(firstVisit);
   if (!firstVisit) lobbyLaidOut();
@@ -507,6 +510,11 @@ async function boot() {
     // an invite link: straight into the friend's room (asked for a name tag first if none is kept)
     const room = invitedRoom();
     if (room) joinInvited(room);
+    else if (introBiome) void loadingLeft.then(() => {
+      if (G.mode !== 'menu' || isCoop() || G.menuOpen) return;
+      G.arena.setBiome(introBiome);
+      beginRun(1, nextSeed);
+    });
     // back from Google's sign-in (loot/cloud.ts): the save slots screen, on to choosing the cloud save
     void googleLanding().then((landing) => {
       if (!landing || G.mode !== 'menu') return;
@@ -526,10 +534,12 @@ let dev: DevApi | null = null;
  * or a dev build), and the host, a preview's (`pr-N.` or a commit build's `c-...` under ls.wellscoped.dev) or this
  * machine's (the preview's image tried locally). Its module is its own chunk, which a production build never makes.
  */
-async function loadDevMode(): Promise<void> {
+function previewHost(): boolean {
   const host = location.hostname;
-  const preview = /^(pr|c)-[a-z0-9-]+\.ls\.wellscoped\.dev$/.test(host) || host === 'localhost' || host === '127.0.0.1';
-  if (!import.meta.env.DEV && !preview) return;
+  return /^(pr|c)-[a-z0-9-]+\.ls\.wellscoped\.dev$/.test(host) || host === 'localhost' || host === '127.0.0.1';
+}
+
+async function loadDevMode(): Promise<void> {
   const { initDev } = await import('./dev/index');
   const fightWarm = whenWarm(['fight'], (fn: () => void) => fn(), READYING.fight);
   dev = initDev({
@@ -576,6 +586,7 @@ const EXIT_APART = 1.2;
 
 /** The lobby. `keepSummary`: a co-op run's summary shown as it ended stays over it until closed (`checkRunOver`). */
 function enterMenu(keepSummary = false) {
+  endIntro(true);
   G.mode = 'menu';
   G.paused = G.menuOpen = G.player.idle = false;
   releaseInput();
@@ -912,7 +923,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   G.player.sandbox = false;
   practising = false;
   syncAway();
-  setZoom(1);
+  setZoom(CAMERA.runZoom);
   G.arena.restoreProps();
   startRun(wave, training, duel, watching, topts);
   renderSpoils();
@@ -1051,6 +1062,7 @@ function openPause(open: boolean) {
   }
   if (open) clearWorldHover();
   G.menuOpen = open;
+  pauseIntro(open);
   G.paused = open && !isCoop();
   G.player.idle = hallOpen() || (open && isCoop());
   // Pointer lock can be lost just as the tab stops getting frames.
@@ -1071,6 +1083,7 @@ function openReport() {
   reportAlone = !G.menuOpen;
   if (reportAlone) {
     clearWorldHover();
+    pauseIntro(true);
     G.menuOpen = true;
     G.paused = !isCoop();
     G.player.idle = hallOpen() || isCoop();
@@ -1081,6 +1094,7 @@ function openReport() {
 /** The form closed: back to the pause menu under it, or to the game if it was opened alone. */
 function reportClosed() {
   if (reportAlone) {
+    pauseIntro(false);
     G.menuOpen = G.paused = false;
     G.player.idle = hallOpen();
   }
@@ -1092,6 +1106,7 @@ function reportClosed() {
  *  form, a talk, Odo's trade, a co-op trade or Play together and How to play (a talk frames the camera itself, and a
  *  trade's or a dialog's state would wait unseen under it). */
 function openPhoto(): void {
+  if (introPlaying()) return;
   if (photoOn() || !photoAllowed() || heroSelectOpen() || savesOpen() || profiling() || bugReportOpen()) return;
   if (dialogOpen() || guideOpen()) return;
   const fromPause = G.menuOpen;
@@ -1418,6 +1433,7 @@ function handleGlobalKeys() {
     if (G.mode === 'run' && G.run && !G.player.inRun) return;
     openPause(!G.menuOpen);
   }
+  if (introPlaying()) return;
   if (wasPressed('p')) { openPhoto(); return; }
   if (!G.menuOpen && wasPressed('v')) {
     nextView();
@@ -1496,6 +1512,7 @@ function update(dt: number): void {
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateChallengeVeil();
   updateHourglass(dt);
+  updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
@@ -1547,7 +1564,7 @@ function update(dt: number): void {
   // enemies in the arena, training dummies in the lobby
   if (G.mode === 'run') {
     // Hold the first countdown while the arena and HUD settle. Guests follow the host's clock.
-    updateRun(G.run?.phase === 'countdown' && revealingBattle() ? 0 : dt);
+    updateRun(G.run?.phase === 'countdown' && (revealingBattle() || introPlaying()) ? 0 : dt);
     checkRunOver();
   }
   updateEnemies(dt);
@@ -1584,7 +1601,7 @@ function update(dt: number): void {
   updateLowLife(dt);
   // through the eyes the body would fill the view (it still casts, animates and blocks): only the
   // arms and what they hold show
-  const eyes = focus.player === G.player && viewMode() === 'first' && viewSettled();
+  const eyes = !introPlaying() && focus.player === G.player && viewMode() === 'first' && viewSettled();
   // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
   if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
   // (the village's map as it unfolds before the camera, placed for the frame)

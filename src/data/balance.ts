@@ -4,10 +4,11 @@ import type { DamageType } from '../types';
 export const CAMERA = {
   fov: 38,
   distance: 30,        // units from focus point
-  pitch: 1.08,         // radians above the horizon at default zoom (steep, top-down ARPG view)
+  pitch: 1.08,         // radians above the horizon at zoom 1 and beyond
   closePitch: 0.62,    // pitch when fully zoomed in (more cinematic)
   follow: 7,           // follow stiffness
   minZoom: 0.22,
+  runZoom: 0.8,        // start a run about two wheel steps closer than zoom 1
   lobbyZoom: 0.45,     // closer view while in the lobby
   maxZoom: 1.7,
   zoomStep: 1.12,      // multiplicative zoom per mouse-wheel notch
