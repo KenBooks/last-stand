@@ -1,7 +1,7 @@
 // What the player does while the stalls are measured (tools/stalls), with the page's own controls alone (real key
 // presses and mouse moves sent to the page, its buttons clicked): a production build has no dev hooks to drive it.
 import {
-  chooseIfAsked, choiceClosed, deciding, focusHero, heroesShown, inRun, itemBoxes, markPhase,
+  chooseIfAsked, choiceClosed, deciding, focusHero, inRun, itemBoxes, markPhase,
   runOver, scoresShown,
 } from './page.mjs';
 import { latencyLine, pressInTurn, watchLatency } from './latency.mjs';
@@ -129,15 +129,11 @@ const HEROES_MS = 10_000;
 /** Whether the hero selection screen has gone. (Run in the page.) */
 const heroesGone = () => !document.getElementById('heroes').checkVisibility();
 
-/** how long the village's hero is given to walk to the hall's dais from anywhere in it (ms) */
-const HALL_WALK_MS = 30_000;
-
 /** The hero selection screen opened from the lobby and waited for: the village's hall of heroes picked on its map
  *  (M, its name clicked: he walks to its dais the first time, and uses it where he stands after). */
 async function openHeroes(page) {
-  await tap(page, 'm');
-  await page.click('.vm-name[data-use="heroes"]');
-  await page.waitForFunction(heroesShown, null, { timeout: HALL_WALK_MS, polling: 100 });
+  const why = await goTo(page, 'heroes');
+  if (why) throw new Error(why);
 }
 
 /** Whether the tree has a hero selection screen. */
@@ -550,15 +546,13 @@ async function hall(page, ms) {
   await page.evaluate(markPhase, 'away');
   await page.waitForTimeout(ms / 10);
   await page.evaluate(markPhase, 'walking in');
-  await tap(page, 'm');
-  await page.click('.vm-name[data-use="heroes"]');
-  await page.waitForFunction(heroesShown, null, { timeout: HALL_WALK_MS, polling: 100 });
+  await openHeroes(page);
   await page.evaluate(markPhase, 'on the screen');
   await page.waitForTimeout(ms / 10);
   await page.evaluate(markPhase, 'choosing');
   const other = await page.evaluate(otherHero);
-  await page.click(`#heroes .hs-tabs [data-c="${other}"]`);
-  await page.click('#heroes .hs-choose');
+  await page.evaluate(focusHero, other);
+  await tap(page, 'Enter');
   await page.waitForFunction(heroesGone, null, { timeout: HEROES_MS });
   await page.waitForTimeout(ms / 10);
   return [`walked into the hall by the map, and chose the ${other} on its screen`];

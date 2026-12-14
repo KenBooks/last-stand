@@ -34,6 +34,7 @@ const headOf = (signature: string): string => signature.slice(0, signature.index
 
 interface HeroPart {
   mesh: Mesh;
+  casts: boolean;
   wholeGeo: Geometry;
   /** rigid joint index into the unified skeleton, or -1 for a SkinnedMesh */
   joint: number;
@@ -49,6 +50,7 @@ interface HeroPart {
 
 interface BuiltSlot {
   mesh: SkinnedMesh;
+  casts: boolean;
   wholeGeo: Geometry;
   farGeo: Geometry | null;
   parts: readonly { wholeGeo: Geometry; baseVertex: number; vCount: number; mirrored: boolean }[];
@@ -470,7 +472,7 @@ function matrixKey(matrix: Mat4): string {
 function partKey(part: HeroPart, jointNode: Node | null): string {
   const { mesh, wholeGeo, color } = part;
   const mat = mesh.material as Material;
-  let key = `${mesh.id}:${wholeGeo.id}.${wholeGeo.version}:${mat.id}:${mesh.castShadow ? 1 : 0}`
+  let key = `${mesh.id}:${wholeGeo.id}.${wholeGeo.version}:${mat.id}:${part.casts ? 1 : 0}`
     + `:${color.r.toFixed(4)},${color.g.toFixed(4)},${color.b.toFixed(4)}:${part.hasVertexColor ? 1 : 0}`
     + `:${part.uvRx},${part.uvRy},${part.uvOx},${part.uvOy}`;
   const skinned = mesh as SkinnedMesh;
@@ -537,6 +539,7 @@ export class HeroAsOne {
   private dirty = true;
   private deferFrames = 0;
   private paused = false;
+  private muted: Set<Node> | null = null;
   private detailVersion = -1;
   private detailSettled = false;
   private wasShadowsWhole = false;
@@ -592,15 +595,30 @@ export class HeroAsOne {
     this.dirty = true;
   }
 
+  /** The village dais is under a roof. Silence the loose pieces too, but keep each piece's real casting
+   *  choice for the merge so the selection screen can use exactly the same geometry. */
+  muteShadows(mute: boolean): void {
+    if (mute === !!this.muted) return;
+    this.setAside();
+    if (this.muted) {
+      for (const o of this.muted) o.castShadow = true;
+      this.muted = null;
+    } else {
+      const casters = new Set<Node>();
+      this.obj.traverse((o) => { if (o.castShadow) { casters.add(o); o.castShadow = false; } });
+      this.muted = casters;
+    }
+  }
+
   /** Syncs the hero's merged meshes, LOD index swap, and shadow caster detail; called once per hero per frame. */
   sync(distance: number): void {
-    if (!HERO_AS_ONE.on || this.paused || !this.obj.parent || isViewModelActive(this.model)) {
+    if (!HERO_AS_ONE.on || this.paused || isViewModelActive(this.model)) {
       if (this.built) this.clear();
       return;
     }
     // (hidden, his slots are kept for when he's shown again: dropped, a display spot's card, which hides him while the
     // camera is staged, had him merged anew as it closed, a frame of some 100 ms; the owner's review of #1321)
-    if (!this.obj.visible) {
+    if (!this.obj.parent || !this.obj.visible) {
       this.setAside();
       return;
     }
@@ -755,7 +773,18 @@ export class HeroAsOne {
     this.built = false;
   }
 
-  private rebuild(): void {
+  /** A newly built hero offstage. Make and hand over a slot at a time, leaving his pieces alone until
+   *  the first real draw checks the signatures again. No holder or shadow casters in the live scene. */
+  *prepareSlots(): Generator<SkinnedMesh, void, undefined> {
+    if (!HERO_AS_ONE.on || !HERO_AS_ONE.keep || this.obj.parent || this.slots.length) return;
+    for (const slot of this.slotsFor([])) {
+      this.slots.push(slot);
+      this.refreshSlot(slot, shadowDetailVersion(), shadowsWhole());
+      yield slot.mesh;
+    }
+  }
+
+  private *slotsFor(pieces: Mesh[]): Generator<BuiltSlot, void, undefined> {
     // (the slots built before kept by their signatures: a slot whose pieces are all as they were is used again)
     const kept = new Map<string, BuiltSlot>();
     for (const slot of this.slots) kept.set(slot.signature, slot);
@@ -771,7 +800,6 @@ export class HeroAsOne {
     this.obj.updateMatrixWorld(true);
     const rootInv = this.obj.matrixWorld.clone().invert();
 
-    const pieces: Mesh[] = [];
     root.traverse((o) => {
       const m = o as Mesh;
       if (m.isMesh && shownUnder(m, root) && mergeable(m)) pieces.push(m);
@@ -808,6 +836,7 @@ export class HeroAsOne {
       const litColor = mat instanceof LitMaterial ? mat.color : new Color(1, 1, 1);
       const part: HeroPart = {
         mesh,
+        casts: mesh.castShadow || !!this.muted?.has(mesh),
         wholeGeo: wholeGeometryOf(mesh),
         joint: -1,
         boneMap: null,
@@ -839,7 +868,7 @@ export class HeroAsOne {
         if (bucket.uniqueSignature !== lookSig) bucket.multipleLooks = true;
       }
 
-      if (mesh.castShadow && mat.alphaTest === 0) {
+      if (part.casts && mat.alphaTest === 0) {
         const shadowKey = `${mat.side}|${skinned.isSkinnedMesh ? 'skinned' : 'rigid'}`;
         let shadow = shadowBuckets.get(shadowKey);
         if (!shadow) shadowBuckets.set(shadowKey, shadow = { side: mat.side, parts: [], joints: [] });
@@ -887,12 +916,11 @@ export class HeroAsOne {
       mesh.layers.set(WORLD_LAYER);
     };
 
-    const slots: BuiltSlot[] = [];
     for (const [key, bucket] of sceneBuckets) {
       const bakeColor = bucket.canColorMerge && bucket.multipleLooks;
       const signature = `scene|${key}|${bakeColor ? 1 : 0}|${bucket.parts[0].mesh.receiveShadow ? 1 : 0}#`
         + bucket.parts.map((part, at) => partKey(part, bucket.joints[at])).join(';');
-      slots.push(slotOf(signature, bucket.parts, bucket.joints, (bones, parts) => {
+      yield slotOf(signature, bucket.parts, bucket.joints, (bones, parts) => {
         let mat = bucket.baseMat;
         const materials: Material[] = [];
         const textures: Texture[] = [];
@@ -905,30 +933,36 @@ export class HeroAsOne {
           for (const p of parts) { p.uvRx = 1; p.uvRy = 1; p.uvOx = 0; p.uvOy = 0; }
         }
         const merged = mergeHeroSlotIndexed(parts, rootInv, bakeColor, mat.vertexColors, 'whole', bucket.alphaTest);
-        const casts = bucket.alphaTest > 0 && parts.some((p) => p.mesh.castShadow);
+        const casts = bucket.alphaTest > 0 && parts.some((p) => p.casts);
         const skeleton = new Skeleton(bones.bones, bones.inverses);
         const mesh = new SkinnedMesh(merged.geometry, mat);
         configMesh(mesh, skeleton, `${this.obj.name} as one`, parts[0].mesh.receiveShadow, casts);
         return builtSlot(mesh, merged, bucket.alphaTest, false, skeleton, materials, textures);
-      }));
+      });
     }
 
     for (const [shadowKey, shadow] of shadowBuckets) {
       const side = shadow.side;
       const signature = `shadow|${shadowKey}#`
         + shadow.parts.map((part, at) => partKey(part, shadow.joints[at])).join(';');
-      slots.push(slotOf(signature, shadow.parts, shadow.joints, (bones, parts) => {
+      yield slotOf(signature, shadow.parts, shadow.joints, (bones, parts) => {
         const cleanParts = parts.map((p) => ({ ...p, uvRx: 1, uvRy: 1, uvOx: 0, uvOy: 0 }));
         const merged = mergeHeroSlotIndexed(cleanParts, rootInv, false, false, 'shadow', 0);
         const skeleton = new Skeleton(bones.bones, bones.inverses);
         const mesh = new SkinnedMesh(merged.geometry, shadowOnlyMaterial(side));
         configMesh(mesh, skeleton, `${this.obj.name} shadow as one`, false, true);
         return builtSlot(mesh, merged, 0, true, skeleton, [], []);
-      }));
+      });
     }
 
     // (what no piece of now needs, let go: the old weapon's slots)
     for (const slot of kept.values()) dropSlot(slot);
+  }
+
+  private rebuild(): void {
+    const pieces: Mesh[] = [];
+    const slots = Array.from(this.slotsFor(pieces));
+    if (!slots.length) return;
 
     let maxReach = 0;
     for (const slot of slots) {
@@ -939,7 +973,10 @@ export class HeroAsOne {
     const shadowReach = sceneReach + SHADOW_MARGIN;
     // Only shadow-casting slots need SHADOW_MARGIN; keeping scene slots tight lets the engine frustum-cull off-screen
     // heroes (e.g. the Hall dais behind the camera when facing out the door).
-    for (const slot of slots) slot.mesh.userData.reach = slot.mesh.castShadow ? shadowReach : sceneReach;
+    for (const slot of slots) {
+      slot.mesh.castShadow = slot.casts && !this.muted;
+      slot.mesh.userData.reach = slot.mesh.castShadow ? shadowReach : sceneReach;
+    }
 
     const layers: number[] = [];
     const unplaced: Mesh[] = [];
@@ -957,7 +994,10 @@ export class HeroAsOne {
     }
 
     const holder = holderOf();
-    for (const slot of slots) if (slot.mesh.parent !== holder) holder.add(slot.mesh);
+    for (const slot of slots) {
+      if (slot.shadowOnly && this.muted) continue;
+      if (slot.mesh.parent !== holder) holder.add(slot.mesh);
+    }
     const casters = slots.filter((s) => s.mesh.castShadow).map((s) => s.mesh);
     if (casters.length) castersByRoot.set(this.obj, casters);
     else castersByRoot.delete(this.obj);
@@ -978,6 +1018,7 @@ function builtSlot(mesh: SkinnedMesh, merged: ReturnType<typeof mergeHeroSlotInd
   return {
     mesh,
     wholeGeo: merged.geometry,
+    casts: mesh.castShadow,
     farGeo: null,
     parts: merged.parts,
     totalVertices: merged.totalVertices,

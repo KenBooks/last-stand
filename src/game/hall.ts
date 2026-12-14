@@ -70,7 +70,7 @@ const CORE = { size: 0.09, strength: 2.2, toward: 0.11, white: 0.1 };
 const HALO = { life: 0.2, size: 0.75, strength: 0.22, breath: 0.2, rate: 0.4 };
 
 /** Each hall hero's glowing weapon head: the mesh, and its glow's colour (before `HEAD.glow`). */
-const halos = new Map<Player, { gem: Node; colour: Color }>();
+const halos = new WeakMap<Player, { gem: Node; colour: Color }>();
 const RIM = { color: 0x8fb4ff, intensity: 5, distance: 6, behind: 1.3, side: -0.8, up: 1.95 };
 /** how fast a hero turns to his showcase's spot and back: a critically damped spring's rate (1/s), so a turn speeds up
  *  from rest and settles (eased in a frame by the angle alone, he set off at full speed: turning back to the camera
@@ -132,23 +132,8 @@ let dragged: number | null = null;
 let upright = false;
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** the other classes' heroes standing on the plinths in the village's hall (`standHeroes`), each on his class's,
- *  and the meshes of each that cast a shadow until he stood there (under its roof he casts none: the sun's shadow map
- *  drew his every part for nothing) */
+/** the other classes' heroes standing on the plinths in the village's hall (`standHeroes`), each on his class's */
 let standing: Player[] = [];
-const castersOf = new Map<Player, Node[]>();
-
-/** `p`'s shadows off while he stands in the village's hall, or back as they were. */
-function castShadows(p: Player, on: boolean): void {
-  if (on) {
-    for (const o of castersOf.get(p) ?? []) o.castShadow = true;
-    castersOf.delete(p);
-    return;
-  }
-  const casters: Node[] = [];
-  p.obj.traverse((o) => { if (o.castShadow) { casters.push(o); o.castShadow = false; } });
-  castersOf.set(p, casters);
-}
 
 /** the objects of each standing hero whose matrices are held as they are (`holdStill`) */
 const heldOf = new Map<Player, Node[]>();
@@ -210,7 +195,7 @@ function standDown(): void {
     holdStill(p, false);
     if (unseen.delete(p)) p.obj.visible = heroShare(p.cls.model) >= 1;
     G.scene.remove(p.obj);
-    castShadows(p, true);
+    p.heroAsOne.muteShadows(false);
   }
   standing = [];
   waited.clear();
@@ -291,7 +276,7 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
     const facing = -HALL.plinths[i] * 0.06;
     if (atRest.has(player)) place(player, at, facing);
     if (restedToStand(player, at, facing)) {
-      castShadows(player, false);
+      player.heroAsOne.muteShadows(true);
       standing.push(player);
     } else {
       // heroIn attaches the copy. Keep it off stage between poses, including
@@ -542,7 +527,16 @@ function* hallHeroSteps(id: string, profile: Profile, look = buildableLook(id, p
   const at = new Vec3(TERRACE.x + HALL.plinths[i], 0, HALL.plinthZ);
   at.y = groundHeight(at.x, at.z);
   yield* restingSteps(player, at, -HALL.plinths[i] * 0.06);
+  // The glow changes the materials the merge keys on. Set it before preparing either version.
+  glowingHead(player);
   yield* handedOver(player.obj);
+  // The first live draw uses merged geometry, distinct from the pieces used for the still poses.
+  yield;
+  for (const mesh of player.heroAsOne.prepareSlots()) {
+    yield;
+    AHEAD.prepare?.([mesh]);
+    yield;
+  }
   return player;
 }
 
@@ -604,7 +598,6 @@ export function dropHeroesBuilt(): void {
 function keepHero(id: string, profile: Profile, player: Player): NonNullable<ReturnType<typeof kept.get>> {
   const hero = { player, gear: gearOf(profile), profile, slot: saveSlot(), level: qualityLevel() };
   player.quiet = true;
-  if (!halos.has(player)) glowingHead(player);
   kept.set(id, hero);
   return hero;
 }
@@ -621,6 +614,7 @@ function heroIn(id: string, profile: Profile): Player {
     if (hero) halos.delete(hero.player);
     hero?.player.dispose();
     hero = keepHero(id, profile, new Player(id, profile.equipped, false, undefined, buildableLook(id, profileLook(profile))));
+    glowingHead(hero.player);
   } else {
     G.scene.add(hero.player.obj);
     // (a walk of every mesh: 7 ms of the opening's frame, needed only where the quality changed meanwhile)
