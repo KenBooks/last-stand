@@ -137,7 +137,15 @@ let apart = -1;
 /** the pieces being carried now and how long they've been (s), whether a position is set out (a move can glide from
  *  it), and who's told as each lands */
 let glides: Glide[] = [];
-type Grasp = (piece: Node) => boolean;
+type Grasp = (piece: Node, dragging?: boolean) => boolean;
+// A drag borrows the real piece. Its square stays authoritative until the
+// rules accept a move. The board's regular capture and promotion logic then
+// picks up the same node, wherever the hand has carried it.
+interface Held {
+  n: Node; take: Grasp; origin: Vec3; target: Vec3; lift: number; returning: boolean;
+  park: Vec3;
+}
+let held: Held | null = null;
 let grasp: Grasp | undefined;
 let glideFor = 0, glideLong = 0;
 let setOut = false;
@@ -155,6 +163,7 @@ export function selectTable(room: string | null): void {
   const id = room === 'library' || room === 'merchant' || room === 'home' ? room : 'tavern';
   const kit = sets.get(id);
   if (!kit || kit.table === table) return;
+  if (held) putBack();
   settle();
   if (table) showPosition(initial);
   useSet(owner(id));
@@ -416,7 +425,56 @@ export function takenSpots(): { x: number; z: number }[] {
 }
 
 /** Whether any piece is being carried now. */
-export const piecesMoving = (): boolean => glides.length > 0;
+export const piecesMoving = (): boolean => !!held || glides.length > 0;
+
+export const holdingPiece = () => !!held && !held.returning && !glides.length;
+
+/** Follow the pointer in board coordinates without changing the position or move history. */
+export function holdPiece(sq: number, aim: Vec3 | null, side: Colour, take: Grasp): void {
+  if (!held) {
+    const n = pieceOn(sq);
+    if (!n || glides.length) return;
+    const origin = n.position.clone();
+    held = { n, origin, take, target: origin.clone(), lift: 0, returning: false,
+      park: new Vec3(Math.sign(origin.x) * 0.16, origin.y, side === 'w' ? 0.155 : -0.155) };
+    n.userData.moving = true;
+    drawSet();
+  }
+  if (holdingPiece()) held.target.copy(aim ?? held.origin);
+}
+
+function putBack(): void {
+  if (!held) return;
+  held.n.position.copy(held.origin);
+  held.n.userData.moving = false;
+  held = null;
+  drawSet();
+}
+
+export function returnPiece(immediate = false): void {
+  if (!held || glides.length) return;
+  if (immediate || !held.lift) putBack();
+  else held.returning = true;
+}
+
+// Lift vertically clear of the tallest piece, then follow the mouse with a
+// short, frame-rate-independent ease. Lower only once centred on the square.
+function guidePiece(h: Held, dt: number, target: Vec3, land: boolean): boolean {
+  const p = h.n.position;
+  const gap = Math.hypot(target.x - p.x, target.z - p.z);
+  if (land && gap < 0.001) {
+    h.lift = Math.max(0, h.lift - dt / 0.21);
+  } else {
+    h.lift = Math.min(1, h.lift + dt / 0.17);
+  }
+  if (h.lift === 1 || gap < 0.001) {
+    const k = gap < 0.001 ? 1 : Math.min(1 - Math.exp(-dt * 24), dt * 1.35 / gap);
+    p.x += (target.x - p.x) * k;
+    p.z += (target.z - p.z) * k;
+  }
+  p.y = h.origin.y + 0.108 * smooth(h.lift);
+  return gap < 0.001 && (land ? h.lift === 0 : h.lift === 1);
+}
 
 /** The piece standing on square `sq` (null: none), to follow as it's carried (the Ghost's hand, ui/screens/chess/
  *  ghostHand.ts): its node's world position is where the piece is, at rest or on its way. */
@@ -425,8 +483,7 @@ export function pieceOn(sq: number): Node | null {
   return null;
 }
 
-/** `tell` called as each piece carried is set down (one call a piece: a capture's mover and what it took land
- *  together, as long after the move is shown as `showPosition` answered); none for a position set out at once. */
+/** `tell` runs once per landing. A capture clears the victim first. A cancelled drag makes no move. */
 export function onPieceLanded(tell: (l: Landing) => void): void {
   landed.push(tell);
 }
@@ -512,6 +569,7 @@ function standAt(n: Node, place: number): void {
  */
 export function showPosition(squares: readonly (Piece | null)[] | null, glide: boolean | 'home' = false, hand?: Grasp): number {
   if (!table) return 0;
+  if (held && (glide !== true || held.take !== hand)) putBack();
   // Leaving in the middle of a move starts the reset at the piece's actual height
   // and position. Closing a panel never lands a piece ahead of the animation.
   if (glide === 'home' && glides.length) {
@@ -527,6 +585,7 @@ export function showPosition(squares: readonly (Piece | null)[] | null, glide: b
   grasp = glide === true ? hand : undefined;
   const want = squares ? wantedAt(squares) : [];
   const carried = glide && setOut && shown(table.board) ? carry(want, glide === 'home') : (setAll(want), 0);
+  if (held && !glides.some(g => g.n === held?.n)) held = null;
   setOut = !!squares;
   drawSet();
   return carried ? glideLong : 0;
@@ -653,8 +712,25 @@ function carry(want: readonly Wanted[], home = false): number {
 /** The pieces carried moved on by `dt` (s): lifted, carried over and set down on an eased arc, and as the last is set
  *  down, each told and the set drawn as one again. */
 export function stepGlides(dt: number): void {
-  if (!glides.length) return;
+  if (!glides.length && !held) return;
   const current = glides.find(g => !g.told);
+  if (held) {
+    if (!held.take(held.n, true)) return;
+    if (!current) {
+      if (held.returning) {
+        if (guidePiece(held, dt, held.origin, true)) putBack();
+      } else guidePiece(held, dt, held.target, false);
+      return;
+    }
+    // Hold the attacker out of the other hand's way while it clears a capture.
+    if (current.n !== held.n) {
+      if (!guidePiece(held, dt, held.park, false)) return;
+    } else {
+      if (!guidePiece(held, dt, current.to, true)) return;
+      held = null;
+      glideFor = current.at + current.long;
+    }
+  }
   if (current && grasp && !grasp(current.n)) return;
   glideFor += dt;
   let all = true;

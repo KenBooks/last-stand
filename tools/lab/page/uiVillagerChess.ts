@@ -20,6 +20,17 @@ import { goInto, goOut, SETTLE, standAt } from './decorStand';
 import { SCREEN_CANARY, screenShown } from './uiScreens';
 import { caught, type Steps } from './uiKit';
 import { type Lab, realWait } from './lab';
+import { checkGrip, mouse } from './uiStates/chessReach';
+
+async function dragOpening(lab: Lab): Promise<void> {
+  mouse('pointerdown', 'e2');
+  mouse('pointermove', 'e4');
+  await lab.step(60);
+  checkGrip('e2', 'e4');
+  if (chessMatch()!.game.last) throw new Error('Took a turn while hovering');
+  mouse('pointerup', 'e4');
+  if (chessMatch()!.game.last?.to !== squareAt('e4')) throw new Error('Drag missed e4');
+}
 
 // Check the pads against the outer frame, including the chair-to-table
 // transition. Only the hand actually playing a move may cross it.
@@ -190,7 +201,8 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
         await lab.step(3);
         if (labelSays(board).shown) throw new Error('Chess label over the game');
         checkGlow(false);
-        if (!moveMatch(squareAt('e2'), squareAt('e4'))) throw new Error('Could not play e4 against ' + p.name);
+        if (direct || id === 'hollis') await dragOpening(lab);
+        else if (!moveMatch(squareAt('e2'), squareAt('e4'))) throw new Error('Could not play e4 against ' + p.name);
         await lab.step(40);
         const wrists = villageMapWristCheck(false, lab);
         if (wrists.problems.length) throw new Error(wrists.problems.join(', '));
@@ -340,7 +352,9 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
       if (!m?.practice || m.ghost !== 'shade' || chessSkin()?.owner !== 'home' || !G.player.sitting.sat) {
         throw new Error(`Expected Wisp practice: ${m?.practice} ${m?.ghost} ${chessSkin()?.owner} ${G.arena.room}`);
       }
-      if (!moveMatch(squareAt('e2'), squareAt('e4'))) throw new Error('Practice move rejected');
+      document.querySelector<HTMLElement>('#chess [data-view="seat"]')!.click();
+      await lab.step(SETTLE * 6);
+      await dragOpening(lab);
       for (let i = 0; i < 90 && m.game.moves.length < 2; i++) { await lab.step(6); await realWait(25); }
       if (m.game.moves.length !== 2) throw new Error('Wisp never answered');
       await lab.until(() => !piecesMoving(), 200, 'Practice move held');

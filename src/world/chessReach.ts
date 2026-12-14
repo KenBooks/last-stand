@@ -89,13 +89,23 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
       }
     }
   }
-  function take(n: Node) {
+  let dragging = false;
+  let clearing: { piece: Node; at: Vec3; time: number } | null = null;
+  function take(n: Node, held = false) {
     if (!piece) {
       piece = n;
       time = 0;
       releasing = false;
+      dragging = held;
       hand = hands[n.getWorldPosition(at).sub(seat).dot(left) >= 0 ? 0 : 1];
     }
+    // Only a dragged capture needs two hands. Keep the first grip closed
+    // while the opposite hand removes the victim and withdraws.
+    if (dragging && piece !== n && piece.userData.moving) {
+      clearing ??= { piece: n, at: new Vec3(), time: 0 };
+      return clearing.piece === n && clearing.time === 1;
+    }
+    if (clearing && !clearing.piece.userData.moving) return false;
     // Thinking happens before the reach. Lift on the first step with a closed grip.
     return n === piece && !releasing && time >= 1;
   }
@@ -118,22 +128,37 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
       at.y += high[piece.userData.piece.k as Kind];
       releasing = true;
     }
-    time = Math.max(0, Math.min(1, time + dt * (releasing ? -1.3 : 1.5)));
-    if (!time) { piece = null; brace(1); return; }
+    const speed = dragging ? (releasing ? -2.5 : 3.5) : (releasing ? -1.3 : 1.5);
+    time = Math.max(0, Math.min(1, time + dt * speed));
+    if (!time) { piece = null; clearing = null; brace(1); return; }
     // Hold the wrist still while the finger pads let go. Ease the entire arm
     // (including the elbow's pole and palm roll) back into the exact resting pose.
-    const k = ease(Math.min(1, time / 0.8)), close = ease(Math.max(0, (time - 0.8) / 0.2));
-    const wrist = hand.vis.parent!, elbow = wrist.parent!, shoulder = elbow.parent!, chest = shoulder.parent!;
-    const spine = chest.parent!;
+    const k = ease(Math.min(1, time / 0.8));
     if (!releasing) {
       piece.getWorldPosition(at);
       at.y += high[piece.userData.piece.k as Kind];
     }
-    const far = at.clone().sub(seat).dot(forward);
-    const lean = Math.max(0.05, Math.min(0.74, (far - 0.42) * 1.65));
-    spine.rotation.x += lean * k;
-    chest.rotation.y -= hand.s * k * 0.36;
+    if (clearing) {
+      const c = clearing;
+      if (c.piece.userData.moving) {
+        c.piece.getWorldPosition(c.at);
+        c.at.y += high[c.piece.userData.piece.k as Kind];
+      }
+      c.time = Math.max(0, Math.min(1, c.time + dt * (c.piece.userData.moving ? 2.6 : -2.8)));
+      if (!c.time) clearing = null;
+    }
+    const lean = (p: Vec3) => Math.max(0.05, Math.min(0.74, (p.clone().sub(seat).dot(forward) - 0.42) * 1.65));
+    const other = clearing ? ease(Math.min(1, clearing.time / 0.8)) : 0;
+    chestJoint.parent!.rotation.x += Math.max(lean(at) * k, clearing ? lean(clearing.at) * other : 0);
+    chestJoint.rotation.y -= hand.s * (k - 2 * other) * 0.36;
     brace(1);
+    if (clearing) gripAt(hand === hands[0] ? hands[1] : hands[0], clearing.at, clearing.time, other);
+    gripAt(hand, at, time, k);
+  }
+  function gripAt(hand: Hand, at: Vec3, time: number, k: number) {
+    const close = ease(Math.max(0, (time - 0.8) / 0.2));
+    const wrist = hand.vis.parent!, elbow = wrist.parent!, shoulder = elbow.parent!, chest = shoulder.parent!;
+    const far = at.clone().sub(seat).dot(forward);
     const pitch = new Quat().setFromAxisAngle(new Vec3(1, 0, 0), -1.38);
     const across = at.clone().sub(seat).dot(left) - hand.s * 0.24;
     const turn = new Quat().setFromAxisAngle(up, spot.yaw + Math.atan2(across, far - 0.21)).multiply(pitch);

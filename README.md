@@ -70,7 +70,7 @@ You can also play a party member at any board. Meet in the same building and cho
 
 Both players can put up gear or curios, or play for rating alone. Check both stakes and press **Ready**. The winner takes both stakes. On a draw each player keeps their own.
 
-Click or tap a piece and its destination, or drag it to a legal square. A gold ring shows where it will land. Use **1–5** or the camera buttons for Seat, Top, Side, Room and Detail. You can offer a draw, resign or ask for a rematch.
+Hold a piece to pick it up and drag it over the board. Release on the gold ring to play the move. Release anywhere else and your hand puts the piece back without spending your turn. You can also click or tap the piece and then its destination. Use **1–5** or the camera buttons for Seat, Top, Side, Room and Detail. You can offer a draw, resign or ask for a rematch.
 
 ### Play together
 

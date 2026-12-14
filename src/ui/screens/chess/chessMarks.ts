@@ -90,8 +90,7 @@ export function markSquares(marks: ReadonlyMap<number, Mark> | null, chosen: num
     const look = LOOK[mark];
     if (!m.parent) G.scene.add(m);
     m.position.copy(squareWorld(sq, at)).y += LIFT;
-    // Replace the legal dot with a gold landing ring while dragging. The
-    // piece stays put until the hand can carry it after release.
+    // Keep the landing ring on the board under the raised piece.
     m.scale.setScalar(BOARD.sq * (target ? 0.56 : look.radius));
     mat.color.setHex(target ? GOLD : look.color).multiplyScalar(look.light);
     const map = mapOf(target ? 'ring' : look.shape);
@@ -119,7 +118,7 @@ const BODY_ROUND = BOARD.sq * 0.28;
  * of a1 to b1 there was too small a reach from the side, where the files run away from the eye (a1 to b1 a few
  * pixels), and a piece's head pointed at stood over the square behind its own.
  */
-export function squareNear(x: number, y: number, standing?: Standing): number | null {
+export function squareNear(x: number, y: number, standing?: Standing, aim?: Vec3): number | null {
   const nx = (x / innerWidth) * 2 - 1, ny = 1 - (y / innerHeight) * 2;
   const from = new Vec3(nx, ny, -1).unproject(G.camera);
   const dir = new Vec3(nx, ny, 1).unproject(G.camera).sub(from).normalize();
@@ -133,7 +132,10 @@ export function squareNear(x: number, y: number, standing?: Standing): number | 
       const t = hitBody(from, dir, squareWorld(sq, at), high);
       if (t !== null && t < bestT) { bestT = t; best = sq; }
     }
-    if (best !== null) return best;
+    if (best !== null) {
+      aim?.set((best % 8 - 3.5) * BOARD.sq, 0, (3.5 - Math.floor(best / 8)) * BOARD.sq);
+      return best;
+    }
   }
   // (else the board's top: the point the ray meets it, in the board's own frame by a1's, b1's and a2's middles)
   const a1 = squareWorld(0, new Vec3());
@@ -142,7 +144,9 @@ export function squareNear(x: number, y: number, standing?: Standing): number | 
   if (t <= 0) return null;
   const hit = from.clone().addScaledVector(dir, t).sub(a1);
   const file = squareWorld(1, new Vec3()).sub(a1), rank = squareWorld(8, new Vec3()).sub(a1);
-  const f = Math.round(hit.dot(file) / file.lengthSq()), r = Math.round(hit.dot(rank) / rank.lengthSq());
+  const u = hit.dot(file) / file.lengthSq(), v = hit.dot(rank) / rank.lengthSq();
+  aim?.set((u - 3.5) * BOARD.sq, 0, (3.5 - v) * BOARD.sq);
+  const f = Math.round(u), r = Math.round(v);
   return f >= 0 && f < 8 && r >= 0 && r < 8 ? r * 8 + f : null;
 }
 
@@ -181,15 +185,17 @@ function hitBody(from: Vec3, dir: Vec3, foot: Vec3, high: number): number | null
  *  draws (the chess panel's buttons, the HUD) is the panel's alone: the kit draws the panels on the same canvas, so
  *  a press on Resign? was taken for a press off the board too, which put Resign back unasked before its click. */
 export function pickSquares(open: () => boolean, pick: (sq: number | null) => void, standing: Standing,
-  selected: () => number | null, movable: (sq: number) => boolean): void {
-  let drag: { id: number; from: number; x: number; y: number; reselect: boolean } | null = null;
+  selected: () => number | null, movable: (sq: number) => boolean,
+  hold: (sq: number, aim: Vec3 | null) => void, drop: (to: number | null) => void): () => void {
+  let drag: { id: number; from: number; x: number; y: number; reselect: boolean; since: number; held: boolean } | null = null;
+  const aim = new Vec3();
   const onRoom = (e: MouseEvent): boolean => open() && e.target instanceof HTMLCanvasElement;
   const press = (e: MouseEvent): void => {
     if (!onRoom(e)) return;
     e.stopPropagation();
     // (the left button alone picks: the right and the middle turn the seat's view, `chess.ts`'s `listenNudge`)
     if (e.type !== 'pointerdown' || e.button !== 0 || elementAt(e.clientX, e.clientY)) return;
-    if (!(e instanceof PointerEvent) || !e.isPrimary) return;
+    if (!(e instanceof PointerEvent) || !e.isPrimary || drag) return;
     let from = squareNear(e.clientX, e.clientY, standing);
     // From the seat, a queen's crown can overlap the pawn one rank ahead.
     // Look past a blocked piece only when starting a move, never on a capture.
@@ -199,34 +205,58 @@ export function pickSquares(open: () => boolean, pick: (sq: number | null) => vo
     }
     const reselect = from !== null && selected() === from;
     if (!reselect) pick(from);
-    if (from !== null && selected() === from) {
-      drag = { id: e.pointerId, from, x: e.clientX, y: e.clientY, reselect };
+    if (from !== null && selected() === from && movable(from)) {
+      drag = { id: e.pointerId, from, x: e.clientX, y: e.clientY, reselect, since: performance.now(), held: false };
+      if (e.isTrusted && e.target instanceof HTMLCanvasElement) e.target.setPointerCapture(e.pointerId);
     }
   };
-  const cancel = () => { drag = null; dragOver = null; };
+  const cancel = () => {
+    const held = drag?.held;
+    drag = null;
+    dragOver = null;
+    if (held) drop(null);
+  };
   // The held piece can hide the next rank from the seat. Keep the preview
   // and the drop on the same ray, looking past the piece being moved.
   const destination = (e: PointerEvent, from: number) =>
-    squareNear(e.clientX, e.clientY, sq => sq === from ? 0 : standing(sq));
+    squareNear(e.clientX, e.clientY, sq => sq === from ? 0 : standing(sq), aim);
   addEventListener('pointermove', e => {
     if (!drag || drag.id !== e.pointerId) return;
     if (!open() || selected() !== drag.from) { cancel(); return; }
-    dragOver = onRoom(e) && !elementAt(e.clientX, e.clientY) && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5
-      ? destination(e, drag.from) : null;
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 5) {
+      if (drag.held) {
+        dragOver = null;
+        hold(drag.from, null);
+      }
+      return;
+    }
+    dragOver = onRoom(e) && !elementAt(e.clientX, e.clientY) ? destination(e, drag.from) : null;
+    // Outside the board, hover at the last point until the button is released.
+    if (dragOver !== null || !drag.held) hold(drag.from, dragOver === null ? null : aim);
+    drag.held = true;
   }, true);
   addEventListener('pointerup', e => {
     if (!drag || e.pointerId !== drag.id) return;
-    const { from, x, y, reselect } = drag;
-    cancel();
-    if (!onRoom(e) || selected() !== from || elementAt(e.clientX, e.clientY)) return;
+    const { from, x, y, reselect, held } = drag;
+    if (!onRoom(e) || selected() !== from || elementAt(e.clientX, e.clientY)) { cancel(); return; }
+    drag = null;
+    dragOver = null;
     const moved = Math.hypot(e.clientX - x, e.clientY - y) > 5;
-    if (moved) {
-      const to = destination(e, from);
-      if (to !== from) pick(to);
-    } else if (reselect) pick(from);
+    if (held || moved) drop(moved ? destination(e, from) : null);
+    else if (reselect) pick(from);
   }, true);
   addEventListener('pointercancel', e => { if (e.pointerId === drag?.id) cancel(); }, true);
+  addEventListener('lostpointercapture', e => { if (e.pointerId === drag?.id) cancel(); }, true);
   addEventListener('blur', cancel);
   addEventListener('pointerdown', press, true);
   addEventListener('mousedown', press, true);
+  return () => {
+    if (!drag) return;
+    if (!open() || selected() !== drag.from) { cancel(); return; }
+    // A still press lifts too. Leave short clicks free for two-click play.
+    if (!drag.held && performance.now() - drag.since >= 140) {
+      drag.held = true;
+      hold(drag.from, null);
+    }
+  };
 }

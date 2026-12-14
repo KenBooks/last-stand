@@ -17,7 +17,8 @@ import { rarityIndex, rarityOf } from '../../../loot/items';
 import { offerProblem, tradeLocked } from '../../../loot/trade';
 import { ChessGame, endingText, fromFen, inCheck, kingOf, other, promotes, squareName, START_FEN, type Colour, type Kind, type Piece } from '../../../chess/rules';
 import { STAKE_MOST, type Stake } from '../../../chess/stakes';
-import { boardWorld, selectTable, chessSpot, chessTable, onPieceLanded, piecesMoving, showPosition } from '../../../world/chessTable';
+import { boardWorld, selectTable, chessSpot, chessTable, holdPiece, holdingPiece, returnPiece,
+  onPieceLanded, piecesMoving, showPosition } from '../../../world/chessTable';
 import { chessReach } from '../../../world/chessReach';
 import type { Player } from '../../../entities/player';
 import type { SeatSpot } from '../../../world/seats';
@@ -77,6 +78,7 @@ let heroIdle = false;
 let satFor = '';
 let rematch: Match | null = null;
 let heroReach: ReturnType<typeof seatReach>;
+let stepPress: () => void;
 let peerReach: ReturnType<typeof seatReach>;
 let listed = '';
 const occupied = () => piecesMoving() || !!heroReach?.busy || !!peerReach?.busy || !!visiting()?.reach.busy;
@@ -229,7 +231,7 @@ function showHero(): void {
   const gliding = cameraGliding(performance.now()) && !reduced();
   const armsOnly = seated && gliding && G.player.model.joints
     ? G.player.model.joints.neck.getWorldPosition(seatNeck).distanceTo(G.camera.position) < 0.38
-    : view === 'seat';
+    : view === 'seat' || view === 'close';
   showSeatedArms(seated && armsOnly ? G.player.model : null);
   if (seated) {
     G.player.show(true);
@@ -848,16 +850,32 @@ function tryRematch(): void {
 }
 
 /** Whether it's for us to move now (alone: always, the side to move). */
-function ours(m: Match | null): m is Match {
+function ours(m: Match | null, dropping = false): m is Match {
   return !!m && m.phase === 'playing' && G.player.sitting.sat && (!m.with || (partnerPlayer(m.with)?.remote.sit.w ?? 0) > 0.98)
-    && !occupied() && !m.game.ending && (!m.me || m.game.turn === m.me) && !m.draw && !goingHome();
+    && (!occupied() || (dropping && holdingPiece())) && !m.game.ending && (!m.me || m.game.turn === m.me) && !m.draw && !goingHome();
+}
+
+function hold(sq: number, aim: Vec3 | null) {
+  const m = chessMatch();
+  if (heroReach && ours(m, true) && !promoting) holdPiece(sq, aim, mySide(m), heroReach.take);
+}
+
+function drop(to: number | null) {
+  const m = chessMatch();
+  if (to !== null && chosen !== null && ours(m, true) && m.game.legal(chosen).some(move => move.to === to)) {
+    pick(to, true);
+    return;
+  }
+  returnPiece();
+  chosen = null;
+  if (chessOpen()) render();
 }
 
 /** A square pressed on the board (null: off it). */
-function pick(sq: number | null): void {
+function pick(sq: number | null, dropping = false): void {
   const m = chessMatch();
   if (watchingNow()) { render('The pieces are theirs to move: you’re watching.'); return; }
-  if (!ours(m) || promoting) {
+  if (!ours(m, dropping) || promoting) {
     if (m?.phase === 'playing' && !m.game.ending && m.me && m.game.turn !== m.me) render(`It's ${foeName(m)}'s move.`);
     return;
   }
@@ -889,7 +907,7 @@ function pick(sq: number | null): void {
 function play(a: number, b: number, promo?: Kind): void {
   chosen = null;
   promoting = null;
-  moveMatch(a, b, promo);
+  if (!moveMatch(a, b, promo)) returnPiece();
   render();
 }
 
@@ -962,7 +980,7 @@ const KIND_NAMES: Record<Kind, string> = { p: 'Pawn', n: 'Knight', b: 'Bishop', 
 function nameUnderPointer(): void {
   const board = shownBoard();
   const { x, y } = input.mouse;
-  const over = chessOpen() && !input.touchMode && !input.mouse.overUI && !document.pointerLockElement
+  const over = chessOpen() && !holdingPiece() && !input.touchMode && !input.mouse.overUI && !document.pointerLockElement
     && !elementAt(x, y);
   // (pointed at by its body, the pointer's ray tried against each piece's: the board's square under it names nothing)
   const sq = over ? squareNear(x, y, standing(board)) ?? -1 : -1;
@@ -1014,6 +1032,7 @@ function seatReach(player: Player, spot: SeatSpot) {
 }
 
 function releaseHands(): void {
+  returnPiece(true);
   heroReach?.release();
   peerReach?.release();
   heroReach = peerReach = undefined;
@@ -1122,7 +1141,11 @@ onChessWon((got) => {
 });
 onChessMatch(() => {
   const m = chessMatch();
-  if (!m || m.phase !== 'playing') { chosen = null; promoting = null; resignAsked = false; }
+  if (!m || m.phase !== 'playing') {
+    // A successful mating drop must still play out through keepBoard.
+    if (chosen !== null) returnPiece();
+    chosen = null; promoting = null; resignAsked = false;
+  }
   render();
 });
 
@@ -1161,10 +1184,10 @@ screen({
       b.onclick = () => { sfx.click(); promote(b.dataset.kind as Kind); };
     }
     $('#chess .ch-won-ok').onclick = () => { sfx.click(); hidePrize(); };
-    pickSquares(chessOpen, pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
+    stepPress = pickSquares(chessOpen, pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
       const m = chessMatch();
-      return ours(m) && !!m.game.legal(sq).length;
-    });
+      return !promoting && ours(m) && !!m.game.legal(sq).length;
+    }, hold, drop);
     listenNudge();
     // (the board framed again in what the panel leaves as the window changes its size or turns)
     addEventListener('resize', () => aim(true));
@@ -1174,6 +1197,7 @@ screen({
     updateChessMatch();
     // Start the final carry before either player can get up after checkmate.
     keepBoard();
+    stepPress();
     tryRematch();
     const previous = visiting();
     stepVisit(Math.min(0.1, G.dt), chessOpen(), occupied() || boardFor.key !== 'start');

@@ -1,0 +1,82 @@
+// Cancellation from Top and a capture in Detail. The spare hand must clear the victim first.
+import { squareAt } from '../../../../src/chess/rules';
+import { chessMatch } from '../../../../src/net/chessMatch';
+import { pieceOn, piecesMoving } from '../../../../src/world/chessTable';
+import { caught, type Steps } from '../uiKit';
+import { screenShown, SCREEN_CANARY } from '../uiScreens';
+import { closeChess, sitAtBoard } from './chess';
+import { checkGrip, mouse } from './chessReach';
+
+const STATE: Steps = {
+  order: 269,
+  async open(lab) {
+    await sitAtBoard(lab);
+    document.querySelector<HTMLElement>('#chess [data-view="top"]')!.click();
+    await lab.step(72);
+    const game = chessMatch()!.game;
+    const pawn = pieceOn(squareAt('e2'))!, start = pawn.position.clone();
+    for (const end of ['pointercancel', 'pointerup', 'lostpointercapture']) {
+      mouse('pointerdown', 'e2');
+      mouse('pointermove', 'e4');
+      await lab.step(58);
+      checkGrip('e2', 'e4');
+      if (end === 'pointercancel') {
+        mouse('pointermove', 'a8');
+        await lab.step(36);
+        checkGrip('e2', 'a8');
+      } else {
+        mouse('pointermove');
+        await lab.step(16);
+        checkGrip('e2', 'e4');
+      }
+      mouse(end);
+      await lab.until(() => !piecesMoving(), 100, 'Cancelled drag never returned');
+      if (game.last || pawn.position.distanceTo(start) > 0.0001) throw new Error(end + ' off board changed the position');
+      await lab.step(36);
+    }
+    // Two short clicks, then a drag released before the hand has reached the piece.
+    for (const sq of ['e2', 'e4']) {
+      mouse('pointerdown', sq);
+      await lab.step(3);
+      mouse('pointerup', sq, 0.036);
+      await lab.step(4);
+    }
+    await lab.until(() => !piecesMoving(), 160, 'Click move never landed');
+    await lab.step(56);
+    if (pieceOn(squareAt('e4')) !== pawn) throw new Error('Two clicks missed e4 ' +
+      JSON.stringify([game.last, pawn.userData.place, document.querySelector('#chess .ch-said')?.textContent]));
+    mouse('pointerdown', 'd7');
+    mouse('pointermove', 'd5');
+    mouse('pointerup', 'd5');
+    await lab.step(2);
+    await lab.until(() => !piecesMoving(), 160, 'Fast drop never landed');
+    await lab.step(40);
+    const victim = pieceOn(squareAt('d5'))!;
+    document.querySelector<HTMLElement>('#chess [data-view="close"]')!.click();
+    await lab.step(64);
+    mouse('pointerdown', 'e4');
+    mouse('pointermove', 'd5');
+    await lab.step(58);
+    checkGrip('e4', 'd5');
+    if (!victim || victim.userData.moving || game.moves.length !== 2) throw new Error('Captured before release');
+    mouse('pointerup', 'd5');
+    await lab.step(2);
+    await lab.until(() => victim.position.y > start.y + 0.045, 120, 'Victim never lifted');
+    if (pawn.position.y < start.y + 0.1) throw new Error('Attacker lowered before capture');
+  },
+  check: (canary, lab) => screenShown('chess', {
+    named: 'Clearing a capture', root: '#chess', box: '#chess .ch-box',
+    controls: '#chess .ch-view, #chess .btn', least: 7,
+  }, canary, lab),
+  canary: caught(SCREEN_CANARY),
+  async close(lab) {
+    await lab.until(() => !piecesMoving(), 210, 'Capture never finished');
+    const game = chessMatch()!.game;
+    if (game.moves.length !== 3 || game.turn !== 'b' || pieceOn(squareAt('d5'))?.userData.piece.c !== 'w') {
+      throw new Error('Expected exactly one capture on d5');
+    }
+    await lab.step(40);
+    await closeChess(lab);
+  },
+};
+export default STATE;

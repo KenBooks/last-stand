@@ -10,6 +10,31 @@ import { closeChess, sitAtBoard } from './chess';
 import { caught, type Steps } from '../uiKit';
 import { screenShown, SCREEN_CANARY } from '../uiScreens';
 
+export function mouse(type: string, square?: string, height = type === 'pointerdown' ? 0.036 : 0): void {
+  const p = square ? squareWorld(squareAt(square)) : new Vec3();
+  p.y += height;
+  p.project(G.camera);
+  document.querySelector('#rust-canvas')!.dispatchEvent(new PointerEvent(type, {
+    pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    buttons: type === 'pointerdown' || type === 'pointermove' ? 1 : 0,
+    clientX: square ? (p.x + 1) * innerWidth / 2 : 0, clientY: square ? (1 - p.y) * innerHeight / 2 : 0,
+  }));
+}
+
+export function checkGrip(from: string, over: string): void {
+  const pawn = pieceOn(squareAt(from))!;
+  const at = pawn.getWorldPosition(new Vec3()), goal = squareWorld(squareAt(over));
+  goal.y += 0.108;
+  if (!pawn.userData.moving || !pawn.visible || at.distanceTo(goal) > 0.004) {
+    throw new Error(`Pawn from ${from} is ${at.distanceTo(goal)} m away from its hover above ${over}`);
+  }
+  at.y += 0.036;
+  const { L, R } = G.player.model.hands!;
+  const gap = Math.min(...[L, R].map(h => Math.max(...[h.f[0], h.thumb].map(d =>
+    d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * 0.45, 0)).distanceTo(at)))));
+  if (!(gap < 0.033)) throw new Error(`Fingers missed the pawn over ${over} by ${gap} m`);
+}
+
 const STATE: Steps = {
   order: 267,
   async open(lab) {
@@ -20,27 +45,27 @@ const STATE: Steps = {
       throw new Error('First person did not yield to the hands at the board');
     }
     const pawn = pieceOn(squareAt('d2'))!, start = pawn.position.clone();
-    const canvas = document.querySelector<HTMLCanvasElement>('#rust-canvas')!;
-    for (const [type, sq] of [['pointerdown', 'd2'], ['pointermove', 'd3'], ['pointerup', 'd4']] as const) {
-      const p = squareWorld(squareAt(sq));
-      if (type === 'pointerdown') p.y += 0.036;
-      p.project(G.camera);
-      canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', isPrimary: true,
-        bubbles: true, clientX: (p.x + 1) * innerWidth / 2, clientY: (1 - p.y) * innerHeight / 2 }));
-      if (type === 'pointermove') {
-        await lab.step(2);
-        const over = squareWorld(squareAt(sq));
-        const marks = G.scene.children.filter(m => m.name.startsWith('chess mark '));
-        const ring = marks.some(m => m.position.distanceTo(over) < 0.004 && m.scale.x > BOARD.sq * 0.5);
-        if (!ring || chessMatch()?.game.last) throw new Error('Expected a landing ring before release, distances and sizes ' +
-          JSON.stringify(marks.map(m => [m.position.distanceTo(over), m.scale.x])));
-      }
-    }
-    if (chessMatch()?.game.last?.to !== squareAt('d4')) throw new Error('Could not drag the pawn to d4: ' +
-      document.querySelector('#chess .ch-said')!.textContent + ' ' + JSON.stringify(chessMatch()?.game.last));
-    await lab.until(() => pawn.position.y > start.y + 0.015, 150, 'Pawn never lifted');
-    await lab.step(12);
-    if (!pawn.userData.moving || !G.player.sitting.sat) throw new Error('Expected a seated reach');
+    mouse('pointerdown', 'd2');
+    await lab.step(60);
+    checkGrip('d2', 'd2');
+    mouse('pointermove', 'e5');
+    await lab.step(28);
+    checkGrip('d2', 'e5');
+    mouse('pointerup', 'e5');
+    await lab.until(() => !piecesMoving(), 120, 'Illegal drop never returned');
+    if (chessMatch()?.game.last || pawn.position.distanceTo(start) > 0.0001) throw new Error('Illegal drop changed the position');
+    await lab.step(32);
+    mouse('pointerdown', 'd2');
+    mouse('pointermove', 'd3');
+    await lab.step(55);
+    checkGrip('d2', 'd3');
+    mouse('pointermove', 'd4');
+    await lab.step(25);
+    checkGrip('d2', 'd4');
+    const over = squareWorld(squareAt('d4'));
+    const ring = G.scene.children.some(m => m.name.startsWith('chess mark ') &&
+      m.position.distanceTo(over) < 0.004 && m.scale.x > BOARD.sq * 0.5);
+    if (!ring || chessMatch()?.game.last || !G.player.sitting.sat) throw new Error('Expected the legal ring while holding d2 over d4');
   },
   async check(canary, lab) {
     const report = await screenShown('chess', {
@@ -61,7 +86,11 @@ const STATE: Steps = {
   },
   canary: caught(SCREEN_CANARY),
   async close(lab) {
+    const pawn = pieceOn(squareAt('d2'))!;
+    mouse('pointerup', 'd4');
     await lab.until(() => !piecesMoving(), 120, 'Pawn never landed');
+    if (chessMatch()?.game.last?.to !== squareAt('d4') || pieceOn(squareAt('d4')) !== pawn ||
+      pawn.getWorldPosition(new Vec3()).distanceTo(squareWorld(squareAt('d4'))) > 0.001) throw new Error('Pawn missed d4');
     await lab.step(50);
     await closeChess(lab);
     if (viewMode() !== 'first') throw new Error('Did not return to first person');

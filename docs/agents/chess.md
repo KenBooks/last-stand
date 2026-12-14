@@ -45,6 +45,13 @@ Once the fingers close, lift on the next step. Ease the ends of a hand carry to 
 clears the row without jumping at pickup or dropping onto the board. Keep captures and castling sequential.
 Set out a new game or a rejoin at once. Use `'home'` for an animated reset.
 
+A short click selects. Movement over five pixels or a 140 ms press starts a hold. Keep the selected
+node out of the stationary batch and its original square in the rules until release. Feed the board
+coordinates from the same ray as the landing ring to `guidePiece`. On cancellation, bring the node
+back to its original position before releasing the grip. For a legal drop, `showPosition` keeps the
+same node and grip. During a capture, park the attacker above the near corner while the spare hand
+clears the victim. Let that hand withdraw before lowering the attacker.
+
 `src/chess/taken.ts` derives captures from the position. They stand by the h-file (+x), White's beside ranks
 1 to 4 and Black's beside 5 to 8, pawns inside, the most valuable first from each end. `placeLocal` numbers
 them from 64. Match by place in `standsOn` and `pieceApart`. Keep mugs clear of `takenSpots`.
