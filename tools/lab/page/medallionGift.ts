@@ -139,7 +139,11 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const rails = vault.getObjectByName('vault rails')!;
   const tray = gift.getObjectByName('velvet salver')!;
   const disc = gift.getObjectByName('medallion')!;
-  const hands = ['L', 'R'].map(side => room.folk!()!.root.getObjectByName('scholar hand' + side)!);
+  const actor = room.folk!()!.root;
+  const hands = ['L', 'R'].map(side => actor.getObjectByName('scholar hand' + side)!);
+  const face = actor.getObjectByName('face') as Mesh, original = face.geometry;
+  const beard = (actor.getObjectByName('scholar beard') as Mesh).geometry.attributes.position;
+  const rest = beard.array.slice();
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
   const snap = async (name: string) => {
     // Keep the longest subtitles and the reward in high-resolution comparisons. Check every beat below.
@@ -152,10 +156,10 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   take.click();
   const start = performance.now();
   const shots = [
-    ['keeper', 1500], ['ledger', 2500], ['lock', 4100], ['twist', 4680],
+    ['forty', 510], ['keeper', 1600], ['ledger', 2500], ['lock', 4100], ['twist', 4680],
     ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7100],
-    ['reach', 8900], ['palms', 10900], ['push', 12300], ['dark', 13700],
-    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['give', 24700],
+    ['reach', 8900], ['medallion', 10550], ['palms', 10900], ['push', 12300], ['dark', 13700],
+    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['give', 24700], ['light', 25180], ['quiet', 25700],
   ] as const;
   const overlay = document.getElementById('hollis-scene')!;
   const words = overlay.querySelector('[aria-live]')!;
@@ -205,6 +209,22 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
       problems.push(`${name}: gift out of frame`);
     if (time <= 5170 && door.rotation.x !== 0) problems.push('door opened before the wheel turned');
     if (name === 'lock' && wheel.rotation.y !== 0) problems.push('wheel turned before the grip');
+    // The camera sees his face at the opening, the handoff and the last word. Read the
+    // actual gap between his two lip edges, including the pauses after winters and light.
+    if (['forty', 'keeper', 'medallion', 'light', 'quiet'].includes(name)) {
+      const mouth = actor.getObjectByName('scholar mouth') as Mesh;
+      if (!mouth || face.geometry === original) throw new Error('no speaking face');
+      const p = face.geometry.attributes.position;
+      let gap = 0;
+      // Each split edge adds a pair of lip vertices to the original face.
+      for (let i = original.attributes.position.count; i < p.count; i += 2)
+        gap = Math.max(gap, 1000 * (p.getY(i) - p.getY(i + 1)));
+      const moved = beard.array.some((v, i) => Math.abs(v - rest[i]) > 0.001);
+      lines.push(`${name} lip gap: ${gap.toFixed(1)} mm`);
+      if (name === 'keeper' || name === 'quiet') {
+        if (gap > 0.1 || mouth.visible || moved) problems.push(`${name}: moving during a pause`);
+      } else if (gap < 6 || gap > 16 || !mouth.visible || !moved) problems.push(`${name}: missing vowel or jaw motion`);
+    }
     if (name === 'twist') {
       wheel.updateWorldMatrix(true, false);
       const offset = wheel.worldToLocal(hands[0].localToWorld(new Vec3(0, -0.114, -0.026))).length();
@@ -236,6 +256,8 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   if (film && !skip) await advance(FILM_SECONDS * 1000);
   await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
   await lab.step(35);
+  if (face.geometry !== original || actor.getObjectByName('scholar mouth') || beard.array.some((v, i) => v !== rest[i]))
+    problems.push('Hollis kept his speaking pose after the film');
   await snap('card');
   if (challengeEnergyBonus() !== count / 100) problems.push('wrong energy bonus');
   closeArtifact();

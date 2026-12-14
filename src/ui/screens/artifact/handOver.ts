@@ -1,12 +1,13 @@
 // The Marshal's Medallion. The conversation ends on acceptance. The hero and the scholar resume
 // only once the reward card is put away. No other copy of the artifact is visible in the library.
+import type { Scholar } from '../../../entities/models/scholar';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { G } from '../../../state';
 import { wasPressed } from '../../../core/input';
 import { stageCamera } from '../../../core/renderer';
 import { ledgerScore } from '../../../core/ledgerScore';
 import { flashFree, release, type LightSlot } from '../../../fx/lights';
-import { hollisLines } from '../../../core/hollisVoice';
+import { hollisLines, hollisSpeech } from '../../../core/hollisVoice';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { hollisVault, scholarTalk } from '../../../world/houses/library';
 import { ease } from '../../../world/hollisVault';
@@ -26,6 +27,7 @@ const now = () => performance.now() / 1000;
 const caption = () => document.getElementById('hollis-scene')!;
 let scene: {
   time: () => number; freeze: () => void; restore: () => void; score: ReturnType<typeof ledgerScore>;
+  speech: ReturnType<Scholar['beginSpeech']>;
   card: boolean; skip: boolean; idle: boolean; shown: boolean; light: LightSlot | null;
   reduced: boolean; line: number; count: number; crest: Element | null;
 } | null = null;
@@ -75,11 +77,12 @@ export function startHandOver(): void {
     if (claimChallengeReward()) openArtifact('medallion');
     return;
   }
+  const speech = scholar.beginSpeech();
   const start = now(), time = () => stopped ?? now() - start;
   let stopped: number | undefined;
   const crest = document.querySelector('.menu-crest:not(.hidden)');
   scene = {
-    time, restore: hollisVault.begin(scholar, time), freeze: () => { stopped = time(); }, score: ledgerScore(),
+    speech, time, restore: hollisVault.begin(scholar, time), freeze: () => { stopped = time(); }, score: ledgerScore(),
     card: false, skip: false, idle: G.player.idle, shown: G.player.obj.visible,
     light: flashFree({ color: 0xffe3b8, intensity: 0.35, distance: 1.65, hold: Infinity,
       pos: hollisVault.point(-0.32, 1.51, 0.86) }),
@@ -96,6 +99,7 @@ export function startHandOver(): void {
 
 function finishFilm(): void {
   caption().classList.add('hidden');
+  scene?.speech.stop();
   scene?.score.stop();
 }
 
@@ -149,6 +153,7 @@ function frame(): void {
   const lit = lightsAt(t, scene.count);
   refreshMedallion(false, lit);
   glowMedallion(ease(t, 11.1, 1.8) + 2 * ease(t, 14.2, 1.2));
+  hollisSpeech(t, scene.speech.pose);
   scene.score.play(t, lit);
   picture(t, scene.reduced);
 }

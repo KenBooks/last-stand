@@ -18,6 +18,7 @@ import { buildHumanoid, reachArm, resetPose, type Joints } from './rig';
 import { FolkGait } from './folkGait';
 import { stripRig } from './shapes';
 import { buildNeck, hairCard, handSkin, headSteps, toGroup, HEAD_MM, HERO_HEADS, type Head } from './head';
+import { beginSpeech } from './scholarSpeech';
 import { origin } from './face';
 import { buildHand, bare, layOn, pinch, poseHand, type Board, type Hand } from './hands';
 import { turnedPage, type BookShape } from './book';
@@ -134,6 +135,7 @@ export interface Scholar {
   readonly head: Head;
   /** what he's doing (his rounds set it; sat at his table by default) */
   readonly act: ScholarAct;
+  beginSpeech(): ReturnType<typeof beginSpeech>;
   /** his pose for the frame: `hero` where the local hero is (world space) or null, `talking` while he's talked to,
    *  `said` how many lines he's said (each new one a nod, as he's looking up) */
   update(dt: number, hero: Vec3 | null, talking: boolean, said?: number): void;
@@ -1082,6 +1084,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   return {
     root: j.root,
     head,
+    beginSpeech: () => beginSpeech(head),
     act,
     table: book.table,
     book,
