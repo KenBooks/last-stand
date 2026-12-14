@@ -330,6 +330,34 @@ async function sweep(page, ms, { itemMs }) {
     + `(the ${slots.length} slots left alone)`];
 }
 
+/** First openings from one boot. Include the walk for the two places reached by the map.
+ * Check the actual open and closed states even when the kit draws the screen off the page. */
+async function openings(page, ms) {
+  const stay = ms / 10;
+  async function press(phase, key, selector) {
+    await page.evaluate(markPhase, phase);
+    await tap(page, key);
+    await page.waitForSelector(selector, { state: 'attached', timeout: 5000 });
+    await page.waitForTimeout(stay);
+  }
+  await page.evaluate(markPhase, 'away');
+  await page.waitForTimeout(stay);
+  await press('open pause', 'Escape', '#pause:not(.hidden)');
+  await press('resume', 'Escape', '#pause.hidden');
+  await press('open inventory', 'i', '#menu:not(.stowed)[data-open="inventory"]');
+  await press('close inventory', 'i', '#menu.stowed');
+  await press('open guide', 'g', '#guide:not(.hidden)');
+  await press('close guide', 'g', 'body:has(#guide.hidden) #pause.hidden');
+  for (const place of ['stash', 'heroes']) {
+    await page.evaluate(markPhase, `walk to and open ${place}`);
+    const why = await goTo(page, place);
+    if (why) throw new Error(why);
+    await page.waitForTimeout(stay);
+    if (place === 'stash') await press('close stash', 'Escape', '#menu.stowed');
+  }
+  return ['Opened pause, inventory, guide, stash and hero selection'];
+}
+
 /** how many times `heroes` opens the hero selection screen and goes back */
 const HERO_TRIPS = 3;
 
@@ -584,5 +612,5 @@ async function resolution(page, ms) {
 
 export const SCENARIOS = {
   fight, lobby, firing, firingPast, status, storm, hover, sweep, heroes, switch: switchHero, pause, choosing, hall,
-  walks, latency, resolution, drag,
+  walks, latency, openings, resolution, drag,
 };

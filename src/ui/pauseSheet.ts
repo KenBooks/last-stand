@@ -256,10 +256,10 @@ const SHEET: Sheet = [
   // (its texts kept painted: shown again it's whole from its first frame, `keepsTexts`)
   { at: '.pb-page.off', inSteps: true, hits: false, look: { opacity: 0, keepsTexts: true } },
   // Prepare just the opening tab. The other pages already build in steps while the menu is open.
-  { at: '#pause.hidden .pb-page.off', box: { display: 'none' } },
+  { at: '.pb-page.off', under: 'hidden', box: { display: 'none' } },
   // (but while the guide covers the menu, `covered`: kept, every hidden tab's texts held the label atlas with the
   // guide's pages, and the words the guide showed next found no room and weren't drawn)
-  { at: '#pause.covered .pb-page.off', look: { opacity: 0, keepsTexts: false } },
+  { at: '.pb-page.off', under: 'covered', look: { opacity: 0, keepsTexts: false } },
   // the settings in two columns (one where it's narrow), the colours across both
   { at: '.pb-opts', box: () => ({ direction: stacked() ? 'column' : 'row', wrap: true, gap: [36, 0],
     alignItems: 'start' }) },
@@ -443,6 +443,12 @@ let tree: SheetTree | null = null;
 /** The menu's markup is ready under the loading screen. Keep it closed while the kit lays it out. */
 export function preparePause(): void {
   tree?.prepareHidden();
+}
+
+/** A run replaces the village controls. Give their atlas slots back for combat labels even
+ *  if the player entered a portal before ever pressing Escape. */
+export function releaseVillagePause(): void {
+  tree?.panel.paintedUnshown(false);
 }
 
 /** `rules` laid over the pause menu's own until the call it returns takes them out (a lab canary's fault, drawn where

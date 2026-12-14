@@ -126,7 +126,10 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
   const opacity = placeholder ? (svg.parentElement?.classList.contains('locked') ? '0.08' : '0.16') : null;
   const lockColor = slotLock ? alpha(FRAME, 0.75) : null;
   // (its styles read again only as its button's classes or the page's change: a class's colour, a state)
+  // The pause title, source mark and diagrams have their own paint. A changed binding replaces the SVG.
+  // Re-reading every shape when the loading screen leaves forced a layout on the first Escape.
   const look = itemIcon ? `item-icon|${opacity ?? ''}` : slotLock ? 'slot-lock'
+    : svg.closest('.pb-title, .pb-gh, .controls-help') ? 'fixed'
     : `${svg.parentElement?.className ?? ''}|${document.body.className}`;
   let known = markups.get(svg);
   if (known?.look !== look) {

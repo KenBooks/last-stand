@@ -268,6 +268,7 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
     }
     const problems = [late ? lines[1] : '', lateShown.length ? lines[2] : '', bare.size || !waitingSeen ? lines[3] : '', slow ? lines[4] : '', linked ? lines[6] : '', left ? lines[0] : ''].filter(Boolean);
     const moments = await showEntries(lab, options.show ?? [], problems);
+    if (!notDrawn.length) await checkReopening(lab, problems);
     return { text: lines.join('\n'), problems, moments };
   } finally {
     stopWatchingAskers();
@@ -275,6 +276,25 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
     observer.disconnect();
     behind.BEHIND.most = most;
     portraits.portraitPlant.notWhileOpen = false;
+  }
+}
+
+/** Recreate an unfinished queue after timing the walk. Closing should leave no work for the
+ *  village to pick up. Reopening should restart it even though the lobby's builder is held. */
+async function checkReopening(lab: Lab, problems: string[]): Promise<void> {
+  portraits.forgetPortraits();
+  const job = 'guide portraits';
+  if (!behind.queued(job)) throw new Error('guide: no backlog to check');
+  await lab.step(1, () => ({ keys: ['g'] }));
+  await lab.step(1);
+  if (!document.getElementById('guide')?.classList.contains('hidden')) throw new Error('guide: G did not close it');
+  // The last yield of an empty generator is consumed by the next turn.
+  behind.buildOnly(job, { ms: 1, most: 1 });
+  if (behind.queued(job)) problems.push('Guide left portraits building after close');
+  await lab.step(1, () => ({ keys: ['g'] }));
+  await lab.step(2);
+  if (!behind.queued(job) || document.getElementById('guide')?.classList.contains('hidden')) {
+    problems.push('Guide did not resume missing portraits on reopening');
   }
 }
 

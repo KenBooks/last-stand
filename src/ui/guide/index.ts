@@ -9,7 +9,8 @@ import { sfx } from '../../core/audio';
 import { foePage, foes, type Foe } from './foes';
 import { heroPage, missingNotes } from './heroes';
 import { TIPS_PAGES } from './tips';
-import { holdPortraitsAFrame, hurryPortrait, hurryPortraits, portrait, portraitMade, startPortraits, type Who } from './portraits';
+import { holdPortraitsAFrame, hurryPortrait, hurryPortraits, portrait, portraitMade, startPortraits,
+  stopGuidePortraits, type Who } from './portraits';
 import { pic } from './parts';
 import { reveal, scrollToTop } from '../kit/drawn';
 import { idOpen } from '../domCache';
@@ -83,7 +84,7 @@ function fillPortraits(): void {
     // (one made already drawn now, before the page is painted: no spinner shown for it)
     const made = portraitMade(id);
     if (made) fill(made);
-    else void portrait(id).then(fill);
+    else void portrait(id, true).then(fill);
   });
 }
 
@@ -101,13 +102,12 @@ function markEntry(): void {
 function render(navToo = true): void {
   const list = entries(section);
   if (!list.some((e) => e.id === entry)) entry = list[0]?.id ?? '';
+  // Reset the old page before changing the navigation. Reading layout after rewriting it forces a reflow.
+  const page = $('#guide .gd-page');
+  page.scrollTop = 0;
   if (navToo) renderNav(list);
   else markEntry();
   const e = list.find((x) => x.id === entry);
-  const page = $('#guide .gd-page');
-  // (scrolled to its top while the page it leaves is laid out: set after the new page went in, it made the browser
-  // restyle and lay out all of it in the click, a hero's 30 to 50 ms, `lab guidewalk`)
-  page.scrollTop = 0;
   // (put in whole: changed in place, only what differs, its changes were all followed in the first frame where a new
   // page is made in steps, and the lent laptop's walk had 12 to 15 of 36 pages over a 144th of a second against 4,
   // `lab guidewalk`; guide/AGENTS.md)
@@ -156,11 +156,11 @@ export function openGuide(at?: { section: GuideSection; entry?: string }, closed
     } catch { /* nothing kept */ }
   }
   onClose = closed ?? null;
-  $('#guide').classList.remove('hidden');
   // (the pause menu under it gives its hidden tabs' texts back: ui/pauseSheet.ts)
   document.getElementById('pause')?.classList.add('covered');
   holdPortraitsAFrame();
   render();
+  $('#guide').classList.remove('hidden');
   // (its pictures queued if they aren't yet, whatever the level: ui/guide/portraits.ts; nothing is made here)
   startPortraits();
   if (import.meta.env.DEV) warnMissing();
@@ -171,6 +171,7 @@ export const guideOpen = (): boolean => idOpen('guide');
 export function closeGuide(): void {
   if (!guideOpen()) return;
   $('#guide').classList.add('hidden');
+  stopGuidePortraits();
   document.getElementById('pause')?.classList.remove('covered');
   const fn = onClose;
   onClose = null;

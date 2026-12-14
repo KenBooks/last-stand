@@ -47,6 +47,7 @@ import { noteBank } from './ui/choiceLesson';
 import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, showDecision, hideDecision, resetDecision, updateHud, updateVillageMinimap, readyMinimap, renderSpoils } from './ui/hud';
 import { minimapBesideBag } from './ui/minimapColumn';
 import { roomMapped } from './ui/roomMinimap';
+import { releaseVillagePause } from './ui/pauseSheet';
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
@@ -897,6 +898,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   G.arena.showVillage(false);
   G.arena.rollProps(seed);
   G.arena.restoreProps();
+  releaseVillagePause();
   showMenu(false);
   hideTooltip();
   showHud(true);

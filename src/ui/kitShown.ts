@@ -1,5 +1,6 @@
-// Whether a screen the kit draws is open, kept as classes on the body (`kit-modal`: a modal; `kit-screen`: a modal
-// the save slots or the hero selection screen) for the page's styles to read (`styles/_base.scss`: the ghosts let go of the pointer, the crest
+// Whether a screen the kit draws is open, kept as CSS-only flags on the body (data-kit-modal for a modal,
+// data-kit-screen for a modal, the save slots or the hero selection screen) for the page's styles to read
+// (`styles/_base.scss`: the ghosts let go of the pointer, the crest
 // hidden). Read there as `body:has(.modal.kit-mirror:not(.hidden)) :is(...) *`, every change anywhere in the page
 // had the browser restyle all of it, 3,000 elements: 6 to 14 ms of each click of the guide's pages, and of every
 // change of a screen's words (`lab guidewalk`).
@@ -12,13 +13,13 @@ const SCREEN_SHOWN = '#saves.kit-mirror:not(.hidden), #heroes:not(.hidden) > .ki
 const watched = new WeakSet<Element>();
 const observer = new MutationObserver(markShown);
 
-/** The body's classes set from what shows now. */
+/** Keep these out of the body's classes. Changing them invalidated every sheet and SVG a second time. */
 function markShown(): void {
   const body = document.body;
   const modal = !!document.querySelector('.modal.kit-mirror:not(.hidden)');
   const screen = modal || !!document.querySelector(SCREEN_SHOWN);
-  if (body.classList.contains('kit-modal') !== modal) body.classList.toggle('kit-modal', modal);
-  if (body.classList.contains('kit-screen') !== screen) body.classList.toggle('kit-screen', screen);
+  body.toggleAttribute('data-kit-modal', modal);
+  body.toggleAttribute('data-kit-screen', screen);
 }
 
 /** Every modal and screen of the page watched as it's drawn by the kit, shown and hidden from now on (their class

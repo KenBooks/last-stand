@@ -338,7 +338,8 @@ async function main() {
     console.log(`${text}\n\n(written to ${join(OUT, 'report.txt')})`);
     return;
   }
-  const asked = options.urls.length ? options.urls : [THIS_TREE + (options.scenario === 'walks' ? WALKS_QUERY : '')];
+  const walking = ['walks', 'openings'].includes(options.scenario);
+  const asked = options.urls.length ? options.urls : [THIS_TREE + (walking ? WALKS_QUERY : '')];
   const building = stepClock('the build');
   const served = await serveTrees(asked, REPO, OUT, { named: options.js });
   building.lap(`${asked.length === 1 ? 'built and served' : 'every tree built and served'}`);
