@@ -326,7 +326,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   yield* groomOdo(head);
   yield* dressHead(head, hatFelt, silk, feather, gold, stone, thread);
   yield;
-  seatEars(head, gold);
+  seatEars(head);
   yield;
 
   // --- the hands: the heroes' own, bare ---
@@ -1102,7 +1102,7 @@ const EAR = { thick: 0.011, tilt: 0.22 };
  * rolled rim round the top and back, a bowl hollowed in its face, its top leaning back and its back edge standing out
  * a little from the head.
  */
-function seatEars(head: Head, gold: Material): void {
+function seatEars(head: Head): void {
   const ears: Mesh[] = [];
   (head.group.parent ?? head.group).traverse((o) => { if ((o as Mesh).isMesh && o.name === 'ear') ears.push(o as Mesh); });
   for (const ear of ears) {
@@ -1142,12 +1142,6 @@ function seatEars(head: Head, gold: Material): void {
       geo.computeVertexNormals();
     }
     ear.geometry = geo;
-    if (s === 1) {
-      const hoop = new Mesh(shapes.torus(0.011, 0.0022, 6, 18).rotateY(0.65), gold);
-      hoop.name = 'odo earring';
-      hoop.position.set(root + 0.005, cy - hy - 0.004, cz + 0.005);
-      head.group.add(hoop);
-    }
   }
 }
 
