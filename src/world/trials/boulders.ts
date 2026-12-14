@@ -5,7 +5,7 @@
 // a few fracture planes (sharp edges among the rounded ones), grooved along its strata, and displaced by noise at three
 // scales (its lumps, its chips, its grain), its base flattened and sunk into the floor; then cracked through in dark
 // seams, streaked down its sides where water ran, mossed on what faces up and darkened at its foot. Coloured in its
-// vertices over the limestone's relief and box-mapped in metres, so every piece merges into one mesh whatever its size,
+// vertices over the rock's relief and mapped in metres, so every piece merges into one mesh whatever its size,
 // smooth-shaded (Kenneth's round 6: round 5's boulders were 80 to 180 flat facets, "like crumpled paper").
 import { floats, Geometry, Vec3 } from '../../engine/api/index.ts';
 import { valueNoise3 } from '../../core/patterns';
@@ -56,12 +56,15 @@ const CREASE = 0.48;
 
 /** Spend the vertices on the outline and the exposed shoulders. The buried base needs just a fan.
  *  Keep each column on the same bearing so the fracture faces run down the rock without zigzags. */
-function stoneShell(seed: number, rows: number): Geometry {
+function stoneShell(seed: number, rows: number, size: number): Geometry {
   const rng = mulberry(seed * 11 + 17), sides = 6 + 2 * rows;
   // Latitudes in radians. The shoulder gets a close pair to round off the lip of the split.
   const profile = rows === 1 ? [-0.63, 0.26, 0.93] : rows === 2 ? [-0.69, 0.02, 0.6, 1.03]
     : rows === 3 ? [-0.72, -0.2, 0.33, 0.72, 1.1] : [-0.76, -0.32, 0.08, 0.49, 0.75, 0.92, 1.21];
-  const points = [0, -1, 0, 0, 1, 0], index: number[] = [];
+  // Unroll the shoulder from the crown, using the original latitudes so even a sharp cut
+  // carries the same seam across adjoining facets. The return fan is buried under the foot.
+  const offset = mulberry(seed + 1787), u = offset(), v = offset();
+  const uv = [u, v, u, v], points = [0, -1, 0, 0, 1, 0], index: number[] = [];
   for (let i = 0; i < sides; i++) {
     const a = (i + 0.4 * (rng() - 0.5)) * TAU / sides;
     const lean = (rng() - 0.5) * 0.26;
@@ -70,6 +73,8 @@ function stoneShell(seed: number, rows: number): Geometry {
     for (const [j, latitude] of profile.entries()) {
       const b = latitude + lean + (rng() - 0.5) * 0.09;
       points.push(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
+      const arc = (Math.PI / 2 - b) * size * 0.36;
+      uv.push(u + arc * Math.cos(a), v + arc * Math.sin(a));
       const l = start + j, r = next + j;
       if (j) index.push(l - 1, l, r - 1, r - 1, l, r);
       if (j === profile.length - 1) index.push(l, 1, r);
@@ -77,6 +82,7 @@ function stoneShell(seed: number, rows: number): Geometry {
   }
   const g = new Geometry();
   g.setAttribute('position', floats(new Float32Array(points), 3));
+  g.setAttribute('uv', floats(new Float32Array(uv), 2));
   g.setIndex(index);
   return g;
 }
@@ -96,7 +102,7 @@ export const kindOf = (pick: number): RockKind => MIX[((pick % MIX.length) + MIX
 export function rockPiece(seed: number, size: number, turn: number, kind: RockKind, dust = 0, rows = rowsFor(size),
   fresh = 0): Geometry {
   const form = KINDS[kind], rng = mulberry(seed * 7 + 13);
-  const g = stoneShell(seed, rows);
+  const g = stoneShell(seed, rows, size);
   const stretch = form.axes.map((a) => a * (0.85 + rng() * 0.3));
   const cuts = planes(rng, form, Math.round(fresh * FRESH.cuts));
   const tilt = (rng() - 0.5) * 0.5, strataEvery = 0.22 + rng() * 0.2, s = seed * 0.71;
@@ -146,10 +152,7 @@ export function rockPiece(seed: number, size: number, turn: number, kind: RockKi
   }
   g.translate(0, -(flat - (flat - low) * 0.12) - high * SINK, 0);
   paint(g, seed, high, dust, cutFaces);
-  const out = creased(g, kind === 'river' ? 1.3 : kind === 'boulder' ? 0.79 : 0.61);
-  out.setAttribute('uv', floats(new Float32Array(out.attributes.position.count * 2), 2));
-  boxUVs(out);
-  return out;
+  return creased(g, kind === 'river' ? 1.3 : kind === 'boulder' ? 0.79 : 0.61);
 }
 
 /** `g` (indexed) unindexed, with normals smooth across the faces meeting at a point within `angle` of each other

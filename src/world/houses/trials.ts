@@ -14,7 +14,7 @@ import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { type RoomId } from '../../data/houses';
 import { STONE } from '../../data/houses/trials';
 import { CHAMBER, RIM_CRYSTALS, RIM_ORDER } from '../../data/sunkenTrials';
-import { granite, limestone, pbrMaterialMaps } from '../../core/textures';
+import { granite, limestone, pbrMaterialMaps, shale } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { particles, col } from '../../fx/particles';
 import { mulberry, rand, TAU } from '../../util';
@@ -302,15 +302,20 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   // (read as it's built: the shape is put back once the room is)
   const ceilingEye = ROOF - CEILING_UNDER;
   const wall = new Wall('village'), obstacles: Obstacle[] = [], updaters: Updater[] = [];
+  // The cut stone keeps the pale limestone face and only the shallow relief of the beds.
+  // Full-depth fractures across a stair or a carved rune look like more joints.
+  const limestoneFace = pbrMaterialMaps(limestone(11), 0.92).map;
   const M = {
-    // (its colour its vertices': the strata, the recesses, the cliffs going dark; the rock's relief its own)
-    rock: new LitMaterial({ ...pbrMaterialMaps(limestone(11), 2, 1.6), color: new Color(0xffffff).multiplyScalar(2.6),
+    rock: new LitMaterial({ ...pbrMaterialMaps(shale(), 1, 1.1), color: new Color(0xffffff).multiplyScalar(2.6),
       vertexColors: true, roughness: 0.82 }),
-    flags: new LitMaterial({ ...pbrMaterialMaps(granite(7), 0.5, 1.2), map: null, vertexColors: true, roughness: 0.88 }),
+    flags: new LitMaterial({ ...pbrMaterialMaps(shale(), 0.92, 0.67), map: limestoneFace,
+      color: new Color(0xffffff).multiplyScalar(2.12), vertexColors: true, roughness: 0.94 }),
+    dressed: new LitMaterial({ ...pbrMaterialMaps(shale(), 0.92, 0.77), map: limestoneFace,
+      color: new Color(0xffffff).multiplyScalar(1.65), vertexColors: true, roughness: 0.88 }),
     // (what stands loose of it, the Waking Stone's own: the rock's grain in its cold grey)
     loose: new LitMaterial({ ...pbrMaterialMaps(granite(7), 0.7, 1.6), color: 0x5e6874, roughness: 0.92 }),
-    // (the fallen boulders and the tunnel's steps and rockfall: shared limestone with per-vertex weathering)
-    stones: new LitMaterial({ ...pbrMaterialMaps(limestone(11), 2, 1.8), color: new Color(0xffffff).multiplyScalar(1.65),
+    // (the fallen boulders and chips: finer grain with per-vertex weathering)
+    stones: new LitMaterial({ ...pbrMaterialMaps(shale(), 0.62, 0.86), color: new Color(0xffffff).multiplyScalar(1.65),
       vertexColors: true, roughness: 0.78 }),
     iron: new LitMaterial({ color: 0x2b2826, roughness: 0.78, metalness: 0.45 }),
     // (the Trial's broken columns: the granite's relief alone, its colour a pale worn grey: in the Waking Stone's own
@@ -321,9 +326,9 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   // --- the cavern, the island and the drop ---
   const cavern = buildCavern(group, updaters, M);
   // --- the tunnel he comes in by: down from the blocked crack, round its bend, down its stairs to the chamber ---
-  const tunnel = o.tunnel ? buildTunnel(group, { rock: M.rock, stone: M.stones, iron: M.iron, panes: M.panes }) : null;
+  const tunnel = o.tunnel ? buildTunnel(group, { rock: M.rock, stone: M.dressed, iron: M.iron, panes: M.panes }) : null;
   // (its mouth framed in dressed stone, an arch on jambs into the cliff: round 15's 328, the flared rock read unmade)
-  const portal = o.tunnel ? buildPortal(group, M.stones) : null;
+  const portal = o.tunnel ? buildPortal(group, M.dressed) : null;
   const flags = new Mesh(brokenFlags(o.ruins ? shrineFloors() : []), M.flags);
   flags.receiveShadow = true;
   flags.name = 'flagstones';
@@ -545,7 +550,7 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     group.add(tunnelLamp);
   }
   // --- the Trial's ruins round the stone: broken columns, the sentinels' plinths, old arms (part 2) ---
-  if (o.ruins) buildRuins(group, { loose: M.ruin, stones: M.stones, iron: M.iron }, obstacles);
+  if (o.ruins) buildRuins(group, { loose: M.ruin, stones: M.dressed, iron: M.iron }, obstacles);
   // --- the Waking Stone, floating over its pedestal in its shaft of light ---
   // (the chamber asleep or waking, round 21: stepped and drawn before the stone's own updater reads it, so the beam
   // strikes in the frame its time comes, never the frame after; the Deep's stone is awake as built)

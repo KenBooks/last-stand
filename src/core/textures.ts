@@ -161,6 +161,7 @@ export const marble = (seed: number, cells: number): PBRCanvases => pbrCanvases(
 export const slate = (seed: number, courses: number, blocks: number): PBRCanvases => pbrCanvases('slate', seed, courses, blocks);
 /** Weathered rock, cracked, mossy and crusted with lichen, a tile a metre (boulders, standing stones). */
 export const rock = (seed: number): PBRCanvases => pbrCanvases('rock', seed);
+export const shale = (): PBRCanvases => pbrCanvases('shale');
 export const granite = (seed: number): PBRCanvases => pbrCanvases('granite', seed);
 /** Weathered limestone, pitted, streaked by the rain and cracked, a tile a metre (the crypt's carved stone). */
 export const limestone = (seed: number): PBRCanvases => pbrCanvases('limestone', seed);

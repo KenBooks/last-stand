@@ -404,7 +404,14 @@ function tower(seed: number, thick: number, long: number): Geometry {
   g.setAttribute('uv', floats(new Float32Array(points.length / 3 * 2), 2));
   g.setIndex(index);
   const flat = faceted(g);
-  boxUVs(flat);
+  // One continuous wrap per tower, even where a rib changes direction. The far cliffs
+  // need metre-wide beds. Box projection switched axis at each facet and lost them in the distance.
+  const uv = flat.attributes.uv, p = flat.attributes.position, sidePoints = rows * sides * 6;
+  for (let k = 0; k < sidePoints; k++) {
+    const i = index[k] % row;
+    uv.setXY(k, i / sides + (seed % 17) / 17, p.getY(k) / 8 + 0.085 * Math.sin(i / sides * TAU + seed));
+  }
+  for (let k = sidePoints; k < p.count; k++) uv.setXY(k, p.getX(k) / 5, p.getZ(k) / 5);
   return byFacing(hungRock(flat, seed));
 }
 
@@ -597,20 +604,22 @@ export function buildCavern(group: Node, updaters: Updater[],
   if (import.meta.env.DEV) CRYSTALS_GROWN.length = 0;
   crystalsAfresh();
   // --- the island: its floor's skin out to the rim, the rim's lip, the cliffs under it to the water ---
-  const islandUV = (u: number, p: Vec3): [number, number] => p.y > -0.4 ? [p.x / 4, p.z / 4] : [u * TAU * 14 / 4, p.y / 4];
-  const top = new Mesh(grid(AROUND, TOP_RINGS, (u, v, at) => islandPoint(u * TAU, v - 1, at), islandShade, islandUV),
-    M.rock);
+  const top = new Mesh(grid(AROUND, TOP_RINGS, (u, v, at) => islandPoint(u * TAU, v - 1, at),
+    islandShade, (_u, p) => [p.x / 4, p.z / 4]), M.rock);
   top.receiveShadow = true;
   top.name = 'island';
   group.add(top);
-  const cliffFaces = grid(CLIFF_AROUND, CLIFF_ROWS, (u, v, at) => islandPoint(u * TAU, v, at), islandShade, islandUV);
+  // Even the first cliff row needs the cylindrical wrap. Switching from floor coordinates
+  // within a quad smears one row of the texture down the lip of the island.
+  const cliffFaces = grid(CLIFF_AROUND, CLIFF_ROWS, (u, v, at) => islandPoint(u * TAU, v, at),
+    islandShade, (u, p) => [u * 12, p.y / 8]);
   const cliffs = new Mesh(byFacing(faceted(cliffFaces)), M.rock);
   cliffs.receiveShadow = true;
   cliffs.name = 'cliffs';
   group.add(cliffs);
   // --- the cavern's walls: its slices round the middle ---
   const slices: Cavern['slices'] = [], sliceRock: Geometry[] = [], at: RockPoint = { p: new Vec3(), pushed: 0 };
-  const cavernUV = (a: number) => (u: number, p: Vec3): [number, number] => [(a + u * TAU / SLICES) * 40 / 4, p.y / 4];
+  const cavernUV = (a: number) => (u: number, p: Vec3): [number, number] => [(a / TAU + u / SLICES) * 24, p.y / 9];
   const turnOf = (e: Vec3): number => Math.atan2(e.x, e.z);
   const wallShare = 0.72;
   for (let s = 0; s < SLICES; s++) {

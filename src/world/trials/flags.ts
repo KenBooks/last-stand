@@ -104,13 +104,6 @@ export function brokenFlags(keptOff: readonly KeptOff[] = []): Geometry {
     }
   }
   const pos: number[] = [], colour: number[] = [], uv: number[] = [];
-  const put = (x: number, h: number, z: number, c: number[], shade: number): void => {
-    pos.push(x, h, z);
-    // (dirt in its pores: the worn floor's own blotches over every slab)
-    const dirt = 0.85 + 0.3 * valueNoise3(x * 1.7, 0.3, z * 1.7, 4472);
-    colour.push(c[0] * shade * dirt, c[1] * shade * dirt, c[2] * shade * dirt);
-    uv.push(x * 0.5, z * 0.5 + h);
-  };
   /** one slab: its top worn down at its middle and round at its edge (a bevel), its sides down into the rock */
   const slab = (outline: Point[], rough: number, carved = false): void => {
     if (outline.length < 3) return;
@@ -124,6 +117,16 @@ export function brokenFlags(keptOff: readonly KeptOff[] = []): Geometry {
     const grey = carved ? 0.2 + rng() * 0.04 : 0.13 + rng() * rng() * 0.17;
     const warm = (rng() - 0.4) * 0.04, moss = rng() < 0.2 ? 0.015 : 0;
     const c = [grey + warm, grey + warm * 0.4 + moss, grey * 0.97];
+    // The slabs were quarried separately. Turn their grain independently without consuming
+    // the random stream that sets their outline, wear and height.
+    const grain = carved ? Math.atan2(cz - STONE.z, cx - STONE.x) : TAU * valueNoise3(cx, 0.3, cz, 4473);
+    const co = Math.cos(grain) * 0.5, si = Math.sin(grain) * 0.5;
+    const put = (x: number, h: number, z: number, c: number[], shade: number): void => {
+      pos.push(x, h, z);
+      const dirt = 0.85 + 0.3 * valueNoise3(x * 1.7, 0.3, z * 1.7, 4472);
+      colour.push(c[0] * shade * dirt, c[1] * shade * dirt, c[2] * shade * dirt);
+      uv.push(x * co + z * si, z * co - x * si + h);
+    };
     const mid = y(cx, cz) - WORN;
     for (let i = 0; i < top.length; i++) {
       const j = (i + 1) % top.length, [ax, az] = top[i], [bx, bz] = top[j], [oax, oaz] = edge[i], [obx, obz] = edge[j];

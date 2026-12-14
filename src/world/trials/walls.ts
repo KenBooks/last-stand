@@ -277,7 +277,7 @@ function column(seed: number, long: number, s: number, toward: Vec3): Geometry {
       const shelf = Math.max(0, Math.cos(y * 0.69 + x + seed)) ** 2;
       const r = girth * (0.89 + flute + lump + 0.21 * shelf);
       pos.push(x * r + 2.6 * drift, y, z * r + Math.sin(y * 0.12 + seed) * s);
-      uv.push(i * 0.5, y * 0.25);
+      uv.push(3 * i / COLUMNS.sides, y / 9 + 0.075 * Math.sin(a * 3 + seed));
     }
   }
   for (let j = 0; j < COLUMNS.rows; j++) {

@@ -128,6 +128,9 @@ function arches(way: WayPoint[]): { low: Geometry; high: Geometry; tops: WallTop
     // Keep the stonework's broad opening and blend to the lower natural vault behind it.
     const vault = ease(TUNNEL.mouth + 0.7, TUNNEL.stairs[1], w.z);
     const bend = ease(BEND.z - 1.7, BEND.z, w.z) * ease(BEND.x - 1.7, BEND.x, w.x);
+    // Follow the arch from one wall over the crown to the other. Adding height to
+    // horizontal position reversed the texture halfway over and pinched it into a streak.
+    let across = 0, lastSide = 0, lastUp = 0;
     for (let j = 0; j < ring; j++) {
       let side: number, up: number;
       if (j === 0) [side, up] = [1, foot];
@@ -171,8 +174,13 @@ function arches(way: WayPoint[]): { low: Geometry; high: Geometry; tops: WallTop
       const len = Math.hypot(side, oy) || 1;
       p.set(p.x + (ax * side / len) * pushed, p.y + (oy / len) * pushed, p.z + (az * side / len) * pushed);
       pos[i].push(p.x, p.y, p.z);
-      rockShade(p, pushed + (0.22 * seam + 0.25 * cleft) * (1 - 0.65 * inner), colour[i]);
-      uv[i].push(w.s / 4, (side + 1) * half / 4 + p.y / 4);
+      const damp = 0.38 * (1 - ease(0, 0.65, up - base));
+      rockShade(p, pushed + damp + 0.31 * seat + (0.22 * seam + 0.25 * cleft) * (1 - 0.65 * inner), colour[i]);
+      if (j > 1) across += Math.hypot((side - lastSide) * half, up - lastUp);
+      else across = up - base;
+      lastSide = side;
+      lastUp = up;
+      uv[i].push(w.s / 3.8, across / 3.8);
     }
   }
   // (a grid of the rings' points from `from` to `to` round them, indexed, then creased: smooth across the rock's
@@ -267,9 +275,9 @@ function rockFloor(way: WayPoint[]): Geometry {
     const y = tunnelFloor(x, z) - 0.015 - 0.03 * valueNoise3(x * 2, 0.3, z * 2, 451) - edge;
     pos.push(x, y, z);
     const worn = 1 - Math.min(1, Math.abs(x) / ARCH.half);
-    const k = ROCK * (0.85 + 0.25 * worn) * (0.85 + 0.3 * valueNoise3(x * 1.5, 0.7, z * 1.5, 452));
+    const k = ROCK * (1.15 + 0.38 * worn) * (0.85 + 0.3 * valueNoise3(x * 1.5, 0.7, z * 1.5, 452));
     colour.push(k * 0.9, k * 0.93, k);
-    uv.push(x / 4, z / 4);
+    uv.push(x / 1.9, z / 1.9);
   };
   for (let i = 0; i + 1 < way.length; i++) {
     const a = way[i], b = way[i + 1];
@@ -740,7 +748,8 @@ export function buildTunnel(room: Node, M: { rock: LitMaterial; stone: LitMateri
   roofNode.name = 'tunnel roof';
   room.add(roofNode);
   const { low, high, tops } = arches(way);
-  const walls = new Mesh(low, M.rock);
+  const down = steps(rng), up = upStair(rng);
+  const walls = new Mesh(mergeGeometries([low, wallFoot(way, rng)]), M.rock);
   walls.receiveShadow = true;
   walls.name = 'tunnel walls';
   group.add(walls);
@@ -749,19 +758,17 @@ export function buildTunnel(room: Node, M: { rock: LitMaterial; stone: LitMateri
   roof.receiveShadow = true;
   roof.name = 'tunnel roof';
   roofNode.add(roof);
-  const floor = new Mesh(rockFloor(way), M.rock);
+  const floor = new Mesh(rockFloor(way), M.stone);
   floor.receiveShadow = true;
   floor.name = 'tunnel floor';
   group.add(floor);
-  const down = steps(rng);
   const stairs = new Mesh(down.geometry, M.stone);
   // (the tunnel's stone casts no shadow: the two lights that cast, the shaft's and the stone's, never reach into it,
   // and cast, its steps and the rockfall that once ended it were half of the chamber's casters' triangles, round 7)
   stairs.receiveShadow = true;
   stairs.name = 'tunnel steps';
   group.add(stairs);
-  const up = upStair(rng);
-  const old = new Mesh(mergeGeometries([up.geometry, wallFoot(way, rng)]), M.stone);
+  const old = new Mesh(up.geometry, M.stone);
   // (on the group, which keeps what's laid as its meshes merge within it: `lab masonry` reads it)
   group.userData.masonry = [...up.walls, ...down.walls];
   old.receiveShadow = true;
