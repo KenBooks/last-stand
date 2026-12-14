@@ -9,18 +9,70 @@ import { challengeEnergyBonus } from '../../../src/game/challengeReward';
 import { villageObject } from '../../../src/game/village';
 import { talkAnswerable } from '../../../src/ui/screens/talk/talk';
 import { artifactOpen, closeArtifact } from '../../../src/ui/screens/artifact/artifact';
-import { handOverOn } from '../../../src/ui/screens/artifact/handOver';
+import { FILM_SECONDS, handOverOn, lightsAt } from '../../../src/ui/screens/artifact/handOver';
 import { hollisHandInTalkMark } from '../../../src/ui/houseMarks';
 import { heldMedallionAt } from '../../../src/world/trophies/medallion';
-import { Vec3 } from './sceneApi.ts';
+import { shownBox, wordsCut } from '../../../src/ui/kit/press';
+import { Vec3, type Mesh } from './sceneApi.ts';
 import { stand, useByE } from './houses';
+import { ledgerScore } from '../../../src/core/ledgerScore';
+import { playInto } from '../../../src/core/audio';
+import { wavBytes } from './soundMeasure';
+import { base64Of } from './sound';
+import { drawnCanvas } from './pixels';
+import { frameRect, render } from '../../../src/core/renderer';
 
-export async function medallionGift(lab: Lab, count: number, canary: boolean): Promise<Report> {
+/** The subtitles and controls are drawn by the engine. Copy it directly, without asking the browser
+ *  to composite and send the whole window through DevTools for every frame. */
+function camera(lab: Lab) {
+  const canvas = document.createElement('canvas');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const context = canvas.getContext('2d', { alpha: false })!;
+  return () => {
+    const drawing = lab.drawing;
+    lab.drawing = true;
+    try {
+      render();
+      const { left, top, width, height } = frameRect();
+      context.drawImage(drawnCanvas(), left, top, width, height, 0, 0, innerWidth, innerHeight);
+      return canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+    } finally {
+      lab.drawing = drawing;
+    }
+  };
+}
+
+/** Render the same score and latch cues on the film's clock, independent of capture speed. */
+async function soundtrack(count: number): Promise<string> {
+  const rate = 44100;
+  const offline = new OfflineAudioContext(2, rate * (FILM_SECONDS + 1), rate);
+  const restore = playInto(offline);
+  try {
+    const score = ledgerScore(offline);
+    for (let frame = 1; frame <= FILM_SECONDS * 20; frame++) {
+      const t = frame / 20;
+      void offline.suspend(t).then(() => {
+        if (t === FILM_SECONDS) score.stop();
+        else score.play(t, lightsAt(t, count));
+        return offline.resume();
+      });
+    }
+    const audio = await offline.startRendering();
+    return base64Of(wavBytes([audio.getChannelData(0), audio.getChannelData(1)], rate));
+  } finally {
+    restore();
+  }
+}
+
+/** Walk through the real claim, from the hidden vault to the final energy bonus. */
+export async function medallionGift(lab: Lab, count: number, canary: boolean,
+  film = false, skip = false): Promise<Report & { score?: string; frames?: string[] }> {
   if (!Number.isInteger(count) || count < 1 || count > CHALLENGE_IDS.length) throw new Error('Choose a valid number of clears');
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
   for (const id of CHALLENGE_IDS.slice(0, count)) recordTrial(id, 'crypt', 100, true, TRIAL.gauntlet.waves, 20);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  await lab.reduceMotion(false);
+  await lab.reduceMotion(skip);
   enterRoom('library');
   await lab.until(() => G.arena.room === 'library', 300, 'library never opened');
   const room = G.arena.rooms.library, rounds = room.rounds?.();
@@ -33,30 +85,75 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean): P
   if (!take) throw new Error('No medallion reply');
   await lab.step(40);
   const gift = room.group.getObjectByName('library medallion')!;
-  if (!gift?.visible) problems.push('Hollis has empty hands');
+  const vault = room.group.getObjectByName('Hollis vault')!;
+  const door = vault.getObjectByName('vault door')!;
+  if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
   const snap = async (name: string) => moments.push(await lab.screen(`gift-${count}-${name}`));
   await snap('offer');
   const wasShown = G.player.obj.visible, wasIdle = G.player.idle;
   take.click();
   const start = performance.now();
-  for (const [name, time] of [['palms', 720], ['rise', 1800], ['close', 2850]] as const) {
-    await lab.until(() => performance.now() - start >= time, 400, 'handover stalled');
+  const shots = [
+    ['keeper', 1500], ['ledger', 2500], ['lock', 4500], ['vault', 7100],
+    ['reach', 8900], ['palms', 10900], ['rise', 12300], ['dark', 13700],
+    ['spark', 14200], ['close', 17900], ['blessing', 20800], ['give', 24700],
+  ] as const;
+  const overlay = document.getElementById('hollis-scene')!;
+  const words = overlay.querySelector('[aria-live]')!;
+  const stones = (gift.getObjectByName('medallion lights') as Mesh).geometry;
+  const frames: string[] = [];
+  const shoot = film ? camera(lab) : null;
+  const advance = async (until: number) => {
+    if (!shoot) {
+      await lab.until(() => performance.now() - start >= until, 400, 'handover stalled');
+      return;
+    }
+    while (frames.length * 50 < until) {
+      await lab.step(frames.length ? 3 : 1);
+      frames.push(shoot());
+      if (frames.length % 40 === 0) await window.__labProgress?.(`Hollis film ${frames.length} frames`);
+    }
+  };
+  let seated = 0;
+  for (const [name, time] of shots) {
+    await advance(time);
     if (canary && name === 'close') gift.position.x += 2;
     const at = heldMedallionAt(new Vec3())!.project(G.camera);
-    lines.push(`${name}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)}`);
+    const lit = stones.drawRange.count * CHALLENGE_IDS.length / stones.attributes.position.count;
+    const line = shownBox(words);
+    lines.push(`${name}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)} / ${lit} lit`);
+    if (wordsCut(words) || !line.width || line.bottom > innerHeight || line.left < 0 || line.right > innerWidth)
+      problems.push(`${name}: missing or clipped subtitle`);
     if (G.player.obj.visible || hollisHandInTalkMark()?.label.shown) problems.push(`${name}: hero or prompt in shot`);
-    if (name === 'close' && Math.hypot(at.x, at.y) > 0.1) problems.push('close: medallion off centre');
-    if (!handOverOn() || !gift.visible || artifactOpen() || Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9)
-      problems.push(`${name}: gift missing or out of frame`);
-    await snap(name);
+    if (!handOverOn() || !vault.visible || !gift.visible || artifactOpen() || challengeEnergyBonus() !== 0)
+      problems.push(`${name}: scene missing or reward taken early`);
+    if (time >= 7100 && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
+      problems.push(`${name}: gift out of frame`);
+    if (name === 'lock' && door.rotation.x !== 0) problems.push('door already open');
+    if (name === 'vault') {
+      seated = gift.position.y;
+      if (door.rotation.x < 2) problems.push('vault never opened');
+    }
+    if (name === 'palms' && gift.position.y < seated + 0.14) problems.push('gift never lifted');
+    if (name === 'close' && Math.hypot(at.x, at.y) > 0.26) problems.push('close: medallion off centre');
+    if (lit !== (time < 14000 ? 0 : name === 'spark' ? 1 : count)) problems.push(`${name}: wrong lights`);
+    if (!film) await snap(name);
+    if (skip && name === 'vault') {
+      const button = shownBox(overlay.querySelector('button')!);
+      await lab.tap({ x: button.x + button.width / 2, y: button.y + button.height / 2 });
+      break;
+    }
   }
-  await lab.until(artifactOpen, 240, 'no medallion card');
+  if (film && !skip) await advance(FILM_SECONDS * 1000);
+  await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
   await lab.step(35);
   await snap('card');
   if (challengeEnergyBonus() !== count / 100) problems.push('wrong energy bonus');
   closeArtifact();
   await lab.step(4);
+  if (vault.visible || gift.visible || !overlay.classList.contains('hidden')) problems.push('scene left behind');
   if (handOverOn() || G.player.obj.visible !== wasShown || G.player.idle !== wasIdle) problems.push('hero not restored');
   await lab.reduceMotion(reduced);
-  return { text: lines.join('\n'), problems, moments };
+  const score = film && !skip ? await soundtrack(count) : undefined;
+  return { text: lines.join('\n'), problems, moments, score, frames };
 }

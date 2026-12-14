@@ -16,3 +16,31 @@ body.touch .af-ok { min-height: calc(44px / var(--ui, 1)); }
   .af-box { gap: 4px; padding-top: 12px; padding-bottom: 12px; }
   .af-art { width: 160px; height: 96px; }
 }
+
+// Keep the centre clear for the vault and the stones, including on short landscape phones.
+#hollis-scene {
+  position: fixed; inset: 0; z-index: 60; pointer-events: auto; color: #fff2d1;
+  background: linear-gradient(#090605d9, transparent 17%, transparent 64%, #080507de 91%, #090605);
+  text-align: center; text-shadow: 0 1px 4px black, 0 1px 8px black;
+  button {
+    position: absolute; top: calc(env(safe-area-inset-top, 0px) + 1.6vh);
+    right: calc(env(safe-area-inset-right, 0px) + 2vw);
+    min-height: max(44px, 4.8vh); padding: 0 max(14px, 1.3vw); border: 1px solid #c49b605e;
+    border-radius: 4px; background: #120c09b0; color: #f8dcac; font: 600 max(14px, 1.75vmin) $font-body;
+    &:hover, &:focus-visible { border-color: #ebc888; color: white; }
+  }
+  .hs-caption {
+    position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 4vh);
+    left: 6%; right: 6%; margin: auto; max-width: 43em;
+    font: 500 max(15px, 2.7vmin)/1.25 $font-body; text-wrap: balance;
+    strong {
+      display: block; margin-bottom: 0.45em; color: #ffd28a;
+      font: 700 max(11px, 1.65vmin)/1.2 $font-display; letter-spacing: .16em; text-transform: uppercase;
+      &::before, &::after { content: '—'; margin: 0 0.8em; color: #bc8f54; }
+    }
+  }
+  @media (max-height: 440px) {
+    .hs-caption { bottom: calc(env(safe-area-inset-bottom, 0px) + 2vh); }
+    .hs-caption strong { margin-bottom: 2px; }
+  }
+}

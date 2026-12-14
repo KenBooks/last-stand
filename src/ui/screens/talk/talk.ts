@@ -149,10 +149,9 @@ function go(to: string): void {
   const n = speaker.nodes[to];
   if (!n) { closeTalk(); return; }
   node = to;
-  // (Hollis holds the circlet out while he gives it, or else the medallion: world/scholarRounds.ts)
+  // The medallion stays in the vault until the hero accepts.
   const circlet = context.questFound && !context.questDone;
-  scholarTalk.offer = speaker.id === 'scholar' && (circlet || context.challengeReady);
-  scholarTalk.gives = circlet ? 'circlet' : 'medallion';
+  scholarTalk.offer = speaker.id === 'scholar' && circlet;
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own

@@ -359,6 +359,7 @@ export function buildMedallion(): Node {
   g.name = 'medallion';
   for (const { mat, geo } of medallionParts()) {
     const m = new Mesh(geo, mat);
+    if (geo === stones) m.name = 'medallion lights';
     m.castShadow = true;
     m.userData.noBake = true;
     m.userData.noMerge = true;

@@ -1,4 +1,6 @@
 // `npm run lab -- training`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 import { asReturn } from '../asReturn.mjs';
@@ -21,10 +23,11 @@ export default {
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
     back: { kind: 'switch', help: 'check both War Table fades, the battle countdown and reduced motion' },
-    film: { kind: 'switch', help: 'film Invisible Threat as the ranger or --back, --glass, --map or --mist at 20 fps' },
+    film: { kind: 'switch', help: 'film Invisible Threat or --back, --gift, --glass, --map or --mist at 20 fps' },
     mist: { kind: 'switch', help: 'run, turn and stop in Limited Vision and check the changing sight rays' },
     glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
     gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
+    skip: { kind: 'switch', help: 'with --gift, tap Skip with reduced motion during the vault shot' },
     map: { kind: 'switch', help: 'inspect the War Table and return, or with --coop check who puts gear away' },
     table: { kind: 'switch', help: 'walk up to both ends of the War Table and check the reward signs at the library' },
     preview: { kind: 'switch', help: 'reload the PR preview at the table and check the Homestead spawn in all three views' },
@@ -40,7 +43,9 @@ export default {
     if (options.back) return side.command('training', { back: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.map) return side.command('training', { map: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
-    if (options.gift !== undefined) return side.command('training', { gift: options.gift, canary: Boolean(options.canary) });
+    if (options.gift !== undefined) return side.command('training', {
+      gift: options.gift, canary: !!options.canary, film: !!options.film, skip: !!options.skip,
+    });
     if (options.table) return side.command('training', { table: true, canary: Boolean(options.canary) });
     if (options.film) {
       return side.command('training', { film: true, canary: false }, { ms: 85000, at: 'Invisible Threat film' });
@@ -56,7 +61,16 @@ export default {
     if (options.coop || options.visits) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
     const film = options.film && !options.back && !options.glass && !options.map && !options.mist
       && !options.table && options.gift === undefined;
-    return textWithPictureFiles(results, session.outFor(film ? 'training/invisible' : 'training/frames'));
+    const dir = session.outFor(film ? 'training/invisible' : 'training/frames');
+    const text = textWithPictureFiles(results, dir);
+    for (const [side, result] of results) {
+      for (const [i, jpeg] of (result?.frames ?? []).entries()) {
+        const name = `${side.filePrefix}film-${String(i).padStart(3, '0')}.jpg`;
+        writeFileSync(join(dir, name), Buffer.from(jpeg, 'base64'));
+      }
+      if (result?.score) writeFileSync(join(dir, `${side.filePrefix}score.wav`), Buffer.from(result.score, 'base64'));
+    }
+    return text;
   },
   textOf: asText,
   problemsOf: problemsIn,

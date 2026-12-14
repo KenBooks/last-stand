@@ -105,6 +105,8 @@ export interface HandAim { at: Vec3; palm: Vec3; fingers: Vec3 }
  */
 export interface ScholarAct {
   sit: number;
+  /** Let the elbows hang under the shoulders while presenting a gift over the desk. */
+  presenting?: boolean;
   walk: number;
   look: Vec3 | null;
   handL: HandAim | null;
@@ -991,8 +993,9 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     poleL.normalize().lerp(tmp.set(1.2, -0.6, 0.5).normalize(), gesture * 0.4);
     poleR.normalize().lerp(tmp.set(-1.3, -0.4, 0.3).normalize(), reach * 0.5);
     // (out and back, as a hand down at the seat's side has it)
-    poleL.lerp(tmp.set(1, -0.2, -0.8).normalize(), sitHoldL);
-    poleR.lerp(tmp.set(-1, -0.2, -0.8).normalize(), sitHoldR);
+    const drop = act.presenting ? -1.6 : -0.2;
+    poleL.lerp(tmp.set(1, drop, -0.8).normalize(), sitHoldL);
+    poleR.lerp(tmp.set(-1, drop, -0.8).normalize(), sitHoldR);
     reachArm(j.shoulderL, j.elbowL, P.upperL, P.foreL, chestLocal(tL.clone()), poleL, 1, 0.08);
     reachArm(j.shoulderR, j.elbowR, P.upperL, P.foreL, chestLocal(tR.clone()), poleR, 1, 0.08);
     j.root.updateMatrixWorld(true);

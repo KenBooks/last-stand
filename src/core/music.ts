@@ -69,6 +69,10 @@ function undecodable(): void {
   tracks.clear();
 }
 
+/** A short score on the music bus can take the foreground without unloading the village track. */
+let scoring = false;
+export function foregroundScore(on: boolean): void { scoring = on; }
+
 /** The music made to follow `wanted`, called every frame. */
 export function updateMusic(dt: number, wanted: MusicWanted): void {
   const ctx = audioContext();
@@ -89,7 +93,7 @@ export function updateMusic(dt: number, wanted: MusicWanted): void {
   if (crossing && incoming && !incoming.decoded && !incoming.playing) return;
   for (const id of IDS) {
     const track = trackOf(id);
-    track.step(ctx, dt, id === wanted.track, wanted.fade, crossing ? SHOP.crossfade : 0);
+    track.step(ctx, dt, !scoring && id === wanted.track, wanted.fade, crossing ? SHOP.crossfade : 0);
     if (id !== wanted.track && !wanted.ready.includes(id)) track.release(ctx);
   }
 }

@@ -2,6 +2,7 @@
 // circlet in the modals' frame, gold for a reward, its picture (the page's inline SVG, drawn), its name, what it does,
 // where it's kept and the hunt complete, and its button (a finger's height on touch). The page's `#artifact` is
 // `artifact.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale.
+import { safeInsets } from '../../kit/safeArea';
 import { SHORT, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { drawModal, finger } from '../../modalSheet';
@@ -28,7 +29,40 @@ const CARD: Sheet = [
     minHeight: TOUCH() ? finger(44) : undefined }) },
 ];
 
+// The shade leaves the middle of the shot clear. Both controls respect the phone's safe area.
+const size = (portion: number, least: number) => finger(Math.max(least, Math.min(innerWidth, innerHeight) * portion));
+const FILM: Sheet = [
+  { at: '#hollis-scene', box: () => ({
+    width: finger(innerWidth), height: finger(innerHeight), justify: 'end',
+    padding: [0, 0, finger(safeInsets().bottom + innerHeight * (SHORT() ? 0.02 : 0.04)), 0],
+  }), look: { fill: 'rgba(0,0,0,0)' }, paint: () => ({
+    key: 'ledger shade', size: [8, 64], paint: (c) => {
+      const fade = c.createLinearGradient(0, 0, 0, 64);
+      fade.addColorStop(0, '#090605d9');
+      fade.addColorStop(0.17, 'transparent');
+      fade.addColorStop(0.64, 'transparent');
+      fade.addColorStop(0.91, '#080507de');
+      fade.addColorStop(1, '#090605');
+      c.fillStyle = fade;
+      c.fillRect(0, 0, 8, 64);
+    },
+  }) },
+  { at: '#hollis-scene .btn', box: () => ({ position: 'absolute',
+    inset: [finger(safeInsets().top + innerHeight * 0.016), finger(safeInsets().right + innerWidth * 0.02), 'auto', 'auto'],
+    height: finger(Math.max(44, innerHeight * 0.048)), padding: [0, size(0.022, 14)], border: 1 }),
+    look: { fill: '#120c09b0', border: '#c49b6080', radius: 4 },
+    text: () => ({ size: size(0.018, 14), weight: 600, color: '#f8dcac' }) },
+  { at: '.hs-caption', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 2 : 6,
+    width: finger(Math.min(innerWidth * 0.88, innerWidth - safeInsets().left - safeInsets().right)),
+    maxWidth: 43 * size(0.027, 15) }), text: { align: 'center' } },
+  { at: '.hs-caption strong', text: () => ({ face: 'display', size: size(0.0165, 11), weight: 700,
+    line: 1.2, upper: true, color: '#ffd28a', spacing: 1.8, align: 'center' }) },
+  { at: '.hs-caption div', text: () => ({ size: size(0.027, 15), line: 1.25, weight: 500,
+    color: '#fff2d1', align: 'center' }) },
+];
+
 /** The artifact's card drawn by the engine from now on, the page's own out of sight. */
 export function drawArtifact(): void {
   drawModal('artifact', CARD);
+  drawModal('hollis-scene', FILM);
 }
