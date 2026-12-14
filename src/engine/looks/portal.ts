@@ -58,12 +58,13 @@ fn portal_membrane(uv: vec2f, time: f32, power: f32, arch: f32, a: vec3f, b: vec
   let e = min(uv, 1.0 - uv);
   let rim = (exp(-abs(sd) * 30.0) * crackle + exp(-abs(sd) * 8.0) * 0.25) * smoothstep(0.0, 0.06, min(e.x, e.y));
   c = c * inside + mix(b, core, 0.55) * rim;
-  return vec4f(c * power * 2.3, clamp(inside * 0.94 + rim, 0.0, 1.0));
+  return vec4f(c * power * 2.3, clamp(inside + rim, 0.0, 1.0));
 }
 
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   (*s).base = portal_membrane(in.uv, g.cam_pos.w, m.c[0].y, m.c[0].z, m.c[1].rgb, m.c[2].rgb, m.c[3].rgb);
-  return true;
+  // Keep the clear corners of the plane out of the depth buffer.
+  return (*s).base.a > 0.02;
 }
 `,
 });
