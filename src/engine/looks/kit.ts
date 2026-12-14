@@ -143,20 +143,23 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   var dn = 0.0;
   if (max(dissolve, char) > 0.0) { dn = kit_noise3(at * 7.0) * 0.65 + kit_noise3(at * 19.0) * 0.35; }
   if (dissolve > 0.0 && dn < dissolve) { return false; }
-  // Invisible Threat. The foe lifts its cloak during combat. Otherwise leave only sparse glints
-  // on grazing faces and a faint travelling wave, even if the foe is frozen.
+  // Invisible Threat. Reveal the actual skin one pixel at a time, using the same grain on every
+  // layer and frame. Only the still-cloaked pixels can show the faint travelling glints.
   if (in.own1.w < 0.0) {
-    let eye = normalize(g.cam_pos.xyz - in.world);
-    let rim = 1.0 - clamp(abs(dot(eye, (*s).normal)), 0.0, 1.0);
-    let ripple = kit_noise3(in.world * 3.4 + vec3f(0.0, -g.cam_pos.w * 0.72, 0.0));
-    let wave = sin(in.world.y * 24.0 + ripple * 10.0 - g.cam_pos.w * 2.6);
-    let glint = rim * rim * (0.45 + ripple) + 0.32 * smoothstep(0.7, 1.0, wave);
+    let shown = 1.0 + in.own1.w;
     let grain = fract(52.982 * fract(dot(floor(in.clip.xy), vec2f(0.06711056, 0.00583715))));
-    if (grain > 0.004 + glint * 0.08) { return false; }
-    (*s).base = vec4f(0.05, 0.09, 0.11, 1.0);
-    (*s).emissive = vec3f(0.37, 0.63, 0.74) * (0.05 + glint * 0.30);
-    (*s).specular = 0.0;
-    return true;
+    if (grain >= shown) {
+      let eye = normalize(g.cam_pos.xyz - in.world);
+      let rim = 1.0 - clamp(abs(dot(eye, (*s).normal)), 0.0, 1.0);
+      let ripple = kit_noise3(in.world * 3.4 + vec3f(0.0, -g.cam_pos.w * 0.72, 0.0));
+      let wave = sin(in.world.y * 24.0 + ripple * 10.0 - g.cam_pos.w * 2.6);
+      let glint = rim * rim * (0.45 + ripple) + 0.32 * smoothstep(0.7, 1.0, wave);
+      if (grain > 0.004 + glint * 0.08) { return false; }
+      (*s).base = vec4f(0.05, 0.09, 0.11, 1.0);
+      (*s).emissive = vec3f(0.37, 0.63, 0.74) * (0.05 + glint * 0.30);
+      (*s).specular = 0.0;
+      return true;
+    }
   }
   // (a painted face's hair in another colour: read t_orm only for painted faces, skipping a fetch on 99% of kit pixels)
   if (m.c[5].w > 0.5) {

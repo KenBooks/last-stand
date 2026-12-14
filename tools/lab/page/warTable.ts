@@ -103,7 +103,9 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
     }
     if (id === 'unseen') {
       const revealed = () => !near.concealed && near.model.kit.u.uShine.value >= 0 && far.concealed;
-      const cloaked = () => near.concealed && near.model.kit.u.uShine.value < 0;
+      const coverage = () => 1 + near.model.kit.u.uShine.value;
+      const cloaked = () => near.concealed && coverage() === 0;
+      const fading = () => coverage() > 0 && coverage() < 1 && Math.abs(near.bar!.alpha - coverage()) < 1e-6;
       const strike = () => hurtPlayer(lab.player, 1, 'physical', near.pos, { foe: near, attack: 'strike' });
       lab.player.blockCd = 1; // keep a random shield block out of both strikes
       lab.player.guardUntil = G.time + 0.1;
@@ -111,12 +113,16 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
       await lab.step(10);
       check(cloaked(), 'a prevented strike broke the cloak');
       check(strike() > 0, 'the foe never hurt the hero');
-      await lab.step(36);
+      await lab.step(7);
+      check(fading(), 'the attacker or its bar popped into view');
+      await lab.step(29);
       check(revealed(), 'dealing damage did not reveal the attacker alone');
       check(strike() > 0, 'the second strike never landed');
       await lab.step(36);
       check(revealed(), 'repeated damage to the hero did not renew the reveal');
-      await lab.step(30);
+      await lab.step(38);
+      check(fading(), 'the attacker or its bar vanished in one frame');
+      await lab.step(18);
       check(cloaked(), 'the foe stayed visible after attacking');
       check(near.takeDamage(1) > 0, 'the foe never took damage');
       await lab.step(36);
@@ -124,10 +130,19 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
       check(near.takeDamage(1) > 0, 'the foe never took a second hit');
       await lab.step(36);
       check(revealed(), 'repeated hits did not renew the reveal');
-      moments.push(await lab.screen('war-unseen-damage'));
-      await lab.step(30);
+      moments.push(await lab.screenNow('war-unseen-damage'));
+      await lab.step(38);
+      const partial = coverage();
+      check(fading(), 'the damaged foe never faded out');
+      near.takeDamage(1);
+      await lab.step(1);
+      check(coverage() > partial && coverage() - partial < 0.12, 'a mid-fade hit jumped or failed to reverse');
+      await lab.step(94);
       check(cloaked(), 'the foe stayed visible after taking damage');
       near.takeDamage(near.life);
+      await lab.step(7);
+      check(!near.alive && coverage() > 0 && coverage() < 1, 'the killing blow skipped the fade');
+      await lab.step(10);
       check(!near.alive && near.model.kit.u.uShine.value >= 0, 'a killing blow left the body cloaked');
     }
     await lab.useView('top');
@@ -146,7 +161,7 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
     witch.cd = 0;
     await lab.until(() => witch.action?.name === 'attack', 120, 'witch never started aiming');
     witch.cd = 100;
-    await lab.step(12);
+    await lab.step(16);
     check(visible() && far.concealed, `${id} revealed the wrong foes while aiming`);
     moments.push(await lab.screen(`war-${id}-shot`));
     await lab.until(() => !!witch.action?.events[0]?.done, 60, 'witch never fired');
@@ -154,7 +169,12 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
     await lab.until(() => G.time - shot >= 0.92, 90, 'shot clock stopped');
     check(visible() && far.concealed, `${id} hid the shooter too soon`);
     await lab.until(() => G.time - shot >= 1.05, 20, 'shot clock stopped');
-    check(hidden(), `${id} kept the shooter beyond one second`);
+    if (id === 'unseen') {
+      const shine = witch.model.kit.u.uShine.value;
+      check(shine > -1 && shine < 0, 'the shooter never began fading after one second');
+      await lab.step(30);
+    }
+    check(hidden(), `${id} kept the shooter after the reveal`);
     if (id === 'sight') {
       const x = lab.player.pos.x;
       lab.player.place(new Vec3(x + 1, 0, 0), Math.PI);

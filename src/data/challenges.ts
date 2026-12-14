@@ -49,6 +49,8 @@ export interface ChallengeDef {
 const ARMOUR = { block: 80, cap: 0.6 };
 const SIGHT = 6;
 export const REVEAL_SECONDS = 1;
+/** Seconds for Invisible Threat to fade into view, then back to a shimmer after the reveal ends. */
+export const CLOAK_FADE = { appear: 0.24, vanish: 0.48 };
 
 export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   weak: {
