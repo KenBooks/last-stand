@@ -1511,7 +1511,9 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   `--canary` rolls the ranger's Health from gear as the mage's.
 - `memory`: whether the page's memory grows wave after wave: in full in [`commands/memory.md`](commands/memory.md).
 - `music`: each biome's music played through as the player hears it (`page/music.ts`, `--biomes forest,crypt` in
-  turn). Each round goes through the biome's lobby, a run's countdown, the first wave's fight and its win, the next
+  turn). For a real-time clip instead, `npm run lab -- music --shop-clip --screen 960x540@1` walks into and out
+  of Odo's Wares by day. `out/music/odo-walk.webm` carries the game canvas and music bus together, without effects.
+  Each normal round goes through the biome's lobby, Odo's shop, a run's countdown, the first fight and its win, the next
   wave's countdown and fight, the tab hidden and shown again mid-fight, and the bank back to the lobby. Every frame
   is judged by what the game sends to WebAudio (each buffer source it starts, `page/musicTap.ts`) and by what each
   track's output carries (an analyser on it), not by the music's own bookkeeping (`page/musicJudge.ts`). These are

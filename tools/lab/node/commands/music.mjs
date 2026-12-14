@@ -1,4 +1,6 @@
 // `npm run lab -- music`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { asText, problemsIn } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
@@ -15,6 +17,10 @@ export default {
     + 'within the countdown, a silent track kept decoded and one unheard where it\'s wanted (or heard where it '
     + 'isn\'t) are problems',
   options: {
+    'shop-clip': {
+      kind: 'switch',
+      help: "record the walk into and out of Odo's Wares with the game's music in out/music/odo-walk.webm",
+    },
     biomes: {
       kind: 'list',
       usage: 'a,b',
@@ -31,7 +37,20 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
+    if (options['shop-clip']) {
+      return side.command('shopClip', {}, { ms: 45000, at: 'walking through the shop' });
+    }
     return side.command('music', { biomes: options.biomes, canary: Boolean(options.canary) });
+  },
+  finish(results, options, session) {
+    if (options['shop-clip']) {
+      const dir = session.outFor('music');
+      mkdirSync(dir, { recursive: true });
+      for (const [turn, result] of results) {
+        if (result.clip) writeFileSync(join(dir, turn.filePrefix + 'odo-walk.webm'), Buffer.from(result.clip, 'base64'));
+      }
+    }
+    return results.map(([turn, result]) => turn.name + '\n' + asText(result)).join('\n\n');
   },
   textOf: asText,
   problemsOf: problemsIn,
