@@ -3,7 +3,7 @@ import { closeDecorState, DECOR_LOOK, openDecorLook, SCREEN_CANARY, screenShown 
 import { caught, type Steps } from '../uiKit';
 
 const STATE: Steps = {
-  order: 254,
+  order: 255,
   open: openDecorLook,
   close: closeDecorState,
   check: (canary, lab) => screenShown('decorLook', DECOR_LOOK, canary, lab),

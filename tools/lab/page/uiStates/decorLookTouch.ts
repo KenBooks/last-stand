@@ -4,7 +4,7 @@ import { caught, type Steps } from '../uiKit';
 import { touchMode } from '../uiTouch';
 
 const STATE: Steps = {
-  order: 255,
+  order: 256,
   async open(lab) {
     await openDecorLook(lab);
     await touchMode(lab);
