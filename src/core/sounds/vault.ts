@@ -1,5 +1,4 @@
-// The ledger is only a handspan across. Keep its catches close and dry, with the high glass
-// notes reserved for the medallion itself.
+// The ledger is only a handspan across. Keep its catches close and dry.
 import { blowAt, crack, glide, guard, iron, thump, voice } from '../audio';
 import { VAULT } from '../../data/vault';
 

@@ -88,7 +88,7 @@ async function soundtrack(count: number) {
       });
     }
     const audio = await offline.startRendering();
-    if (score.chimes !== count) throw new Error(`expected ${count} stone chimes, heard ${score.chimes}`);
+    if (score.lightCues !== count) throw new Error(`expected ${count} stone cues, heard ${score.lightCues}`);
     // Sustained strings before the first click distinguish the song from the effects alone.
     const intro = audio.getChannelData(2).subarray(rate * 2, rate * 3);
     if (!intro.some(sample => Math.abs(sample) > 0.005)) throw new Error('missing medallion music');

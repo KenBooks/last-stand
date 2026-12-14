@@ -1,31 +1,13 @@
 // The Golden Medallion runs once on the picture's clock. The vault and the earned lights are
-// separate effects, so even a single victory gets exactly its own chime.
-import { audioContext, effectsBus, guard, musicOutput, voice } from './audio';
+// separate effects, so even a single victory gets its own shimmer.
+import { audioContext, effectsBus, musicOutput } from './audio';
 import { foregroundScore } from './music';
 import { filmTrack } from './filmTrack';
 import { hollisLines } from './hollisVoice';
 import recording from '../audio/music/hollis-voice.mp3?url';
 import whole from '../audio/music/golden-medallion.mp3?url';
 import { vaultSounds } from './sounds/vault';
-
-const chime = guard((index: number) => {
-  const v = voice(0, 0);
-  const midi = [74, 77, 81, 84, 86][index % 5];
-  // Keep a little glass in the sound, with a rounded attack and less edge as the notes climb.
-  const level = 0.064 - 0.004 * (index % 5);
-  for (const [partial, share] of [[1, 1], [2.01, 0.16], [3.98, 0.045]]) {
-    const gain = v.c.createGain();
-    gain.connect(v.out);
-    gain.gain.setValueAtTime(0, v.t);
-    gain.gain.linearRampToValueAtTime(level * share * 0.18, v.t + 0.018);
-    gain.gain.linearRampToValueAtTime(level * share, v.t + 0.063);
-    gain.gain.exponentialRampToValueAtTime(0.00005, v.t + 1.9);
-    v.osc('sine', 440 * 2 ** ((midi - 69) / 12) * partial, gain);
-  }
-  v.start();
-  v.stopAt(v.t + 1.9);
-  return v;
-}, 'cue');
+import { medallionSounds } from './sounds/medallion';
 
 // Trim just the score by 3 dB, including when a streamed chunk joins mid-phrase.
 const song = filmTrack('golden-medallion', whole, [{ cut: 0, delay: 0, level: 10 ** (-3 / 20) }]);
@@ -65,21 +47,24 @@ export function ledgerScore(offline?: OfflineAudioContext, music = offline?.dest
   }
   const vault = vaultSounds();
   let lit = 0;
-  const bells: ReturnType<typeof chime>[] = [];
+  const lights: (() => void)[] = [];
   return {
     ready,
-    get chimes() { return bells.filter(Boolean).length; },
+    get lightCues() { return lights.length; },
     play(t: number, count: number) {
       bed?.play(t);
       hollis?.play(t);
       vault.play(t);
-      while (lit < count) bells.push(chime(lit++));
+      while (lit < count) {
+        const stop = medallionSounds.light(lit++);
+        if (stop) lights.push(stop);
+      }
     },
     stop() {
       vault.stop();
       bed?.stop();
       hollis?.stop();
-      for (const bell of bells) if (bell && bell.c.currentTime < bell.t + 1.9) bell.end(0.045);
+      for (const stop of lights) stop();
       if (!offline) foregroundScore(false);
     },
   };
