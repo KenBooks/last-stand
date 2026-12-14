@@ -1,6 +1,6 @@
 // Brother Hollis, the library's scholar (world/houses/library.ts seats him at his reading table; data/houses.ts `scholar` is
-// where he's talked to): an old monk in a blue wool habit and burgundy mantle, a leather belt with keys at his
-// side, his hood down in a cowl round his neck and a felt skullcap; a long white beard, a white moustache and bushy
+// where he's talked to). A keeper in a quilted waistcoat, leather work apron and soft bonnet with a quill,
+// with a silver beard, a white moustache and bushy
 // brows, round brass spectacles. Built on the heroes' own rig, head and hands (the mage's face, its hair cropped white
 // under the cap), so he holds up as close as they do. He reads in a loop that never snaps (`SCHOLAR_LOOP` long: every
 // motion in it is a whole number of turns of it, or a pulse that is still at both its ends): his eyes and head run along
@@ -19,7 +19,7 @@ import { FolkGait } from './folkGait';
 import { stripRig } from './shapes';
 import { buildNeck, hairCard, handSkin, headSteps, toGroup, HEAD_MM, HERO_HEADS, type Head } from './head';
 import { beginSpeech } from './scholarSpeech';
-import { scholarCloth, scholarSkin } from './scholarDetail';
+import { scholarSkin } from './scholarDetail';
 import { vestment } from './scholarVestments';
 import { origin } from './face';
 import { buildHand, bare, layOn, pinch, poseHand, type Board, type Hand } from './hands';
@@ -252,7 +252,8 @@ function foreArm(t: number, out: number, fore: number): number {
 /** how far under the arm a forearm's sleeve laid on his table may lie at least (m): its undersleeve's round at the wrist
  *  and its cloth's thickness */
 const UNDER_CLEAR = 0.033;
-const FORE_SLEEVE: [number, number][] = [[0.07, -0.25], [0.066, -0.235], [0.058, -0.2], [0.054, -0.15], [0.058, -0.08], [0.062, -0.02],
+const FORE_SLEEVE: [number, number][] = [[0.045, -0.25], [0.05, -0.247], [0.052, -0.208], [0.05, -0.2],
+  [0.058, -0.192], [0.061, -0.164], [0.055, -0.14], [0.058, -0.125], [0.061, -0.08], [0.064, -0.02],
   [0.062, 0.03], [0.04, 0.06], [0, 0.068]];
 
 /** A sleeve's piece on a joint (hanging along -y): a lathe through `profile` ([radius, y], bottom to top), folds round
@@ -301,27 +302,22 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     const m = pbrMaterialMaps(maps, 1, ns);
     return { map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, normalScale: m.normalScale };
   };
-  // Dark wool beneath oxblood velvet. Use one woven border on the cuffs and hem.
-  const habit = kit.rim({ color: 0x384058, roughness: 0.94, ...tex(woolMaps(), 0.85) }, 0x536078, 0.34);
-  const lining = kit.rim({ color: 0x381325, roughness: 1, ...tex(clothMaps(), 0.8), side: DoubleSide }, 0x502632, 0.1);
-  const rope = kit.std({ color: 0xc09654, roughness: 0.95, ...tex(clothMaps(), 1.6) });
-  const capFelt = kit.rim({ color: 0x571320, roughness: 1, ...tex(feltMaps(), 0.8) }, 0x6a2a20, 0.3);
-  const cap = kit.rim({ roughness: 1, ...tex(feltMaps(), 0.8), map: scholarCloth(true) }, 0x6a2a20, 0.3);
-  const cowl = kit.rim({ roughness: 1, ...tex(woolMaps(), 0.8), map: scholarCloth(false), side: DoubleSide }, 0x6a5040, 0.3);
+  // A bookbinder's working clothes, with waxed leather over quilted wool.
+  const cloth = (name: Parameters<typeof vestment>[0], maps = woolMaps()) => kit.rim({
+    ...tex(maps, 0.83), map: vestment(name), roughness: 0.88, side: DoubleSide,
+  }, 0x98856a, 0.26);
+  const habit = cloth('vest'), cuff = cloth('linen', clothMaps());
+  const lining = kit.std({ color: 0xa08964, roughness: 1, ...tex(clothMaps(), 0.8), side: DoubleSide });
+  const trousers = kit.rim({ color: 0x564336, roughness: 1, ...tex(woolMaps(), 0.8) }, 0x785936, 0.26);
+  yield;
+  const capFelt = kit.std({ color: 0x482719, roughness: 0.85, ...tex(leatherMaps(), 0.8) });
+  const cap = cloth('cap', feltMaps()), cowl = cloth('collar');
   const shoe = kit.std({ color: 0x4c281e, roughness: 0.65, ...tex(leatherMaps(), 1) });
-  const brass = kit.std({ color: 0xe3af61, metalness: 0.67, roughness: 0.32 });
-  const enamel = kit.std({ color: 0x147779, roughness: 0.17, metalness: 0.28 });
-  const woven = tex(woolMaps(), 0.8);
-  const cloth = (name: Parameters<typeof vestment>[0]) => kit.rim({ ...woven, map: vestment(name), roughness: 0.86,
-    side: DoubleSide }, 0x84675a, 0.32);
+  const brass = kit.std({ color: 0xc49353, metalness: 0.61, roughness: 0.39 });
   yield;
-  const tabard = cloth('stole');
+  const apron = cloth('apron', leatherMaps()), belt = cloth('belt', leatherMaps());
+  const trim = kit.rim({ color: 0x123835, roughness: 0.9, ...tex(clothMaps(), 0.85) }, 0x578b78, 0.32);
   yield;
-  const skirt = cloth('skirt'), cuff = cloth('cuff');
-  yield;
-  const hood = cloth('hood'), mantle = cloth('mantle'), belt = cloth('belt');
-  yield;
-  const trim = kit.rim({ color: 0xd69e50, roughness: 0.58, metalness: 0.35, ...tex(clothMaps(), 1.1) }, 0xc89a4a, 0.3);
   // (his undershirt's linen, its sleeves to his wrists inside the habit's bells)
   const linen = kit.rim({ color: 0xc8b898, roughness: 1, ...tex(clothMaps(), 1.2) }, 0xd8c8a8, 0.25);
   const glass = kit.std({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.075, depthWrite: false });
@@ -366,7 +362,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   // (a clone loses the kit's looks: the white keeps its card's, so it's drawn as they are)
   (white as unknown as { litBothSides: boolean }).litBothSides = true;
   Object.defineProperty(white, 'kitLooks', { value: (cards as unknown as { kitLooks: unknown }).kitLooks, configurable: true });
-  yield* dressHead(head, white, capFelt, cap, brass, glass);
+  yield* dressHead(head, white, capFelt, cap, brass, glass, cuff);
   yield;
 
   // --- the hands: the heroes' own, bare and old ---
@@ -386,19 +382,16 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     parts.push(m);
     return m;
   };
-  const M = { habit, skirt, cuff, hood, mantle, belt, enamel, cowl, lining, rope, shoe, tabard, trim, brass, linen };
+  const M = { habit, cuff, belt, cowl, lining, trousers, shoe, apron, trim, brass, linen };
   yield* dressBody(j, add, M);
   yield;
-  // (the habit as it sits, and as it hangs while he's up, a robe to the ankles round his legs: one cloth, each seated
-  // piece drawn morphed into its standing one as he rises (`dressAs`). Swapped whole at sit 0.5, his clothes changed in
-  // a frame as he got up and sat down, from play: "it snaps ... there are two separate ones instead")
-  const seatedSet = parts.filter((m) => ['scholar skirt', 'scholar trim hem', 'scholar tabard lap'].includes(m.name));
-  const standingSet = dressRobe(j, add, M);
+  // Keep the coat tails and apron continuous through sitting and standing.
+  const seatedSet = workClothes(j, add, M, true);
+  const standingSet = workClothes(j, add, M, false);
   /** what's drawn blended between them, as each is made alike */
   const morphed = seatedSet.map((m, i) => morphInto(m, standingSet[i]));
   const robeFollow = followLegs(j, standingSet);
   const cowlFollow = followNeck(j, parts.find((m) => m.name === 'scholar cowl')!);
-  const mantleFollow = mantleDrape(j, parts.filter(m => m.name === 'scholar mantle' || m.name === 'scholar mantle braid'));
 
   // --- the page he turns: the top page of the half on his right (-x), from the spine to its edge and along the whole
   // depth, shaped as the book is (models/book.ts); hidden but while it's turned, the print under it the same page ---
@@ -506,7 +499,6 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
       holdAsDrawn(dt);
       robeFollow();
       cowlFollow();
-      mantleFollow();
       sleevesFall(dt, true);
       satFor = 0;
       return;
@@ -534,7 +526,6 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
       }
     }
     cowlFollow();
-    mantleFollow();
     sleevesFall(dt, false);
   }
   let satFor = 0;
@@ -1129,9 +1120,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 }
 
 interface BodyMats {
-  habit: Material; skirt: Material; cuff: Material; hood: Material; cowl: Material; lining: Material; rope: Material;
-  mantle: Material; belt: Material; enamel: Material;
-  shoe: Material; tabard: Material; trim: Material; brass: Material; linen: Material;
+  habit: Material; cuff: Material; cowl: Material; lining: Material; trousers: Material; belt: Material;
+  shoe: Material; apron: Material; trim: Material; brass: Material; linen: Material;
 }
 type Add = (g: Geometry, m: Material, on: Node, name: string, cast?: boolean) => Mesh;
 
@@ -1192,50 +1182,6 @@ function cowlAt(t: number): [number, number, number] {
   return [lerp(w0, w1, u), lerp(d0, d1, u), lerp(y0, y1, u)];
 }
 
-/** Let the outer mantle ride up on each upper arm. Use the direction to
- * the elbow, ignoring the twist around the bone. The clasp and centre
- * front stay fixed, and the gold braid follows the same cut as the velvet. */
-function mantleDrape(j: Joints, pieces: Mesh[]): () => void {
-  const arms = [j.shoulderL, j.shoulderR].map(shoulder => ({
-    shoulder, axis: new Vec3(), pitch: 0, roll: 0,
-  }));
-  const panels = pieces.map(mesh => {
-    const g = mesh.geometry, p = g.attributes.position;
-    const base = Float32Array.from(p.array as ArrayLike<number>);
-    // The shoulder seam lifts less than the hem. The latter has to clear the biceps.
-    const weight = Float32Array.from({ length: p.count }, (_, i) => {
-      const side = smooth(clamp((Math.abs(p.getX(i)) - 0.118) / 0.105, 0, 1));
-      return side * (1 - 0.22 * smooth(clamp((p.getY(i) - 0.136) / 0.121, 0, 1)));
-    });
-    mesh.frustumCulled = false;
-    return { g, p, base, weight };
-  });
-  return () => {
-    for (const arm of arms) {
-      const dir = arm.axis.set(0, -1, 0).applyQuaternion(arm.shoulder.quaternion);
-      arm.pitch = clamp(Math.atan2(dir.z, Math.max(0.08, -dir.y)), -0.62, 1.52);
-      arm.roll = Math.asin(clamp(dir.x, -0.9, 0.9));
-    }
-    for (const { g, p, base, weight } of panels) {
-      for (let i = 0; i < p.count; i++) {
-        const f = weight[i];
-        if (!f) continue;
-        const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
-        const { shoulder, pitch, roll } = arms[x > 0 ? 0 : 1];
-        const a = f * pitch, b = f * roll;
-        const dx = x - shoulder.position.x, dy = y - shoulder.position.y;
-        const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
-        // Leave room for the gathered sleeve as the upper arm reaches horizontal.
-        const h = dy * ca + z * sa + 0.012 * Math.max(0, sa);
-        p.setXYZ(i, shoulder.position.x + dx * cb - h * sb,
-          shoulder.position.y + h * cb + dx * sb, z * ca - dy * sa);
-      }
-      p.needsUpdate = true;
-      g.computeVertexNormals();
-    }
-  };
-}
-
 /** His cowl's top following his neck: each point from where it hangs on his chest towards where his neck carries it,
  *  by how far up the cowl it is (`COWL.follows` and up), as his neck bows and turns. Rigid on his chest, his neck came out
  *  of it as he bowed over his book. Returns what does it, a frame. */
@@ -1261,9 +1207,7 @@ function followNeck(j: Joints, cowl: Mesh): () => void {
   };
 }
 
-/** His habit on the rig: its body on the spine and the chest, the skirt over his lap down to the floor on the hips, the
- *  sleeves over his upper arms, his stole from the cowl to his knees, belt, book and keys.
- *  The sleeves' bells come after his first pose (dressBells). */
+/** Work clothes on the rig. The sleeves are fitted after he first rests his elbows on the table. */
 function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, undefined> {
   const N = 40;
   /** the body's section at a height: across, deep, how deep its folds */
@@ -1285,105 +1229,74 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
     [0.185, 0.218, 0.122, 0.006], [0.215, 0.205, 0.11, 0.003], [0.238, 0.16, 0.094, 0], [0.252, 0.105, 0.08, 0],
     [0.268, 0.078, 0.074, 0], [0.29, 0.066, 0.066, 0], [0.31, 0.062, 0.062, 0],
   ];
-  add(rowsSurface(chestRows.map(([y, w, d, f]) => ring(y, w, d, f, 1.3)), 1.2), M.habit, j.chest, 'chest');
+  add(strip(chestRows.map(([y, w, d, f]) => ring(y, w, d, f, 1.3)), 0, 1, 7), M.habit, j.chest, 'chest');
   yield;
   // --- the waist: from the seat up into the chest's ---
   const waistRows: [number, number, number, number][] = [
     [-0.12, 0.215, 0.16, 0.012], [-0.06, 0.2, 0.15, 0.02], [0.02, 0.182, 0.138, 0.025], [0.1, 0.172, 0.13, 0.025], [0.2, 0.17, 0.128, 0.02],
   ];
-  add(rowsSurface(waistRows.map(([y, w, d, f]) => ring(y, w, d, f, 2.1)), 1.2), M.habit, j.spine, 'waist');
+  add(strip(waistRows.map(([y, w, d, f]) => ring(y, w, d, f, 2.1)), 0, 1, 7), M.habit, j.spine, 'waist');
   yield;
-  // The upper and lower pieces of the stole meet beneath a wide buckled belt.
-  // A bias sash lies over the waist seam as the chest bends above the hips.
+  // The lower edge of the waistcoat sits under a narrow work belt.
   {
-    const belt: Vec3[][] = [], sash: Vec3[][] = [];
-    for (let k = 0; k <= 6; k++) {
-      const row: Vec3[] = [], band: Vec3[] = [];
+    const belt: Vec3[][] = [];
+    for (let k = 0; k <= 5; k++) {
+      const row: Vec3[] = [];
       for (let i = 0; i <= 56; i++) {
-        const a = i / 56 * 2 * Math.PI, t = k / 6;
-        const [x, z] = oval(a, 0.192, 0.162, 2.55);
-        const [sx, sz] = oval(a, lerp(0.211, 0.173, t), lerp(0.176, 0.137, t), 2.55);
-        const fold = 1 + 0.012 * Math.sin(k * 3.9 + a * 2);
-        row.push(V(x, 0.081 + 0.065 * t - 0.008 * Math.sin(a), z));
-        band.push(V(sx * fold, -0.053 + 0.164 * t + 0.026 * Math.sin(a), sz * fold));
+        const a = i / 56 * 2 * Math.PI, t = Math.min(1, k / 4), tuck = k === 5 ? 0.032 : 0;
+        const [x, z] = oval(a, 0.194 - 0.004 * t - tuck, 0.166 - 0.003 * t - tuck, 2.55);
+        row.push(V(x, 0.072 + 0.059 * t - tuck * 0.58 - 0.006 * Math.sin(a), z));
       }
-      belt.push(row); sash.push(band);
+      belt.push(row);
     }
-    add(strip(sash, 0, 1, 9), M.mantle, j.spine, 'sash');
-    add(strip(belt, 0, 1, 11), M.belt, j.spine, 'belt');
-    const rim = [0, 6].map(k => cord(belt[k].slice(0, -1), 0.002, true, 80));
-    for (const [w, h, r] of [[0.056, 0.033, 0.005], [0.045, 0.023, 0.002]]) {
-      rim.push(cord([[-w, 0], [-w * 0.76, h], [w * 0.76, h], [w, 0], [w * 0.76, -h], [-w * 0.76, -h]]
-        .map(([x, y]) => V(x, y + 0.114, 0.168)), r, true, 32));
-    }
-    rim.push(shapes.torus(0.016, 0.003, 6, 16).translate(0, 0.114, 0.171));
-    add(mergeAll(rim), M.brass, j.spine, 'belt buckle', false);
-    const jewel = add(shapes.sphere(0.014, 10, 6).scale(1, 1, 0.65), M.enamel, j.spine, 'buckle stone', false);
-    jewel.position.set(0, 0.114, 0.171);
-    const knot = new Mesh(shapes.torusKnot(0.014, 0.008, 40, 6, 2, 3), M.rope);
-    knot.position.set(0.13, 0.1, 0.148);
-    knot.name = 'scholar knot';
-    j.spine.add(knot);
-    for (const [dx, len] of [[0, 0.34], [0.02, 0.28]] as const) {
-      const end = [V(0.13 + dx, 0.095, 0.14), V(0.15 + dx, 0.025, 0.158), V(0.177 + dx, -0.06, 0.153), V(0.2 + dx, 0.11 - len, 0.147)];
-      add(cord(end, 0.005, false, 20), M.rope, j.spine, 'rope end');
-      // (a tassel at its end)
-      const tassel = new Mesh(shapes.cone(0.016, 0.06, 8, 1, true), M.rope);
-      tassel.position.copy(end[3]).add(V(0, -0.025, 0));
-      j.spine.add(tassel);
-    }
+    add(strip(belt, 0, 1, 16), M.belt, j.spine, 'belt');
+    const buckle = [0, 4].map(k => cord(belt[k].slice(0, -1), 0.002, true, 80));
+    const w = 0.043, h = 0.031;
+    buckle.push(cord([[-w, 0], [-w, h], [0, h], [w, h], [w, 0], [w, -h], [0, -h], [-w, -h]]
+      .map(([x, y]) => V(x, y + 0.101, 0.17)), 0.004, true, 32));
+    buckle.push(shapes.box(0.05, 0.006, 0.006).translate(0.025, 0.101, 0.175));
+    add(mergeAll(buckle), M.brass, j.spine, 'buckle', false);
+    const loops: Geometry[] = [];
+    for (const s of [-1, 1]) loops.push(shapes.box(0.023, 0.065, 0.011).rotateY(s * 0.34).translate(s * 0.095, 0.101, 0.155));
+    loops.push(shapes.box(0.023, 0.066, 0.009).rotateX(-0.5).rotateY(0.38).translate(0.129, 0.065, 0.157));
+    add(mergeAll(loops), M.shoe, j.spine, 'keepers');
   }
   yield;
-  // The folds of the short mantle fall from the collar over the sleeve caps.
-  // Its edge sweeps up under the brooches, then down to a point behind him.
+  // Double welt down the centre with brass toggles in leather loops. The
+  // shirt shows through the V above them. Both edges turn back into lapels.
   {
-    const rows: Vec3[][] = [];
-    const cut = [
-      // side radius, depth, height over the shoulder
-      [0.313, 0.163, 0.119], [0.316, 0.163, 0.124], [0.309, 0.16, 0.157],
-      [0.302, 0.157, 0.186], [0.301, 0.156, 0.198], [0.31, 0.169, 0.21],
-      [0.307, 0.166, 0.23], [0.279, 0.158, 0.25], [0.245, 0.15, 0.262],
-      [0.213, 0.16, 0.272], [0.185, 0.149, 0.278], [0.155, 0.135, 0.285],
-      [0.13, 0.122, 0.291], [0.095, 0.089, 0.29],
-    ];
-    for (const [k, [w, d, y]] of cut.entries()) {
-      const row: Vec3[] = [], t = k / (cut.length - 1);
-      for (let i = 0; i <= 80; i++) {
-        const a = i / 80 * 2 * Math.PI, front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a));
-        const [x, z] = oval(a, w, d, 2.55);
-        const fold = (0.016 * Math.cos(12 * a + 2 * t) + 0.01 * Math.cos(19 * a - 3 * t)) * (1 - t);
-        const fall = (0.12 * back ** 7 - 0.069 * front ** 6 + 0.008 * Math.sin(4 * a) ** 2) * (1 - t);
-        const hood = (0.019 + 0.04 * Math.sin(Math.PI * t)) * back ** 3;
-        row.push(V(x * (1 + fold), y - fall - 0.028 * front * Math.sin(t * Math.PI), z * (1 + fold) - hood));
+    const buttons: Geometry[] = [], ties: Geometry[] = [];
+    const placket = [V(0, -0.12, 0.134), V(0, 0.02, 0.137), V(0, 0.107, 0.139)];
+    ties.push(cord(placket, 0.006, false, 16));
+    for (const y of [-0.077, -0.02, 0.037, 0.094]) {
+      const z = 0.14 + 0.02 * y;
+      for (const s of [-1, 1]) {
+        ties.push(cord([V(0, y, z), V(s * 0.048, y + 0.007, z - 0.003), V(s * 0.06, y, z - 0.004),
+          V(s * 0.048, y - 0.007, z - 0.003), V(0, y, z)], 0.003, false, 16));
+        buttons.push(shapes.sphere(0.005, 8, 5).translate(s * 0.055, y, z - 0.002));
       }
-      rows.push(row);
-      yield;
+      buttons.push(shapes.sphere(0.008, 10, 6).scale(2.5, 1, 1).rotateZ(0.2).translate(0, y, z + 0.005));
     }
-    add(strip(rows, 0, 1, 12), M.mantle, j.chest, 'mantle');
-    const braid = [0, 5].map(k => cord(rows[k].slice(0, -1), k === 0 ? 0.003 : 0.002, true, 112));
-    add(mergeAll(braid), M.trim, j.chest, 'mantle braid', false);
-
-    // A pair of enamel clasps, joined by two fine swag chains.
-    const metal: Geometry[] = [], stones: Geometry[] = [];
-    for (const s of [-1, 1]) {
-      const x = 0.117 * s, y = 0.183, z = 0.157;
-      metal.push(shapes.cylinder(0.026, 0.026, 0.009, 12).rotateX(Math.PI / 2).translate(x, y, z),
-        shapes.torus(0.019, 0.0022, 5, 20).translate(x, y, z + 0.006));
-      stones.push(shapes.sphere(0.014, 10, 6).scale(1, 1, 0.56).translate(x, y, z + 0.007));
-      for (let i = 0; i < 12; i++) {
-        const a = i * Math.PI / 6;
-        metal.push(shapes.sphere(0.0032, 6, 4).translate(x + 0.023 * Math.cos(a), y + 0.023 * Math.sin(a), z + 0.005));
-      }
+    add(mergeAll(buttons), M.brass, j.chest, 'toggles', false);
+    add(mergeAll(ties), M.shoe, j.chest, 'button loops', false);
+    const shirt: Vec3[][] = [], edges: Geometry[] = [], pleats: Geometry[] = [];
+    const cuts = [[0.102, 0.003, 0.14], [0.148, 0.041, 0.138], [0.191, 0.079, 0.131], [0.218, 0.105, 0.122]];
+    for (const [y, x, z] of cuts) shirt.push([V(-x, y, z - 0.004), V(0, y, z + 0.003), V(x, y, z - 0.004)]);
+    add(strip(shirt, 0.34, 1, 2), M.cuff, j.chest, 'shirt');
+    for (const s of [-1, 0, 1]) pleats.push(cord([V(s * 0.012, 0.13, 0.143), V(s * 0.017, 0.162, 0.14),
+      V(s * 0.019, 0.209, 0.127)], 0.003, false, 10));
+    add(mergeAll(pleats), M.linen, j.chest, 'shirt pleats', false);
+    for (const side of [-1, 1]) {
+      const fold = cuts.map(([y, x, z], k) => {
+        const width = [0.012, 0.039, 0.061, 0.038][k];
+        return [V(side * x, y, z + 0.005), V(side * (x + width * 0.48), y, z + 0.01),
+          V(side * (x + width), y - [0, 0, 0.019, 0.006][k], z - [0, 0, 0.005, 0.021][k])];
+      });
+      if (side < 0) for (const row of fold) row.reverse();
+      add(strip(fold, 0, 1), M.trim, j.chest, 'lapel');
+      edges.push(cord(fold.map(row => row[side < 0 ? 2 : 0]), 0.0022, false, 16));
     }
-    for (const sag of [0.038, 0.056]) {
-      for (let i = -18; i <= 18; i++) {
-        const t = i / 18;
-        metal.push(shapes.torus(0.0032, 0.00095, 4, 8).scale(1.42, 1, 1).rotateX(i % 2 ? 0.75 : -0.38)
-          .rotateZ(Math.atan(2 * sag * t / 0.11)).translate(0.11 * t, 0.171 - sag * (1 - t * t), 0.172 - 0.007 * t * t));
-      }
-    }
-    add(mergeAll(metal), M.brass, j.chest, 'mantle clasps', false);
-    add(mergeAll(stones), M.enamel, j.chest, 'enamel', false);
+    add(mergeAll(edges), M.lining, j.chest, 'lapel piping', false);
   }
   yield;
   // --- the cowl: his hood down, one cloth from his shoulders up round his neck, rolled over in a soft fold, closing
@@ -1397,7 +1310,20 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
       for (let i = 0; i <= COWL.round; i++) row.push(cowlPoint(t, (i / COWL.round) * Math.PI * 2));
       collar.push(row);
     }
-    add(strip(collar, 0, 1, 14), M.cowl, j.chest, 'cowl');
+    add(strip(collar, 0, 1, 8), M.cowl, j.chest, 'cowl');
+    // The scarf crosses under the beard, with both ends tucked into the vest.
+    const folds: Vec3[][] = [];
+    for (let k = 0; k <= 12; k++) {
+      const row: Vec3[] = [], t = k / 12;
+      for (let i = 0; i <= 36; i++) {
+        const a = Math.PI * (i / 36 - 0.5), c = Math.cos(a), s = Math.sin(a);
+        const flare = 0.008 * Math.sin(2 * Math.PI * t) ** 2;
+        row.push(V((0.161 - 0.058 * t + flare) * s, 0.231 + 0.051 * t - (0.055 - 0.02 * t) * c * c
+          + 0.017 * s * c, (0.146 + flare) * c + 0.006 * c * c));
+      }
+      folds.push(row);
+    }
+    add(strip(folds, 0.15, 0.54, 4), M.cowl, j.chest, 'folded scarf');
     // (the hood's bag: the cloth swelling out of the cowl's back over his back, its point between his shoulder blades;
     // its edges on him all round, on the cowl at its top and on his back at its sides and point. A half tube hung off
     // his back, it stood off his neck and shoulders and showed into it from the side, from play: "Hoodie still does
@@ -1419,73 +1345,14 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
       }
       rows.push(row);
     }
-    add(strip(rows, 1, 0), M.hood, j.chest, 'hood');
+    add(strip(rows, 1, 0, 4), M.cowl, j.chest, 'hood');
   }
   yield;
-  // --- the skirt: from round the hips over the thighs to the knees, and down from them to the floor ---
-  {
-    const path = new CatmullRom3([V(0, 0.02, -0.08), V(0, 0.04, 0.12), V(0, 0.03, 0.36), V(0, -0.02, 0.5),
-      V(0, -0.14, 0.56), V(0, -0.34, 0.58), V(0, -0.52, 0.6)]);
-    const K = 30, rows: Vec3[][] = [], T = new Vec3(), X = V(1, 0, 0), Nn = new Vec3(), C = new Vec3();
-    /** the skirt at `s` along its path and `th` round it, `lift` off it, its folds by `folded` */
-    const at = (s: number, th: number, lift = 0, folded = 1) => {
-      path.getPointAt(s, C); path.getTangentAt(s, T);
-      Nn.crossVectors(T, X).normalize();
-      // (round both thighs, flaring as it falls from the knees to the hem)
-      const hang = smooth(clamp((s - 0.42) / 0.58, 0, 1));
-      const a = lerp(0.225, 0.3, hang), b = lerp(0.115, 0.2, hang), foldAmp = lerp(0.006, 0.035, hang) * folded;
-      // (between the knees the cloth sags into the lap; over them it's drawn tight)
-      const top = Math.max(0, Math.sin(th)), sag = 0.035 * Math.exp(-((Math.cos(th) / 0.22) ** 2)) * top * (1 - hang) * smooth(clamp(s / 0.25, 0, 1));
-      const fold = foldAmp * (Math.sin(th * 9 + 1.7) * 0.7 + Math.sin(th * 4 + s * 3) * 0.3);
-      const p = C.clone().addScaledVector(X, (a + fold + lift) * Math.cos(th)).addScaledVector(Nn, (b + fold * 0.6 + lift) * Math.sin(th) - sag);
-      // (sat on: its underside along the seat kept to the seat's top, not into it)
-      if (s < 0.4) p.y = Math.max(p.y, -0.075);
-      return p;
-    };
-    for (let k = 0; k <= K; k++) {
-      const row: Vec3[] = [];
-      for (let i = 0; i <= N; i++) row.push(at(k / K, (i / N) * Math.PI * 2));
-      rows.push(row);
-    }
-    add(strip(rows, 1, 0, 12), M.skirt, j.hips, 'skirt');
-    // (a gold cord along its hem)
-    add(cord(rows[K].slice(0, N), 0.006, true, 120), M.trim, j.hips, 'trim hem');
-    // the tabard's lap: from under the belt over his knees and a hand down his shins, laid on the skirt's top, its
-    // folds half the skirt's (over them, not into them)
-    const lap: Vec3[][] = [];
-    for (let k = 0; k <= 16; k++) {
-      const s = lerp(0.143, 0.64, k / 16), half = lerp(0.1, 0.12, k / 16), row: Vec3[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const x = lerp(half, -half, i / 8), a = lerp(0.225, 0.3, smooth(clamp((s - 0.42) / 0.58, 0, 1)));
-        row.push(at(s, Math.acos(clamp(x / (a + 0.01), -1, 1)), 0.009, 0.5));
-      }
-      lap.push(row);
-    }
-    add(strip(lap, 0.53, 0), M.tabard, j.hips, 'tabard lap');
-  }
-  yield;
-  // --- the tabard's front: from under the cowl down his chest to the belt ---
-  {
-    const rows: Vec3[][] = [];
-    for (let k = 0; k <= 12; k++) {
-      const y = lerp(-0.125, 0.27, k / 12), at = chestRows.findIndex((r) => r[0] >= y);
-      const hi = chestRows[Math.max(0, at)], lo = chestRows[Math.max(0, at - 1)];
-      const t = hi === lo ? 0 : (y - lo[0]) / (hi[0] - lo[0]), w = lerp(lo[1], hi[1], t), d = lerp(lo[2], hi[2], t);
-      const half = Math.min(lerp(0.105, 0.085, k / 12), w * 0.9), row: Vec3[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const x = lerp(-half, half, i / 8), a = Math.asin(clamp(x / (w + 0.012), -1, 1)), [, z] = oval(a, w, d);
-        row.push(V(x, y, z * (1 + Math.abs(lo[3]) * 1.2) + 0.008));
-      }
-      rows.push(row);
-    }
-    add(strip(rows, 0.53, 1), M.tabard, j.chest, 'tabard front');
-  }
-  yield;
-  // --- his keys on a ring at his left hip, under the knot; a leather pouch on his right ---
+  // The keys hang from a keeper on the belt, opposite the ledger.
   {
     const ring = new Mesh(shapes.torus(0.024, 0.0025, 6, 24), M.brass);
-    ring.position.set(0.128, 0.046, 0.157);
-    ring.rotation.set(0.2, -0.6, 0.1);
+    ring.position.set(0.133, 0.041, 0.177);
+    ring.rotation.set(-0.44, 0.37, 0.1);
     ring.name = 'scholar keys';
     j.spine.add(ring);
     [0.055, 0.045, 0.065].forEach((len, k) => {
@@ -1527,10 +1394,9 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
     pages.position.set(0.004, 0, 0);
     const back = add(shapes.cylinder(T / 2, T / 2, H, 10, 1, false, Math.PI, Math.PI), M.shoe, book, 'girdle book spine');
     back.position.set(-W / 2, 0, 0);
-    // (its cover's tail, gathered into a knot and tucked under his belt)
-    add(cord([V(-0.03, H / 2, 0), V(-0.035, H / 2 + 0.04, 0.004), V(-0.025, H / 2 + 0.085, 0.01), V(-0.015, H / 2 + 0.11, 0.012)], 0.007, false, 16), M.shoe, book, 'girdle book tail');
-    const knot = add(shapes.sphere(0.012, 10, 8).scale(1, 0.8, 0.9), M.shoe, book, 'girdle book knot');
-    knot.position.set(-0.015, H / 2 + 0.11, 0.012);
+    // Anchor the loop to the belt in the spine frame, independent of the book's tilt.
+    add(cord([V(-0.155, 0.046, 0.14), V(-0.144, 0.086, 0.147), V(-0.13, 0.127, 0.136),
+      V(-0.13, 0.131, 0.119), V(-0.131, 0.101, 0.115)], 0.008, false, 20), M.shoe, j.spine, 'girdle book tail');
     for (const y of [-0.03, 0.03]) {
       const clasp = add(shapes.box(0.012, 0.008, T + 0.004), M.brass, book, 'girdle book clasp', false);
       clasp.position.set(W / 2 - 0.004, y, 0);
@@ -1542,31 +1408,42 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
         shapes.box(0.004, H - 0.012, 0.003).translate(s * (W / 2 - 0.008), 0, T / 2));
     }
     corners.push(shapes.torus(0.016, 0.0024, 4, 4).translate(0, 0, T / 2 + 0.001));
-    add(mergeAll(corners), M.trim, book, 'girdle book tooling', false);
-    const beads: Geometry[] = [];
-    const loop = new CatmullRom3([V(0.12, 0.1, 0.12), V(0.15, 0.02, 0.135), V(0.165, -0.06, 0.13), V(0.175, -0.1, 0.11), V(0.18, -0.06, 0.085), V(0.17, 0.02, 0.08), V(0.155, 0.1, 0.095)]);
+    add(mergeAll(corners), M.brass, book, 'girdle book tooling', false);
+    const strand = [V(0.142, 0.094, 0.13), V(0.163, 0.02, 0.157), V(0.181, -0.06, 0.172),
+      V(0.2, -0.1, 0.157), V(0.21, -0.06, 0.116), V(0.196, 0.02, 0.09), V(0.165, 0.094, 0.092)];
+    const loop = new CatmullRom3(strand), beads: Geometry[] = [cord(strand, 0.0018, false, 42)];
     for (let b = 0; b <= 26; b++) {
       const p = loop.getPointAt(b / 26);
       beads.push(shapes.sphere(b % 9 === 0 ? 0.0075 : 0.0055, 8, 6).translate(p.x, p.y, p.z));
     }
     add(mergeAll(beads), M.shoe, j.spine, 'beads');
     const medal = add(shapes.cylinder(0.014, 0.014, 0.003, 18).rotateX(Math.PI / 2), M.brass, j.spine, 'beads medallion', false);
-    medal.position.set(0.178, -0.125, 0.11);
+    medal.position.set(0.199, -0.114, 0.157);
     medal.rotation.y = 0.5;
   }
   yield;
-  // --- the sleeves: close over the upper arm, a wide bell from the elbow, its lining dark; shoes under the hem ---
-  // The shorter travelling habit shows his boots. The shafts ride the shin
-  // while the welt and instep strap keep their shape as the foot rolls.
+  // Full breeches gathered into the boot tops. Each leg moves independently.
+  for (const thigh of [j.thighL, j.thighR]) {
+    const rows: Vec3[][] = [];
+    for (const [r, y] of [[0.054, -0.52], [0.07, -0.486], [0.076, -0.442], [0.083, -0.416],
+      [0.079, -0.389], [0.092, -0.369], [0.096, -0.315], [0.103, -0.238], [0.102, -0.105], [0.09, -0.018], [0.056, 0.038]]) {
+      rows.push(ring(y, r, r * 1.08, 0.057, y * 7, 2.1));
+    }
+    add(rowsSurface(rows, 3), M.trousers, thigh, 'breeches');
+  }
   for (const [knee, ankle, s] of [[j.kneeL, j.ankleL, 1], [j.kneeR, j.ankleR, -1]] as const) {
-    const boot = shapes.lathe([[0.04, -0.03], [0.046, 0.016], [0.045, 0.06], [0.055, 0.13],
-      [0.064, 0.19], [0.068, 0.204], [0.061, 0.224]].map(([r, y]) => new Vec2(r, y - j.P.shinL)), 18);
-    add(boot, M.shoe, knee, 'boot');
+    const shin = (profile: number[][]) => shapes.lathe(profile.map(([r, y]) => new Vec2(r, y - j.P.shinL)), 22);
+    add(shin([[0.041, -0.032], [0.05, 0.021], [0.056, 0.045], [0.049, 0.067], [0.055, 0.091],
+      [0.058, 0.152], [0.071, 0.228], [0.07, 0.316], [0.067, 0.346]]), M.shoe, knee, 'boot');
+    add(shin([[0.069, 0.283], [0.08, 0.28], [0.08, 0.29], [0.077, 0.34], [0.07, 0.347], [0.059, 0.344]]),
+      M.belt, knee, 'turned boot top');
+    add(shin([[0.064, 0.305], [0.071, 0.357], [0.077, 0.373], [0.072, 0.389], [0.081, 0.419],
+      [0.074, 0.456], [0.057, 0.489], [0, 0.505]]), M.trousers, knee, 'knee');
     const foot = add(shoeGeometry(), M.shoe, ankle, 'shoe');
     foot.position.set(0, -0.069, 0.055);
-    const strap = shapes.cylinder(0.049, 0.048, 0.025, 18).translate(0, 0.032 - j.P.shinL, 0);
+    const strap = shapes.cylinder(0.058, 0.057, 0.028, 18).translate(0, 0.032 - j.P.shinL, 0);
     add(strap, M.belt, knee, 'ankle strap');
-    const clasp = shapes.torus(0.012, 0.0026, 5, 8).rotateY(s * 0.65).translate(0.031 * s, 0.032 - j.P.shinL, 0.039);
+    const clasp = shapes.torus(0.012, 0.0026, 5, 8).rotateY(s * 0.65).translate(0.036 * s, 0.032 - j.P.shinL, 0.046);
     add(clasp, M.brass, knee, 'boot buckle', false);
   }
 }
@@ -1585,13 +1462,12 @@ function dressBells(j: Joints, add: Add, M: BodyMats, upper: { L: Vec3; R: Vec3 
     // lessened, as the creases at the bend are its own)
     const shape: ArmShape = (y, x, z) => upperArm(clamp((UPPER_SLEEVE.top - y) / (UPPER_SLEEVE.top - UPPER_SLEEVE.foot), 0, 1), x * s, z);
     const puff: [number, number][] = [
-      [0.05, -0.33], [0.053, -0.27], [0.054, -0.24], [0.059, -0.226], [0.056, -0.212],
-      [0.062, -0.199], [0.061, -0.166], [0.06, -0.158], [0.064, -0.144], [0.064, -0.115],
-      [0.065, -0.06], [0.064, 0.02], [0.048, 0.06], [0.02, 0.075], [0, 0.08],
+      [0.05, -0.33], [0.053, -0.27], [0.055, -0.24], [0.062, -0.228], [0.058, -0.211],
+      [0.062, -0.186], [0.063, -0.145], [0.071, -0.095], [0.064, -0.08], [0.072, -0.068],
+      [0.073, -0.025], [0.072, 0.018], [0.063, 0.047], [0.044, 0.068], [0.025, 0.077], [0, 0.08],
     ];
-    const arm = sleeve(puff, hang, 0.036, 5 + s, shape).geo, uv = arm.attributes.uv;
-    // Turn the woven edge back at the gather just above the elbow.
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, 3 * uv.getX(k), Math.abs(puff[k % puff.length][1] + 0.199) / 0.31);
+    const arm = sleeve(puff, hang, 0.09, 5 + s, shape).geo, uv = arm.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, 3 * uv.getX(k), 0.28 + 0.72 * uv.getY(k));
     add(arm, M.cuff, shoulder, 'sleeve');
   }
   for (const [elbow, down, s] of [[j.elbowL, fore.L, 1], [j.elbowR, fore.R, -1]] as const) {
@@ -1601,7 +1477,7 @@ function dressBells(j: Joints, add: Add, M: BodyMats, upper: { L: Vec3; R: Vec3 
       // (hung free, fitted, it barely drops off the arm: dropped 2 cm at its cuff, as the bell did, the linen inside came
       // out through its top side)
       : { down: V(0, 0, -1), droop: (y) => 0.005 * smooth(clamp(-y / 0.25, 0, 1)), floor: () => Infinity };
-    const outer = sleeve(bell, hang, 0.025, 9 + s, (y, x, z) => foreArm(clamp((0.04 - y) / 0.29, 0, 1), x * s, z));
+    const outer = sleeve(bell, hang, 0.056, 9 + s, (y, x, z) => foreArm(clamp((0.04 - y) / 0.29, 0, 1), x * s, z));
     const uv = outer.geo.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, 3 * uv.getX(k), (bell[k % bell.length][1] + 0.25) / 0.318);
     add(outer.geo, M.cuff, elbow, 'bell');
@@ -1644,7 +1520,7 @@ function shoeGeometry(): Geometry {
   return rowsSurface(rows, 4);
 }
 
-/** His robe, its hem's cord and his tabard pushed out by his legs as he walks (each mesh's points out from the robe's
+/** The coat, hem and leather apron pushed out by his legs as he walks (each mesh's points out from the coat's
  *  middle as far as a leg comes, near it): hung stiff from his hips, his knees and feet came through it, from play.
  *  Returns what does it, a frame. */
 function followLegs(j: Joints, meshes: Mesh[]): () => void {
@@ -1713,51 +1589,49 @@ function followLegs(j: Joints, meshes: Mesh[]): () => void {
   };
 }
 
-/** His robe as it hangs while he's up, on his hips: round them and flaring to his ankles, folds falling down it; a gold
- *  cord on its hem, and his tabard down its front from the belt to his knees. Returns its meshes (shown while he's up). */
-function dressRobe(j: Joints, add: Add, M: BodyMats): Mesh[] {
-  const N = 40, K = 30, drop = j.P.hipY - 0.161, rows: Vec3[][] = [];
-  /** the robe at `s` down it (0 its top at the hips, 1 its hem) and `th` round it, `lift` off it */
-  const at = (s: number, th: number, lift = 0) => {
-    const y = lerp(0.04, -drop, s), fl = smooth(s);
-    const a = lerp(0.2, 0.335, fl), b = lerp(0.15, 0.26, fl);
-    // (its folds deepening down it, more in front and at the sides than behind)
-    const fold = lerp(0.008, 0.039, fl) * (0.72 * Math.sin(th * 10 + 0.6 * s) + 0.28 * Math.sin(th * 5 + 3 * s));
-    return V((a + fold + lift) * Math.sin(th), y, (b + fold + lift) * Math.cos(th) + 0.01);
-  };
-  for (let k = 0; k <= K; k++) {
-    const row: Vec3[] = [];
-    for (let i = 0; i <= N; i++) row.push(at(k / K, ROBE_FROM_SKIRT(i / N)));
+/** The short coat and work apron share their cuts between the two poses.
+ * The pocket is painted into the hide so it bends with the lap as he sits. */
+function workClothes(j: Joints, add: Add, M: BodyMats, sitting: boolean): Mesh[] {
+  const rows: Vec3[][] = [], lap: Vec3[][] = [];
+  for (let k = 0; k <= 16; k++) {
+    const t = k / 16, row: Vec3[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const a = 2 * Math.PI * (0.25 - i / 40), front = Math.max(0, Math.cos(a));
+      const f = Math.sin(10 * a - t) * 0.009 * t;
+      const [x, z] = oval(a, 0.187 + 0.052 * t + f, 0.143 + 0.036 * t + f);
+      const rise = sitting ? smooth(t) * front ** 0.8 : 0;
+      const y = 0.106 - 0.273 * t + 0.24 * rise;
+      row.push(V(x, sitting ? Math.max(-0.074, y) : y, z + 0.175 * rise));
+    }
     rows.push(row);
   }
-  const robe = add(strip(rows, 1, 0, 12), M.skirt, j.hips, 'robe');
-  const hem = add(cord(rows[K].slice(0, N), 0.006, true, 120), M.trim, j.hips, 'robe hem', false);
-  // (the tabard down its front, from under the belt to the knees, a hair off it)
-  const front: Vec3[][] = [];
-  for (let k = 0; k <= 16; k++) {
-    const half = lerp(0.099, 0.124, k / 16), row: Vec3[] = [];
-    for (let i = 0; i <= 8; i++) {
-      const x = lerp(half, -half, i / 8);
-      const sd = lerp(0, 0.71, k / 16) + 0.066 * (k / 16) ** 8 * (1 - Math.abs(x) / half);
-      const a = lerp(0.2, 0.335, smooth(sd));
-      const p = at(sd, Math.asin(clamp(x / (a + 0.01), -1, 1)), 0.015);
-      // Tuck under the sash at the top, clear the wool over his hips below it.
-      p.y += 0.022 * (1 - k / 16) ** 4;
-      p.z += 0.019 * Math.sin(Math.PI * Math.min(1, k / 5));
-      row.push(p);
+  for (let k = 0; k <= 24; k++) {
+    const row: Vec3[] = [], t = k / 24;
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 10 - 1, side = Math.abs(u);
+      const cut = t * (1 - 0.055 * side ** 12 * t ** 6 + 0.028 * u);
+      const x = (0.158 + 0.046 * t) * u + 0.008 * t;
+      const pocket = smooth(clamp((0.78 - side) * 10, 0, 1)) * smooth(clamp((t - 0.31) * 24, 0, 1))
+        * smooth(clamp((0.62 - t) * 16, 0, 1)) * (0.022 - 0.02 * t);
+      const fold = 0.009 * Math.sin(8 * u + 2 * cut) * cut;
+      if (sitting) {
+        const bend = Math.max(0, cut - 0.62);
+        row.push(V(x, 0.15 + pocket - 0.066 * smooth(clamp(cut / 0.32, 0, 1)) - 1.48 * bend ** 2 + fold
+          + 0.016 * Math.sin(3 * u) ** 2, 0.161 + 0.49 * cut - 0.86 * bend ** 2 - 0.049 * side ** 3));
+      } else {
+        row.push(V(x, 0.152 - 0.59 * cut, 0.16 + pocket + 0.065 * smooth(clamp(cut / 0.47, 0, 1))
+          - 0.052 * side ** 3 + fold - 0.034 * cut ** 2));
+      }
     }
-    front.push(row);
+    lap.push(row);
   }
-  const tabard = add(strip(front, 0.53, 0), M.tabard, j.hips, 'robe tabard');
-  const set = [robe, hem, tabard];
-  for (const m of set) m.visible = false;
+  const skirt = add(strip(rows, 1, 0, 9), M.habit, j.hips, sitting ? 'skirt' : 'robe');
+  const hem = add(cord(rows[16].slice(0, 40), 0.005, true, 100), M.trim, j.hips, sitting ? 'trim hem' : 'robe hem', false);
+  const apron = add(strip(lap, 1, 0), M.apron, j.hips, sitting ? 'apron' : 'apron standing');
+  const set = [skirt, hem, apron];
+  if (!sitting) for (const m of set) m.visible = false;
   return set;
 }
-
-/** where round the robe (its `th`, 0 its front, +pi/2 his left) a point of the skirt `u` of the way round it lies (its
- *  `th` = 2pi u, 0 at his left, pi/2 over his lap): the robe made on the skirt's rows and columns, his left to his left
- *  and his lap to his front, so the one morphs into the other point for point */
-const ROBE_FROM_SKIRT = (u: number) => Math.PI / 2 - u * Math.PI * 2;
 
 /** `seated` drawn blended into `standing`'s shape (made with the same points in the same order), `standing` never
  *  drawn: its points and normals are the blend's other end, as his legs push them a frame (`followLegs`). Returns
@@ -1794,7 +1668,7 @@ function morphInto(seated: Mesh, standing: Mesh): (up: number) => void {
 
 /** His head dressed: the skullcap over his crown, his brows, his moustache and long beard (cards in `white`, the beard's
  *  body under them), and his spectacles. All in the head's group, by its face's frame (mm). */
-function* dressHead(head: Head, white: Material, capFelt: Material, cap: Material, brass: Material, glass: Material): Generator<void, void, undefined> {
+function* dressHead(head: Head, white: Material, capFelt: Material, cap: Material, brass: Material, glass: Material, quill: Material): Generator<void, void, undefined> {
   const G = head.group, rng = mulberry(41);
   /** a point on the skin (mm) towards (az, el), `lift` mm off it */
   const skin = (az: number, el: number, lift = 0) => {
@@ -2091,31 +1965,49 @@ function* dressHead(head: Head, white: Material, capFelt: Material, cap: Materia
   lockMesh.castShadow = true;
   G.add(lockMesh);
 
-  // --- the skullcap: a felt cap over the crown, its rim rolled ---
+  // A soft scholar's bonnet gathered into a fitted leather band. Keep
+  // the band on the hairline and let the extra felt flop to his right.
   {
-    const rowsCap: Vec3[][] = [], n = 40;
-    // (low over the forehead: higher, it bared the top of the mage's painted hairline, his face's paint under it)
-    const edge = (az: number) => lerp(184, 192, (1 - Math.cos(az)) / 2) + 4 * Math.sin(az) ** 2;
-    const edgeEl = Array.from({ length: n + 1 }, (_, i) => { const az = -Math.PI + (i / n) * Math.PI * 2; return elAt(az, edge(az)); });
-    for (let k = 0; k <= 10; k++) {
+    const rows: Vec3[][] = [], n = 64;
+    const cut = [
+      // radial ease, rise from the band, sideways drag
+      [0, 0, 0], [1, 6, 0], [1, 13, 0], [6, 14, 0], [17, 12, 4],
+      [23, 14, 9], [31, 22, 15], [34, 32, 19], [31, 43, 23], [24, 54, 24],
+      [10, 65, 24], [-8, 73, 22], [-32, 78, 19], [-56, 80, 17], [-88, 81, 16],
+    ];
+    for (const [k, [ease, rise, drag]] of cut.entries()) {
       const row: Vec3[] = [];
       for (let i = 0; i <= n; i++) {
-        const az = -Math.PI + (i / n) * Math.PI * 2, el = lerp(edgeEl[i], Math.PI / 2, (k / 10) ** 0.9);
-        // Six gathered gores, slightly crushed on his left. Keep the rolled
-        // edge on the original hairline even as the crown rises behind it.
-        const t = k / 10, puff = Math.sin(Math.PI * t);
-        const p = skin(az, el, 10 + 12 * t + puff * (9 - 3 * Math.cos(6 * az)));
-        p.x -= 11 * t; p.z -= 8 * t; p.y += 9 * t;
-        row.push(toG(p));
+        const a = (i / n * 2 - 1) * Math.PI, edge = skin(a, elAt(a, capEdge(a)), 10);
+        const gather = Math.sin(Math.PI * clamp((k - 2) / 12, 0, 1));
+        const r = Math.hypot(edge.x, edge.z) + ease + gather * (5.2 * Math.sin(9 * a + k * 0.25) + 1.8 * Math.sin(17 * a));
+        const f = smooth(clamp((k - 9) / 5, 0, 1));
+        const y = lerp(edge.y, 189, f) + rise + gather * (13 * Math.sin(a) - 6 * Math.cos(a));
+        row.push(toG(V(Math.sin(a) * Math.max(0, r) * (1 - f) - drag, y, Math.cos(a) * Math.max(0, r) * (1 - f) - 9 * f)));
       }
-      rowsCap.push(row);
+      rows.push(row);
       yield;
     }
-    // (each row runs round from behind through his right, the front and his left, bottom to top: as `rowsSurface` winds out)
-    G.add(Object.assign(new Mesh(strip(rowsCap, 0, 1, 10), cap), { name: 'scholar cap', castShadow: true }));
-    const rim: Vec3[] = [];
-    for (let i = 0; i < n; i++) { const az = -Math.PI + (i / n) * Math.PI * 2; rim.push(toG(skin(az, edgeEl[i], 10))); }
-    G.add(Object.assign(new Mesh(cord(rim, 3.2 * HEAD_MM, true, 80), capFelt), { name: 'scholar cap rim' }));
+    G.add(Object.assign(new Mesh(strip(rows, 0, 1, 8), cap), { name: 'scholar cap', castShadow: true }));
+    G.add(Object.assign(new Mesh(cord(rows[0].slice(0, n), 2.6 * HEAD_MM, true, 80), capFelt), { name: 'scholar cap rim' }));
+    // A cut goose quill tucked behind a small brass rosette. Two curved
+    // vanes with missing barbs, running along the pale projecting shaft.
+    const foot = rows[2][39].clone(), vanes: Geometry[] = [], shaft: Vec3[] = [];
+    for (const s of [-1, 1]) {
+      const vane: Vec3[][] = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40, p = foot.clone().add(V(111 * t, 68 * t + 14 * Math.sin(Math.PI * t), 9 + 7 * Math.sin(t * Math.PI) - 52 * t ** 2).multiplyScalar(HEAD_MM));
+        if (s === 1) shaft.push(p);
+        const split = (s === 1 ? [16, 23, 35] : [11, 18, 29, 33]).includes(i);
+        const width = (split ? 0.68 : 1) * Math.sin(Math.PI * t) ** 0.72 * (s < 0 ? 14 : 10);
+        const tip = p.clone().add(V((0.38 - s * (0.77 - 0.64 * t)) * width, (s + 0.27) * width, -0.24 * width).multiplyScalar(HEAD_MM));
+        vane.push(s < 0 ? [p, tip] : [tip, p]);
+      }
+      vanes.push(rowsSurface(vane));
+    }
+    G.add(Object.assign(new Mesh(mergeAll(vanes), quill), { name: 'scholar quill' }));
+    const pin = shapes.torus(8 * HEAD_MM, 2 * HEAD_MM, 6, 20).rotateY(0.62).translate(foot.x, foot.y, foot.z + 9 * HEAD_MM);
+    G.add(Object.assign(new Mesh(mergeAll([pin, cord(shaft, HEAD_MM, false, 40)]), brass), { name: 'scholar pen pin' }));
   }
 
   // --- the spectacles: round brass rims low on his nose, a bridge, the arms back to his ears ---

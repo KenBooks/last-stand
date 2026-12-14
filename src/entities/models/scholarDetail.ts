@@ -72,33 +72,3 @@ export function scholarSkin(): CanvasTexture | undefined {
   aged.colorSpace = SRGBColorSpace; aged.wrapS = RepeatWrapping; aged.anisotropy = 8;
   return aged;
 }
-
-// The lozenges from the keeper's tabard worked in dull gold thread. The
-// border follows the garment's own rows as the cowl bends with his neck.
-export function scholarCloth(cap: boolean): CanvasTexture {
-  const cv = document.createElement('canvas'), random = mulberry(29);
-  cv.width = 128; cv.height = 512;
-  const c = cv.getContext('2d')!, y = cap ? 451 : 330;
-  c.fillStyle = cap ? '#771d2e' : '#661932';
-  c.fillRect(0, 0, 128, 512);
-  c.fillStyle = cap ? '#411118' : '#491e19';
-  c.fillRect(0, y - 41, 128, 82);
-  for (const side of [-1, 1]) {
-    c.fillStyle = '#ac753e'; c.fillRect(0, y + side * 36 - 3, 128, 6);
-    c.fillStyle = '#dbac61';
-    for (let x = 0; x < 128; x += 8) c.fillRect(x, y + side * 28, 5, 3);
-  }
-  for (const x of [32, 96]) {
-    c.strokeStyle = '#c59551'; c.lineWidth = 4;
-    c.beginPath(); c.moveTo(x - 26, y); c.lineTo(x, y - 19);
-    c.lineTo(x + 26, y); c.lineTo(x, y + 19); c.closePath(); c.stroke();
-    c.fillStyle = '#ebbf71'; c.fillRect(x - 5, y - 5, 10, 10);
-  }
-  for (let i = 0; i < 8500; i++) {
-    c.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.15)' : 'rgba(255,196,142,0.08)';
-    c.fillRect(random() * 128, random() * 512, 1 + random() * 4, 1);
-  }
-  const t = new CanvasTexture(cv);
-  t.colorSpace = SRGBColorSpace; t.wrapS = RepeatWrapping; t.anisotropy = 4;
-  return t;
-}
