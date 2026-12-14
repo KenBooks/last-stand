@@ -19,6 +19,7 @@ import { FolkGait } from './folkGait';
 import { stripRig } from './shapes';
 import { buildNeck, hairCard, handSkin, headSteps, toGroup, HEAD_MM, HERO_HEADS, type Head } from './head';
 import { beginSpeech } from './scholarSpeech';
+import { scholarCloth, scholarSkin } from './scholarDetail';
 import { origin } from './face';
 import { buildHand, bare, layOn, pinch, poseHand, type Board, type Hand } from './hands';
 import { turnedPage, type BookShape } from './book';
@@ -305,6 +306,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     const lining = kit.rim({ color: 0x2a1c12, roughness: 1, ...tex(clothMaps(), 0.8), side: DoubleSide }, 0x2a1c12, 0.1);
   const rope = kit.std({ color: 0xb8a074, roughness: 0.95, ...tex(clothMaps(), 1.6) });
   const capFelt = kit.rim({ color: 0x4a1612, roughness: 1, ...tex(feltMaps(), 0.8) }, 0x6a2a20, 0.3);
+  const cap = kit.rim({ roughness: 1, ...tex(feltMaps(), 0.8), map: scholarCloth(true) }, 0x6a2a20, 0.3);
+  const cowl = kit.rim({ roughness: 1, ...tex(woolMaps(), 1.3), map: scholarCloth(false), side: DoubleSide }, 0x6a5040, 0.3);
   const shoe = kit.std({ color: 0x2a1a10, roughness: 0.7, ...tex(leatherMaps(), 1) });
   const brass = kit.std({ color: 0xc8a050, metalness: 0.9, roughness: 0.35 });
   // (his tabard: oxblood wool woven with a gold border and the library's sign; the wool's relief under it)
@@ -313,7 +316,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   const trim = kit.rim({ color: 0xa8803a, roughness: 0.6, metalness: 0.35, ...tex(clothMaps(), 1.4) }, 0xc89a4a, 0.3);
   // (his undershirt's linen, its sleeves to his wrists inside the habit's bells)
   const linen = kit.rim({ color: 0xc8b898, roughness: 1, ...tex(clothMaps(), 1.2) }, 0xd8c8a8, 0.25);
-  const glass = kit.std({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.14, depthWrite: false });
+  const glass = kit.std({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.075, depthWrite: false });
 
   // --- the rig, sat: hips on the seat, thighs ahead, shins down to the floor ---
   const j: Joints = buildHumanoid({ skin: habit });
@@ -339,19 +342,23 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   yield;
   buildNeck(j.neck, kit, 'mage', P.neckL, j.head);
   // (the locks over the crown hidden under the cap; the shell under them and the crop's tufts white with age)
+  head.setHair([0.69, 0.66, 0.61]);
   if (head.hair[1]) head.hair[1].visible = false;
   (head.hair[0]?.material as LitMaterial | undefined)?.color.setRGB(0.3, 0.29, 0.28);
   const cards = (head.crop?.material ?? (head.hair[1]?.material)) as LitMaterial;
   cards.color.setRGB(1.25, 1.22, 1.18);
   // (his face paler and greyer than the mage's ruddy one)
-  (head.face.material as LitMaterial).color.setRGB(0.96, 0.9, 0.86);
+  const complexion = head.face.material as LitMaterial;
+  complexion.color.setRGB(0.96, 0.94, 0.92);
+  complexion.map = scholarSkin() ?? complexion.map;
+  yield;
   const white = cards.clone();
   white.color.setRGB(1.3, 1.27, 1.22);
   white.roughness = 0.85;
   // (a clone loses the kit's looks: the white keeps its card's, so it's drawn as they are)
   (white as unknown as { litBothSides: boolean }).litBothSides = true;
   Object.defineProperty(white, 'kitLooks', { value: (cards as unknown as { kitLooks: unknown }).kitLooks, configurable: true });
-  yield* dressHead(head, white, capFelt, brass, glass);
+  yield* dressHead(head, white, capFelt, cap, brass, glass);
   yield;
 
   // --- the hands: the heroes' own, bare and old ---
@@ -371,7 +378,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     parts.push(m);
     return m;
   };
-  const M = { habit, habitD, lining, rope, shoe, tabard, trim, brass, linen };
+  const M = { habit, habitD, cowl, lining, rope, shoe, tabard, trim, brass, linen };
   yield* dressBody(j, add, M);
   yield;
   // (the habit as it sits, and as it hangs while he's up, a robe to the floor round his legs: one cloth, each seated
@@ -1111,16 +1118,16 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 }
 
 interface BodyMats {
-  habit: Material; habitD: Material; lining: Material; rope: Material;
+  habit: Material; habitD: Material; cowl: Material; lining: Material; rope: Material;
   shoe: Material; tabard: Material; trim: Material; brass: Material; linen: Material;
 }
 type Add = (g: Geometry, m: Material, on: Node, name: string, cast?: boolean) => Mesh;
 
-/** A strip's surface (`rowsSurface`'s winding) with uvs of its own: across each row 0 to 1, down the rows `v0` to `v1`
+/** A strip's surface (`rowsSurface`'s winding) with uvs of its own: across each row 0 to repeats, down the rows `v0` to `v1`
  *  (a share of one texture several strips take their parts of). */
-function strip(rows: Vec3[][], v0: number, v1: number): Geometry {
+function strip(rows: Vec3[][], v0: number, v1: number, repeats = 1): Geometry {
   const g = rowsSurface(rows), uv = g.attributes.uv, n = rows[0].length;
-  for (let j = 0; j < rows.length; j++) for (let i = 0; i < n; i++) uv.setXY(j * n + i, i / (n - 1), lerp(v0, v1, j / (rows.length - 1)));
+  for (let j = 0; j < rows.length; j++) for (let i = 0; i < n; i++) uv.setXY(j * n + i, repeats * i / (n - 1), lerp(v0, v1, j / (rows.length - 1)));
   return g;
 }
 
@@ -1263,7 +1270,7 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
       for (let i = 0; i <= COWL.round; i++) row.push(cowlPoint(t, (i / COWL.round) * Math.PI * 2));
       collar.push(row);
     }
-    add(rowsSurface(collar, 1.3), M.habitD, j.chest, 'cowl');
+    add(strip(collar, 0, 1, 14), M.cowl, j.chest, 'cowl');
     // (the hood's bag: the cloth swelling out of the cowl's back over his back, its point between his shoulder blades;
     // its edges on him all round, on the cowl at its top and on his back at its sides and point. A half tube hung off
     // his back, it stood off his neck and shoulders and showed into it from the side, from play: "Hoodie still does
@@ -1678,7 +1685,7 @@ function tabardMap(): CanvasTexture {
 
 /** His head dressed: the skullcap over his crown, his brows, his moustache and long beard (cards in `white`, the beard's
  *  body under them), and his spectacles. All in the head's group, by its face's frame (mm). */
-function* dressHead(head: Head, white: Material, capFelt: Material, brass: Material, glass: Material): Generator<void, void, undefined> {
+function* dressHead(head: Head, white: Material, capFelt: Material, cap: Material, brass: Material, glass: Material): Generator<void, void, undefined> {
   const G = head.group, rng = mulberry(41);
   /** a point on the skin (mm) towards (az, el), `lift` mm off it */
   const skin = (az: number, el: number, lift = 0) => {
@@ -1720,7 +1727,8 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
    *  behind the jaw's angle down along the jaw under the ear */
   const topAt = (az: number) => {
     const a = Math.abs(az);
-    return a < 1.45 ? lerp(36, 98, smooth(clamp((a - 0.32) / 0.85, 0, 1))) : lerp(98, 40, smooth((a - 1.45) / 0.3));
+    const chin = 36 + 9 * smooth(clamp(1 - a / 0.22, 0, 1));
+    return a < 1.45 ? lerp(chin, 98, smooth(clamp((a - 0.24) / 0.9, 0, 1))) : lerp(98, 40, smooth((a - 1.45) / 0.3));
   };
   /** how far its close layer stands off the skin (mm): sunk under it at its edges (its top, and behind the jaw), so it
    *  grows out of the face with no rim, thickening down to the chin (its volume below is the mass's). Stopped at a
@@ -1744,11 +1752,15 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
     const front = Math.cos(th) > 0 ? 1.1 : 0.8;
     return V(Math.sin(th) * (s.a * lobe + lift), y, s.z + Math.cos(th) * (s.b * lobe * front + lift));
   };
-  // (its close layer over the face, from its top down past the chin, each row his right to his left)
+  // Stop each column just inside the hairline. A full sheet up to the eyes
+  // cut across the hollows beside his nose, showing pale slivers on either side.
   const faceRows: Vec3[][] = [];
-  for (let y = 104; y >= CHIN - 4; y -= 5) {
+  for (let j = 0; j <= 23; j++) {
     const row: Vec3[] = [];
-    for (let i = 0; i <= 44; i++) { const az = lerp(-AZ, AZ, i / 44); row.push(toG(faceAt(az, y, 0))); }
+    for (let i = 0; i <= 44; i++) {
+      const az = lerp(-AZ, AZ, i / 44);
+      row.push(toG(faceAt(az, lerp(CHIN - 4, topAt(az) + 3, j / 23), 0)));
+    }
     faceRows.push(row);
     yield;
   }
@@ -1762,7 +1774,7 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
   }
   const strands = beardMap();
   const bodyMat = new LitMaterial({ color: 0xc8c4bc, map: strands, roughness: 0.9, side: DoubleSide });
-  for (const [geo, name] of [[rowsSurface(faceRows.reverse(), 40), 'scholar beard'], [rowsSurface(rings, 40), 'scholar beard mass']] as const) {
+  for (const [geo, name] of [[rowsSurface(faceRows, 40), 'scholar beard'], [rowsSurface(rings, 40), 'scholar beard mass']] as const) {
     const m = new Mesh(geo, bodyMat);
     m.name = name;
     m.castShadow = true;
@@ -1852,18 +1864,30 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
   // --- the moustache: from under the nose out over the corners of the mouth, its ends down into the beard (under its
   // close layer: they ran past it and showed below it as a dark tuft) ---
   for (let c = 0; c < 70; c++) {
-    const side = c % 2 ? 1 : -1, x0 = side * (1 + rng() * 22), y0 = 55 + rng() * 6, pts: Vec3[] = [];
-    const xEnd = side * (26 + rng() * 7), yEnd = 30 - rng() * 8;
+    const side = c % 2 ? 1 : -1, root = rng(), x0 = side * (0.6 + root * 19), y0 = 56 + rng() * 7, pts: Vec3[] = [];
+    const xEnd = side * (25 + root * 12 + rng() * 4), yEnd = 21 + rng() * 14;
     for (let k = 0; k <= 4; k++) {
       const s = k / 4, x = lerp(x0, xEnd, smooth(s * 0.8 + 0.2 * s));
       // Sweep the moustache above the lip until it reaches the corners.
       const y = Math.max(lerp(y0, yEnd, s * s), 57 - 36 * smooth(clamp((Math.abs(x) - 12) / 16, 0, 1)));
-      const lift = 1 + 3.5 * Math.sin(Math.PI * Math.min(1, s * 1.2)) * (1 - 0.5 * s) + rng() * 0.6 - 1.5 * s * s;
+      const lift = 1 + 6 * Math.sin(Math.PI * s) * (1 - 0.35 * root) + rng() * 0.6 - 1.5 * s * s;
       pts.push(toG(skinXY(x, y, lift)));
       yield;
     }
-    const w = (4 + rng() * 3) * HEAD_MM, shade = 0.8 + rng() * 0.25;
-    out.push(hairCard(pts, (s) => w * (1 - 0.7 * s), toGroup(0, 60, 20), 4, 0, () => shade));
+    const w = (3 + rng() * 3) * HEAD_MM, shade = 0.68 + rng() * 0.38;
+    out.push(hairCard(pts, (s) => w * (1 - 0.8 * s * s), toGroup(0, 60, 20), 4, 0, s => shade * (0.85 + 0.15 * s)));
+    yield;
+  }
+
+  // Short, fine silver hairs break up the edge of the undercoat along
+  // the jaw. Keep their roots below the lip even at the centre.
+  const whiskers = mulberry(83);
+  for (let i = 0; i < 100; i++) {
+    const az = (i / 99 - 0.5) * 2.15, y = topAt(az) - whiskers() * 7;
+    const length = 14 + whiskers() * 20, shade = 0.65 + whiskers() * 0.39;
+    const pts = [0, 0.25, 0.6, 1].map(t => toG(faceAt(az * (1 - 0.1 * t), y - length * t, 1 + 3 * Math.sin(t * Math.PI) - 3 * t ** 3)));
+    const w = (2 + whiskers() * 2.5) * HEAD_MM;
+    out.push(hairCard(pts, t => w * (0.3 + 0.7 * Math.sin(Math.PI * t)), toGroup(0, y, 10), 4, 0, t => shade * (0.65 + 0.35 * t)));
     yield;
   }
 
@@ -1884,8 +1908,7 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
     return lerp(118, 42, smooth(clamp((a - 1.95) / 0.9, 0, 1)));
   };
   const skull = toGroup(0, 150, -10);
-  // (under it all, short flat locks close on the scalp, side by side over the whole fringe: the face's paint under
-  // them is the mage's dark hair, which showed between the locks as dark streaks)
+  // (under it all, short flat locks over the grey at his temples)
   for (let a = 1.0; a <= Math.PI + 0.01; a += 0.085) {
     for (const side of [-1, 1]) {
       const az0 = side * a, low = hairLow(az0) - 2;
@@ -1975,7 +1998,7 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
       yield;
     }
     // (each row runs round from behind through his right, the front and his left, bottom to top: as `rowsSurface` winds out)
-    G.add(Object.assign(new Mesh(rowsSurface(rowsCap, 20), capFelt), { name: 'scholar cap', castShadow: true }));
+    G.add(Object.assign(new Mesh(strip(rowsCap, 0, 1, 10), cap), { name: 'scholar cap', castShadow: true }));
     const rim: Vec3[] = [];
     for (let i = 0; i < n; i++) { const az = -Math.PI + (i / n) * Math.PI * 2; rim.push(toG(skin(az, edgeEl[i], 10))); }
     G.add(Object.assign(new Mesh(cord(rim, 3.2 * HEAD_MM, true, 80), capFelt), { name: 'scholar cap rim' }));
@@ -1997,8 +2020,10 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
       lens.name = 'scholar lens';
       G.add(lens);
       // (the arm from the rim's outer edge back over the ear)
-      const arm = [V(s * 45, y + 1, z - 4), V(s * 60, y + 4, 60), V(s * 66, y + 4, 20), V(s * 64, y - 8, 2)].map(toG);
-      G.add(Object.assign(new Mesh(cord(arm, 0.8 * HEAD_MM, false, 16), brass), { name: 'scholar spectacles arm' }));
+      const arm = [V(s * 47, y + 1, z - 2), V(s * 60, y + 4, 60), V(s * 66, y + 4, 20), V(s * 64, y - 8, 2)].map(toG);
+      const pin = shapes.cylinder(1.6 * HEAD_MM, 1.6 * HEAD_MM, 5 * HEAD_MM, 10).translate(arm[0].x, arm[0].y, arm[0].z);
+      const hinge = cord([V(s * 44, y + 1, z - 1), V(s * 48, y + 1, z - 2)].map(toG), 1.4 * HEAD_MM, false, 3);
+      G.add(Object.assign(new Mesh(mergeAll([hinge, pin, cord(arm, 0.9 * HEAD_MM, false, 16)]), brass), { name: 'scholar spectacles arm' }));
       yield;
     }
     const bridge = [V(-17, y + 2, z), V(-6, y + 7, z + 6), V(6, y + 7, z + 6), V(17, y + 2, z)].map(toG);

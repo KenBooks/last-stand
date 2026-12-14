@@ -27,7 +27,8 @@ const chime = guard((index: number) => {
   return v;
 }, 'cue');
 
-const song = filmTrack('golden-medallion', whole);
+// Trim just the score by 3 dB, including when a streamed chunk joins mid-phrase.
+const song = filmTrack('golden-medallion', whole, [{ cut: 0, delay: 0, level: 10 ** (-3 / 20) }]);
 const speaking = filmTrack('hollis-voice', recording, hollisLines);
 
 /** Only ask once the hero has the offer. Leave the decoded audio to the film. */
