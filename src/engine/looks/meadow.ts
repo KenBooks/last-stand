@@ -207,6 +207,7 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
   // Keep the same roots and ring ranks as the camera moves.
   let fringe = edge * (1.0 - smoothstep(0.77, 1.0, min(grass, grows)));
   let blade = shown * mix(1.0, smoothstep(0.18, 0.56, h.x) * 0.58, fringe);
+  if (blade <= 0.0) { return false; }
   let height = blade * mix(1.0, TUFT_TALLER, tufted) * mix(0.2, 0.46, h.w) * mix(0.55, 1.0, grass) * mix(0.75, 1.25, tuft)
     * mix(0.8, 1.15, patchy);
   let width = blade * cell * wider * m.c[4].z * mix(0.8, 1.25, fract(h.z * 7.13)) * mix(1.0, TUFT_CARD, tufted);

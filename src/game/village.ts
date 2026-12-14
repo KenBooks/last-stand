@@ -979,6 +979,7 @@ const _heroLightAt = new Vec3();
 /** the pool's light he's lit by, how bright now, and whether a harness holds it off */
 let heroLight: LightSlot | null = null;
 let heroLightNow = 0;
+let heroLightAngle = 0;
 let heroLightOffHeld = false;
 
 /** For a harness (tools/lab): the light he's lit by in the hall held off. */
@@ -989,6 +990,7 @@ export function holdHeroLightOff(held: boolean): void {
 /** The same pooled light gives him a soft key in the hall and a grazing light outside at dusk. */
 function lightHim(wanted: number, dt: number, outside: boolean): void {
   heroLightNow = Maths.damp(heroLightNow, heroLightOffHeld ? 0 : wanted, HERO_LIGHT.eases, dt);
+  heroLightAngle = Maths.damp(heroLightAngle, outside ? 1.3 : 0, HERO_LIGHT.eases, dt);
   const burning = heroLightNow > CUT_AWAY_NONE;
   if (burning && !heroLight) {
     heroLight = flash({
@@ -1002,7 +1004,7 @@ function lightHim(wanted: number, dt: number, outside: boolean): void {
   // (a little toward the camera: right over him it lit his crown and burned the column beside him white, and left what
   // the camera sees of him dark, 0.089 of white at the hall's east front corner)
   const toCamera = Math.atan2(G.camera.position.z - G.player.pos.z, G.camera.position.x - G.player.pos.x)
-    + (outside ? 1.3 : 0);
+    + heroLightAngle;
   _heroLightAt.set(
     G.player.pos.x + Math.cos(toCamera) * HERO_LIGHT.toward,
     G.player.obj.position.y + HERO_LIGHT.over,

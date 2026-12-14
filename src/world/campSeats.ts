@@ -35,7 +35,10 @@ function endGrain() {
 }
 
 export function campSeats(): InstancedMesh[] {
-  const [small, big] = bench.r, half = bench.long / 2, lip = 0.038;
+  // Stay within the old ten-sided seat. Rounding out to its corners raised the
+  // sitting surface by a centimetre and crowded the ranger as he got up.
+  const inscribed = Math.cos(Math.PI / 10);
+  const [small, big] = bench.r.map((r) => r * inscribed), half = bench.long / 2, lip = 0.038;
   const trunk = shapes.lathe([
     new Vec2(big - lip, -half), new Vec2(big - 0.009, -half + 0.012), new Vec2(big, -half + lip),
     new Vec2((small + big) / 2, 0), new Vec2(small, half - lip),
@@ -44,7 +47,7 @@ export function campSeats(): InstancedMesh[] {
   const { uv, position } = trunk.attributes;
   for (let i = 0; i < uv.count; i++) {
     const a = uv.getX(i) * Math.PI * 2, y = position.getY(i);
-    const swell = 1 + (0.017 * Math.sin(a * 5 + y) + 0.013 * Math.cos(a * 9)) * Math.min(1, (half - Math.abs(y)) / lip);
+    const swell = 1 - (0.012 + 0.007 * Math.sin(a * 5 + y) + 0.005 * Math.cos(a * 9)) * Math.min(1, (half - Math.abs(y)) / lip);
     position.setXYZ(i, position.getX(i) * swell, y, position.getZ(i) * swell);
     uv.setXY(i, uv.getX(i), y / bench.long + 0.5);
   }
