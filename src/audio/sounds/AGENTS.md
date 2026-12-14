@@ -6,6 +6,12 @@ it on the moment it's for.
 
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
+- `hollis-dialogue.mp3` and `hollis-strings.mp3` are the two tracks of the library cutscene, requested from
+  ElevenLabs by Kenneth. Keep their leading silence. Bill's five v4 takes start at 0.42, 1.74, 5.15, 10.61
+  and 14.90 s. The second ends in a chuckle. `game/hollisVoice.ts` follows the takes' word timings and pauses.
+  The instrumental (Music v2.5) puts the plucked phrase under the joke and bowed strings over the vault opening.
+  `core/hollisScore.ts` plays both from the same scene time through Effects and Music respectively.
+  Check the mix with `lab sound hollis` and the handoff with `lab trialscenes --key`.
 - `hollow-star.mp3` is Kenneth's four-second Hollow Star cast. Start it as the hole opens and let its tail run
   through the half-second collapse. It is a combat sound, separate from the cave travel tracks.
 - The Trials' three (`cave-`, `core/sounds/trialWay.ts`): `cave-suck-in.mp3` (5.0 s, its climax at 2.075 s) as he's

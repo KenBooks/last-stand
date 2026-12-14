@@ -3,11 +3,12 @@
 // Once for the player, not each hero (round 25's `discovered.ts`, `'key'`): a second hero is handed the key with no
 // scene, by the talk as before. The quest is taken up as it begins, so a scene cut short or a page closed leaves it
 // taken. `lab trialscenes --key` reads it frame by frame.
-import { Vec3 } from '../engine/api/index.ts';
+import { Quat, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { speakingFace } from '../entities/models/scholarSpeech';
-import { HOLLIS_LINES, HollisVoice } from './hollisVoice';
-import { hollisScore } from '../core/hollisScore';
+import { HOLLIS_LINES, hollisMouth } from './hollisVoice';
+import { hollisScore, readyHollis } from '../core/hollisScore';
+import { on } from '../events';
 import { HOUSE_OBJECTS, sceneBounds } from '../data/houses';
 import { CHAMBER } from '../data/trials';
 import { heldLook } from './shotsHeld';
@@ -19,7 +20,7 @@ import { discover, discovered } from './discovered';
 import { acceptTrials } from './trialsQuest';
 import { buildKeyProp, placeKey, type KeyProp } from '../world/trials/keyProp';
 import { libraryHearths, scholarTalk } from '../world/houses/library';
-import { atHearth, HANDOFF } from './hearthHandoff';
+import { atHearth, HANDOFF, HEARTH } from './hearthHandoff';
 import { rubbleSounds } from '../core/sounds/rubble';
 import { trialSceneSounds } from '../core/sounds/trialScenes';
 import { burst, col, particles } from '../fx/particles';
@@ -28,7 +29,7 @@ import type { Player } from '../entities/player';
 import type { PoseName, PoseNow } from '../entities/scenePose';
 
 /** how long it plays (s) and how long the views take to glide back (s) */
-export const KEY_SCENE = { for: 16.8, back: 1.6 };
+export const KEY_SCENE = { for: 22.4, back: 1.6 };
 
 /** a point in the scene's frame, from Hollis: along the line to the hero (m), across it (m, to the hero's left), up (m) */
 type Local = readonly [along: number, side: number, up: number];
@@ -44,17 +45,17 @@ export const SHOTS: readonly KeyShot[] = [
     lookTo: [-0.87, 1.84, 1.44], fov: 32, what: 'Hollis draws a little iron key' },
   { at: 1.75, from: [-0.31, 2.76, 1.64], to: [-0.16, 2.64, 1.68], look: [-0.87, 1.54, 1.53],
     fov: 29, what: 'Hollis catches the hero looking at the wrong key' },
-  { at: 4.2, from: [0.69, 3.34, 1.42], to: [0.61, 3.19, 1.41], look: [-0.37, 0.86, 0.99],
+  { at: 5.5, from: [0.69, 3.34, 1.42], to: [0.61, 3.19, 1.41], look: [-0.37, 0.86, 0.99],
     fov: 41, what: 'he turns to the library fireplace' },
-  { at: 5.19, from: [0.22, 1.55, 1.41], to: [0.13, 1.44, 1.32], look: [-0.64, 1.04, 1.17],
+  { at: 7.29, from: [0.22, 1.55, 1.41], to: [0.13, 1.44, 1.32], look: [-0.64, 1.04, 1.17],
     lookTo: [-0.58, 0.93, 1.17], fov: 25, what: 'the little key turns in the mantel' },
-  { at: 6.45, from: [-0.03, 1.93, 1.22], to: [-0.19, 1.62, 1.2], look: [-0.29, 0.78, 1.17],
+  { at: 8.86, from: [-0.03, 1.93, 1.22], to: [-0.19, 1.62, 1.2], look: [-0.29, 0.78, 1.17],
     fov: 23, what: 'the lintel opens onto the Sunken Key' },
-  { at: 8.35, from: [0.35, 1.84, 1.63], to: [-0.04, 2.22, 1.72], look: [-0.32, 0.98, 1.19],
+  { at: 12.21, from: [0.35, 1.84, 1.63], to: [-0.04, 2.22, 1.72], look: [-0.32, 0.98, 1.19],
     lookTo: [-0.43, 1.6, 1.34], fov: 29, track: true, what: 'Hollis draws it into his palm' },
-  { at: 10.0, from: [0.45, 1.15, 1.87], to: [0.54, 1.04, 1.74], look: [1.2, 0, 1.3], fov: 34, track: true,
+  { at: HANDOFF, from: [0.45, 1.15, 1.87], to: [0.54, 1.04, 1.74], look: [1.2, 0, 1.3], fov: 34, track: true,
     what: 'close: the key drifts to the hero\'s open palm' },
-  { at: 13.4, from: [0.94, 2.0, 1.85], to: [1.25, 2.35, 2.0], look: [0.7, 0, 1.2], fov: 46, what: 'wide: the key put away, the two of them' },
+  { at: 18.85, from: [0.94, 2.0, 1.85], to: [1.25, 2.35, 2.0], look: [0.7, 0, 1.2], fov: 46, what: 'wide: the key put away, the two of them' },
 ];
 /** Reduced motion keeps each story beat with a stationary camera. */
 export const STILL_SHOTS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -62,13 +63,13 @@ export const STILL_SHOTS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 /** Hollis's lines (and the narrator's last), each from when to when (s) */
 export const CAPTIONS: readonly Caption[] = [
   ...HOLLIS_LINES.map(({ at, until, text }) => ({ at, until, text: `“${text}”` })),
-  { at: 13.7, until: 16.4, text: 'The Sunken Key is yours.' },
+  { at: 19.4, until: 22.1, text: 'The Sunken Key is yours.' },
 ];
 
 /** The hero's poses (from when, which, eased in over how long) and the key's times: it shows, rises, drifts to his
  *  palm, rests there, is put away (s) */
-const POSES: readonly (readonly [number, PoseName, number])[] = [[0, 'stand', 0.5], [8.6, 'present', 1.4], [13.6, 'belt', 0.9], [15.6, 'stand', 0.8]];
-export const KEY_AT = { shows: 6.42, glows: 7.7, drifts: [HANDOFF, 12.4], goes: [13.8, 14.5] } as const;
+const POSES: readonly (readonly [number, PoseName, number])[] = [[0, 'stand', 0.5], [12.8, 'present', 1.4], [19.1, 'belt', 1.1], [21.0, 'stand', 0.9]];
+export const KEY_AT = { shows: HEARTH.opens, glows: HEARTH.open, drifts: [HANDOFF, 17.6], goes: [19.2, 20.05] } as const;
 const KEY_UP: Local = [0.75, 0, 1.45];
 
 /** smooth 0 to 1 over [a, b] */
@@ -80,7 +81,7 @@ const ease = (t: number, a: number, b: number): number => {
 /** a scene under way */
 interface Playing {
   fire: ReturnType<typeof atHearth>;
-  voice: HollisVoice; score: ReturnType<typeof hollisScore>; face: ReturnType<typeof speakingFace>;
+  score: ReturnType<typeof hollisScore>; face: ReturnType<typeof speakingFace>;
   began: number; shot: number; still: boolean; cam: SceneCamera; key: KeyProp; look: Vec3;
   staged: { pos: Vec3; look: Vec3; fov: number }; said: string | null; lights: LightSlot[]; done: Set<string>;
   /** the frame: Hollis's place, the unit way to the hero, and across it */
@@ -118,7 +119,7 @@ function palmOf(hero: Player, into: Vec3): Vec3 {
     _face.set(0, 0, -1).transformDirection(hand.vis.matrixWorld);
     _fingers.copy(_knuckles).sub(_wrist);
     palmYaw = Math.atan2(-_fingers.z, _fingers.x);
-    return into.copy(_wrist).lerp(_knuckles, 0.55).addScaledVector(_face, 0.022);
+    return into.copy(_wrist).lerp(_knuckles, 0.94).addScaledVector(_face, 0.03);
   }
   const f = hero.facing, fx = Math.sin(f), fz = Math.cos(f);
   return into.set(hero.pos.x + fx * 0.4 - fz * 0.2, 1.15, hero.pos.z + fz * 0.4 + fx * 0.2);
@@ -160,6 +161,7 @@ function chooseSide(origin: Vec3, along: Vec3, across: Vec3): void {
 
 /** Whether the key scene should be played for the hero taking the quest now (once for the player). */
 export const keySceneWanted = (): boolean => !discovered('key') && G.arena?.room === 'library' && playing === null;
+on('roomEntered', id => { if (id === 'library' && keySceneWanted()) readyHollis(); });
 
 /** The quest taken up with the scene: Hollis's key handed over and the scene begun in the library. */
 export function playKeyScene(): boolean {
@@ -184,7 +186,7 @@ export function playKeyScene(): boolean {
   hero.pos.z = stand[1];
   hero.facing = Math.atan2(-along.x, -along.z);
   playing = {
-    fire: atHearth(scholar, cache), voice: new HollisVoice(), score: hollisScore(), face: speakingFace(scholar.head),
+    fire: atHearth(scholar, cache), score: hollisScore(), face: speakingFace(scholar.head),
     began: G.time, shot: -1, still: lessMotion(), cam: new SceneCamera(), key, look: new Vec3(),
     staged: { pos: new Vec3(), look: new Vec3(), fov: 46 }, said: null, lights: [], done: new Set(), origin, along, across, held: null,
   };
@@ -247,7 +249,7 @@ function keyAt(p: Playing, t: number, yaw: { v: number }, glow: { v: number }): 
   if (t < KEY_AT.shows || t >= KEY_AT.goes[1]) return null;
   glow.v = Math.min(ease(t, KEY_AT.shows, KEY_AT.glows + 0.6), 1 - ease(t, KEY_AT.goes[0], KEY_AT.goes[1]));
   if (t < HANDOFF) {
-    yaw.v = -Math.PI / 2 + 0.28 * ease(t, 8.28, 9.94);
+    yaw.v = -Math.PI / 2 + 0.28 * ease(t, HEARTH.lifts, HEARTH.seated);
     return p.fire.relic(t, _key);
   }
   const spin = 0.32;
@@ -261,7 +263,8 @@ function keyAt(p: Playing, t: number, yaw: { v: number }, glow: { v: number }): 
   return _key;
 }
 
-const _eye = new Vec3();
+const _eye = new Vec3(), _handTurn = new Quat();
+const alongHand = new Quat().setFromAxisAngle(new Vec3(0, 0, 1), -Math.PI / 2);
 /** Each frame while it plays (called from `updateTrial`): the shot staged, the hero posed, the key moved, a skip or the
  *  end taken. */
 export function updateKeyScene(dt: number): void {
@@ -281,11 +284,17 @@ export function updateKeyScene(dt: number): void {
   // (the key's node, its light and its motes)
   p.key.node.visible = keyWhere !== null;
   if (keyWhere) {
-    placeKey(p.key, keyWhere, yaw.v, Math.PI / 2 * ease(t, 8.18, 9.33), glow.v, G.camera?.position ?? _eye);
-    if (!p.still && t > 7.65) field(keyWhere, t, dt);
+    // Follow the palm's pitch and roll as well as its position. Otherwise the
+    // shaft cuts through his fingers when his arm lowers to his belt.
+    const hand = G.player.model.hands?.R;
+    const palm = t < HANDOFF ? p.fire.resting : hand?.vis.getWorldQuaternion(_handTurn).multiply(alongHand);
+    const contact = t < HANDOFF ? ease(t, 12.27, HEARTH.seated) : ease(t, HANDOFF + 0.6, KEY_AT.drifts[1]);
+    placeKey(p.key, keyWhere, yaw.v, Math.PI / 2 * ease(t, HEARTH.lifts, HEARTH.seated), glow.v,
+      G.camera?.position ?? _eye, palm, contact);
+    if (!p.still && t > HEARTH.open) field(keyWhere, t, dt);
   }
-  if (p.held === null) p.score?.step(t);
-  const [open, round] = p.voice.pose(t, p.held !== null);
+  p.score.step(t, p.held !== null);
+  const [open, round] = hollisMouth(t);
   p.face.pose(open, round);
   moments(p, t, keyWhere);
   const line = showLine(p, t);
@@ -326,10 +335,10 @@ function moments(p: Playing, t: number, key: Vec3 | null): void {
     p.lights.push(flash({ color: 0xbfefff, intensity: 0.15, distance: 1.5, life: 0.4, hold: KEY_AT.goes[1] - KEY_AT.shows,
       follow: () => _keyLight.copy(key ?? p.look).setY((key ?? p.look).y + 0.38) }));
   });
-  once('click', 6.15, () => trialSceneSounds.latch());
-  once('slide', 6.48, () => rubbleSounds.shut());
-  once('rise', 7.12, () => trialSceneSounds.keyRise());
-  once('settle', KEY_AT.drifts[1] - 0.4, () => trialSceneSounds.keySettle());
+  once('click', HEARTH.click, () => trialSceneSounds.latch());
+  once('slide', HEARTH.opens, () => rubbleSounds.shut());
+  once('rise', HEARTH.lifts, () => trialSceneSounds.keyRise());
+  once('settle', KEY_AT.drifts[1], () => trialSceneSounds.keySettle());
   once('away', KEY_AT.goes[1] - 0.2, () => {
     if (key) burst(key, { count: 14, color: 0xbfefff, intensity: 1.2, speed: 1.4, up: 0.8, life: 0.9, size: 0.06, gravity: -0.2 });
   });
@@ -340,8 +349,7 @@ const _fill = new Vec3(), _keyLight = new Vec3();
 function finish(p: Playing): void {
   playing = null;
   p.fire.stop();
-  p.voice.stop();
-  p.score?.stop();
+  p.score.stop();
   p.face.stop();
   p.key.node.visible = false;
   G.scene.remove(p.key.node);

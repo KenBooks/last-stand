@@ -2,7 +2,7 @@
 // game/keyScene.ts): the same key as the stair's (sunkenKey.ts: gilt steel and a compass rose inset with gems) with its
 // halo, in a node of its own that the scene puts in the world and moves. Its look is the stair's `lookWake`: yawed
 // about the upright, rolled about its shaft, its halo faced to the eye.
-import { Mesh, Node, Vec3, type UnlitMaterial } from '../../engine/api/index.ts';
+import { Mesh, Node, Vec3, type Quat, type UnlitMaterial } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { CHAMBER } from '../../data/trials';
 import { KEY_GLOW, KEY_SIZE, keyMetal, keyParts } from './sunkenKey';
@@ -33,9 +33,11 @@ export function buildKeyProp(): KeyProp {
 
 const _eye = new Vec3();
 /** The key placed at `at`, yawed and rolled, glowing by `glow` (0 to 1), its halo toward `eye`. */
-export function placeKey(k: KeyProp, at: Vec3, yaw: number, roll: number, glow: number, eye: Vec3 | null): void {
+export function placeKey(k: KeyProp, at: Vec3, yaw: number, roll: number, glow: number, eye: Vec3 | null,
+  palm: Quat | undefined, contact: number): void {
   k.node.position.copy(at);
   k.node.rotation.set(roll, yaw, 0, 'YXZ');
+  if (palm) k.node.quaternion.slerp(palm, contact);
   k.runes.opacity = KEY_GLOW.base + KEY_GLOW.runes * glow;
   k.haloMaterial.opacity = KEY_GLOW.halo * glow;
   k.node.updateMatrix();

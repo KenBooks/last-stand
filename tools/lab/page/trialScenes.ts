@@ -14,6 +14,7 @@ import { holdToSkip } from './sceneSkip';
 import { backInChamber, begun, hiddenNow, intoChamber, kept, type Seen } from './trialFight';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
+import { Vec3 } from '../../../src/engine/api';
 import { libraryHearths, scholarTalk } from '../../../src/world/houses/library';
 import { TRIALS_WAVE } from '../../../src/data/trials';
 import { villageObject } from '../../../src/game/village';
@@ -40,9 +41,9 @@ const FRAME_MOST = 100;
 const STALL = 150;
 const realNow = (): number => window.__labClock.realNow();
 
-const MOST = 1500, SETTLE = 30;
+const MOST = 1700, SETTLE = 30;
 /** the key scene's shots pictured (s) and the victory's */
-const KEY_PICTURES = [1.5, 1.9, 2.4, 4.3, 5.3, 5.9, 6.3, 7.9, 9.5, 11.4, 13.0, 15.5], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
+const KEY_PICTURES = [1.5, 1.9, 2.4, 4.2, 4.4, 6.3, 7.4, 8.0, 8.7, 11.4, 13.9, 16.0, 18.3, 21.0], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
 
 /** Hollis's card opened, and the reply that takes the Trials clicked, as a player clicks it. */
 function takeTheKey(): void {
@@ -157,12 +158,19 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
     holdKeyScene(t);
     await lab.step(34);
     if (cache && shut) {
-      if (t < 6.4 && (!cache.plain.visible || keyShown() || cache.slab.position.x !== shut.x)) problems.push('key: wrong key or open stone before the turn');
-      if (t === 6.3 && cache.latch.rotation.z < 1.5) problems.push('key: plain key failed to turn');
-      if (t === 7.9 && (!keyShown() || cache.slab.position.x - shut.x < 0.46)) problems.push('key: hidden compartment stayed shut');
-      if (t > 10 && (cache.plain.visible || scholarTalk.atFire || !cache.slab.position.equals(shut))) problems.push('key: hearth left open');
+      if (t <= 8.7) {
+        const hand = G.arena.rooms!.library!.folk!()!.hands[1];
+        const bow = hand.vis.worldToLocal(cache.plain.getWorldPosition(new Vec3()));
+        const gap = bow.distanceTo(new Vec3(0.029, -0.103, -0.023));
+        if (t >= 7.4) lines.push(`  key bow at ${t}s: ${(gap * 1000).toFixed(1)} mm from grip`);
+        if (gap > 0.018) problems.push(`key: bow left the grip at ${t}s`);
+      }
+      if (t < 8.8 && (!cache.plain.visible || keyShown() || cache.slab.position.x !== shut.x)) problems.push('key: wrong key or open stone before the turn');
+      if (t === 8.7 && Math.abs(cache.latch.rotation.z) < 1.5) problems.push('key: plain key failed to turn');
+      if (t === 11.4 && (!keyShown() || cache.slab.position.x - shut.x < 0.46)) problems.push('key: hidden compartment stayed shut');
+      if (t > 14.3 && (cache.plain.visible || scholarTalk.atFire || !cache.slab.position.equals(shut))) problems.push('key: hearth left open');
     }
-    if (head && resting && (t === 1.9 || t === 2.4 || t === 4.3)) {
+    if (head && resting && (t === 1.9 || t === 2.4 || t === 4.2 || t === 4.4)) {
       const live = head.face.geometry.attributes.position, rest = resting.attributes.position;
       let drop = 0, purse = 0;
       for (let i = 0; i < rest.count; i++) {
@@ -172,17 +180,18 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
       lines.push(`  Hollis at ${t}s: drop ${(drop * 1000).toFixed(1)} mm, rounding ${(purse * 1000).toFixed(1)} mm`);
       if (t === 1.9 && drop < 0.005) problems.push('key: mouth never opened for Oh');
       if (t === 2.4 && purse < 0.001) problems.push('key: no rounding for you');
-      if (t === 4.3 && (drop || purse)) problems.push('key: lips still moving during pause');
+      if (t === 4.2 && (drop || purse)) problems.push('key: lips still moving during pause');
+      if (t === 4.4 && drop < 0.002) problems.push('key: no mouth movement during the chuckle');
     }
     seen.moments.push(await lab.screen(`key-scene-${t.toFixed(1)}`, [`the key scene at ${t.toFixed(1)} s`]));
-    if (t !== 7.9 && t !== KEY_PICTURES.at(-1)) continue;
+    if (t !== 11.4 && t !== KEY_PICTURES.at(-1)) continue;
     holdKeyScene(null);
     const skip = await holdToSkip(lab, keyScenePlaying);
     if (cache && shut && (cache.plain.visible || !cache.slab.position.equals(shut) || scholarTalk.atFire)) problems.push('key: skip left the cache open');
     if (!skip.ended) problems.push('key: E held did not end it');
     if (head?.face.geometry !== resting) problems.push('key: face not restored on skip');
     await lab.step(120);
-    if (t === 7.9) { await inLibrary(lab); takeTheKey(); await lab.step(2); }
+    if (t === 11.4) { await inLibrary(lab); takeTheKey(); await lab.step(2); }
   }
   // (skipped by E held)
   await inLibrary(lab);
@@ -301,7 +310,7 @@ async function seeds(lab: Lab, seen: Seen): Promise<void> {
 }
 
 /** a film's highlight of each scene (s into it), its frames a quarter of the clock's sixty a second apart */
-const FILM = { key: [8.0, 12.0], victory: [6.6, 10.6], every: 4 };
+const FILM = { key: [10.2, 14.2], victory: [6.6, 10.6], every: 4 };
 
 /** One scene's highlight filmed as it plays, a screen every `FILM.every` frames from `from` to `to` s. */
 async function filmHighlight(lab: Lab, name: 'key' | 'victory', seen: Seen): Promise<void> {

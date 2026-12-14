@@ -1,7 +1,7 @@
 // A false stone in the lintel of the library fire. Coordinates in this frame
 // run across the hearth, up from the floor and out from the east wall.
 import { LitMaterial, Mesh, Node, Vec3 } from '../../engine/api';
-import { cylinder, torus, box as block } from '../../engine/api/shapes';
+import { cylinder, torus, octahedron, box as block } from '../../engine/api/shapes';
 import { mergeGeometries } from '../../engine/api/geometry';
 import { box, keepApart, type Mats } from '../rooms';
 
@@ -23,22 +23,63 @@ export function hearthKey(g: Node, at: Vec3, m: Mats): HearthKey {
   for (const x of [-0.974, 0.974, -0.525, -0.055, 0.405]) {
     box(frame, 0.028, 0.255, 0.136, x, 1.047, 0.72, m.stone, false);
   }
-  // Midnight-blue lining with a gilt double rule and corner diamonds.
+  // Recessed lining. The brass ribs, fan corners and dial are all fixed to
+  // the vault, so its empty setting remains when the key lifts away.
   const lining = new LitMaterial({ color: 0x142444, emissive: 0x060e21, roughness: 0.94 });
+  const enamel = new LitMaterial({ color: 0x126680, metalness: 0.46, roughness: 0.32, emissive: 0x062434 });
+  const braid = new LitMaterial({ color: 0x395179, metalness: 0.35, roughness: 0.65, emissive: 0x111c32 });
   box(frame, 0.436, 0.247, 0.007, RELIC.x, 1.051, 0.658, lining);
+  const dial = new Node();
+  dial.position.set(RELIC.x - 0.083, RELIC.y, 0.663);
+  frame.add(dial);
+  for (const r of [0.064, 0.082, 0.086]) dial.add(new Mesh(torus(r, 0.0011, 5, 56), braid));
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, large = i % 4 === 0;
+    const ray = new Mesh(octahedron(1).scale(large ? 0.013 : 0.006, large ? 0.003 : 0.0015, 0.0018), large ? m.brass : braid);
+    ray.position.set(Math.cos(a) * 0.073, Math.sin(a) * 0.073, 0.001);
+    ray.rotation.z = a;
+    dial.add(ray);
+  }
   for (const side of [-1, 1]) {
+    // Fluted iron reveals with beaded inner and outer lips.
+    for (const z of [0.674, 0.748, 0.777]) {
+      box(frame, 0.009, 0.24, 0.007, RELIC.x + side * 0.216, 1.055, z, m.brass);
+      box(frame, 0.423, 0.009, 0.007, RELIC.x, 1.171 + side * 0.118, z, m.brass);
+    }
+    for (let i = -3; i <= 3; i++) {
+      box(frame, 0.012, 0.016, 0.081, RELIC.x + side * 0.217, 1.167 + i * 0.03, 0.714, m.iron);
+    }
+    for (let i = -4; i <= 4; i++) {
+      const gem = new Mesh(octahedron(1).scale(0.006, 0.0035, 0.002), i % 2 ? m.brass : enamel);
+      gem.position.set(RELIC.x + i * 0.029, 1.175 + side * 0.098, 0.666);
+      frame.add(gem);
+    }
     for (const inset of [0, 0.007]) {
       box(frame, 0.403 - inset * 2, 0.0024, 0.002, RELIC.x, 1.174 + side * (0.102 - inset), 0.664, m.brass);
       box(frame, 0.0025, 0.203 - inset * 2, 0.002, RELIC.x + side * (0.201 - inset), 1.074 + inset, 0.664, m.brass);
     }
     for (const sy of [-1, 1]) {
-      box(frame, 0.016, 0.016, 0.004, RELIC.x + side * 0.191, 1.167 + sy * 0.091, 0.666, m.brass).rotation.z = Math.PI / 4;
+      const corner = new Node();
+      corner.position.set(RELIC.x + side * 0.19, 1.175 + sy * 0.09, 0.666);
+      corner.rotation.z = Math.atan2(-sy, -side);
+      frame.add(corner);
+      for (const a of [-0.61, 0, 0.61]) {
+        const leaf = new Mesh(octahedron(1).scale(a ? 0.028 : 0.021, 0.005, 0.0025), m.brass);
+        leaf.position.set(0.023 * Math.cos(a), 0.023 * Math.sin(a), 0);
+        leaf.rotation.z = a;
+        corner.add(leaf);
+      }
+      corner.add(new Mesh(torus(0.009, 0.002, 6, 12), m.brass));
+      corner.add(new Mesh(octahedron(0.009), enamel));
     }
   }
   // Two brass hooks in the recess, under the neck and the ward.
   for (const x of [-0.32, -0.233]) {
     box(frame, 0.008, 0.008, 0.11, x, 1.157, 0.70, m.brass);
-    box(frame, 0.008, 0.021, 0.009, x, 1.157, 0.751, m.brass);
+    box(frame, 0.008, 0.014, 0.009, x, 1.157, 0.751, m.brass);
+    const pin = new Mesh(octahedron(0.006), enamel);
+    pin.position.set(x, 1.167, 0.755);
+    frame.add(pin);
   }
   for (const [x, width] of [[-0.755, 0.45], [0.175, 0.45], [0.694, 0.57]]) {
     box(frame, width, 0.25, 0.06, x, 1.05, 0.815, m.stone, false);
@@ -54,6 +95,21 @@ export function hearthKey(g: Node, at: Vec3, m: Mats): HearthKey {
   escutcheon.position.z = -0.006;
   latch.add(escutcheon);
   latch.add(new Mesh(torus(0.033, 0.002, 5, 20), m.brass));
+  const rim = new Mesh(torus(0.045, 0.003, 6, 32), m.brass);
+  rim.position.copy(LOCK);
+  frame.add(rim);
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    const petal = new Mesh(octahedron(1).scale(0.013, 0.006, 0.003), m.brass);
+    petal.position.copy(LOCK).add(new Vec3(0.055 * Math.cos(angle), 0.055 * Math.sin(angle), -0.011));
+    petal.rotation.z = angle;
+    frame.add(petal);
+    if (i !== 6) {
+      const pin = new Mesh(octahedron(0.0035), i === 2 ? enamel : m.brass);
+      pin.position.set(0.024 * Math.cos(angle), 0.024 * Math.sin(angle), 0.002);
+      latch.add(pin);
+    }
+  }
   const hole = new Mesh(cylinder(0.009, 0.009, 0.004, 12).rotateX(Math.PI / 2), m.dark);
   hole.position.z = 0.003;
   latch.add(hole);
