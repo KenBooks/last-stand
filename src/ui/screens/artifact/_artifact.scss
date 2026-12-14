@@ -20,7 +20,8 @@ body.touch .af-ok { min-height: calc(44px / var(--ui, 1)); }
 // Keep the centre clear for the vault and the stones, including on short landscape phones.
 #hollis-scene {
   position: fixed; inset: 0; z-index: 60; pointer-events: auto; color: #fff2d1;
-  background: linear-gradient(#090605d9, transparent 17%, transparent 64%, #080507de 91%, #090605);
+  background: linear-gradient(#000 1.5%, #000e 4.5%, #0007 9.5%, #0001 15%, transparent 19%,
+    transparent 65%, #0001 71%, #0008 81%, #000e 90%, #000 97.5%);
   text-align: center; text-shadow: 0 1px 4px black, 0 1px 8px black;
   button {
     position: absolute; top: calc(env(safe-area-inset-top, 0px) + 1.6vh);

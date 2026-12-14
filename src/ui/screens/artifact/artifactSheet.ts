@@ -35,18 +35,27 @@ const FILM: Sheet = [
   { at: '#hollis-scene', box: () => ({
     width: finger(innerWidth), height: finger(innerHeight), justify: 'end',
     padding: [0, 0, finger(safeInsets().bottom + innerHeight * (SHORT() ? 0.02 : 0.04)), 0],
-  }), look: { fill: 'rgba(0,0,0,0)' }, paint: () => ({
-    key: 'ledger shade', size: [8, 64], paint: (c) => {
-      const fade = c.createLinearGradient(0, 0, 0, 64);
-      fade.addColorStop(0, '#090605d9');
-      fade.addColorStop(0.17, 'transparent');
-      fade.addColorStop(0.64, 'transparent');
-      fade.addColorStop(0.91, '#080507de');
-      fade.addColorStop(1, '#090605');
-      c.fillStyle = fade;
-      c.fillRect(0, 0, 8, 64);
-    },
-  }) },
+  }), look: { fill: 'rgba(0,0,0,0)' } },
+  // Extend only the shade past the frame. Filtering a stretched picture at its bounds
+  // samples the empty atlas beside it and lets a strip of the scene show through.
+  { at: '.hs-shade', hits: false, box: { position: 'absolute', inset: '-10%' },
+    paint: () => ({
+      key: 'ledger shade', size: [32, 144], paint: (c) => {
+        const fade = c.createLinearGradient(0, 12, 0, 132);
+        fade.addColorStop(0.015, '#000');
+        fade.addColorStop(0.045, '#000e');
+        fade.addColorStop(0.095, '#0007');
+        fade.addColorStop(0.15, '#0001');
+        fade.addColorStop(0.19, 'transparent');
+        fade.addColorStop(0.65, 'transparent');
+        fade.addColorStop(0.71, '#0001');
+        fade.addColorStop(0.81, '#0008');
+        fade.addColorStop(0.90, '#000e');
+        fade.addColorStop(0.975, '#000');
+        c.fillStyle = fade;
+        c.fillRect(0, 0, 32, 144);
+      },
+    }) },
   { at: '#hollis-scene .btn', box: () => ({ position: 'absolute',
     inset: [finger(safeInsets().top + innerHeight * 0.016), finger(safeInsets().right + innerWidth * 0.02), 'auto', 'auto'],
     height: finger(Math.max(44, innerHeight * 0.048)), padding: [0, size(0.022, 14)], border: 1 }),
