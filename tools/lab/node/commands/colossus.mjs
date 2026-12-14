@@ -1,6 +1,7 @@
 // `npm run lab -- colossus`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { fixtureFrom, picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
+import { filmWritten } from '../sceneFilm.mjs';
 
 /** The fault `--canary` plants: none, `size` (the bare switch) or `bound`. */
 function canaryOf(value) {
@@ -27,6 +28,7 @@ export default {
     + 'tools/lab/out/colossus',
   audit: ['--class', 'warrior'],
   options: {
+    film: { kind: 'switch', help: 'record a fight at 30 fps in out/colossus/film (--view third or first)' },
     pictures: { kind: 'switch', help: 'picture its moments as the player sees them (=false: the numbers alone)' },
     canary: {
       kind: 'switchOrText',
@@ -41,12 +43,14 @@ export default {
   each(side, options) {
     const command = {
       fixture: fixtureFrom(options),
+      film: Boolean(options.film),
       pictures: options.pictures !== false,
       canary: canaryOf(options.canary),
     };
     return side.command('colossusForm', command);
   },
   finish(results, options, session) {
+    if (options.film) return filmWritten(results, session.outFor('colossus'), 30);
     return textWithPictureFiles(results, session.outFor('colossus'));
   },
   textOf: asText,

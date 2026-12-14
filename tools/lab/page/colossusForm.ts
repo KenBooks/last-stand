@@ -20,12 +20,14 @@ import type { SkillKey } from '../../../src/types';
 import { YARD } from '../../../src/data/village';
 import { toggleMenuStowed } from '../../../src/ui/menus';
 import { earnTrialSkill } from './cast';
+import { buildHotbar } from '../../../src/ui/hud';
 
 /** `fixture`: the set-up's options from the command line; `pictures`: the moments pictured as the player sees them;
  *  `canary`: `size`, his size left a tenth over his own at the end, or `bound`, his hits held to the slams' bound
  *  out of the form too (as every warrior's was before the review); each must be caught. */
 export interface ColossusFormOptions {
   fixture: Fixture;
+  film?: boolean;
   pictures: boolean;
   canary: 'size' | 'bound' | null;
 }
@@ -372,8 +374,45 @@ async function checkYard(lab: Lab, check: Check): Promise<string> {
 export async function colossusForm(lab: Lab, options: ColossusFormOptions): Promise<Report> {
   if (lab.player.cls.id !== 'warrior') throw new Error('colossusForm needs --class warrior');
   await lab.reduceMotion(false);
-  try { return await playForm(lab, options); }
+  try { return options.film ? await filmForm(lab, options.fixture) : await playForm(lab, options); }
   finally { await lab.reduceMotion(true); }
+}
+
+/** A continuous fight in the game's camera. Keep the pack live so the footage
+ * shows real approach, lift, flight, landing and recovery, including the HUD. */
+async function filmForm(lab: Lab, fixture: Fixture): Promise<Report> {
+  const view = fixture.view ?? 'third';
+  await lab.setup({ at: [-10, -9.5], facing: Math.PI / 2, ...fixture, view });
+  const hero = lab.player;
+  if (hero.locked('colossusForm')) earnTrialSkill('colossusForm');
+  hero.loadout[KEY] = 'colossusForm';
+  buildHotbar(hero);
+  const ahead = (d: number, side: number) => hero.pos.clone().add(new Vec3(
+    Math.sin(hero.facing) * d + Math.cos(hero.facing) * side, 0,
+    Math.cos(hero.facing) * d - Math.sin(hero.facing) * side));
+  const aim = ahead(11, 0);
+  const pack = [[8, 0], [11, -2.6], [12, 2.3], [13, 0.6], [11, 4.5], [10, -4.7]]
+    .map(([d, side]) => lab.spawnFoe('husk', ahead(d, side), { maxLife: 360 }));
+  lab.spawnFoe('brute', ahead(13, -2));
+  await lab.until(() => pack.every(e => !e.spawning), 200, 'pack never rose');
+  lab.letWavesCome();
+  G.run!.phase = 'fighting';
+  const moments: Pictured[] = [], problems: string[] = [];
+  const moves = new Map<number, SkillKey>([[10, KEY], [48, 'mouse0'], [81, 'mouse2'], [133, 'mouse0']]);
+  let lifted = false, thrown = false, slammed = false;
+  for (let i = 0; i < 165; i++) {
+    const key = moves.get(i);
+    if (key && !hero.tryCast(hero.skillAt(key)!, key, aim)) problems.push(`frame ${i}: refused ${key}`);
+    await lab.step(1, () => ({ aim, sight: view === 'first' ? aim : undefined, keys: i > 110 && i < 145 ? ['w'] : [] }));
+    // screen advances the second tick of each pair.
+    moments.push(await lab.screen(`colossus${view}-${i}`));
+    if (i < 81) {
+      lifted ||= pack.some(e => !!e.carried?.grip);
+      thrown ||= pack.some(e => !!e.tossed);
+    } else if (i > 101 && i < 129) slammed ||= pack.filter(e => e.tossed).length >= 2;
+  }
+  if (!hero.colossus || !lifted || !thrown || !slammed) problems.push(`form ${!!hero.colossus}, lift ${lifted}, throw ${thrown}, slam ${slammed}`);
+  return { text: `${view} Colossus fight`, problems, moments };
 }
 
 async function playForm(lab: Lab, options: ColossusFormOptions): Promise<Report> {
