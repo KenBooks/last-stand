@@ -1469,6 +1469,16 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (braced for the lance it's slid through the fist at a pace, as last frame's pose asked, and back slower than
     // he rises)
     staffSlide = damp(staffSlide, staffSlideWant, staffSlideWant > staffSlide ? 10 : 3, dt); staffSlideWant = 0;
+    // Carry the staff outside the shoulder, tipping the crystal forward as the elbow bends into a run.
+    // Otherwise the cage swings back through his face. Let the aiming pose take over as he lowers it.
+    const carry = armed && !fp && (!a || a.name === 'point') ? move * (1 - aim) : 0;
+    if (carry > 0) {
+      // Give the lower end room past the knee when he turns across his planted foot.
+      j.shoulderR.rotation.z -= 0.15 * carry;
+      j.shoulderR.rotation.y -= 0.3 * carry;
+      j.handR.rotation.y -= 0.19 * carry;
+      j.handR.rotation.x += 0.24 * staffRun * carry;
+    }
     // (a floor sit turns the staff in all three axes: the standing grip put back before it is posed again)
     staff.rotation.set(STAFF_PITCH + pitch * aim, 0, 0);
     // (the haft sits in the fist, the hand on its wrist)
@@ -1772,7 +1782,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
     // (the haft seated in the fist as the hand holds it, diagonal across the palm by the slant the arm took)
     if (armed) seat(handR, staff, STAFF_R, slant);
-    if (armed && st.sit) footOutOfFloor(staff, staffFoot);
+    // As the staff comes upright its long end can meet the ground. Keep the grip on the shaft.
+    if (armed && (st.sit || (carry > 0 && staffFoot < -1))) footOutOfFloor(staff, staffFoot);
     if (armed && staffDown > 0) layStaff(staffDown, st.sit!.after);
     sets.bend();
     placeBodies();

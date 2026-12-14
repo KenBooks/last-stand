@@ -307,7 +307,7 @@ export interface RangeReport {
   lines: string[];
   moments: Pictured[];
   canary?: {
-    caught: boolean; measured: number; weapon: number; body: number; wrist: string[]; pinned: boolean;
+    caught: boolean; measured: number; weapon: number; body: number; head: number; wrist: string[]; pinned: boolean;
     /** with a foe ahead: whether the weapon read as over it while it stood aside (it must not) */
     foeAside?: boolean;
     /** in a cast: whether the tip's path, one fast point moved aside, read as off its line (it must) */
@@ -327,6 +327,8 @@ export interface RangeReport {
   letGo: string[];
   /** each scenario whose blow met the floor with the blade's flat or side, as words */
   bladeAcross: string[];
+  /** The mage's staff must clear his head throughout the stride, including reversals. */
+  staffHits: string[];
   /** each scenario with a frame whose pose took longer than `POSE_MOST`, as words */
   slowPose: string[];
   /** each scenario in which a forearm or a hand passed into a leg, as words */
@@ -458,7 +460,7 @@ async function runScenario(
       const atStops = pinnedCanary(bodyBreaches(lab.joints).angles, ARM_LIMITS);
       const caught = measured >= CANARY_CAUGHT;
       const body = bodyCanary(lab);
-      report.canary = { caught, measured, weapon: weaponCanary(lab), body, wrist, pinned: atStops };
+      report.canary = { caught, measured, weapon: weaponCanary(lab), body, head: bodyCanary(lab, true), wrist, pinned: atStops };
       report.canary.armsIn = armsInCanary(lab.joints);
       report.canary.armsInLegs = armsInLegsCanary(lab.joints);
       report.canary.bladeTurned = bladeCanary(lab);
@@ -560,6 +562,9 @@ async function runScenario(
   const nearFloor = scenario.legs.some((leg) => leg.cast) ? floor.describeNearest() : '';
   if (nearFloor) report.lines.push(`  ${nearFloor}`);
   if (nearFloor && floor.bladeAcross()) report.bladeAcross.push(`${scenario.what}: ${nearFloor}`);
+  if (through.headHit && lab.player.cls.id === 'mage' && (scenario.name === 'walk' || scenario.name === 'run')) {
+    report.staffHits.push(`range: ${scenario.what}: the staff ${through.headHit}`);
+  }
   const inBody = through.describe();
   if (inBody) report.lines.push(`  ${inBody}`);
   const flaskLine = flask.describe();
@@ -684,7 +689,7 @@ export async function range(lab: Lab, options: RangeOptions): Promise<RangeRepor
   const every = RANGE_SCENARIOS.filter((name) => name !== 'cast' || options.skill);
   const asked = options.scenarios?.length ? options.scenarios : every;
   const records = new Map<string, AngleRecord>();
-  const report: RangeReport = { lines: [], moments: [], letGo: [], armsInLegs: [], bladeAcross: [], slowPose: [] };
+  const report: RangeReport = { lines: [], moments: [], letGo: [], armsInLegs: [], bladeAcross: [], staffHits: [], slowPose: [] };
   const listed: string[] = [];
   for (const scenario of SCENARIOS.filter((candidate) => asked.includes(candidate.name))) {
     await runScenario(lab, scenario, options, records, report, listed);
@@ -702,6 +707,8 @@ export async function range(lab: Lab, options: RangeOptions): Promise<RangeRepor
     const weapon = report.canary.weapon;
     const under = `${weapon >= WEAPON_CAUGHT ? 'caught' : 'MISSED'} (${(weapon * 100).toFixed(0)} cm under)`;
     report.lines.push(`canary, the hero sunk under the floor: the weapon ${under}`);
+    const head = report.canary.head;
+    report.lines.push(`canary, the grip in the head: ${head >= BODY_CANARY_CAUGHT ? 'caught' : 'MISSED'} (${(100 * head).toFixed(1)} cm)`);
     const body = report.canary.body;
     const into = `${body >= BODY_CANARY_CAUGHT ? 'caught' : 'MISSED'} (${(body * 100).toFixed(0)} cm into it)`;
     report.lines.push(`canary, the grip moved into the left thigh: the weapon ${into}`);
@@ -768,6 +775,7 @@ export function missedRangeCanary(report: RangeReport): string[] {
   const weapon = sunk ? [] : ['range: the canary (the weapon under the floor) was missed'];
   const inThigh = report.canary.body >= BODY_CANARY_CAUGHT;
   const body = inThigh ? [] : ['range: the canary (the weapon through the thigh) was missed'];
+  if (report.canary.head < BODY_CANARY_CAUGHT) body.push('range: the canary (the weapon through the head) was missed');
   const bent = report.canary.wrist.some((verdict) => verdict.startsWith('missed'));
   const wrist = bent ? ['range: the canary (the fist bent on its forearm) was missed'] : [];
   const pinned = report.canary.pinned ? [] : ['range: the canary (the right arm held at its stops) was missed'];

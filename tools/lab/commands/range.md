@@ -40,8 +40,10 @@ many frames, the first with the most stops pictured, and each stop's frames tall
 hero's are fixed, #307), and the weapon through the body (`page/weaponBody.ts`: every corner of the same surface
 against the thighs, shins and feet, capsules round their bones at their drawn radii (a foot's from its heel to
 its toes under the ankle: without them, the ranger's bow laid by a fire ended on his boot's toe unread), and the
-belly and chest, the anatomy's solids; on how many frames, the deepest, in which part and how far along the weapon, pictured: said, not
-failed, as main has it too. Thunder Crescent's end and Rending Cleave put the haft's butt 10 cm into a thigh, "axe
+head, neck, belly and chest, the anatomy's solids. The report counts affected frames and pictures the deepest
+contact, naming the body part and distance along the weapon. The mage's staff entering his head during `walk`
+or `run` fails the check. The canary moves the grip into the head. Other contacts are reported only.
+Thunder Crescent's end and Rending Cleave put the haft's butt 10 cm into a thigh, "axe
 shaft going through leg"). The arms against the body: each forearm and hand against the trunk and head
 (`page/armsIn.ts`, as `eyes` reads them) and against the thighs and shins (`page/armsInLegs.ts`, capsules at their
 drawn radii), the deepest pictured, said, not failed (from play: "power strike ending pose makes hand go through
