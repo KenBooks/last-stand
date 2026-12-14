@@ -82,7 +82,7 @@ export function atHearth(s: Scholar, cache: HearthKey) {
     s.update(dt, world(look), true, scholarTalk.lines);
     // Pinch the ring with index and thumb only. The other three fingers
     // fold back progressively instead of lying straight across the iron.
-    const hold = ease(t, 0, 0.32) * (1 - ease(t, 8.72, 9.2));
+    const hold = 1 - ease(t, 8.72, 9.2);
     const index = s.hands[1].f[0].j;
     index[0].rotation.z += (0.36 - index[0].rotation.z) * hold;
     for (let i = 0; i < 4; i++) {
@@ -97,8 +97,7 @@ export function atHearth(s: Scholar, cache: HearthKey) {
     right.updateWorldMatrix(true, false);
     hand.copy(right.localToWorld(v(0, -0.097, -0.03)));
     right.getWorldQuaternion(resting).multiply(alongFingers);
-    plain.visible = t > 0.21;
-    plain.scale.setScalar(ease(t, 0.21, 0.36));
+    plain.visible = true;
     // Once seated, the lock constrains the shaft while he releases his grip.
     const seated = ease(t, 7.36, 7.89);
     plain.position.copy(frame.worldToLocal(right.localToWorld(bow.clone()))).lerp(socket, seated);

@@ -8,6 +8,8 @@
 import type { Report } from './lab';
 import { effectsOutput, playClip, playInto, sfx } from '../../../src/core/audio';
 import { HOLLIS_STEMS } from '../../../src/core/hollisScore';
+import { HEARTH } from '../../../src/game/hearthHandoff';
+import { KEY_AT, KEY_SCENE } from '../../../src/game/keyScene';
 import { Clip } from '../../../src/core/clips';
 import {
   centroidOf, decibels, levelsOf, loudestOf, mono, peakOf, shareAbove, spectrumOf, tonalPeak, wavBytes,
@@ -537,7 +539,13 @@ type Play = (...args: unknown[]) => unknown;
 function sceneFor(name: string): Scene {
   if (name === 'hollis') return {
     what: 'Hollis, the Sunken Key and the library strings',
-    cues: [], async score(c) {
+    cues: [
+      { at: HEARTH.click, sound: ['trialScenes.latch'] },
+      { at: HEARTH.opens, sound: ['rubble.shut'] },
+      { at: HEARTH.lifts, sound: ['trialScenes.keyRise'] },
+      { at: KEY_AT.drifts[1], sound: ['trialScenes.keySettle'] },
+    ],
+    async score(c) {
       for (const stem of HOLLIS_STEMS) {
         const buffer = await c.decodeAudioData(await (await fetch(stem.url)).arrayBuffer());
         if (stem.output === effectsOutput) { playClip(buffer, { gain: stem.gain, wet: 0 }); continue; }
@@ -554,7 +562,7 @@ function sceneFor(name: string): Scene {
 
 /** How long a scene renders (s): to the hall's ring's end after its last cue. */
 function lengthOf(scene: Scene): number {
-  if (scene.score) return 22.4;
+  if (scene.score) return KEY_SCENE.for;
   return Math.max(...scene.cues.map((cue) => cue.at)) + RING;
 }
 

@@ -689,6 +689,15 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
    */
   function standing(dt: number, heroAt: Vec3 | null, talking: boolean, said: number): void {
     clock += dt;
+    // A zero-time dialogue cut places him in a new pose. Carrying the desk
+    // gaze through it turns his chest and drags both shoulders into shot.
+    const cut = dt === 0 && talking && !!heroAt;
+    if (cut) {
+      gaze = 1;
+      heldWas.clear();
+      gait.speed = 0;
+      gait.place();
+    }
     if (said !== saidBefore && talking) nodding = 0;
     saidBefore = said;
     nodding += dt;
@@ -751,8 +760,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     // (his head quicker to where he looks as he goes: as slow as a man's turn to a book, it trailed his body by 20
     // degrees as he set off from a turn, from play: "looking sideways when walking forwards")
     const headRate = act.walk > 0.1 ? 14 : 5;
-    lookYaw.v = damp(lookYaw.v, yaw, headRate, dt);
-    lookPitch.v = damp(lookPitch.v, pitch, headRate, dt);
+    lookYaw.v = cut ? yaw : damp(lookYaw.v, yaw, headRate, dt);
+    lookPitch.v = cut ? pitch : damp(lookPitch.v, pitch, headRate, dt);
     const bodyPitch = j.spine.rotation.x + j.chest.rotation.x;
     j.spine.rotation.y += lookYaw.v * 0.1;
     j.chest.rotation.y += lookYaw.v * 0.2;
@@ -802,7 +811,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
       }
       setHand(hand, qa.clone());
     }
-    grip = damp(grip, act.grip, 8, dt);
+    grip = cut ? act.grip : damp(grip, act.grip, 8, dt);
     poseHand(handL, lerp(0.25, 0.75, grip * smooth(clamp(act.reachL, 0, 1))), 0.15, 0, clock, 0);
     poseHand(handR, lerp(0.25, 0.75, grip * smooth(clamp(act.reachR, 0, 1))), 0.15, 0, clock, 0);
     holdWhatTheyHold();

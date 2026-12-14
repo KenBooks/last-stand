@@ -14,6 +14,8 @@ import { holdToSkip } from './sceneSkip';
 import { backInChamber, begun, hiddenNow, intoChamber, kept, type Seen } from './trialFight';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
+import { drawnCanvas } from './pixels';
+import { frameRect } from '../../../src/core/renderer';
 import { Vec3 } from '../../../src/engine/api';
 import { libraryHearths, scholarTalk } from '../../../src/world/houses/library';
 import { TRIALS_WAVE } from '../../../src/data/trials';
@@ -116,16 +118,33 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   const { lines, problems } = seen;
   await inLibrary(lab);
   const baseHidden = hiddenNow().length;
-  const head = G.arena.rooms?.library?.folk?.()?.head;
+  const scholar = G.arena.rooms?.library?.folk?.();
+  const head = scholar?.head;
+  const cache = libraryHearths.get(G.arena.rooms!.library!.group);
   const resting = head?.face.geometry;
   const lateBefore = PIPELINES.late;
   takeTheKey();
-  await lab.step(2);
+  // Sample the live cut, before a held picture could hide a blend from his desk.
+  const hands = scholar?.hands.map(h => h.vis) ?? [];
+  const start = hands.map(h => h.getWorldPosition(new Vec3()));
+  const ready = () => cache?.plain.visible && cache.plain.scale.x === 1 && scholarTalk.atFire;
+  const drift = hands.map(() => 0);
+  let keyReady = !!ready(), frames = 0;
+  await lab.step(1);
   if (!keyScenePlaying()) { problems.push('key: Hollis\'s reply began no scene'); return; }
   if (talkOpen()) problems.push('key: the card stayed up under the scene');
   stalling = stall;
-  const play = await read(lab, keyScenePlaying, keyShown, { keys: () => ({ keys: [] }) });
+  const play = await read(lab, keyScenePlaying, () => {
+    // His deliberate lift begins at 0.23 s. Both wrists should already be in place.
+    if (frames++ < 11) {
+      keyReady &&= !!ready();
+      hands.forEach((h, i) => { drift[i] = Math.max(drift[i], h.getWorldPosition(new Vec3()).distanceTo(start[i])); });
+    }
+    return keyShown();
+  }, { keys: () => ({ keys: [] }) });
   stalling = false;
+  lines.push(`  opening wrist drift L/R ${drift.map(d => (d * 1000).toFixed(1)).join('/')} mm, iron key ready: ${keyReady}`);
+  if (!keyReady || hands.length !== 2 || Math.max(...drift) > 0.02) problems.push('key: Hollis or the iron key settled into place after the cut');
   if (stall) { lines.push(`canary: a ${STALL} ms stall ${play.slowest > FRAME_MOST ? 'seen' : 'missed'} (${play.slowest.toFixed(0)} ms)`); if (play.slowest <= FRAME_MOST) problems.push('canary: the key scene\'s stall went unseen'); await holdToSkip(lab, keyScenePlaying); await lab.step(150); return; }
   lines.push(`key scene: ${play.seconds.toFixed(1)} s; ${cameraSaid(play.motion)}`);
   const wrong = cameraWrong('key scene', play.motion);
@@ -148,7 +167,6 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   // Read the actual lip displacement at the first vowel, rounded "you", and the pause.
   // A still face and a mouth left moving in silence must both fail.
   // (pictured at its shots, the clock held)
-  const cache = libraryHearths.get(G.arena.rooms!.library!.group);
   if (!cache || cache.plain.visible || scholarTalk.atFire) problems.push('key: hearth not reset after handoff');
   const shut = cache?.slab.position.clone();
   await inLibrary(lab);
@@ -324,6 +342,43 @@ async function filmHighlight(lab: Lab, name: 'key' | 'victory', seen: Seen): Pro
   }
 }
 
+/** The whole library scene. Read the game canvas in the task that drew it,
+ * including its captions. The browser screenshot path can advance the clock
+ * while it waits for fonts and would put the recording out of sync. */
+async function filmKey(lab: Lab, seen: Seen): Promise<void> {
+  await inLibrary(lab);
+  await document.fonts.ready;
+  takeTheKey();
+  const canvas = document.createElement('canvas');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const frames = Math.round(KEY_SCENE.for * 30), drawing = lab.drawing;
+  const said = new Set<string>();
+  try {
+    for (let i = 0; i < frames; i++) {
+      lab.drawing = true;
+      await lab.step(1);
+      if (!keyScenePlaying()) throw new Error(`Hollis scene ended at frame ${i} of ${frames}`);
+      const { left, top, width, height } = frameRect();
+      ctx.drawImage(drawnCanvas(), left, top, width, height, 0, 0, canvas.width, canvas.height);
+      const png = canvas.toDataURL('image/jpeg', 0.93);
+      seen.moments.push({ label: `key-${i}`, notes: [], tiles: [{ view: 'screen', png, width: canvas.width, height: canvas.height }] });
+      said.add(captionSaid());
+      lab.drawing = false;
+      await lab.step(1);
+      if (i % 30 === 0) {
+        await window.__labClock.realFrame();
+        if (i % 150 === 0) await window.__labProgress?.(`Hollis frame ${i + 1} of ${frames}`);
+      }
+    }
+    const missing = unseen(said, KEY_CAPTIONS);
+    if (missing.length) seen.problems.push(`film missing captions: ${missing.join(' | ')}`);
+  } finally {
+    lab.drawing = drawing;
+  }
+}
+
 /** Each scene's highlight filmed: the frames come back as moments, an mp4 made of them by the command's node side. */
 async function film(lab: Lab, seen: Seen): Promise<void> {
   await inLibrary(lab);
@@ -351,7 +406,8 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
   cameraCanary.unmarked = options.canary;
   try {
     if (options.film) {
-      await film(lab, seen);
+      if (options.key) await filmKey(lab, seen);
+      else await film(lab, seen);
       return { text: `filmed ${seen.moments.length} frames`, problems: seen.problems, moments: seen.moments };
     }
     await keyScene(lab, seen, options.canary, options.stall);

@@ -194,6 +194,9 @@ export function playKeyScene(): boolean {
   scholarTalk.talking = true;
   showUi(false);
   skipShown(true);
+  // Set the camera and Hollis together before the first draw. At zero dt the
+  // scholar takes the hearth pose immediately, clearing his desk animation.
+  poseScene(playing, 0, 0);
   return true;
 }
 
@@ -273,6 +276,10 @@ export function updateKeyScene(dt: number): void {
   if (p.held === null && skipHeld()) { finish(p); return; }
   const t = p.held ?? G.time - p.began;
   if (t >= KEY_SCENE.for && p.held === null) { finish(p); return; }
+  poseScene(p, t, dt);
+}
+
+function poseScene(p: Playing, t: number, dt: number): void {
   p.fire.step(t, dt);
   const yaw = { v: 0 }, glow = { v: 0 };
   const keyWhere = keyAt(p, t, yaw, glow);
