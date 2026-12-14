@@ -55,13 +55,15 @@ export const TRIALS_ROCK: { geometry: Geometry | null; pieces: { spire: boolean;
 
 /** Each island's loose rock as laid, before it's merged (dev builds alone): `lab trialrocks` reads each piece's foot
  *  against the floor as drawn. In the island's room's space. */
-export const ROCKS_LAID: Partial<Record<RoomId, { rocks: Geometry[]; chips: Geometry[] }>> = {};
+export const ROCKS_LAID: Partial<Record<RoomId, {
+  rocks: Geometry[]; chips: Geometry[]; flags: Geometry; kerbFrom: number;
+}>> = {};
 
 /** the top view's zoom held in the tunnel: close, the passage filling the view */
 const TUNNEL_ZOOM = { least: 0.6, most: 0.8 } as const;
 /** the kerb round the floor's edge: how far out past the guard (m), a block's length, height and depth (m), and the
  *  share missing (the reach it's laid at is the island's, `IslandOpts.kerbAt`) */
-const KERB = { out: 0.3, long: 1.1, high: 0.32, deep: 0.42, missing: 0.1 } as const;
+const KERB = { out: 0.3, long: 1.1, high: 0.32, deep: 0.42, missing: 0.1, spacing: 0.27 } as const;
 /** the frame's light while the chamber sleeps and no cutscene plays (`liftScene`: round 22, "darker while dormant") */
 const DORMANT_LIGHT = 0.7;
 /** the tunnel's bend lantern's light: its strength and reach (m) */
@@ -386,7 +388,8 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
     if (frontOf(a) > 0.3 || islandReach(a) < r + KERB.deep || kerbRng() < KERB.missing) continue;
     const broken = kerbRng() < 0.2, long = (KERB.long - 0.03) * (broken ? 0.45 + kerbRng() * 0.3 : 1);
     const high = KERB.high * (0.85 + kerbRng() * 0.3), tip = broken ? (kerbRng() - 0.5) * 0.3 : (kerbRng() - 0.5) * 0.04;
-    kerbs.push(onFloor(dressedBlock(5720 + Math.round(a * 100), long, high, KERB.deep, 0.85, 0.8 + kerbRng() * 0.2)
+    kerbs.push(onFloor(dressedBlock(5720 + Math.round(a * 100), long, high, KERB.deep, 0.85, 0.8 + kerbRng() * 0.2,
+      undefined, undefined, KERB.spacing)
       .rotateZ(tip).rotateY(a + Math.PI / 2).translate(x, high / 2, z), true) as Geometry);
   }
   // --- rock on the island: stalagmites and fallen boulders, clear of the stone and the way in, and of the Trial's
@@ -452,7 +455,9 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   boulders.name = 'boulders';
   // (dev builds: which of its points are a spire's and which a rock's, so `lab trials` can test the spires against
   // the rock as drawn)
-  if (import.meta.env.DEV) ROCKS_LAID[id] = { rocks: [...fallen, ...kerbs], chips: [...chips] };
+  if (import.meta.env.DEV) ROCKS_LAID[id] = {
+    rocks: [...fallen, ...kerbs], chips, flags: flags.geometry, kerbFrom: fallen.length,
+  };
   if (import.meta.env.DEV && o.tunnel) {
     Object.assign(TRIALS_ROCK, { geometry: boulders.geometry, pieces: piecesOf(fallen, rocks) });
   }

@@ -1,14 +1,13 @@
 // The chamber's fallen rock (world/houses/trials.ts lays it round the altar and over the island, trials/tunnel.ts jams
 // it into the crack he came down): rock broken off the roof and the walls, each piece one of several kinds (a weathered
 // boulder, a slab split off a stratum, a wedge, a block split square, a stone rounded by water), never one shape
-// scaled. Each is a finely divided sphere pushed to its kind's form (a rounded box of its own proportions), cut flat by
+// scaled. Uneven rings follow the shoulder and crown of each piece. Its sides are cut flat by
 // a few fracture planes (sharp edges among the rounded ones), grooved along its strata, and displaced by noise at three
 // scales (its lumps, its chips, its grain), its base flattened and sunk into the floor; then cracked through in dark
 // seams, streaked down its sides where water ran, mossed on what faces up and darkened at its foot. Coloured in its
 // vertices over the limestone's relief and box-mapped in metres, so every piece merges into one mesh whatever its size,
 // smooth-shaded (Kenneth's round 6: round 5's boulders were 80 to 180 flat facets, "like crumpled paper").
-import { floats, Geometry, mergeVertices, Vec3 } from '../../engine/api/index.ts';
-import * as shapes from '../../engine/api/shapes/index.ts';
+import { floats, Geometry, Vec3 } from '../../engine/api/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import { mulberry, TAU } from '../../util';
 import { boxUVs } from '../props';
@@ -55,14 +54,35 @@ const FRESH = { cuts: 3, lumps: 0.45, pale: 0.9 } as const;
 /** where faces meeting at a point are creased rather than smoothed (rad) */
 const CREASE = 0.48;
 
-/** a piece's division: rows a face of its icosahedron, by its size (m): 20 (rows + 1)² triangles. Round 7 took a
- *  row off the large ones (980 faces for 1280 at a man's height, 500 for 720 at a knee's): up close they read the
- *  same, their creases and colours doing the work, and round 6's rock had put half again on the chamber's frame. */
+/** Spend the vertices on the outline and the exposed shoulders. The buried base needs just a fan.
+ *  Keep each column on the same bearing so the fracture faces run down the rock without zigzags. */
+function stoneShell(seed: number, rows: number): Geometry {
+  const rng = mulberry(seed * 11 + 17), sides = 6 + 2 * rows;
+  // Latitudes in radians. The shoulder gets a close pair to round off the lip of the split.
+  const profile = rows === 1 ? [-0.63, 0.26, 0.93] : rows === 2 ? [-0.69, 0.02, 0.6, 1.03]
+    : rows === 3 ? [-0.72, -0.2, 0.33, 0.72, 1.1] : [-0.76, -0.32, 0.08, 0.49, 0.75, 0.92, 1.21];
+  const points = [0, -1, 0, 0, 1, 0], index: number[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i + 0.4 * (rng() - 0.5)) * TAU / sides;
+    const lean = (rng() - 0.5) * 0.26;
+    const start = 2 + i * profile.length, next = 2 + ((i + 1) % sides) * profile.length;
+    index.push(0, start, next);
+    for (const [j, latitude] of profile.entries()) {
+      const b = latitude + lean + (rng() - 0.5) * 0.09;
+      points.push(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
+      const l = start + j, r = next + j;
+      if (j) index.push(l - 1, l, r - 1, r - 1, l, r);
+      if (j === profile.length - 1) index.push(l, 1, r);
+    }
+  }
+  const g = new Geometry();
+  g.setAttribute('position', floats(new Float32Array(points), 3));
+  g.setIndex(index);
+  return g;
+}
+
 function rowsFor(size: number): number {
-  if (size >= 1.6) return 5;
-  if (size >= 0.8) return 3;
-  if (size >= 0.26) return 2;
-  return 1;
+  return size >= 1.6 ? 4 : size >= 0.8 ? 3 : size >= 0.38 ? 2 : 1;
 }
 
 /** the kind a pick gives */
@@ -76,10 +96,7 @@ export const kindOf = (pick: number): RockKind => MIX[((pick % MIX.length) + MIX
 export function rockPiece(seed: number, size: number, turn: number, kind: RockKind, dust = 0, rows = rowsFor(size),
   fresh = 0): Geometry {
   const form = KINDS[kind], rng = mulberry(seed * 7 + 13);
-  let g = shapes.icosahedron(1, rows);
-  g.deleteAttribute('normal');
-  g.deleteAttribute('uv');
-  g = mergeVertices(g);
+  const g = stoneShell(seed, rows);
   const stretch = form.axes.map((a) => a * (0.85 + rng() * 0.3));
   const cuts = planes(rng, form, Math.round(fresh * FRESH.cuts));
   const tilt = (rng() - 0.5) * 0.5, strataEvery = 0.22 + rng() * 0.2, s = seed * 0.71;
@@ -94,9 +111,10 @@ export function rockPiece(seed: number, size: number, turn: number, kind: RockKi
     // (the fracture planes: what stands past one is laid onto it, a sharp flat face)
     let onCut = 0;
     for (const c of cuts) {
-      const past = v.dot(c.n) - c.at;
-      if (past > 0) {
-        v.addScaledVector(c.n, -past);
+      // Intersect along the ray. Projecting sideways can fold adjacent faces at a deep cut.
+      const depth = v.dot(c.n);
+      if (depth > c.at) {
+        v.multiplyScalar(c.at / depth);
         onCut = 1;
       }
     }
@@ -114,7 +132,9 @@ export function rockPiece(seed: number, size: number, turn: number, kind: RockKi
     cutFaces[i] = onCut * (0.28 + 0.72 * fresh);
     const len = v.length() || 1;
     v.multiplyScalar(1 + (out * 2) / len);
-    p.setXYZ(i, v.x, v.y - form.strata * (1 - onCut) * Math.tanh(fromBed * 7), v.z);
+    // Split tops lean with the grain, breaking the level outlines of neighbouring stones.
+    const slope = kind === 'river' ? 0 : tilt * (kind === 'wedge' ? 1.6 : 0.7);
+    p.setXYZ(i, v.x, v.y + v.x * slope - form.strata * (1 - onCut) * Math.tanh(fromBed * 7), v.z);
   }
   g.scale(size / 2, size / 2, size / 2).rotateY(turn);
   // (its base flattened where it rests and sunk into the floor, so no edge stands off it)
@@ -126,7 +146,7 @@ export function rockPiece(seed: number, size: number, turn: number, kind: RockKi
   }
   g.translate(0, -(flat - (flat - low) * 0.12) - high * SINK, 0);
   paint(g, seed, high, dust, cutFaces);
-  const out = creased(g, CREASE);
+  const out = creased(g, kind === 'river' ? 1.3 : kind === 'boulder' ? 0.79 : 0.61);
   out.setAttribute('uv', floats(new Float32Array(out.attributes.position.count * 2), 2));
   boxUVs(out);
   return out;

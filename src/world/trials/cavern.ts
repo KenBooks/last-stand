@@ -28,9 +28,9 @@ import { STONE } from '../../data/houses/trials';
 import { gridGround } from './gridGround';
 
 /** the cavern's slices round the middle, its columns and rows (the walls up to `WALLS_TO`, the roof over them) */
-const SLICES = 16, AROUND = 160, WALL_ROWS = 80, ROOF_ROWS = 32;
-/** the walls' and the cliffs' columns round the middle: finer than the roof's, for their buttresses and fissures */
-const WALL_AROUND = 256, CLIFF_AROUND = 256;
+const SLICES = 16, AROUND = 160, WALL_ROWS = 68, ROOF_ROWS = 26;
+/** Share bearings across both joins. The wall starts half a slice back, an integral five columns. */
+const WALL_AROUND = AROUND, CLIFF_AROUND = AROUND;
 /** the walls: their buttresses' depth (m), fissures' depth (m), strata's height and overhang (m), caves' depth (m) and
  *  the scree's reach out from their foot into the water (m) */
 const WALL = { buttress: 6, fissure: 5, strata: 4.2, overhang: 1.5, cave: 18, scree: 10 };
@@ -53,7 +53,7 @@ const DRIPS = { clusters: 46, broken: 0.22 };
 /** the rock masses hanging from the roof, and the crystal clusters among them */
 const MASSES = 22, ROOF_CRYSTALS = 7;
 /** the island's floor's rings out to its rim, and the cliffs' rows down to the water */
-const TOP_RINGS = 22, CLIFF_ROWS = 64;
+const TOP_RINGS = 22, CLIFF_ROWS = 46;
 /** how far past its own way round the eye may stand and a slice still be cut away (rad): a hair, for the slices'
  *  seams */
 const SLICE_SLACK = 0.05;
@@ -372,8 +372,8 @@ function hazePicture(): ReturnType<typeof textureFromCanvas> {
 /** A tower of rock standing out of the water: a column of the cavern's own rock, fluted down its length where the
  *  water ran, stepping in at its strata, narrowing as it rises and broken off ragged at its top; its foot at 0, `long` m
  *  tall, `thick` m round at its foot. Flat-shaded, coloured as the hung rock is. Kenneth's round 6: at 11 sides and a row
- *  every 1.6 m they read as nothing, so they're divided finely (`TOWER_DETAIL`), chipped and grained at two finer
- *  scales over their flutes, and their faces toward the island paler, catching the stone's and the shaft's spill. */
+ *  every 1.6 m they read as nothing, so they're divided finely (`TOWER_DETAIL`), cut into tilted beds
+ *  over their flutes, and their faces toward the island paler, catching the stone's and the shaft's spill. */
 function tower(seed: number, thick: number, long: number): Geometry {
   const sides = TOWER_DETAIL.sides, rows = Math.max(12, Math.round(long / TOWER_DETAIL.row));
   const points: number[] = [], index: number[] = [];
@@ -423,13 +423,20 @@ function brokenHeight(t: number, long: number, top: number): number {
 
 /** A tower's radius (m) at angle `a` (rad, local: its points at (cos a, sin a)) and height `y`, `t` of the way up. */
 function towerRadius(seed: number, thick: number, t: number, a: number, y: number): number {
-  const flute = valueNoise3(Math.cos(a) * 2.2, y * 0.04, Math.sin(a) * 2.2, seed) - 0.5;
-  const strata = ease(0.48, 0.92, (y / 7.5 + valueNoise3(Math.cos(a), y * 0.04, Math.sin(a), seed + 1)) % 1);
-  const lump = valueNoise3(Math.cos(a) * 0.8, y * 0.08, Math.sin(a) * 0.8, seed + 2) - 0.5;
-  const chip = valueNoise3(Math.cos(a) * 5, y * 0.5, Math.sin(a) * 5, seed + 3) - 0.5;
-  const grain = valueNoise3(Math.cos(a) * 14, y * 1.6, Math.sin(a) * 14, seed + 4) - 0.5;
-  const buttress = 1.46 - 0.58 * t + 0.2 * (1 - t) ** 4;
-  return thick / 2 * (buttress * (1 + 0.65 * flute + 0.42 * lump + 0.18 * chip + 0.06 * grain) + 0.38 * strata);
+  const x = Math.cos(a), z = Math.sin(a);
+  // A shelf carries round a tilted bed, broken off on one side. Keep the same radial function for
+  // the mesh and for crystal roots, including where the last bed meets the broken crown.
+  const dip = x * Math.sin(seed) + z * Math.cos(seed);
+  const layer = y / (7.2 + 1.3 * Math.sin(seed)) + 0.23 * dip + seed * 0.37;
+  const bed = Math.floor(layer), f = layer - bed;
+  const ledge = ease(0.06, 0.71, f) - ease(0.71, 1, f);
+  const face = valueNoise3(x * 1.4, layer * 0.87, z * 1.4, seed + 1);
+  const flute = valueNoise3(x * 2.2, y * 0.055, z * 2.2, seed) - 0.5;
+  const lump = valueNoise3(x, y * 0.12, z, seed + 2) - 0.5;
+  const chip = valueNoise3(x * 5, y * 0.52, z * 5, seed + 3) - 0.5;
+  const buttress = 1.48 - 0.67 * t + 0.22 * (1 - t) ** 4;
+  const rib = 0.84 + 0.68 * flute + 0.52 * lump + 0.17 * chip;
+  return thick / 2 * (buttress * Math.max(0.48, rib) + (0.13 + 0.55 * face) * ledge + 0.36 * face);
 }
 
 /** How far inside a tower a point is (m), the tower as `tower(seed, thick, long)` draws it (its facets between its

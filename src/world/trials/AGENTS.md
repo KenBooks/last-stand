@@ -92,8 +92,10 @@ very tall, its edge guarded but the drop plain).
   like crumpled paper", 80 to 180 faces each): one of five kinds (`KINDS`: boulder, slab, wedge, block, river stone,
   each its own proportions and squareness, a superellipsoid), cut flat by a few fracture planes, grooved along tilted
   strata, displaced by noise at three scales (lumps, chips, grain), its base flattened and sunk 14% of its height,
-  divided by its size (`rowsFor`: 80 to 720 faces, the largest for the foreground) and its normals creased
-  past 28° (`creased`, off the index: smooth everywhere they read as soap, flat as paper), coloured in its vertices
+  built in uneven rings (`stoneShell`, 48 to 196 triangles, one fan underfoot). Keep the bearings aligned
+  and cut radially so fractures stay flat and cannot fold. Normals are creased by kind (softer on river
+  stones and boulders). `lab trialrocks` reports the loose pieces, chips, kerb and paving before batching.
+  Each is coloured in its vertices
   (blotches, specks, seams, streaks, moss, a dark foot, `dust` on what faces up). The island's spires
   (`rockSpire`) are built in fluted rings (`dripstone`): round 5's (`spire` in cavern.ts,
   a coarse sphere drawn up, flat in the loose grey) read as black pyramids among the new rock; painted pale
@@ -193,7 +195,8 @@ very tall, its edge guarded but the drop plain).
   a step, some cracked through into two halves a hair apart, their tops worn hollow where feet went and their noses
   chipped (`stepStones`, `treadStone`); the walls' joints 6 mm too. `lab trials` climbs it with W held: 4.5 steps,
   feet within 0.07 m, Climb out never out of reach. **The walls** (round 15, 330): strata
-  lips and dark seams (`STRATA`), scree at their foot (`wallFoot`), their sheets an indexed grid creased at
+  lips and dark seams (`STRATA`), the inside of the bend kept short of its axis and the outside recessed
+  except at the lantern bracket (`LAMP`), scree at their foot (`wallFoot`), their sheets an indexed grid creased at
   `WALL_CREASE` (flat-shaded, the finer walls read as a checker of light and dark triangles). **Seen from above**
   (331: "Should not be able to zoom out of tunnel and see all around it"): in the tunnel (`inTunnel`) the room holds
   the top view's zoom close (`TUNNEL_ZOOM` in houses/trials.ts, `holdZoom`), giving the chamber's own back past
@@ -220,8 +223,7 @@ very tall, its edge guarded but the drop plain).
 - **The walls cut as the eye looks** (round 5, k5: they vanished when he looked away): a slice is cut by its own
   span of angles and the eye's nearest rock, never by the camera's facing; `lab trials` reads it from 192 eyes.
 - **The towers** (`tower` in `cavern.ts`; rounds 6 to 8: "invisible in every picture", "too dim", "still very
-  dark"): 16 sides, a
-  row every 1.5 m, chipped and grained at two scales over their flutes (`TOWER_DETAIL`). Each bunch stands `off`
+  dark"): 16 sides, a row every 1.85 m, with tilted shelves broken across the flutes (`TOWER_DETAIL`). Each bunch stands `off`
   (3 m) and up to 5 more in from the wall's nearest face between the water and the towers' tops (`wallNearest`):
   placed by the wall's face at the water alone, the strata overhanging above swallowed each tower but a pale sliver
   (round 7, found with the towers drawn red and unlit). Their faces toward the island are painted paler, as if the

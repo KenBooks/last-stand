@@ -20,7 +20,7 @@ import { valueNoise3 } from '../../core/patterns';
 import { nearGlow } from '../../core/materials';
 import { mulberry, TAU } from '../../util';
 import { boxUVs } from '../props';
-import { creased, rockPiece, type RockKind } from './boulders';
+import { creased, rockPiece } from './boulders';
 import { dressedBlock } from './dressed';
 import { laidStone, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall, type Sides } from './masonry';
 import { ease, MOUTH, TUNNEL, TUNNEL_BOUNDS, tunnelFloor, UP_STAIR } from './shape';
@@ -38,6 +38,9 @@ const UP_RUN = UP.steps * UP.tread, UP_RISE = UP.steps * UP.rise;
 const WEST_Z = BEND.z + BEND.r, CRACK_FROM = TUNNEL.end - 0.5, CRACK_TO = UP.from - UP_RUN - 1.2;
 /** the passage as drawn: its walls' half width and its roof's height over its floor (m), out past the bounds */
 const ARCH = { half: 1.6, high: TUNNEL.high, flare: [MOUTH.half + 0.35, MOUTH.high + 0.5] as const };
+/** Keep the irregular beds flush at the bracket, which stands halfway round the outer bend. */
+const LAMP = { angle: Math.PI / 4, radius: BEND.r + ARCH.half + 0.12, y: TUNNEL.rise + 2.55 };
+const lampX = BEND.x + Math.cos(LAMP.angle) * LAMP.radius, lampZ = BEND.z + Math.sin(LAMP.angle) * LAMP.radius;
 /** the passage at its end over the stair's head: its half width and roof's height there (m) */
 const CRACK = { half: 1.45, high: 3.1 };
 /** the mist the stair goes up into: how many veils hang across it, the first's x and how far apart (m), the first's
@@ -50,7 +53,7 @@ const ALONG = 0.15, ROUND = 30;
 /** where the walls' faces meeting at a point are creased rather than smoothed (rad) */
 const WALL_CREASE = 0.5;
 /** the passage's strata: beds a metre (up), how far each bed's lip stands out (m) */
-const STRATA = { beds: 1.7, lip: 0.07 } as const;
+const STRATA = { beds: 0.94, lip: 0.15 } as const;
 /** the dressed stone's grey and the raw rock's (linear) */
 const STEP_GREY = 0.22, ROCK = 0.27;
 
@@ -122,14 +125,20 @@ function arches(way: WayPoint[]): { low: Geometry; high: Geometry; tops: WallTop
     const [half, high] = archAt(w), foot = footAt(w.x, w.z), base = roofBase(w.z, w.x);
     // (across: to the way's right as it runs from the mouth, so the arch rises up its right wall and down its left)
     const ax = -w.tz, az = w.tx;
+    // Keep the stonework's broad opening and blend to the lower natural vault behind it.
+    const vault = ease(TUNNEL.mouth + 0.7, TUNNEL.stairs[1], w.z);
+    const bend = ease(BEND.z - 1.7, BEND.z, w.z) * ease(BEND.x - 1.7, BEND.x, w.x);
     for (let j = 0; j < ring; j++) {
       let side: number, up: number;
       if (j === 0) [side, up] = [1, foot];
       else if (j === ring - 1) [side, up] = [-1, foot];
       else {
         const t = (j - 1) / (ring - 3), a = t * Math.PI, c = Math.cos(a), s = Math.sin(a);
-        side = Math.sign(c) * Math.abs(c) ** 0.42;
-        up = base + high * s ** 0.62;
+        // Distribute samples down the flanks. A superellipse left almost a metre between
+        // the lowest rows and stretched the centre pair across half the roof.
+        const broad = Math.sign(c) * Math.abs(c) ** 0.42;
+        side = broad + (c * (1 + 0.29 * s * s) - broad) * vault;
+        up = base + high * s ** (0.62 + 0.38 * vault);
       }
       p.set(w.x + ax * side * half, up, w.z + az * side * half);
       // (pushed out from the arch's middle, never in: ledges, lumps and chips of the raw rock)
@@ -140,10 +149,21 @@ function arches(way: WayPoint[]): { low: Geometry; high: Geometry; tops: WallTop
       const q = valueNoise3(p.x * 0.3, p.y * 0.9, p.z * 0.3, 432) * 3, ledge = (Math.floor(q) + ease(0.5, 1, q % 1)) / 3;
       const chip = valueNoise3(p.x * 2.4, p.y * 2.4, p.z * 2.4, 433);
       // (in beds: each bed's lip standing out over the seam under it, the beds wavering along the rock)
-      const bed = p.y * STRATA.beds + 1.4 * valueNoise3(p.x * 0.3, 0.5, p.z * 0.3, 434), inBed = bed - Math.floor(bed);
-      // (each bed swelling out and back in, never a lip dropping at once to the seam: the same slits)
-      const lip = STRATA.lip * (0.5 - 0.5 * Math.cos(inBed * TAU)), seam = 1 - ease(0.0, 0.12, inBed);
-      const pushed = j === 0 || j === ring - 1 ? 0.15 : 0.08 + 0.32 * lump + 0.22 * ledge + 0.1 * chip + lip;
+      const dip = valueNoise3(p.x * 0.24, 0.5, p.z * 0.24, 434);
+      const bed = p.y * STRATA.beds + 1.7 * dip + 0.19 * p.x;
+      const inBed = bed - Math.floor(bed);
+      const seam = 1 - ease(0, 0.29, Math.min(inBed, 1 - inBed));
+      // Recess each joint under a projecting shelf. Fractures cut obliquely through several beds.
+      const split = Math.abs(valueNoise3(p.x * 0.68, p.y * 0.18, p.z * 0.68, 435) - 0.5);
+      const cleft = 1 - ease(0.01, 0.135, split);
+      const bedDepth = STRATA.lip * (seam - 0.36 * ease(0.1, 0.82, inBed));
+      const relief = 0.42 * lump + 0.14 * ledge + 0.1 * chip + bedDepth + 0.16 * cleft;
+      // Seal the foot against the floor. Inside the elbow the arch must stop short of the bend axis.
+      const rise = ease(0, 0.6, up - base);
+      const inner = bend * ease(0, 0.75, side);
+      const seat = 1 - ease(0.38, 1.28, Math.hypot(p.x - lampX, p.z - lampZ, p.y - LAMP.y));
+      const rough = 0.15 + (Math.min(0.75, relief) - 0.15) * (0.42 + 0.58 * vault);
+      const pushed = 0.15 + rise * ((rough - 0.15) * (1 - inner) + inner * 0.07) * (1 - seat) + 0.14 * seat;
       // (out across by `side` along (ax, az), one long, and up by `oy`: read across by x alone, the west leg's
       // across is (0, az), and at the arch's foot `oy` near 0 the push was over a length of 1e-30, its points thrown
       // 10^15 m off, drawn as slabs across the chamber)
@@ -151,7 +171,7 @@ function arches(way: WayPoint[]): { low: Geometry; high: Geometry; tops: WallTop
       const len = Math.hypot(side, oy) || 1;
       p.set(p.x + (ax * side / len) * pushed, p.y + (oy / len) * pushed, p.z + (az * side / len) * pushed);
       pos[i].push(p.x, p.y, p.z);
-      rockShade(p, pushed + 0.35 * seam, colour[i]);
+      rockShade(p, pushed + (0.22 * seam + 0.25 * cleft) * (1 - 0.65 * inner), colour[i]);
       uv[i].push(w.s / 4, (side + 1) * half / 4 + p.y / 4);
     }
   }
@@ -203,6 +223,17 @@ function wallFoot(way: WayPoint[], rng: () => number): Geometry {
       parts.push(rockPiece(seed++, size, rng() * TAU, rng() < 0.5 ? 'block' : 'wedge', 0.6, size > 0.2 ? 2 : 1, 0.4)
         .translate(x, tunnelFloor(x, z), z));
     }
+  }
+  // Slabs calved from the outer bend. Bury their backs in the wall and their feet below the
+  // walking surface, leaving the width between the bounds clear and the lantern above exposed.
+  const rubble = mulberry(817);
+  for (let i = 0; i < 12; i++) {
+    const a = (i + rubble()) * Math.PI / 24;
+    const size = 0.48 + 0.85 * rubble(), r = BEND.r + ARCH.half + 0.33;
+    const kind = i % 3 === 0 ? 'slab' : i % 2 ? 'wedge' : 'boulder';
+    const piece = rockPiece(8100 + i, size, rubble() * TAU, kind, 0.16, 2, 0.46);
+    parts.push(piece.scale(0.61, 1.28, 1.38).rotateX((rubble() - 0.5) * 0.55).rotateY(-a)
+      .translate(BEND.x + r * Math.cos(a), TUNNEL.rise - 0.06, BEND.z + r * Math.sin(a)));
   }
   return mergeGeometries(parts);
 }
@@ -757,8 +788,7 @@ export function buildTunnel(room: Node, M: { rock: LitMaterial; stone: LitMateri
   capNode.add(capped, lying);
   // (the lantern at the bend, hung from a bracket in its outer wall, facing the bend's middle)
   const lamp = lantern();
-  const out = Math.PI / 4, wallR = BEND.r + ARCH.half + 0.12;
-  const wx = BEND.x + Math.cos(out) * wallR, wz = BEND.z + Math.sin(out) * wallR, hy = TUNNEL.rise + 2.55;
+  const { radius: wallR, y: hy } = LAMP, wx = lampX, wz = lampZ;
   const holder = new Node();
   holder.position.set(wx, hy, wz);
   holder.rotation.y = Math.atan2(BEND.x - wx, BEND.z - wz);

@@ -33,7 +33,7 @@ export const FALL_FLOW = { down: true };
 const FALL = { at: -2.13, wide: 3.6, chute: 3.4, back: 3.5, from: 4, scroll: 0.35, layers: 3 } as const;
 /** the columns: their ways round (rad, the east wall) and how far in from the wall's reach they stand (m), their
  *  girth at the foot, waist and head (m), and their division (sides round, rows) */
-const COLUMNS = { at: [1.5, 2.13], off: 6, girth: [6.5, 3.1, 6], sides: 28, rows: 48 } as const;
+const COLUMNS = { at: [1.5, 2.13], off: 6, girth: [6.5, 3.1, 6], sides: 24, rows: 44 } as const;
 /** the seam: its two ends (way round in rad, height in m) up the west wall, its width at the most (m), how many steps
  *  along it, and how many clusters `cavern.ts` grows along it */
 export const SEAM = { from: [-1.3, -22] as const, to: [-1.7, 24] as const, wide: 4.4, ridge: 4, proud: 2, steps: 48, clusters: 7 };
@@ -267,11 +267,16 @@ function column(seed: number, long: number, s: number, toward: Vec3): Geometry {
     const girth = t < 0.62 ? foot + (waist - foot) * ease(0, 0.62, t) : waist + (head - waist) * ease(0.62, 1, t) ** 2;
     for (let i = 0; i <= COLUMNS.sides; i++) {
       const a = (i / COLUMNS.sides) * TAU;
-      const flute = 0.16 * Math.sin(a * 11 + valueNoise3(0, y * 0.05, seed, seed) * 5);
-      const lump = 0.26 * (valueNoise3(Math.cos(a) * 1.5, y * 0.08, Math.sin(a) * 1.5, seed + 1) - 0.5);
-      const step = 0.05 * Math.round(valueNoise3(0.3, y * 0.15, 0.3, seed + 2) * 3);
-      const r = girth * (1 + flute + lump - step);
-      pos.push(Math.sin(a) * r, y, Math.cos(a) * r);
+      const x = Math.sin(a), z = Math.cos(a);
+      // Broad folds of flowstone fan out where the column meets the ceiling. Smaller ribs
+      // gather on their edges, with intermittent shelves where the water changed course.
+      const drift = valueNoise3(0, y * 0.04, seed, seed) - 0.5;
+      const fold = a * 5 + 1.8 * drift + seed;
+      const flute = 0.18 * Math.cos(fold) + 0.09 * Math.cos(2 * fold + 0.7);
+      const lump = 0.44 * (valueNoise3(z * 1.5, y * 0.105, x * 1.5, seed + 1) - 0.5);
+      const shelf = Math.max(0, Math.cos(y * 0.69 + x + seed)) ** 2;
+      const r = girth * (0.89 + flute + lump + 0.21 * shelf);
+      pos.push(x * r + 2.6 * drift, y, z * r + Math.sin(y * 0.12 + seed) * s);
       uv.push(i * 0.5, y * 0.25);
     }
   }

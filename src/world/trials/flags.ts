@@ -62,14 +62,17 @@ function shrink(poly: Point[], by: number): Point[] {
   });
 }
 
-/** `poly` with each edge broken into three, its points pushed in and out across it by up to `by` (m): a ragged edge. */
+/** `poly` with extra chips only on long edges, its points pushed in and out across it by up to `by` (m): a ragged edge. */
 function ragged(poly: Point[], by: number, rng: () => number): Point[] {
   const out: Point[] = [];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
     out.push(a);
-    if (l < 0.25) continue;
-    for (const t of [0.33 + (rng() - 0.5) * 0.1, 0.67 + (rng() - 0.5) * 0.1]) {
+    // Short fragments already have a chipped outline. Each extra notch costs five faces including the bevel.
+    if (l < 0.55) continue;
+    const cuts = l > 1.15 ? 2 : 1;
+    for (let j = 1; j <= cuts; j++) {
+      const t = j / (cuts + 1) + (rng() - 0.5) * 0.24;
       const off = (rng() - 0.5) * 2 * by;
       out.push([a[0] + dx * t + (dz / l) * off, a[1] + dz * t - (dx / l) * off]);
     }

@@ -289,11 +289,14 @@ function rooted(g: Geometry, ground: Ground): Geometry | null {
   // for one corner, took another out of its side)
   if (corners.some((corner) => ground(corner.clone().addScaledVector(way, -back)) < ROOT.sunk)) return null;
   // (along it from its foot, as pushed: out of the rock once, and never in again)
-  let out = -1;
+  let out = -1, emerged = false;
   for (let k = 1; k <= ROOT.along; k++) {
-    const f = k / ROOT.along, inside = ground(foot.clone().addScaledVector(way, f * long - back)) > -ROOT.clear;
-    if (out < 0 && !inside) out = f;
-    if (out >= 0 && inside) return null;
+    const f = k / ROOT.along, depth = ground(foot.clone().addScaledVector(way, f * long - back));
+    // A shallow notch can expose the shaft and bury it again before it clears the safety margin.
+    if (emerged && depth > 0) return null;
+    if (depth < 0) emerged = true;
+    if (out < 0 && depth <= -ROOT.clear) out = f;
+    if (out >= 0 && depth > -ROOT.clear) return null;
   }
   if (out < 0 || 1 - out < ROOT.shown) return null;
   return back ? g.translate(-way.x * back, -way.y * back, -way.z * back) : g;

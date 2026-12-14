@@ -26,10 +26,10 @@ export type Lay = (v: Vec3) => void;
 
 /** A dressed block `w` by `h` by `d` (m) about its middle, worn by `wear` (0 fresh from the mason, 1 old and knocked
  *  about), coloured by `tint` (times its grey), from `seed`, laid by `lay` (none: about its middle), its edges
- *  rounded by `edge` m at the most (`EDGE.round`): unindexed, creased where its faces meet. */
+ *  rounded by `edge` m at the most (`EDGE.round`). Use wider row spacing (m) on distant courses. */
 export function dressedBlock(seed: number, w: number, h: number, d: number, wear = 0.5, tint = 1, lay?: Lay,
-  edge: number = EDGE.round): Geometry {
-  const rows = (long: number): number => Math.max(ROW.least, Math.min(ROW.most, Math.round(long / ROW.every)));
+  edge: number = EDGE.round, spacing = ROW.every): Geometry {
+  const rows = (long: number): number => Math.max(ROW.least, Math.min(ROW.most, Math.round(long / spacing)));
   let g = shapes.box(w, h, d, rows(w), rows(h), rows(d));
   g.deleteAttribute('normal');
   g.deleteAttribute('uv');

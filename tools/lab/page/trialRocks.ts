@@ -181,6 +181,11 @@ export async function trialRocks(lab: Lab, options: TrialRocksOptions): Promise<
     const floor = floorOf(group), read = readRoom(floor, laid);
     lines.push(`${id}: ${read.pieces} pieces; ${read.inAir.length} in the air, ${read.overDrop.length} over the drop, `
       + `${read.sunk.length} sunk whole; the worst gap under a foot ${(read.worstGap * 100).toFixed(1)} cm`);
+    // Read the original pieces before batching combines different kinds of stone into the same draw.
+    const count = (pieces: Geometry[]): number =>
+      pieces.reduce((sum, g) => sum + (g.index?.count ?? g.attributes.position.count) / 3, 0);
+    lines.push(`${id} triangles: boulders and spires ${count(laid.rocks.slice(0, laid.kerbFrom))}, chips ${count(laid.chips)}, `
+      + `kerb ${count(laid.rocks.slice(laid.kerbFrom))}, flagstones ${count([laid.flags])}`);
     if (options.canary) {
       const caught = canaryCaught(floor, laid);
       lines.push(`${id} canary: a rock lifted ${CANARY_LIFT} m ${caught.lifted ? 'caught' : 'missed'}, one pushed `
