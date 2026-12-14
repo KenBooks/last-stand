@@ -3,6 +3,7 @@ import type { Lab } from './lab';
 import type { BoltTake } from './commands/boltswat';
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
+import { enemyById } from '../../../src/entities/enemyAI';
 import { render, showPanels, showOverlays } from '../../../src/core/renderer';
 import { canvasOf, readOpaque } from './pixels';
 
@@ -33,28 +34,52 @@ function shot(lab: Lab, close: boolean): string {
 }
 
 export async function recordBolt(lab: Lab, options: BoltTake) {
-  await lab.setup({ gear: options.canary ? 'oneHanded' : 'bare', at: [-3.8, 3], facing: Math.PI / 2 });
+  const { timing, film, close } = options;
+  const equipped = timing === 'equipped', charged = timing === 'charged';
+  const succeeds = timing === 'timed' || charged;
+  await lab.setup({ gear: equipped ? 'oneHanded' : 'bare', at: [-3.8, 3], facing: Math.PI / 2 });
   window.__labSeed(982);
   const caster = lab.spawnFoe('witch', new Vec3(3.8, 0, 3));
+  // setup resets the clock. Two casts on the same frame with one foe otherwise share
+  // enemyById's cached shooter from the previous case. Read the new one at spawn.
+  if (enemyById(caster.id) !== caster) throw new Error('Witch missing from the bolt shooter lookup');
   caster.cd = 0;
   await lab.until(() => !caster.spawning, 120, 'witch never appeared');
-  const life = caster.life, start = G.time;
+  const hero = lab.player, life = caster.life;
+  const aim = timing === 'away' ? new Vec3(-10, 0, 3) : caster.pos.clone();
   let bolt: (typeof G.projectiles)[number] | undefined;
-  let cast = -1, turn = -1, hit = -1;
+  let cast = -1, press = -1, release = -1, turn = -1, hit = -1, hurt = -1;
+  let drew = false, flurry = false;
   const frames: string[] = [], problems: string[] = [];
   for (let i = 0; i < 175; i++) {
-    await lab.step(1);
+    // A tap has a short wind-up. A charged punch only needs time for the fist to travel after release.
+    const gap = bolt ? bolt.pos.distanceTo(hero.pos) : Infinity;
+    const at = timing === 'early' ? 5.8 : timing === 'late' ? 2 : 3.7;
+    if (press < 0 && timing !== 'idle' && (charged || gap <= at)) press = i;
+    const down = press >= 0 && (timing === 'held' || (charged ? release < 0 && gap > 2.25 : i === press));
+    const right = timing === 'rampage' && press >= 0 && i < press + 30;
+    await lab.step(1, () => ({ aim, m0: down && timing !== 'rampage', m2: right }));
+    if (hero.casting?.skill.def.impl === 'savageFists') {
+      drew = true;
+      if (hero.casting.fired && release < 0) release = i;
+    }
+    if (hero.channel?.skill.def.impl === 'rampage') flurry = true;
     if (!bolt) {
       bolt = G.projectiles.find(p => p.shooter === caster && p.hostile);
       if (bolt) cast = i;
     }
     if (bolt && !bolt.hostile && turn < 0) turn = i;
     if (caster.life < life && hit < 0) hit = i;
-    frames.push(options.film || i === 20 || i === cast || i === turn || i === hit ? shot(lab, options.close) : '');
+    if (hero.hitT > 0 && hurt < 0) hurt = i;
+    if (film) frames.push(shot(lab, close));
   }
-  if (!bolt) problems.push('no hostile bolt');
-  if (options.canary ? turn >= 0 || hit >= 0 : turn <= cast || hit <= turn) problems.push('unexpected return or impact');
-  const text = JSON.stringify({ cast, turn, hit, life, remaining: caster.life, frenzy: lab.player.frenzy,
-    seconds: G.time - start, frames: frames.length });
+  if (!bolt) problems.push(timing + ': no hostile bolt');
+  if (timing === 'rampage' && !flurry) problems.push('Rampage never started');
+  if (!equipped && timing !== 'idle' && timing !== 'rampage' && (!drew || (timing === 'held' ? release >= 0 : release < 0))) {
+    problems.push(timing + ': missing punch or wrong release');
+  }
+  if (succeeds ? turn <= release || turn <= cast || hit <= turn || hurt >= 0 || hero.frenzy < 1
+    : turn >= 0 || hit >= 0 || hurt < 0) problems.push(timing + ': unexpected return or impact');
+  const text = JSON.stringify({ timing, cast, press, release, turn, hit, hurt, remaining: caster.life, frenzy: hero.frenzy });
   return { text, frames, problems };
 }

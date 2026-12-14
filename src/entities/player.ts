@@ -31,7 +31,7 @@ import { combatAllowedAt, inVillageYard, yardBinds, yardDashLen } from '../game/
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { aloftHaste, aloftSlow } from '../combat/aloft';
-import { BOLT_SWAT, fistGuarded, tickFistGuard } from '../combat/boltSwat';
+import { BOLT_SWAT, bareWarrior } from '../combat/boltSwat';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
 import { ALE_DRINK, BREWS, type BrewId } from '../data/tavern';
 import { recorder } from '../perf/recorder';
@@ -991,8 +991,7 @@ export class Player {
     if (this.channel) speed *= this.channel.skill.def.moveMult ?? 0.4;
     if (this.rooted || this.stunned) speed = 0;
     if (this.chilledUntil > G.time) speed *= PVP.chill;
-    // (the warrior with nothing to carry, his fists up: combat/boltSwat.ts)
-    if (fistGuarded(this)) speed *= 1 + BOLT_SWAT.pace;
+    if (bareWarrior(this)) speed *= 1 + BOLT_SWAT.pace;
     // (talking to one of the village's folk: ambling along at half his pace while the talk's card is up, whether he
     // walks himself or is walked to what he uses)
     if (this.local && G.talkFace) speed *= TALK_PACE;
@@ -1733,7 +1732,6 @@ export class Player {
     for (const [id, run] of this.costRuns) if ((run.left -= dt) <= 0) this.costRuns.delete(id);
     this.tickVitals(dt);
     tickFrenzy(this, dt);
-    tickFistGuard(this);
     this.animateBody(dt, t, speed);
   }
 

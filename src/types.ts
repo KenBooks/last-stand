@@ -660,6 +660,8 @@ export interface ActionState {
   form?: number; beat?: number;
   /** a punch's hand where its skill chose it: +1 the lead hand's jab, -1 the rear hand's cross (else they take turns) */
   hand?: number;
+  /** Height in the world for a punch meeting a bolt, seen from outside. */
+  boltY?: number;
   /** a dash run under it (a skill cast as Bull Rush's charge runs): its own name and share, for its legs and the
    *  lean of its body posed under the action's arms */
   under?: { name: string; t: number };
