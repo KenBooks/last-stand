@@ -86,9 +86,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   wanted it the moment the Deep was the room, under the dark or without Begin), before he stands in the Deep lit
   (`fightOn` after `riseToDeep` resolves, `TRIAL_HOLD`); its banner comes with the first wake, `firstWake` 2.5 s later.
   `lab trialbegin` reads it frame by frame, the Deep entered without Begin too; its canary starts it under the dark.
-- `trialIntro.ts`: the Deep's boss intro (round 23, Kenneth: "6 to 8 s, skippable, reduced-motion safe... runes
+- `trialIntro.ts`: The shot order is Sentinels 0 and 2, then 1 and 3, then the Guardian. Stage their kneel without the wave spawn. Only the model rises until combat begins, and skip restores all five heights immediately.
+  The Deep's boss intro (round 23, Kenneth: "6 to 8 s, skippable, reduced-motion safe... runes
   igniting, eyes lighting, all finished before they wake; fight and AI held"), played by `fightOn` once he stands
-  in the Deep lit: the four Sentinels and the Guardian stood kneeling and struck-proof from its start (the Guardian
+  in the Deep lit: the four Sentinels and the Guardian staged kneeling and struck-proof from the first frame (the Guardian
   as a `dormant` action, its `deepstoneComes` waking the one there), three slow shots (`SHOTS`: high over each
   side's pair, as from the ring's height every eye had a column in the way, then low under the Guardian), each
   guardian's eyes and runes kindled in turn (`KINDLE`, `brain.kindle`, which its model's slit reads) and a soft
@@ -150,4 +151,4 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   1920x1080@1,844x390@3`): every frame of a shot frames his chest and the stone clear of the edges, the camera wide of
   him, him shown at the moments, the glide back under a metre a frame, both skips; `--canary` puts the old shots
   back (`holdOldShots`: 5 m off, cut back), read too close and a jump. Put down under the dark, the ground he can walk on in the room is made there and then (`putDown` asks `walkLength`, 210 ms for the Deep on the 4070 Ti): since main made the walk grid behind the frames in 1.5 ms slices (`prepareWalks`), the Deep's was half made as he stood there lit, and the village's first ask of it made the rest in one task (`lab trialbegin`, after the rebase onto #1326).
-- `victoryScene.ts`: the Trial won (Kenneth: "The Trials victory scene... do it"): a 13.4 s scene in the Deep after `TRIAL_FIGHT.winPause`, four shots round the hero, four captions (the third names the skill the stone grants, `REWARD.last`, else says it knows him), a class-coloured halo ring and motes; the Deep's way out reads Ascend meanwhile. Hold E skips it; either way `comeBack` follows. The earning stays at the win (`earnTrialSkill`); its `skillEarned` card shows once he's back in the chamber. `?go=win` plays it. `lab trialscenes` pictures each shot and skips it.
+- `victoryScene.ts`: the Trial won (Kenneth: "The Trials victory scene... do it"): a 13.4 s scene in the Deep after `TRIAL_FIGHT.winPause`, four shots round the hero, four captions (the third names the skill the stone grants, `REWARD.last`, else says it knows him), a skill-coloured crystal over his palm drawn into his fist. Frame the camera against DEEP.reach (the old 16 m limit pulled the close-up 7 m away at the arrival circle); the Deep's way out reads Ascend meanwhile. Hold E skips it; either way `comeBack` follows. The earning stays at the win (`earnTrialSkill`); its `skillEarned` card shows once he's back in the chamber. `?go=win` plays it. `lab trialscenes` pictures each shot and skips it.

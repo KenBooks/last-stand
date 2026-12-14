@@ -665,6 +665,11 @@ const _targetNear: Enemy[] = [];
 /** whether the target frame was last shown for the Trial (to hide it once as the fight ends) */
 let trialFramed = false;
 
+// Keep the plinth reveal clear until the guardian can engage.
+function risingGuardian(e: Enemy): boolean {
+  return e.brain.trial === 1 && (e.brain.dormant === 1 || e.action?.name === 'wake');
+}
+
 function updateTarget() {
   // (an encounter's main boss, never one of its guards: from play, the bar named a guard "The Bell-Warden" at the
   // Ossuary Cantor's wave; each guard's own bar is over it in the world)
@@ -672,7 +677,7 @@ function updateTarget() {
   const list = G.enemies;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
-    if (x.boss && !x.guard && x.alive && (!x.inMist || x.revealedShooter)) { e = x; break; }
+    if (x.boss && !x.guard && x.alive && !risingGuardian(x) && (!x.inMist || x.revealedShooter)) { e = x; break; }
   }
   if (!e) {
     let best = 2.2;
@@ -682,7 +687,7 @@ function updateTarget() {
       const x = _targetNear[i];
       // (a partner's stand-in is no foe: framed, he showed as one with a foe's bar, from play: "in coop sometimes
       // another player appears as enemy with its enemy health bar")
-      if (!x.alive || x.spawning || x.ally || x.concealed) continue;
+      if (!x.alive || x.spawning || x.ally || x.concealed || risingGuardian(x)) continue;
       const d = Math.hypot(x.pos.x - gx, x.pos.z - gz) - x.radius;
       if (d < best) { best = d; e = x; }
     }

@@ -11,12 +11,18 @@ import type { EnemyId } from '../data/enemies';
 let spawnSink: ((e: Enemy) => void) | null = null;
 export function setSpawnSink(fn: typeof spawnSink): void { spawnSink = fn; }
 
-export function spawnEnemy(type: EnemyId, pos: Vec3, opts: Omit<EnemyOpts, 'pos'> = {}): Enemy {
+export function spawnEnemy(type: EnemyId, pos: Vec3, opts: Omit<EnemyOpts, 'pos'> & { staged?: boolean } = {}): Enemy {
   const e = new Enemy(type, { ...opts, pos });
   G.enemies.push(e);
-  shockwave(pos, { color: 0xb050ff, intensity: 2.5, from: 0.2, to: e.radius * 2.5, life: 0.6 });
-  if (e.hero || e.boss) flash({ color: 0xb050ff, intensity: 30, distance: 8, life: 0.8, pos: { x: pos.x, y: 1.5, z: pos.z } });
-  sfx.spawn();
+  if (opts.staged) {
+    // A scene owns the entrance, including the first pose and the reveal effects.
+    e.spawning = 0;
+    e.obj.position.y = pos.y;
+  } else {
+    shockwave(pos, { color: 0xb050ff, intensity: 2.5, from: 0.2, to: e.radius * 2.5, life: 0.6 });
+    if (e.hero || e.boss) flash({ color: 0xb050ff, intensity: 30, distance: 8, life: 0.8, pos: { x: pos.x, y: 1.5, z: pos.z } });
+    sfx.spawn();
+  }
   spawnSink?.(e);
   return e;
 }

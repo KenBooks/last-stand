@@ -66,6 +66,34 @@ export const POSES = {
     },
     curl: 0.14,
   },
+  // The Trial won. Recover over the front leg, turn the open palm up into the
+  // light, then close the fingers and draw the gift back against the heart.
+  recover: {
+    drop: 0.065, curl: 0.6,
+    joints: {
+      thighR: { x: -0.55, z: -0.12 }, kneeR: { x: 0.63 }, thighL: { x: 0.04, z: 0.14 }, kneeL: { x: 0.37 },
+      spine: { x: 0.23, y: 0.17 }, chest: { x: 0.09 }, shoulderR: { x: -0.15, z: -0.24 }, elbowR: { x: -0.74 },
+      shoulderL: { x: 0.39, z: 0.31 },
+    },
+  },
+  receive: {
+    drop: 0.025, curl: 0.18,
+    joints: {
+      thighR: { x: -0.35, z: -0.12 }, kneeR: { x: 0.36 }, thighL: { x: 0.04, z: 0.14 }, kneeL: { x: 0.21 },
+      spine: { x: -0.06, y: 0.18 }, chest: { x: -0.05, y: 0.15, z: 0.06 },
+      shoulderR: { x: -1.19, y: -0.25, z: -0.26 }, elbowR: { x: -1.02 }, handR: { x: 0.49, y: -2.95 },
+      shoulderL: { x: 0.52, z: 0.49 }, elbowL: { x: -0.54 },
+    },
+  },
+  claim: {
+    drop: 0.04, curl: 1.05,
+    joints: {
+      thighR: { x: -0.44, z: -0.12 }, kneeR: { x: 0.49 }, thighL: { x: 0.04, z: 0.14 }, kneeL: { x: 0.28 },
+      spine: { x: 0.08, y: -0.12 }, chest: { x: 0.03, y: -0.14, z: -0.05 },
+      shoulderR: { x: -0.43, y: 0.76, z: -0.2 }, elbowR: { x: -2.12 }, handR: { x: 0.12, y: -1.67 },
+      shoulderL: { x: 0.28, z: 0.32 }, elbowL: { x: -0.84 },
+    },
+  },
   shift: {
     drop: 0.01,
     joints: { spine: { x: -0.04 }, thighR: { x: 0.1 }, kneeR: { x: 0.08 }, thighL: { x: -0.04 }, kneeL: { x: 0.06 } },

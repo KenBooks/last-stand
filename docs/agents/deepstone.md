@@ -37,7 +37,7 @@ geometry). The sculpt's cache is the page's: `lab live` keeps its first build th
 start it to see one. The crypt's moon lights the Guardian from behind in `lab live` (its face black there,
 lit in the chamber): judge it in the chamber with `lab trialfight` (`trial-deepstone-whole`, `trial-deepstone-close`).
 Both kneel asleep (`kneel`: down on one knee, bowed over the other) and wake on `WAKE`'s beats (the helm
-lifting and the slit kindling, a shudder, rising off the knee, settled), their legs planted by the leg IK from
+lifting and the slit kindling, a weight shift over the knee, rising and settling), their legs planted by the leg IK from
 the rise on (`legW`). `GUARDIAN_WALK` brings the old walk back for the lab's canary (its cycle snapped, `ik` 0
 the feet left to the cycle): `lab trialfight`'s walk reads both guardians' ankles (`trial-sentinel-wakes-N`).
 

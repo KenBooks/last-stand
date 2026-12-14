@@ -47,7 +47,7 @@ import { untilOnBrowserTime } from './browserTurns';
 
 /** `lab trialfight`'s options. */
 export interface TrialFightOptions { canary: boolean }
-/** the shares of a Sentinel's wake its strip is pictured at (its helm lifting, the shudder, rising, stood) */
+/** the shares of a Sentinel's wake its strip is pictured at (its helm lifting, pushing up, rising, stood) */
 const WAKE_STRIP = [0.15, 0.5, 0.7, 0.95];
 /** the cycle snapped to sixths, as the old walk had it: the canary's */
 const SNAPPED = 6;
@@ -365,12 +365,14 @@ async function sentinels(lab: Lab, seen: Seen, canary: boolean): Promise<Enemy |
   await stand(lab, [first.pos.x - Math.sin(first.facing) * behind, first.pos.z - Math.cos(first.facing) * behind],
     first.facing);
   const wakeAt = first.brain.wakeAt ?? G.time;
-  await lab.step(Math.max(1, Math.round((wakeAt - G.time) * FPS)), kept);
-  // (its wake as a strip: kneeling, its helm lifting, the shudder, rising off its knee, stood)
-  let at = 0;
+  await lab.until(() => first.action?.name === 'wake', Math.max(2, Math.ceil((wakeAt - G.time) * FPS) + 3),
+    'the first sentinel never began its rise', kept);
   for (const [n, share] of WAKE_STRIP.entries()) {
-    await lab.step(Math.max(1, Math.round((share - at) * SENTINEL.wake * FPS)), kept);
-    at = share;
+    const time = share * SENTINEL.wake;
+    await lab.step(Math.max(1, Math.round((time - (first.action?.t ?? 0)) * FPS)), kept);
+    const action = first.action;
+    if (action?.name !== 'wake' || Math.abs(action.t - time) > 2 / FPS)
+      seen.problems.push('wake strip missed the rise at ' + Math.round(share * 100) + '%');
     G.player.life = G.player.stats.maxLife;
     const centre = first.pos.clone().setY(WAKE_SHOT.up);
     seen.moments.push(lab.picture(`trial-sentinel-wakes-${n + 1}`, ['front', 'leftHigh'],
@@ -628,6 +630,10 @@ export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<
   if (!await begun(lab, seen, true)) {
     return { text: seen.lines.join('\n'), problems: seen.problems, moments: seen.moments };
   }
+  // The wide views take longer than the first wake. Hold the clocks just for
+  // those views so the wake strip photographs a real rise, never an idle walk.
+  const clocks = foesOf('sentinel').map((e) => ({ e, left: (e.brain.wakeAt ?? G.time) - G.time }));
+  for (const { e } of clocks) e.brain.wakeAt = Infinity;
   await heardIn(lab, CAVE.deep);
   seen.lines.push(musicLine('in the Deep', CAVE.deep, seen.problems));
   // (the Deep as he comes down in it, from above and over his shoulder)
@@ -641,6 +647,7 @@ export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<
   seen.lines.push(costLine(lab, 'in the Deep over his shoulder'));
   for (const view of DEEP_WIDE) seen.moments.push(await fromFreeCamera(lab, view.label, view.from, view.to, view.note));
   await columns(lab, seen, false);
+  for (const { e, left } of clocks) e.brain.wakeAt = G.time + left;
   const deepstone = await sentinels(lab, seen, options.canary);
   if (deepstone) {
     await deepstoneClose(lab, seen, deepstone, options.canary);

@@ -16,7 +16,7 @@
 // the eyes' light behind two plates on joints of their own, each cracked off as its phases come (shrunk to nothing on
 // its joint: a crowd draws a hidden mesh), its light brightening as they go. A Sentinel wears a low crest,
 // a single lame to a pauldron, a short tabard, silver edges and smaller blue crystals. Both kneel asleep till they wake (`dormant`: down on one knee, bowed over the other, `kneel`),
-// rising through `wake` (the helm lifting, a shudder as the stone stirs, then up off the knee to a planted stance),
+// rising through `wake` (the helm lifting, weight shifting over the lead foot, then up off the knee to a planted stance),
 // and walk heavily on planted feet (the leg IK), the body sinking onto each and the chest rolling against the hips.
 // Swirls stand in relief on the greaves and tabard (`relief`,
 // `flatSwirl`), rivets round the great rims (`rivets`), and its carvings breathe a faint light while it's awake (its
@@ -59,9 +59,9 @@ const TABARD_OFF = { front: 0.255, back: 0.235 };
  *  walk canary sets it back); `skirts` 1 its tabards and tassets swung off its thighs, 0 held still (the canary of
  *  `lab trialfight`'s clipping read) */
 export const GUARDIAN_WALK = tunable('guardianWalk', { snap: 0, ik: 1, skirts: 1 });
-/** how long a guardian lies a kneeling statue's pose into its wake (shares of the wake): its helm lifting, the stone
- *  shuddering, rising off its knee, settled */
-const WAKE = { lift: 0.3, shudder: 0.45, rise: 0.82, settle: 1 };
+/** how long a guardian lies a kneeling statue's pose into its wake (shares of the wake): its helm lifting, the push
+ *  through the front foot, rising off its knee, settled */
+const WAKE = { lift: 0.3, push: 0.24, rise: 0.82, settle: 1 };
 /** how far its hips stand over the rig's own (rig units): the rig's hips are its legs' length over the floor, and its
  *  sabatons lift its ankles some 0.16 off it, so stood there it walked in a crouch, its knees bent 55 degrees on a
  *  planted foot and its thighs swung 65 to 73 forward (Kenneth's round 16: "knees are going up to high"); kneeling
@@ -618,16 +618,25 @@ function rivets(r: number, y: number, rule: Rule, size: number, n: number, sweep
 
 /** Kneeling asleep, by `w` (1 whole, 0 stood): down on its right knee, its left foot planted before it, its trunk bowed
  *  over its left knee with that forearm laid across it, its right fist down by its side, its helm hung. */
-function kneel(j: ReturnType<typeof buildHumanoid>, w: number): void {
+function kneel(j: ReturnType<typeof buildHumanoid>, w: number, k: number): void {
   if (w <= 0) return;
-  j.body.position.y += -(0.44 + STAND_UP) * w;
-  j.thighR.rotation.x += 0.12 * w;
-  j.kneeR.rotation.x += 1.62 * w;
-  j.ankleR.rotation.x += -0.55 * w;
-  j.thighL.rotation.x += -1.42 * w;
+  const drop = (0.44 + STAND_UP) * w;
+  j.body.position.y -= drop;
+  // Draw the trailing foot under the hips first, then step the lead foot back. Solve from
+  // the ankle to the hip so neither greave plunges through the stone on the way up.
+  const a = j.P.thighL, b = j.P.shinL;
+  for (const left of [false, true]) {
+    const step = smooth(left ? ramp(k, 0.54, WAKE.rise) : ramp(k, WAKE.push, 0.6));
+    const z = (left ? 0.45 : -0.48) * (1 - step);
+    const toe = left ? 0 : 1 - step;
+    const down = a + b - drop - 0.06 * toe - 0.075 * Math.sin(step * Math.PI);
+    const bend = Math.acos(Math.min(1, (down * down + z * z - a * a - b * b) / (2 * a * b)));
+    const hip = -Math.atan2(z, down) - Math.atan2(b * Math.sin(bend), a + b * Math.cos(bend));
+    (left ? j.thighL : j.thighR).rotation.x += hip;
+    (left ? j.kneeL : j.kneeR).rotation.x += bend;
+    (left ? j.ankleL : j.ankleR).rotation.x += 1.05 * toe - hip - bend;
+  }
   j.thighL.rotation.z += 0.1 * w;
-  j.kneeL.rotation.x += 1.45 * w;
-  j.ankleL.rotation.x += -0.05 * w;
   j.spine.rotation.x += 0.32 * w;
   j.chest.rotation.x += 0.12 * w;
   j.neck.rotation.x += 0.5 * w;
@@ -1140,23 +1149,23 @@ function buildGuardian(kind: Guardian): Model {
     let lifted = false, glowSlit = 1, legW = 1, awake = 1;
     if (a) {
       if (a.name === 'dormant' || a.name === 'wake') {
-        // asleep on one knee; waking, its helm lifts and its slit kindles, the stone shudders, then it rises off the
-        // knee and plants its feet, fists swung out as it settles
+        // Lift the helm, transfer weight over the forward knee, push through the
+        // braced arm, then let the pauldrons follow the hips and settle on the stamp.
         const asleep = a.name === 'dormant';
-        const w = asleep ? 1 : 1 - smooth(ramp(k, WAKE.shudder, WAKE.rise));
-        kneel(j, w);
-        const bowed = asleep ? 1 : 1 - smooth(ramp(k, 0, WAKE.lift));
-        j.neck.rotation.x += -0.35 * (1 - bowed) * w;
-        if (!asleep && k > WAKE.lift && k < WAKE.shudder + 0.08) {
-          const s = Math.sin((k - WAKE.lift) * 140) * 0.022 * (1 - ramp(k, WAKE.shudder - 0.04, WAKE.shudder + 0.08));
-          j.chest.rotation.z += s;
-          j.spine.rotation.y += s * 0.6;
-        }
-        const out = asleep ? 0 : ramp(k, WAKE.rise - 0.1, WAKE.rise + 0.06) * (1 - smooth(ramp(k, WAKE.rise + 0.06, WAKE.settle)));
-        j.shoulderL.rotation.z += 0.45 * out;
-        j.shoulderR.rotation.z += -0.45 * out;
-        j.spine.rotation.x += -0.12 * out;
-        j.body.position.y += -0.05 * out;
+        const phase = asleep ? 0 : k;
+        const w = 1 - smooth(ramp(phase, WAKE.push, WAKE.rise));
+        kneel(j, w, phase);
+        const push = smooth(ramp(phase, 0.08, 0.37)) * (1 - smooth(ramp(phase, 0.37, 0.71)));
+        j.neck.rotation.x -= 0.46 * smooth(ramp(phase, 0, WAKE.lift)) * w;
+        j.spine.rotation.x += 0.18 * push;
+        j.spine.rotation.z -= 0.1 * push;
+        j.chest.rotation.y += 0.18 * push;
+        j.elbowL.rotation.x += 0.46 * push;
+        j.shoulderR.rotation.x += 0.38 * push;
+        const out = smooth(ramp(phase, 0.46, WAKE.rise)) * (1 - smooth(ramp(phase, WAKE.rise, WAKE.settle)));
+        j.shoulderL.rotation.z += 0.36 * out;
+        j.shoulderR.rotation.z -= 0.4 * out;
+        j.spine.rotation.x -= 0.09 * out;
         // (kindled while it kneels, by the Deep's intro: its eyes and runes stay lit as it wakes)
         const kindled = st.kindle ?? 0;
         glowSlit = Math.max(kindled, asleep ? 0 : smooth(ramp(k, 0.05, WAKE.lift)));

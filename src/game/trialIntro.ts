@@ -39,22 +39,24 @@ type Round = readonly [angle: number, reach: number, up: number];
 
 /** the Guardian's place round the stone (rad) */
 const GUARD = TRIAL_ARENA.deepstone;
-/** the middle between a side's pair of Sentinels (rad; the other side's its negative) */
-const PAIR = (TRIAL_ARENA.sentinels[0] + TRIAL_ARENA.sentinels[2]) / 2;
+/** Bias toward the nearer Sentinel so both plinths clear the frame edges and skip prompt. */
+const PAIR = (TRIAL_ARENA.sentinels[0] + TRIAL_ARENA.sentinels[2]) / 2 - 0.13;
 
 /** The three shots, each a slow drift: high inside the columns' ring over one side, looking down past the columns
  *  (3.6 m at most) at that side's pair of Sentinels (from the ring's height between them every eye had a column in
  *  the way), the other side the same, then low under the Guardian. */
 export const SHOTS: readonly IntroShot[] = [
-  { at: 0, from: [0.6, 9.5, 8.2], to: [0.66, 8.8, 7.4], look: [PAIR, 13.6, 1.1], lookTo: [PAIR, 13.6, 1.5], fov: 46 },
-  { at: 2.4, from: [-0.6, 9.5, 8.2], to: [-0.66, 8.8, 7.4], look: [-PAIR, 13.6, 1.1], lookTo: [-PAIR, 13.6, 1.5], fov: 46 },
-  { at: 4.8, from: [GUARD + 0.22, 6, 1.1], to: [GUARD + 0.12, 7.4, 0.9], look: [GUARD, 15, 2.6], lookTo: [GUARD, 15, 3.6], fov: 50 },
+  { at: 0, from: [0.75, 8.4, 7.5], to: [0.81, 7.9, 6.9], look: [PAIR, 13.6, 0.7], lookTo: [PAIR, 13.6, 1.15], fov: 48 },
+  { at: 2.4, from: [-0.75, 8.4, 7.5], to: [-0.81, 7.9, 6.9], look: [-PAIR, 13.6, 0.7], lookTo: [-PAIR, 13.6, 1.15], fov: 48 },
+  { at: 4.8, from: [GUARD + 0.22, 6, 1.1], to: [GUARD + 0.12, 7.4, 0.9], look: [GUARD, 15, 1.35], lookTo: [GUARD, 15, 2.6], fov: 50 },
 ];
 
 /** When each guardian kindles (s) and how long it takes (s): the near pair's in the first shot, the far pair's in the
  *  second, the Guardian's in the last, all lit before it ends. The order is the Sentinels' (`TRIAL_ARENA.sentinels`)
  *  then the Guardian. */
-export const KINDLE = { at: [0.6, 1.3, 3.0, 3.7, 5.4], over: 1.0 };
+export const KINDLE = { at: [0.8, 3.2, 1.2, 3.6, 5.7], over: 1.0 };
+// Shot one sees 0 and 2, shot two sees 1 and 3. Keep each pair buried until its cut.
+const EMERGE = [0, 2.4, 0.21, 2.61, 4.8];
 
 /** The intro under way: its guardians, its start, its shot and what's done when it ends. */
 interface Playing {
@@ -87,7 +89,7 @@ function placeOf([angle, reach, up]: Round, into: Vec3): Vec3 {
   return into.set(STONE.x + Math.sin(angle) * reach, up, STONE.z + Math.cos(angle) * reach);
 }
 
-/** The guardians in their kindling order. */
+/** The guardians in arena order, matching EMERGE and KINDLE. */
 const guardiansOf = (p: Playing): Enemy[] => [...p.sentinels, p.deepstone];
 
 /** The intro begun over the guardians stood kneeling (`sentinels` in `TRIAL_ARENA.sentinels`' order); `done` once
@@ -104,6 +106,7 @@ export function playIntro(sentinels: Enemy[], deepstone: Enemy, done: () => void
   for (const e of guardiansOf(playing)) e.brain.kindle = 0;
   TRIAL.intro = true;
   G.player.seize(INTRO.for + 1);
+  G.player.scenePose = { from: 'stand', to: 'stand', weight: 1, mix: 1 };
   G.player.inScene = true;
   showUi(false);
   skipShown(true);
@@ -146,6 +149,9 @@ function stage(p: Playing, t: number, dt: number, under: number): void {
 /** Each guardian's eyes and runes kindled in its turn, a soft light swelling on it as they catch. */
 function kindle(p: Playing, t: number): void {
   guardiansOf(p).forEach((e, i) => {
+    // Only the sculpted figure moves. Its plinth, AI and ground position stay put.
+    const rise = p.still ? 1 : smooth((t - EMERGE[i]) / (e === p.deepstone ? 1.6 : 1.32));
+    e.model.root.position.y = -e.height * 0.84 * (1 - rise);
     const share = smooth((t - KINDLE.at[i]) / KINDLE.over);
     e.brain.kindle = share;
     if (share <= 0 || p.lit.has(i)) return;
@@ -164,8 +170,12 @@ export const introShowing = (): number | null => playing?.cam.showing ?? null;
 /** Its end (or a skip): every guardian lit, the views given back by a glide, the panels back, the fight begun. */
 function finish(p: Playing): void {
   playing = null;
-  for (const e of guardiansOf(p)) e.brain.kindle = 1;
+  for (const e of guardiansOf(p)) {
+    e.brain.kindle = 1;
+    e.model.root.position.y = 0;
+  }
   TRIAL.intro = false;
+  G.player.scenePose = null;
   G.player.seizedUntil = -1;
   G.player.inScene = false;
   p.cam.end(INTRO.back);
@@ -177,9 +187,11 @@ function finish(p: Playing): void {
 /** The intro let go as the trial ends under it (called off, a run begun): nothing of it done. */
 export function endIntro(): void {
   if (!playing) return;
+  for (const e of guardiansOf(playing)) e.model.root.position.y = 0;
   if (playing.fades) darkenFrame(0);
   playing = null;
   TRIAL.intro = false;
+  G.player.scenePose = null;
   G.player.seizedUntil = -1;
   G.player.inScene = false;
   stageCamera(null, true);

@@ -77,8 +77,12 @@ const round = (a: number, reach: number): Vec3 =>
 /** One of the trial's foes put in the chamber at `at`, facing the stone, kept to the trial. */
 function trialFoe(id: EnemyId, at: Vec3): Enemy {
   const facing = Math.atan2(STONE.x - at.x, STONE.z - at.z);
-  const e = spawnEnemy(id, at, { wave: TRIALS_WAVE, facing, training: false });
+  const e = spawnEnemy(id, at, { wave: TRIALS_WAVE, facing, training: false, staged: true });
   e.brain.trial = 1;
+  e.brain.dormant = 1;
+  e.invulnerable = true;
+  e.startAction('dormant', 3600);
+  e.animate(0, G.time, 0);
   return e;
 }
 
@@ -120,7 +124,6 @@ function fightOn(started: Fight): void {
   started.stage = 'intro';
   TRIAL_ARENA.sentinels.forEach((a, i) => {
     const e = trialFoe('sentinel', round(a, TRIAL_ARENA.sentinelReach));
-    e.brain.dormant = 1;
     // (asleep till the intro's over; the canary's old clock wakes them through it)
     e.brain.wakeAt = INTRO_HOLD.oldClock ? G.time + TRIAL_FIGHT.firstWake + i * TRIAL_FIGHT.wakeEvery : Infinity;
     started.foes.push(e);
@@ -130,9 +133,6 @@ function fightOn(started: Fight): void {
   const deepstone = trialFoe('deepstone', at);
   // (struck-proof through the intro alone: from the fight's start a blow wakes it, `wakesBy`; asleep, its AI holds
   // it kneeling, `brain.dormant`, whatever cancels its action, a daze or a freeze)
-  deepstone.invulnerable = true;
-  deepstone.brain.dormant = 1;
-  deepstone.startAction('dormant', 3600);
   started.deepstone = deepstone;
   started.foes.push(deepstone);
   const sentinels = started.foes.slice(0, TRIAL_ARENA.sentinels.length);
@@ -173,15 +173,13 @@ function deepstoneComes(f: Fight): void {
   e.invulnerable = true;
   e.brain.dormant = 0;
   e.cancelAction();
-  // (struck-proof till its entrance ends: an action's cleanup runs only if it's cut short, and a foe spawned here
-  // was let go by its spawn's end, which the one kneeling since the intro is long past)
+  // A timed action runs its cleanup only on cancellation. Announce the boss only on a full rise.
   const strikable = (): void => { e.invulnerable = false; };
-  e.startAction('wake', TRIAL_FIGHT.enters, [[1, strikable]], strikable);
+  e.startAction('wake', TRIAL_FIGHT.enters, [[1, () => { strikable(); emit('bossCall', e, COMES); }]], strikable);
   f.deepstone = e;
   if (!f.foes.includes(e)) f.foes.push(e);
   f.stage = 'deepstone';
   fx('guardianWake', e.id, at.x, at.z);
-  emit('bossCall', e, COMES);
 }
 
 /** What wakes the kneeling Guardian this frame, if anything (round 28, Kenneth: "come close, mini bosses dealt with, or
@@ -200,6 +198,7 @@ function wakesBy(f: Fight, down: number): WokenBy | null {
 
 /** The trial's foes taken out of the world, its flag let go. */
 function clearFoes(f: Fight): void {
+  endIntro();
   for (const e of f.foes) {
     const i = G.enemies.indexOf(e);
     if (i >= 0) G.enemies.splice(i, 1);
@@ -207,7 +206,6 @@ function clearFoes(f: Fight): void {
   }
   f.foes.length = 0;
   hushDeepstone();
-  endIntro();
   TRIAL.on = false;
 }
 
@@ -241,7 +239,7 @@ backFrom(DEEP, () => {
   else if (!fight) void backToChamber();
 });
 
-/** The fight under way won at once, its guardians left to go under the way back's dark: PR 1286's `?go=win`
+/** The fight under way won at once, its guardians cleared before the victory scene: PR 1286's `?go=win`
  *  (game/pr1286Go.ts), so the reward can be tried without the fight. Whether there was a fight to win. */
 export function winTrialNow(): boolean {
   const f = fight;
@@ -249,6 +247,7 @@ export function winTrialNow(): boolean {
   f.stage = 'over';
   f.fell = G.time;
   f.won = true;
+  clearFoes(f);
   wonTrial();
   banner('The Trial won', 'The lantern dims. The stone is yours to wake');
   return true;

@@ -59,6 +59,7 @@ const SKIP_AT = 120;
 interface Read {
   frames: number; seconds: number; woke: string[]; moved: number; hurt: boolean; armed: boolean;
   litByEnd: number[]; fastest: number; nearest: number; lowest: number; outOfFrame: string[]; darkest: number;
+  buried: number[]; jump: number; landed: boolean;
   pictures: Pictured[]; firstWakeAfter: number | null; seen: number; unseen: string[];
 }
 
@@ -151,8 +152,12 @@ let lastSkip: SkipRead | null = null;
 async function readIntro(lab: Lab, label: string, skipAt: number | null, moments: Pictured[]): Promise<Read> {
   const all = guardians();
   const places = all.map((e) => e.pos.clone());
+  // Combat positions stay put. Measure the drawn rise separately, in body heights.
+  const offset = (e: Enemy): number => e.model.root.position.y / e.height;
+  const lastY = all.map(offset);
   const life = G.player.life;
   const read: Read = {
+    buried: lastY.map((y) => -y), jump: 0, landed: false,
     frames: 0, seconds: 0, woke: [], moved: 0, hurt: false, armed: false, litByEnd: [], fastest: 0, nearest: Infinity,
     lowest: Infinity, outOfFrame: [], darkest: Infinity, pictures: [], firstWakeAfter: null, seen: Infinity, unseen: [],
   };
@@ -176,6 +181,9 @@ async function readIntro(lab: Lab, label: string, skipAt: number | null, moments
         woken.add(i);
         read.woke.push(`${e.type} ${i} at ${t.toFixed(2)} s`);
       }
+      const y = offset(e);
+      read.jump = Math.max(read.jump, Math.abs(y - lastY[i]));
+      lastY[i] = y;
       read.moved = Math.max(read.moved, e.pos.distanceTo(places[i]));
       read.nearest = Math.min(read.nearest, eye.distanceTo(e.pos.clone().setY(e.height * 0.5)));
     });
@@ -199,6 +207,7 @@ async function readIntro(lab: Lab, label: string, skipAt: number | null, moments
     }
     read.litByEnd = all.map(litOf);
   }
+  read.landed = all.every((e) => Math.abs(offset(e)) < 0.001);
   read.seconds = end - began + 1 / 60;
   moments.push(...read.pictures);
   const after = await untilFirstWake(lab, all);
@@ -227,6 +236,10 @@ function judged(read: Read, name: string, still: boolean, lines: string[], probl
     + `off a guardian at the nearest, ${read.lowest.toFixed(2)} m up at the lowest, the darkest shot `
     + `${read.darkest.toFixed(3)}, the least seen of a guardian ${read.seen.toFixed(3)}, out of frame: ${read.outOfFrame.join(', ') || 'none'}; the first wake `
     + `${read.firstWakeAfter === null ? 'never came' : `${read.firstWakeAfter.toFixed(2)} s after it`}`);
+  lines.push(name + ': largest rise in one frame ' + (read.jump * 100).toFixed(2) + '% of standing height');
+  if (read.buried.length !== 5 || read.buried.some((d) => still ? Math.abs(d) > 0.001 : d < 0.65))
+    problems.push(name + ': wrong starting height on a plinth');
+  if (read.jump > (still ? 0.001 : 0.035) || !read.landed) problems.push(name + ': snapped or stayed underground');
   if (read.seconds < SHORTEST || read.seconds > LONGEST) problems.push(`${name}: played ${read.seconds.toFixed(2)} s`);
   if (read.woke.length) problems.push(`${name}: woken through it: ${read.woke.join(', ')}`);
   if (read.moved > 0.01) problems.push(`${name}: a guardian moved ${read.moved.toFixed(3)} m through it`);
@@ -256,7 +269,8 @@ async function skipRun(lab: Lab, seen: Seen, lines: string[], problems: string[]
   }
   judgedCut('the skip', lastCut, lines, problems);
   lastSkip = null;
-  await readIntro(lab, 'trialintro-skip', SKIP_AT, seen.moments);
+  const skipped = await readIntro(lab, 'trialintro-skip', SKIP_AT, seen.moments);
+  if (!skipped.landed) problems.push('the skip: a guardian stayed underground');
   if (lastSkip) skipSaid(lastSkip, null, lines, problems);
   else problems.push('the skip: E was never held');
   const lit = guardians().map(litOf);
