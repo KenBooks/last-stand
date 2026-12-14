@@ -557,33 +557,27 @@ async function latency(page, ms) {
  * Event delay distinguishes a queued key from a game that deliberately ignores it. */
 async function resolution(page, ms) {
   await page.evaluate(() => {
-    const record = window.__resolution = { keys: [], allocations: 0, releases: 0 };
+    const record = window.__resolution = { keys: [] };
     window.addEventListener('keydown', event => record.keys.push(performance.now() - event.timeStamp), true);
-    const gl = document.querySelector('#game canvas')?.getContext('webgl2');
-    if (!gl) return;
-    for (const name of ['texImage2D', 'texStorage2D', 'renderbufferStorage', 'renderbufferStorageMultisample']) {
-      const call = gl[name].bind(gl);
-      gl[name] = (...args) => { record.allocations++; return call(...args); };
-    }
-    for (const name of ['deleteTexture', 'deleteRenderbuffer']) {
-      const call = gl[name].bind(gl);
-      gl[name] = (...args) => { record.releases++; return call(...args); };
-    }
   });
-  const levels = ['medium', 'low', 'verylow', 'high'];
+  // Boot at Very low to measure the first jump to High before another level warms its shaders.
+  const levels = ['high', 'medium', 'low', 'verylow'];
   for (let pick = 0; pick < 12; pick++) {
     await tap(page, 'Escape');
     await page.waitForFunction(pauseShown, true, { timeout: 15_000 });
+    // The engine draws the menu. Activate its DOM controls even when their layout is offscreen.
+    if (pick === 0) await page.locator('[data-pause-tab="performance"]').evaluate(tab => tab.click());
     const level = levels[pick % levels.length];
     await page.evaluate(markPhase, `resolution of ${level} visit ${Math.floor(pick / levels.length) + 1}`);
-    await page.click(`#opt-quality [data-q="${level}"]`);
+    const button = `#opt-quality [data-q="${level}"]`;
+    await page.locator(button).evaluate(option => option.click());
+    await page.waitForSelector(`${button}.active`, { state: 'attached', timeout: 3000 });
     await tap(page, 'Escape');
     await page.waitForFunction(pauseShown, false, { timeout: 15_000 });
     await page.waitForTimeout(ms / 12);
   }
   const record = await page.evaluate(() => window.__resolution);
-  return [`12 quality levels chosen, each resumed with Escape: ${record.allocations} GPU storage calls, `
-    + `${record.releases} GPU resource releases; ${record.keys.length} keys, `
+  return [`12 quality levels chosen, each resumed with Escape: ${record.keys.length} keys, `
     + `worst event dispatch delay ${Math.max(0, ...record.keys).toFixed(1)} ms`];
 }
 
