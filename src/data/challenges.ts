@@ -48,6 +48,7 @@ export interface ChallengeDef {
 // A volley of light hits loses more to armour than one heavy strike of the same total.
 const ARMOUR = { block: 80, cap: 0.6 };
 const SIGHT = 6;
+export const REVEAL_SECONDS = 1;
 
 export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   weak: {
@@ -88,7 +89,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   },
   unseen: {
     name: 'Invisible Threat', line: 'Watch for a shimmer',
-    how: ['Hits briefly break the cloak. Shooters appear as they aim and stay visible for 1 second after firing.'],
+    how: [`Foes appear while aiming and for ${REVEAL_SECONDS} second after firing, dealing damage or taking damage.`],
     rules: { unseen: true },
   },
   armoured: {
@@ -98,7 +99,7 @@ export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   },
   sight: {
     name: 'Limited Vision', line: `Fog beyond ~${SIGHT} m`,
-    how: [`Fog hides foes beyond about ${SIGHT} m. Shooters appear as they aim and for 1 second after firing.`],
+    how: [`Fog hides foes beyond about ${SIGHT} m. Shooters appear as they aim and for ${REVEAL_SECONDS} second after firing.`],
     rules: { sight: SIGHT },
   },
 };

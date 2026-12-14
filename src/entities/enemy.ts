@@ -6,6 +6,7 @@ import { mistCentre, mistReach } from '../core/mist';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
+import { REVEAL_SECONDS } from '../data/challenges';
 import { BOSS_AI, ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
 import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
@@ -204,7 +205,7 @@ export class Enemy {
    *  waves as the player sees them, for performance); outside a training round always (the tutorial's sparring
    *  shade, a developer's spawn) */
   readonly ghostly: boolean;
-  /** Invisible Threat's cloak. A hit reveals it briefly. */
+  /** Invisible Threat's cloak. */
   readonly unseen: boolean;
   private readonly sight: number | undefined;
   get inMist(): boolean {
@@ -215,8 +216,16 @@ export class Enemy {
   }
   private aiming = false;
   private afterShot = 0;
+  private damageRevealUntil = -1;
   get revealedShooter(): boolean { return this.alive && (this.aiming || this.afterShot > 0); }
-  get concealed(): boolean { return !this.revealedShooter && (this.inMist || (this.unseen && this.hitT <= 0)); }
+  get concealed(): boolean { return !this.revealedShooter && (this.inMist || (this.unseen && G.time >= this.damageRevealUntil)); }
+
+  /** Each tick of damage in either direction renews the cloak break, even between hit flashes. */
+  revealOnDamage(): void {
+    if (!this.unseen || !this.alive) return;
+    this.damageRevealUntil = G.time + REVEAL_SECONDS;
+    this.applyProjection(); // a killing blow goes straight to the corpse, skipping updateLooks
+  }
 
   // Both the host and copies see the action clock. Count from release, not the end of recovery.
   // An interrupted windup has no lingering reveal. A late snapshot may already be in recovery.
@@ -232,7 +241,7 @@ export class Enemy {
     if (since < 0) this.aiming = true;
     else {
       a.shotRevealed = true;
-      this.afterShot = Math.max(this.afterShot, 1 - since);
+      this.afterShot = Math.max(this.afterShot, REVEAL_SECONDS - since);
     }
   }
   /** stands in for a hero in a duel (entities/rival.ts): no foe of the fight's, never reported as one */
@@ -1077,7 +1086,7 @@ export class Enemy {
   private applyProjection(): void {
     const u = this.model.kit.u;
     // Negative shine selects the cloak in the kit shader. Keep the ordinary fade for a blink or death.
-    if (this.unseen) { u.uShine.value = this.revealedShooter ? 0 : -1; return; }
+    if (this.unseen) { u.uShine.value = this.concealed ? -1 : 0; return; }
     u.uDissolve.value = Math.max(0.28, u.uDissolve.value);
     u.uEdge.value.set(0x67edff).multiplyScalar(0.18);
   }
@@ -1326,6 +1335,7 @@ export class Enemy {
       if (this.armour) amount -= Math.min(this.armour.block, amount * this.armour.cap);
     }
     if (!this.meter) this.life -= amount;
+    if (amount > 0) this.revealOnDamage();
     // (a boss sharing its life: its partner's follows it, entities/bossKit.ts)
     if (this.def.shares && !this.meter) shareHit(this, amount);
     hitFlash(this, G.time);

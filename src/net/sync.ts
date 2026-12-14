@@ -524,7 +524,10 @@ function applySnapshot(s: Snapshot): void {
     if (!e || !e.alive) continue;
     // the host's count, less our hits on their way to it (shown on the copy as they landed)
     const shown = life - pendingOn(id);
-    if (shown < e.life - 0.5) e.hitT = 1;
+    if (shown < e.life - 0.5) {
+      e.hitT = 1;
+      e.revealOnDamage();
+    }
     e.life = shown;
     // (raised, never cleared: a freeze, chill or daze our own hit put on shows at once and the copy's own clock ends it)
     if (flags & 1) e.frozen = Math.max(e.frozen, 0.3);
