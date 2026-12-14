@@ -23,6 +23,7 @@ import { bodyShape, overlaps } from '../../../src/entities/models/anatomy';
 import { handCapsules, type Hand } from '../../../src/entities/models/hands';
 import { segmentDistance } from './geometry';
 import { slipOf } from './feet';
+import { faceRead } from './folkFaces';
 import { solePoints } from './soles';
 import { footShape } from '../../../src/entities/models/ik';
 import { toVillage } from './village';
@@ -40,6 +41,7 @@ import {
 export interface OdoOptions {
   canary: boolean;
   ledger: boolean;
+  motion: boolean;
   tasks: string[];
 }
 
@@ -227,7 +229,9 @@ function touch(lab: Lab, odo: Odo, seen: Watch, canary: boolean): void {
     const kept = seen.touched[what];
     const before = kept.worst ? kept.depth : TOUCH_MOST;
     const to = (arm: typeof life.doing.L) => `${arm.at.toArray().map((n) => n.toFixed(2))} by ${arm.w.toFixed(2)}`;
-    const hands = `left to ${to(life.doing.L)}, right to ${to(life.doing.R)}`;
+    const d = life.doing;
+    const grip = d.pinch === 'coin' ? `, coin grip ${d.R.curl.toFixed(2)}, held ${d.coin}` : '';
+    const hands = `left to ${to(d.L)}, right to ${to(d.R)}${grip}`;
     deeper(kept, into.depth, `${life.now}, ${into.at}; ${hands}`);
     if (canary || into.depth < before + 0.003) return;
     const notes = [`${TOUCHED[what]} by ${mm(into.depth)} mm (${life.now}, ${into.at})`];
@@ -437,6 +441,8 @@ interface Heart {
   sides: Side[];
   notes: string;
   closeUps?: CloseUp[];
+  /** Follow the coin down to the pan again before switching to the gem. */
+  coin?: boolean;
   /** taken up afresh even if it's the task under way, `prepare`d first (a coin or a gem weighed, in turn) */
   again?: boolean;
   prepare?: (odo: Odo) => void;
@@ -477,7 +483,7 @@ const HEARTS: Heart[] = [
     }],
   },
   {
-    task: 'weigh', at: (o) => o.life.doing.coin, wait: 2.6, sides: [FRONT, SIDE],
+    task: 'weigh', coin: true, at: (o) => o.life.doing.pinch === 'coin', wait: 2.6, sides: [FRONT, SIDE],
     again: true, prepare: (o) => { o.life.weighed = 0; },
     notes: 'a coin from the scale held up to his eye',
     closeUps: [{
@@ -652,6 +658,44 @@ async function compareFolk(lab: Lab, moments: Pictured[], problems: string[]): P
   if (tiles.length) moments.push({ label: 'odo-portraits', tiles, notes: ['Odo and Brother Hollis on their cards'] });
 }
 
+const COIN_LIFT = 1.1;
+/** Follow the whole exchange at the scale. A still at eye level misses both turns of the wrist. */
+async function coinPass(
+  lab: Lab, odo: Odo, taking: boolean, lines: string[], problems: string[], moments: Pictured[],
+): Promise<void> {
+  const hand = odo.joints.handR, d = odo.life.doing;
+  const label = taking ? 'pickup' : 'return';
+  const coin = odo.root.getObjectByName('odo coin')!;
+  const down = new Vec3(0, -1, 0);
+  let peak = 0, transfer = -1, gap = Infinity, contact = 0, samples = 0, next = taking ? 24 : 96;
+  const tiles: Pictured['tiles'] = [];
+  for (let i = 0; i < FPS * 5 && d.pinch === 'coin'; i++) {
+    if (odo.posed) {
+      const bend = Maths.radToDeg(down.angleTo(down.clone().applyQuaternion(hand.quaternion)));
+      peak = Math.max(peak, bend);
+      const changed = (coin.scale.x > 0.5) === taking && transfer < 0;
+      if (changed) {
+        transfer = i;
+        contact = bend;
+        gap = odo.root.parent!.worldToLocal(coin.getWorldPosition(new Vec3())).distanceTo(odo.life.shop.pan);
+      }
+      if (changed || i >= next) {
+        next = i + 24;
+        const at = odo.root.worldToLocal(hand.getWorldPosition(new Vec3()));
+        const frame = pictureOdo(lab, odo, label, [RIGHT], [], { point: at, distance: 1.05 });
+        tiles.push({ ...frame.tiles[0], view: (changed ? 'contact' : '#' + i) + ', ' + bend.toFixed(0) + ' deg' });
+      }
+      samples++;
+    }
+    if (taking && transfer >= 0 && i - transfer >= COIN_LIFT * FPS) break;
+    await lab.step(1);
+  }
+  lines.push(`coin ${label}: ${samples} poses, peak bend ${peak.toFixed(1)} deg, at contact ${contact.toFixed(1)} deg, gap ${mm(gap)} mm`);
+  if (transfer < 0 || !samples || (!taking && d.pinch)) problems.push('coin ' + label + ': incomplete transfer');
+  if (peak > 50 || contact > 35 || gap > 0.01) problems.push('coin ' + label + ': bent wrist or missed the stack');
+  moments.push({ label: 'odo-coin-' + label, tiles, notes: ['right wrist, frame and bend in degrees'] });
+}
+
 /** Each task taken up in turn and pictured at its heart (`only`: those tasks alone). */
 async function eachTask(
   lab: Lab, odo: Odo, lines: string[], problems: string[], moments: Pictured[], only: string[] = [],
@@ -669,13 +713,17 @@ async function eachTask(
       problems.push(`${heart.task}: never came to "${heart.notes}" (at ${life.now})`);
       continue;
     }
-    await lab.step(Math.round(heart.wait * FPS));
+    if (heart.coin) await coinPass(lab, odo, true, lines, problems, moments);
+    await lab.step(Math.round((heart.wait - (heart.coin ? COIN_LIFT : 0)) * FPS));
     moments.push(pictureOdo(lab, odo, `odo-${heart.task}-${moments.length}`, heart.sides, [heart.notes]));
     for (const close of heart.closeUps ?? []) {
       moments.push(pictureOdo(lab, odo, close.label, close.sides, [close.notes], close.framing));
     }
     lines.push(`${heart.task}: "${heart.notes}" after ${secs(found)} s`);
-    if (heart.task === 'weigh' && odo.life.doing.coin) coinInFingers(odo, lines, problems);
+    if (heart.coin) {
+      coinInFingers(odo, lines, problems);
+      await coinPass(lab, odo, false, lines, problems, moments);
+    }
   }
 }
 
@@ -747,6 +795,101 @@ function judge(seen: Watch, compiled: number, lines: string[], problems: string[
   return `his update: ${mean.toFixed(3)} ms a frame on average, ${p90.toFixed(3)} at the 90th percentile`;
 }
 
+/** Open the real shop on each task, read the hands before another update, then through the greeting.
+ *  Read in his frame, so a turn of the whole shopkeeper doesn't count as a flick of the wrist. */
+async function motion(lab: Lab, odo: Odo, canary: boolean): Promise<Report> {
+  const { life, joints: j, root } = odo, { duster } = life.shop.dust;
+  const problems: string[] = [], lines: string[] = [], moments: Pictured[] = [];
+  life.asked = 'write';
+  await byTheDoor(lab);
+  // Keep the hero out of the close-ups. He can browse here between the desk and the door.
+  standInShop(0, 0.55, Math.PI);
+  lab.drawing = false;
+  const hands = [j.handL, j.handR];
+  const local = (o: Node) => root.worldToLocal(o.getWorldPosition(new Vec3()));
+  const turn = (o: Node) => root.getWorldQuaternion(new Quat()).invert().multiply(o.getWorldQuaternion(new Quat()));
+  const grip = () => duster.held === 'R' && duster.obj.parent === j.handR && duster.obj.position.distanceTo(duster.grip.pos) < 0.001;
+  let scale = 0;
+  let fastest = 0;
+  let caught = false;
+  for (const task of ['stock', 'weigh', 'weigh', 'inspect', 'write', 'dust'] as const) {
+    const before = life.arrivals;
+    G.arena.showRoom(null);
+    life.asked = task;
+    G.arena.showRoom('merchant');
+    const d = life.doing;
+    const active = task === 'dust' ? grip() : task === 'stock' ? life.shop.stock.jars.some(t => t.obj.parent === j.handL)
+      : task === 'inspect' ? life.shop.blade.dagger.obj.parent === j.handR : task === 'weigh' ? d.coin || d.gem : d.quill;
+    if (life.arrivals !== before + 1 || life.now !== task || !active) problems.push(`${task}: missing first pose or prop`);
+    const name = d.gem ? 'gem' : d.coin ? 'coin' : task;
+    const sides = task === 'dust' ? [OVER_RIGHT, RIGHT] : task === 'stock' ? [LEFT, FRONT] : [FRONT, SIDE];
+    moments.push(pictureOdo(lab, odo, 'odo-entry-' + name, sides, ['before the first step'], { point: new Vec3(0, 1.38, 0.18), distance: 3.7 }));
+    if (task === 'dust') {
+      const at = local(duster.obj);
+      if (!faceRead('odo') || !grip() || at.distanceTo(local(duster.obj)) > 0.001) problems.push('portrait disturbed his duster');
+    }
+    const last = hands.map(local), turns = hands.map(turn);
+    const lastDuster = local(duster.obj);
+    let moved = 0, twist = 0, bent = 0, samples = 0, elapsed = 0, waving = false;
+    let peak = '', turnPeak = '';
+    const update = odo.update;
+    odo.update = (dt, scene, far) => {
+      update(dt, scene, far);
+      elapsed += dt;
+      if (!odo.posed || !elapsed) return;
+      if (task === 'dust' && duster.held) {
+        const here = local(duster.obj);
+        fastest = Math.max(fastest, here.distanceTo(lastDuster) / elapsed);
+        lastDuster.copy(here);
+      }
+      for (const [i, hand] of hands.entries()) {
+        const at = local(hand), q = turn(hand);
+        if (canary && task === 'dust' && !samples && i === 1) at.y -= 0.4;
+        const when = () => `${life.now} ${i ? 'R' : 'L'} #${samples} dt=${elapsed.toFixed(3)}, ${last[i].toArray().map(x => x.toFixed(2))} to ${at.toArray().map(x => x.toFixed(2))}`;
+        if (at.distanceTo(last[i]) / elapsed > moved) peak = when();
+        if (q.angleTo(turns[i]) / elapsed > twist) turnPeak = when();
+        moved = Math.max(moved, at.distanceTo(last[i]) / elapsed);
+        twist = Math.max(twist, q.angleTo(turns[i]) / elapsed);
+        if (life.serving && !life.things.some(t => t.held) && !d.L.round) {
+          if (i === 1 && d.onCounter) scale = Math.max(scale, intoScale(life.shop.scale, handSkin(odo, 'R'), 0).depth);
+          const down = new Vec3(0, -1, 0);
+          bent = Math.max(bent, Maths.radToDeg(down.angleTo(down.clone().applyQuaternion(hand.quaternion))));
+          if (d.onCounter && d.R.w > 0.95 && at.y > 1.25 && i === 1) waving = true;
+        }
+        last[i].copy(at);
+        turns[i].copy(q);
+      }
+      elapsed = 0;
+      samples++;
+    };
+    try {
+      if (await stepUntil(lab, () => waving, 13) < 0) problems.push(name + ': missed greeting ' + handsAimed(odo));
+      await lab.step(12);
+      if (task === 'dust') {
+        moments.push(pictureOdo(lab, odo, 'odo-wave', [FRONT, SIDE], ['greeting'], { point: new Vec3(0, 1.32, 0.18), distance: 3.6 }));
+        const front = life.shop.counter.front;
+        standInShop(front.x, front.z, Math.PI);
+        for (const way of WAYS) {
+          life.holdWaiting = way;
+          if (await stepUntil(lab, () => life.waiting === way, 9) < 0) problems.push('missed ' + way);
+          await lab.step(2 * FPS);
+          moments.push(pictureOdo(lab, odo, 'odo-wait-' + way, [FRONT, SIDE], [way], { point: new Vec3(0, 1.32, 0.18), distance: 3.6 }));
+        }
+        life.holdWaiting = null;
+        if (duster.obj.parent !== root.parent || duster.obj.position.distanceTo(duster.home.pos) > 0.002) problems.push('duster left out');
+      }
+    } finally { odo.update = update; }
+    lines.push(`${name}: ${samples} poses, peak wrist ${moved.toFixed(2)} m/s, ${twist.toFixed(1)} rad/s, greeting and rest bend ${bent.toFixed(1)} deg`);
+    if (moved > 4 || twist > 13 || bent > 50 || !samples) problems.push(name + ': wrist jump or excessive bend, peak ' + peak + ', turn ' + turnPeak);
+    if (task === 'dust' && moved > 4) caught = true;
+  }
+  lines.push('duster in hand: peak ' + fastest.toFixed(2) + ' m/s');
+  if (fastest < 0.15 || fastest > 4) problems.push('duster frozen or jumped in hand');
+  lines.push('greeting and rest, right hand into scale: ' + mm(scale) + ' mm');
+  if (scale > TOUCH_MOST) problems.push('his right hand went into the scale');
+  return canaryJudged({ text: lines.join('\n'), problems, moments }, canary, caught, 'right wrist dropped 40 cm on entry');
+}
+
 export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   heldFor = 0;
   const lines: string[] = [];
@@ -756,6 +899,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   const odo = G.arena.rooms?.merchant?.odo?.();
   if (!odo) return { text: 'no Odo', problems: ['the shop or Odo is not built'], moments };
   lab.drawing = true;
+  if (options.motion) return motion(lab, odo, options.canary);
   if (options.ledger) {
     const report = { text: 'his hands against his ledger', problems, moments };
     const caught = await atLedger(lab, odo, report, options.canary);

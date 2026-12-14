@@ -17,6 +17,7 @@ import {
   writing, keepApart, type Build, type Mats, type Room,
 } from '../rooms';
 import { G } from '../../state';
+import { on } from '../../events';
 import { blockGeometry, bookShape, pageHeight, printGeometry } from '../../entities/models/book';
 import { odoSteps, coinGeometry, odoTrading, ODO_FAR, type Odo } from '../../entities/models/merchant';
 import { gripOf, handTurn, type Ledger, type OdoShop, type ScaleParts, type Thing } from '../../entities/models/odoLife';
@@ -34,6 +35,10 @@ import {
 } from '../shopArms';
 import { dressShopDecor } from '../shopDecor';
 import { SHOP_TABLE } from '../../data/decor';
+
+on('roomShown', (room) => {
+  if (room === 'merchant') G.arena.rooms?.merchant?.odo?.()?.openShop();
+});
 
 /** how much of the lowest left shelf is left bare for Odo to stock (m) */
 const STOCK_GAP = 0.4;
@@ -719,7 +724,7 @@ export function build(group: Node): Room {
       customers.push(g.worldToLocal(spots[customers.length].copy(p.pos)));
     }
     const far = !!G.camera && G.camera.position.distanceTo(odo.root.getWorldPosition(odoAt)) > ODO_FAR;
-    odo.update(dt, { customers, trading: odoTrading(), t }, far);
+    odo.update(dt, { customers, trading: odoTrading() }, far);
     // (the dust his duster raises off the shelves)
     const brushed = odo.life.doing.dusting;
     if (brushed && Math.random() < dt * 9) {
@@ -778,6 +783,7 @@ export function build(group: Node): Room {
       if (odo) return;
       odo = yield* odoSteps(plan);
       g.add(odo.root);
+      if (G.arena?.room === 'merchant') odo.openShop();
     },
     odo: () => odo,
   });

@@ -49,15 +49,14 @@ export const FOLK: Record<FolkId, Folk> = {
     },
     backdrop: { glow: ['#6a4220', '#2a180c', '#0c0806'], shelf: (x) => `rgba(${90 + ((x * 13) % 60)}, ${40 + ((x * 7) % 30)}, 20, .16)` },
   },
-  // (his model built on his shop's plan, posed with no time passing: a step of his day would move the shop's own
-  // things, which his plan shares)
+  // The staging squares his head to the camera. Never start a second day on the live shop's props.
   odo: {
     sitter() {
       const shop = odoShop();
       if (!shop) return null;
       return (function* () {
         const o = yield* odoSteps(shop);
-        return { root: o.root, head: o.joints.head, eyes: eyesOf(o.root), look: (_dt, at) => o.update(0, { customers: [at], trading: true, t: 0 }) };
+        return { root: o.root, head: o.joints.head, eyes: eyesOf(o.root), look: () => {} };
       })();
     },
     backdrop: { glow: ['#5a4a26', '#22180c', '#0a0806'], shelf: (x) => `rgba(${120 + ((x * 11) % 70)}, ${90 + ((x * 5) % 50)}, ${50 + ((x * 3) % 40)}, .14)` },
