@@ -42,6 +42,11 @@ Any draw left out is a problem.
   checks that the Wardenhollow crest appears without running its SVG metal filter during the pick. The
   panel paint timing includes pictures as well as text. The report recorded 214 ms in that phase, and the
   lab found the crest alone took about 40 ms. Compare the same command with `--ab` to catch the old filter draw.
+  JXZZ-89Y0 still recorded 253 ms on a fullscreen start (`--screen 1536x864@1.25`). Turn the camera a little
+  after the pick to make the minimap repaint even if the boot drew exactly the same view. This must reuse the
+  village plan prepared for the hero's starting position and the map's actual pixel size. Warming the village
+  centre instead cost 216 ms and three canvas allocations on that first turn. The lab checks the repaint ran
+  without creating canvases and reports the longest panel phase using the game's own trace boundaries.
 - `--probe verylow`: Auto's read of another level (`probe` in `src/core/quality.ts`: a first visit's, and every
   seventh day's) as a player's first key meets it: the level switched and, 0, 1, 3, 12 and 40 frames on, the window
   gone full screen as I opens the bag, and back.

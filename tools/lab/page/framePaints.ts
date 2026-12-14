@@ -7,6 +7,7 @@
 // the frame of a visit's first key, where the bar's runs each read a column of their piece back, twenty reads).
 import { Label } from '../../../src/ui/overlay/layer';
 import { Panel } from '../../../src/ui/kit/panel';
+import { overFrame } from '../../../src/core/renderer';
 
 /** What was painted: how many pictures, their pixels in the atlas, how many copies were read back off a canvas, and
  *  how long the paints and the painted rows' sends to the GPU took by the browser's clock (ms); each picture's
@@ -27,19 +28,48 @@ export const noPaints = (): FramePaints => {
 
 const realNow = (): number => window.__labClock.realNow();
 
-/** TM2G-6JPJ: time the first HUD and catch the crest's expensive SVG filters running during
- *  the pick, even where the GPU is idle. A cached layer drawn again is fine. */
+/** TM2G-6JPJ and JXZZ-89Y0: time the same panel phase the report names and catch the
+ *  filtered crest or a fresh village plan at the pick, even where either is fast. */
 export async function firstHudPaint(run: () => Promise<void>): Promise<{ line: string; problems: string[] }> {
   const proto = OffscreenCanvasRenderingContext2D.prototype;
   const draw = proto.drawImage;
   const picture = Panel.prototype.picture;
-  let filters = 0, crest = false;
+  const part = overFrame.part;
+  let began = 0, longest = 0;
+  overFrame.part = (name) => {
+    if (name.endsWith('sheets followed')) began = realNow();
+    if (began && name.endsWith('texts painted')) longest = Math.max(longest, realNow() - began);
+    part(name);
+  };
+  let filters = 0, crest = false, maps = 0, builds = 0, mapMs = 0;
+  let watching = true;
   proto.drawImage = function (this: OffscreenCanvasRenderingContext2D, image: CanvasImageSource, ...args: number[]): void {
     if (image instanceof HTMLImageElement && image.src.includes('logo-metal')) filters++;
     Reflect.apply(draw, this, [image, ...args]);
   };
   Panel.prototype.picture = function (this: Panel, ...args: Parameters<typeof picture>) {
     if (args[0].startsWith('crest <svg') && this.seen) crest = true;
+    if (args[0].startsWith('mm-v|')) {
+      const paint = args[3];
+      args[3] = (c, scale) => {
+        // A panel can hold onto its paint after the watch ends. Only count canvases made
+        // inside the map painter, excluding new atlas rows or a resize of the game itself.
+        if (!watching) return paint(c, scale);
+        const create = Document.prototype.createElement;
+        Document.prototype.createElement = function (this: Document, ...asked: Parameters<typeof create>) {
+          if (asked[0] === 'canvas') builds++;
+          return create.apply(this, asked);
+        } as typeof create;
+        const start = realNow();
+        try {
+          paint(c, scale);
+        } finally {
+          Document.prototype.createElement = create;
+          maps++;
+          mapMs += realNow() - start;
+        }
+      };
+    }
     return picture.apply(this, args);
   };
   try {
@@ -47,9 +77,16 @@ export async function firstHudPaint(run: () => Promise<void>): Promise<{ line: s
     const problems: string[] = [];
     if (!crest) problems.push('no village crest shown after the first pick');
     if (filters) problems.push(`the first HUD ran the crest's SVG metal filter (draws: ${filters})`);
-    return { line: `first HUD: pictures ${paints.pictures}, ${paintTimesSaid(paints)} ms, crest SVG draws ${filters}`, problems };
+    if (!longest) problems.push('the panel phase was not timed');
+    if (!maps) problems.push('the pick never painted the village minimap');
+    if (builds) problems.push(`the village minimap built ${builds} new canvases at the pick`);
+    const line = `first HUD: pictures ${paints.pictures}, ${paintTimesSaid(paints)} ms, crest SVG draws ${filters}`
+      + `, longest panel phase ${longest.toFixed(1)} ms, map paints ${maps} in ${mapMs.toFixed(1)} ms, new canvases ${builds}`;
+    return { line, problems };
   } finally {
+    watching = false;
     proto.drawImage = draw;
+    overFrame.part = part;
     Panel.prototype.picture = picture;
   }
 }

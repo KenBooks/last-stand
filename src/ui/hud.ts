@@ -25,7 +25,7 @@ import { readCtx2d } from '../core/textures';
 import { MINIMAP_METRES } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 import { zoomFor } from './minimapZoom';
-import { initMinimapColumn } from './minimapColumn';
+import { initMinimapColumn, minimapSide } from './minimapColumn';
 import { initTrainingPanel } from './trainingPanel';
 
 import { SKILL_KEYS } from '../loot/loadout';
@@ -205,19 +205,17 @@ function setIndoors(on: boolean): void {
   $('#minimap-wrap').classList.toggle('indoors', on);
 }
 
-/** Warms up the village minimap plan canvas once under the loading screen: its first draw takes ~20 ms, which would
- *  otherwise stall the first frame after the reveal (`drawVillageOnMinimap`). Live rendering runs on GPU panels in
- *  `minimapGpu.ts`. */
+/** The first close-up is centred on the chosen start, even while the hero stands in the hall.
+ *  Warming the village centre at the ring's uncapped size evicted the live map's day and night
+ *  pictures. The first turn after the pick then spent 216 ms remaking them (JXZZ-89Y0). */
 export function readyMinimap(): void {
   const c = mmCtx, W = 200;
   c.save();
-  // (at the pixels the minimap will draw it at: the desktop's map 188 of its 200 units across, at the HUD's scale and
-  // the zoom kept, minimapZoom.ts)
   const zoom = zoomFor(W / villageMinimapScale(W));
-  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W) * zoom;
+  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (minimapSide(c.canvas) / W) * zoom;
   c.scale(pixels, pixels);
   c.translate(W / 2, W / 2);
-  drawVillageOnMinimap(c, W, zoom);
+  drawVillageOnMinimap(c, W, zoom, G.player.pos);
   c.restore();
 }
 
