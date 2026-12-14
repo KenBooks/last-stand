@@ -3,7 +3,6 @@ import { Attribute, Mesh, Node, RepeatWrapping, UnlitMaterial } from '../engine/
 import { plane } from '../engine/api/shapes/index.ts';
 import { latticeFbm, smoothstep } from '../core/patterns';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
-import { viewMode } from '../core/renderer';
 import { onWholeView, wholeView } from '../core/wholeView';
 import { seenWithin } from '../core/sight';
 import { mistCentre, mistRim, mistWisps, WIND } from '../core/mist';
@@ -43,16 +42,23 @@ const upper: Row[] = [
   [8, 1, 1.8], [3.1, 1, 1.8], [2.5, 1, 1.8], [1.95, 1, 1.8], [1.5, 1, 1.8],
   [1.12, 0.77, 0.46], [0.84, 0.49, 0.42, 0.65], [0.58, 0.21, 0.4, 0.9], [0.37, 0, 0.4, 0.3],
 ];
-const foot: Row[] = [[1.55, 0], [1.1, 1], [0.8, 0.55, 1, 0.9], [0.43, 0, 1, 0.4]];
-const wall = (reach: number, roll = 0): Row[] => [[reach, 1, 1, roll, 18], [reach, 1, 1, roll, -18]];
+// At grazing angles we see into the sides of the same two banks. Rise from their rolling
+// fronts, thinning out overhead. The tall cylinders used to show their backs during a glide.
+const lowerSlope: Row[] = [
+  [2.1, 0, 1.65, 0, 7], [1.52, 0.72, 1.65, 0, 4.2], [1.3, 1, 1.65, 0, 2.2],
+  [1.07, 0.96, 0.56, 0, 0.92], [0.71, 0, 0.38, 1, 0],
+];
+const upperSlope: Row[] = [
+  [2.35, 0, 1.8, 0, 7], [1.5, 0.64, 1.8, 0, 3.8], [1.12, 0.86, 0.55, 0, 1.75],
+  [0.84, 0.68, 0.45, 0.65, 0.4], [0.58, 0, 0.4, 0.9, -1.3],
+];
 
 function build() {
   const root = new Node(), map = mistMap();
   root.name = 'Limited Vision';
   G.scene.add(root);
 
-  // Bend a strip round the opening. From above its rows run out across the floor. In close views
-  // they run up the banks. Keep the projected texture continuous across the join in either view.
+  // The flats and slopes share their wind, wake and world coordinates.
   function layer(rows: Row[], y: number, opacity: number, wind: 0 | 1, wake: number) {
     const count = mistRim.length;
     const geo = plane(1, 1, count, rows.length - 1);
@@ -71,9 +77,10 @@ function build() {
       for (let i = 0; i <= count; i++) color.setXYZW(row * (count + 1) + i, light, light, light, alpha);
     }
 
-    return (visible: boolean, radius: number) => {
-      mesh.visible = visible;
-      if (!visible) return;
+    return (radius: number, share: number) => {
+      mesh.material.opacity = opacity * share;
+      mesh.visible = share > 0;
+      if (!mesh.visible) return;
       const centre = mistCentre(), wisps = mistWisps();
       const ox = centre.x + wake * (wisps.x - centre.x), oz = centre.z + wake * (wisps.z - centre.z);
       mesh.position.x = ox;
@@ -91,10 +98,12 @@ function build() {
           const index = row * (count + 1) + i;
           const [scale, , , roll = 0, height = 0] = rows[row];
           const drift = reach * roll * swell, distance = reach * scale + drift;
-          position.setXYZ(index, ray.x * distance, height, ray.z * distance);
+          // Lift each crest with the swell so its side doesn't draw a stripe along the horizon.
+          const rise = height > 0 ? height * (1 + 2.4 * swell) : height;
+          position.setXYZ(index, ray.x * distance, rise, ray.z * distance);
           // Carry some of the cloud with the fold while the wind continues across it.
           const x = ray.x * (distance - 0.65 * drift), z = ray.z * (distance - 0.65 * drift);
-          const u = offsetX + x + height, v = offsetZ + z + (wind ? -height : height);
+          const u = offsetX + x, v = offsetZ + z;
           if (wind) {
             // The faster wisps curl across the slower bank. Shear them in world space so
             // each fold rolls on after he stops, without turning with him or the camera.
@@ -109,17 +118,17 @@ function build() {
   }
   const base = layer(blanket, 0.48, 1, 0, 0);
   const haze = layer(upper, 1.8, 0.8, 1, 0.65);
-  const ground = layer(foot, 0.48, 0.7, 1, 0.35);
-  const bank = layer(wall(1.04), 0, 1, 0, 0);
-  const veil = layer(wall(0.87, 0.45), 0, 0.46, 1, 0.55);
-  const thin = layer(wall(0.69, 0.75), 0, 0.16, 0, 1);
-  function place(top: boolean, radius: number) {
-    base(top, radius);
-    haze(top, radius);
-    ground(!top, radius);
-    bank(!top, radius);
-    veil(!top, radius);
-    thin(!top, radius);
+  const bank = layer(lowerSlope, 0.48, 1, 0, 0);
+  const veil = layer(upperSlope, 1.8, 0.8, 1, 0.65);
+  function place(radius: number) {
+    // The chosen mode changes before the camera even moves. Follow the actual lens through
+    // the glide and feather each horizontal layer as the lens passes through its height.
+    const eye = G.camera.position.y;
+    const side = 1 - smoothstep(3, 15, eye);
+    base(radius, smoothstep(0.48, 1.6, eye));
+    haze(radius, smoothstep(1.8, 5.8, eye));
+    bank(radius, side);
+    veil(radius, side);
   }
   return { root, place };
 }
@@ -140,7 +149,7 @@ export function placeMist(): void {
   }
   const { root, place } = mist ??= build();
   root.visible = !wholeView();
-  if (root.visible) place(viewMode() === 'top', radius);
+  if (root.visible) place(radius);
   shooters.length = 0;
   for (const foe of G.enemies) {
     if (foe.ally || !foe.hasRig) continue;
