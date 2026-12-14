@@ -43,6 +43,11 @@ visibility cone and all"; on its portico its columns alone, the room's seen thro
 layer, so a run moves the opening through the clouds. The old painted opening dragged the clouds along and
 kept the same shape through a turn. Only the light wisps should trail far behind.
 
+The engine darkens the mist itself beyond sight. Two layers reaching full brightness at the sight
+boundary drew a luminous ring even when the texture was drifting correctly. Let the light build
+outside that boundary, with gaps in each bank. The rows further out on the upper layer give its
+rolling folds room to bend. Check the end of the film too, when the hero stops and the fog keeps moving.
+
 `npm run lab -- training --mist --film` runs, turns and stops in the Crypt. It reads the half-visible distance
 along 64 directions from the game's sight texture. Even after rotating the initial outline for the best match,
 the shape must change by at least 18 cm on average (the old one changed by 4 cm). `--canary` supplies a rotated
