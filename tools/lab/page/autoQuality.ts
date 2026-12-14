@@ -26,7 +26,7 @@ import type { Report } from './lab';
 import { AUTO_QUALITY } from '../../../src/data/quality';
 import type { QualityLevel } from '../../../src/data/quality';
 import {
-  autoAtBottom, autoSettled, autoTrying, bootAuto, holdQuality, loadingFrame, noteGpuFrame, qualityLevel,
+  autoAtBottom, autoSettled, autoTrying, bootAuto, holdQuality, loadingFrame, noteGpuFrame, noteRefresh, qualityLevel,
   qualitySetting, sampleQuality, sampleHallQuality, endHallQuality, setQuality, useQuality,
 } from '../../../src/core/quality';
 import { STATE } from '../../../src/perf/traceFormat';
@@ -492,6 +492,9 @@ function gpuCases(canary: boolean, problems: string[]): string[] {
 export function autoQuality(options: AutoOptions): Report {
   // (the cases below are of Auto's steps and trials against a target of 50 frames a second, as they were written:
   // played with nothing read of the device's best; the target it reads has cases of its own, `autoBest.ts`)
+  // These fixed-target cases include old recordings without a display rate. Don't inherit
+  // the host's refresh estimate from boot. The room and jump cases supply their own rates.
+  noteRefresh(0);
   const read = AUTO_QUALITY.probeWindows;
   AUTO_QUALITY.probeWindows = 0;
   try {

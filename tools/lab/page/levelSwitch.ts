@@ -34,14 +34,15 @@ const CANARY_NEEDS_DENSE = 'the canary needs a dense screen, where a level draws
 export interface LevelSwitchOptions {
   /** the stops in turn, the first where the page starts (it was booted at its level) */
   stops?: string[];
-  /** drawing straight onto the screen fitted by the engine at once, as before the fix (`rust.directAside` 0): its
-   *  frames must leave draws out. On a dense screen alone (`onDenseScreen`) */
+  /** Force a shader swap on desktop WebGPU or a premature direct switch on a dense screen. */
   canary?: boolean;
   /** switched in a run on this battleground, its first wave's foes come, not in the village */
   biome?: BiomeId;
   /** each switch also timed by the browser's clock: how long its pipelines took aside, its longest frame (these vary
    *  run to run, so they're said only when asked) */
   timed?: boolean;
+  /** Test the fallback backend, where linking a program can block the frame. */
+  webgl2?: boolean;
 }
 
 /** the most frames a run's step may take (its countdown, its first foes) */
@@ -114,7 +115,7 @@ async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Prom
   let settled = 0;
   while (settled < AFTER_FRAMES && done.frames < SETTLE_MOST) {
     PIPELINES.unready = 0;
-    const frameBegan = clock.realNow();
+    const frameBegan = done.frames === 0 ? began : clock.realNow();
     await clock.realFrame();
     await lab.step(1);
     done.longestMs = Math.max(done.longestMs, clock.realNow() - frameBegan);
@@ -149,37 +150,53 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
   const counts: Record<string, number> = {};
   const drawing = lab.drawing;
   const aside = RUST.tune.directAside;
+  const plain = RUST.tune.plainShader;
+  // At 1x all levels have the same sample count. A new shader set here is work on the first
+  // switch that a repeat won't show. Counting requests is reliable even with a warm driver cache.
+  const desktop = !onDenseScreen() && RUST.backend === 'webgpu' && matchMedia('(pointer: fine)').matches;
+  let coldSwitch = false;
   lab.drawing = true;
   try {
     if (PIPELINES.waitLeft !== Infinity) return { text: '', problems: ['not in play: the loading screens wait'] };
+    if (options.webgl2 && RUST.backend !== 'webgl2') problems.push('expected WebGL2, got ' + RUST.backend);
     if (options.biome) lines.push(await inAFight(lab, options.biome));
     if (stops[0].level !== qualityLevel()) {
       problems.push(`booted at ${qualityLevel()}, not ${stops[0].level}: boot with --boot ${stops[0].level}`);
     }
     // (planted before the first stop is drawn: the engine is left asking for the barest level's making wherever it
     // stands, as before the fix, and fits it at once where a later stop makes the scene the screen's size)
-    if (options.canary) RUST.tune.directAside = 0;
+    if (options.canary && !desktop) RUST.tune.directAside = 0;
     // (the first stop is where the page starts: drawn whole, its own switch not judged)
     const start = await switchTo(lab, stops[0], null);
     lines.push(`started at ${nameOf(stops[0])} (${start.frames} frames to draw whole)`);
     let from = stops[0];
     // (on a dense screen a picture after a switch never comes: the kit's wait for its pictures, `picturesLoaded`,
     // doesn't end there, on main neither (VictorZakharov/last-stand#1268), so such a run pictures nothing)
-    const pictured = onDenseScreen() ? null : moments;
-    if (!pictured) lines.push('a dense screen: no frame pictured');
-    if (options.canary && !onDenseScreen()) problems.push(CANARY_NEEDS_DENSE);
+    const pictured = onDenseScreen() || options.timed ? null : moments;
+    if (!pictured) lines.push('no frame pictured during timing or on a dense screen');
+    if (options.canary && !desktop && !onDenseScreen()) problems.push(CANARY_NEEDS_DENSE);
     for (const stop of stops.slice(1)) {
+      // Force a different set after warm-up so even a boot at Low encounters a cold switch.
+      if (options.canary && desktop) RUST.tune.plainShader = 2;
       const done = await switchTo(lab, stop, pictured);
+      if (qualityLevel() !== stop.level) problems.push(`requested ${stop.level}, got ${qualityLevel()}`);
+      if (desktop && done.late > 0) {
+        coldSwitch = true;
+        if (!options.canary) problems.push(`${from.level} to ${stop.level} requested ${done.late} new pipelines`);
+      }
       lines.push(lineOf(from, done, Boolean(options.timed)));
       counts[`${nameOf(from)}->${nameOf(stop)} left out`] = done.leftOut;
       if (done.hung) problems.push(`${nameOf(from)} -> ${nameOf(stop)} still waited after ${done.frames} frames`);
-      if (done.leftOut > 0 && !options.canary) {
+      if (done.leftOut > 0 && (!options.canary || desktop)) {
         problems.push(`${nameOf(from)} -> ${nameOf(stop)} left ${done.leftOut} draws out over ${done.framesLeftOut} `
           + 'frames: a frame was shown with parts of the scene missing');
       }
       from = stop;
     }
-    if (options.canary) {
+    if (options.canary && desktop) {
+      if (coldSwitch) lines.push('caught the cold shader switch on desktop');
+      else problems.push('missed the cold shader switch on desktop');
+    } else if (options.canary) {
       const caught = Object.values(counts).some((leftOut) => leftOut > 0);
       const said = caught ? 'left draws out, as before the fix' : 'and nothing was left out';
       lines.push(`the canary: drawing straight onto the screen fitted at once ${said}`);
@@ -188,6 +205,7 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
     }
   } finally {
     RUST.tune.directAside = aside;
+    RUST.tune.plainShader = plain;
     lab.drawing = drawing;
   }
   return { text: lines.join('\n'), problems, moments, counts };

@@ -16,15 +16,16 @@ export default {
       usage: 'forest|crypt',
       help: 'switched in a run on that battleground, its first wave\'s foes come, not in the village',
     },
+    webgl2: { kind: 'switch', help: 'time the switch on Bulwark’s WebGL2 backend' },
     timed: {
       kind: 'switch',
-      help: 'each switch timed by the browser\'s clock too: until it drew whole, and its longest frame',
+      help: 'time each switch including the setter, without pausing for pictures',
     },
     tune: SETUP_OPTIONS.tune,
     canary: {
       kind: 'switch',
-      help: 'the engine fits drawing straight onto the screen at once (rust.directAside 0): draws must be left out. '
-        + 'On a dense screen alone (--screen 1280x720@3), where a level draws one sample a pixel',
+      help: 'on desktop WebGPU, force a cold shader switch. On dense screens, fit direct rendering at once '
+        + '(--screen 1280x720@3) and check for missing draws',
     },
     ...COMMON_OPTIONS,
   },
@@ -34,6 +35,7 @@ export default {
       canary: Boolean(options.canary),
       biome: options.biome,
       timed: Boolean(options.timed),
+      webgl2: Boolean(options.webgl2),
       tune: options.tune === undefined ? undefined : tunesFrom(options.tune),
     });
   },
