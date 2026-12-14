@@ -1,4 +1,4 @@
-// Cancellation from Top and a capture in Detail. The spare hand must clear the victim first.
+// Cancellation from Top and a capture from the opponent's seat. The spare hand must clear the victim first.
 import { squareAt } from '../../../../src/chess/rules';
 import { chessMatch } from '../../../../src/net/chessMatch';
 import { pieceOn, piecesMoving } from '../../../../src/world/chessTable';
@@ -52,7 +52,7 @@ const STATE: Steps = {
     await lab.until(() => !piecesMoving(), 160, 'Fast drop never landed');
     await lab.step(40);
     const victim = pieceOn(squareAt('d5'))!;
-    document.querySelector<HTMLElement>('#chess [data-view="close"]')!.click();
+    document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
     await lab.step(64);
     mouse('pointerdown', 'e4');
     mouse('pointermove', 'd5');

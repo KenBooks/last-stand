@@ -219,7 +219,7 @@ let ghostWasReaching = false;
 /** The view turned over the board as the other side moves, the Ghost's hand coming or a partner's move heard (Kenneth:
  *  "automatically, when player opp. to you does a move, auto to Top view"); only while the panel's open. */
 function overTheBoard(): void {
-  if (chessOpen() && view !== 'close' && !(view === 'seat' && viewMode() === 'first')) setView('top', true);
+  if (chessOpen() && view !== 'opponent' && !(view === 'seat' && viewMode() === 'first')) setView('top', true);
 }
 
 /** A seated hero has put away his staff. Keep him whole in every outside view.
@@ -231,7 +231,7 @@ function showHero(): void {
   const gliding = cameraGliding(performance.now()) && !reduced();
   const armsOnly = seated && gliding && G.player.model.joints
     ? G.player.model.joints.neck.getWorldPosition(seatNeck).distanceTo(G.camera.position) < 0.38
-    : view === 'seat' || view === 'close';
+    : view === 'seat';
   showSeatedArms(seated && armsOnly ? G.player.model : null);
   if (seated) {
     G.player.show(true);

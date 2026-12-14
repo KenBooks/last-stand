@@ -1,5 +1,5 @@
 // `lab ui`'s `chess` state (`../uiKit.ts` `Steps`): the chess panel at the tavern's round table (ui/screens/chess),
-// a game against no one under way (Play both sides), the hero sat at white's side and the board seen from his seat.
+// a game against no one under way (Play both sides), the hero sat at white's side and the board seen from black's.
 // Five moves are made (1. e4 e5 2. Bc4 Nc6 3. Bxf7+), so the moves' frame has rows under its sides' names and
 // black's bar, to move in check, is lit with its Check.
 import { SCREEN_CANARY, screenShown, type ScreenShown } from '../uiScreens';
@@ -8,7 +8,8 @@ import { caught } from '../uiKit';
 import { G } from '../../../../src/state';
 import { villageObject } from '../../../../src/game/village';
 import { moveMatch, playAlone } from '../../../../src/net/chessMatch';
-import { piecesMoving, pieceOn } from '../../../../src/world/chessTable';
+import { piecesMoving, pieceOn, squareWorld } from '../../../../src/world/chessTable';
+import { chessBox } from '../../../../src/ui/screens/chess/chessSheet';
 import { squareAt } from '../../../../src/chess/rules';
 import type { Lab } from '../lab';
 import type { Steps } from '../uiKit';
@@ -48,9 +49,25 @@ export async function sitAtBoard(lab: Lab): Promise<void> {
   await lab.until(() => G.player.sitting.sat, 400, 'Not seated');
 }
 
+/** Both files and ranks must reverse, with the near corners clear of the panel. */
+export function checkOpponentView(side: 'w' | 'b'): void {
+  const box = chessBox();
+  const corners = ['a1', 'h1', 'a8', 'h8'].map(s => squareWorld(squareAt(s)).project(G.camera));
+  const [a1, h1, a8] = corners;
+  const sign = side === 'w' ? 1 : -1;
+  if (!document.querySelector('#chess [data-view="opponent"].on') ||
+      (a1.x - h1.x) * sign < 0.1 || (a1.y - a8.y) * sign < 0.1) throw new Error('Wrong opponent view from ' + side);
+  for (const p of corners) {
+    const x = (p.x + 1) * innerWidth / 2, y = (1 - p.y) * innerHeight / 2;
+    if (x < 0 || y < 0 || x > (box.left || innerWidth) || y > (box.top || innerHeight)) {
+      throw new Error('Opponent view lost a corner ' + JSON.stringify({ x, y, box }));
+    }
+  }
+}
+
 async function openChess(lab: Lab): Promise<void> {
   await sitAtBoard(lab);
-  await press(lab, '#chess [data-view="close"]');
+  await lab.step(1, () => ({ keys: ['5'] }));
   for (const square of ['b1', 'g1', 'b8', 'g8']) {
     const knight = pieceOn(squareAt(square))!;
     if (Math.cos(knight.rotation.y) * (square[1] === '1' ? -1 : 1) < 0.99) throw new Error('Knight facing sideways');
@@ -68,8 +85,9 @@ async function openChess(lab: Lab): Promise<void> {
     await lab.step(34);
   }
   await lab.step(KIT_FRAMES);
-  // (the hero's sit, and the camera's flight to his seat)
+  // Let the camera settle before checking the opposite chair.
   await lab.step(SETTLE * 6);
+  checkOpponentView('w');
 }
 
 /** The game resigned and the panel put away, the hero back in the village where he stood. */

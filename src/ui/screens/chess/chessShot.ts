@@ -1,7 +1,7 @@
 // Where the camera stands while the chess panel is up (ui/screens/chess/chess.ts; Kenneth: "Make sure that you can change
 // views, where you can see a top down view, etc, should be able to change that"): from the player's own seat, a little
 // over his shoulder and behind his side of the board; straight down over the board, his side at the screen's foot;
-// from the board's side, both armies seen side on; or across the table, the player, the board and the room round them. The board is framed in
+// from the side, from across the room, or from just in front of the opponent. The board is framed in
 // the part of the screen the panel leaves, as a display spot is (ui/screens/curioSpot/spotShot.ts), and
 // `core/renderer.ts`'s `stageCamera` glides the camera to it.
 import { Quat, Vec3 } from '../../../engine/api/index.ts';
@@ -11,10 +11,10 @@ import type { Colour } from '../../../chess/rules';
 import type { Covered } from '../curioSpot/spotShot';
 
 /** The views, in their keys' order. */
-export const VIEWS = ['seat', 'top', 'side', 'room', 'close'] as const;
+export const VIEWS = ['seat', 'top', 'side', 'room', 'opponent'] as const;
 export type ChessView = (typeof VIEWS)[number];
 /** each view's name on its button */
-export const VIEW_NAMES: Record<ChessView, string> = { seat: 'Seat', top: 'Top', side: 'Side', room: 'Room', close: 'Detail' };
+export const VIEW_NAMES: Record<ChessView, string> = { seat: 'Seat', top: 'Top', side: 'Side', room: 'Room', opponent: 'Opponent' };
 
 /**
  * The shots' make (m, degrees): from the seat, how far back from the board's middle and how far over its top; from
@@ -58,12 +58,13 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
   const s = sideOf(side ?? 'w');
   const pos = aim.clone();
   let fov: number = SHOT.fov;
-  if (view === 'close') {
-    // High enough to separate the ranks, tight enough to read the carving.
-    aim.y += 0.023;
-    pos.set(aim.x + s.x * 0.44, aim.y + 0.45, aim.z + s.z * 0.44);
-    const free = Math.max(0.2, aspect * (1 - covered.side));
-    fov = 360 / Math.PI * Math.atan(Math.max(0.334, 0.477 / free));
+  if (view === 'opponent') {
+    // Reverse the sight line, leaving the player's seat and piece ownership alone.
+    // Stay in front of the far player's head even as they lean over the board.
+    pos.set(aim.x - s.x * 0.32, aim.y + 0.62, aim.z - s.z * 0.32);
+    aim.y += 0.018;
+    const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
+    fov = 360 / Math.PI * Math.atan(0.29 / (pos.distanceTo(aim) * free));
   } else if (view === 'seat') {
     pos.set(aim.x + s.x * SHOT.back, aim.y + SHOT.over, aim.z + s.z * SHOT.back);
     // (turned round the board's middle, up or down, and nearer or farther, as the player has it)
@@ -115,7 +116,7 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
   // to be cenetred ... thats how it should be when its maximized as well", Kenneth's)
   const far = pos.distanceTo(aim);
   // On a phone the sheet occupies the bottom half. Fit the board (or both players) across the narrow dimension.
-  if (aspect < 1 && view !== 'top') {
+  if (aspect < 1 && view !== 'top' && view !== 'opponent') {
     const width = view === 'room' ? 1.95 : 0.62;
     fov = Math.max(fov, 360 / Math.PI * Math.atan(width / (2 * far * aspect)));
   }
@@ -130,7 +131,7 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
   // (from the seat the camera stays straight behind the board and its lens slides instead (`chessLens`): slid over, the
   // board was seen from off its right, askew, "instead of having a slight angled view looking to the left, have it
   // more cenetred, even with big menu open", Kenneth's)
-  if (view !== 'top' && covered.foot) aim.addScaledVector(_down, far * half * covered.foot);
+  if (view !== 'top' && view !== 'opponent' && covered.foot) aim.addScaledVector(_down, far * half * covered.foot);
   return { pos, look: view === 'top' ? aim.clone().add(shift) : aim, fov };
 }
 
@@ -139,11 +140,11 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
 const SEAT_CENTRE = 0.26;
 
 /** Where the board's middle is set on the screen by sliding the lens (the screen's middle 0, its edges 1, up and right
- *  the way on): from the seat, toward the middle of what `covered` leaves; else nowhere off it. */
+ *  the way on). Opponent centres the board in the space left by the panel. Seat shifts it partway. */
 export function chessLens(view: ChessView, side: Colour | null, covered: Covered): { x: number; y: number } {
-  if (covered.foot) return { x: 0, y: 0 };
-  if (view !== 'close' && (view !== 'seat' || !side)) return { x: 0, y: 0 };
-  return { x: -(view === 'close' ? 1 : SEAT_CENTRE) * covered.side, y: SEAT_CENTRE * covered.foot };
+  if (view === 'opponent') return { x: -covered.side, y: covered.foot };
+  if (covered.foot || view !== 'seat' || !side) return { x: 0, y: 0 };
+  return { x: -SEAT_CENTRE * covered.side, y: 0 };
 }
 
 // --- the camera's way from one shot to the next ------------------------------------------------------------------

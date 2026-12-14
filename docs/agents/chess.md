@@ -16,10 +16,10 @@ Paths here are relative to `src/world/`. The rules and matches are covered in
   optional angle is the tilt of its normal from +Y toward +Z, in radians, for the swan's curved neck.
 - `chessPieces.ts` builds Staunton pieces with 25 to 31 mm feet for 46 mm squares. The bishops show the cut
   from both seats. `chessWood` multiplies the bow grain's roughness. The near candle in `houses/tavern.ts`
-  already gets a boost in `rooms.ts`. Check the a-file and near rank for glare in Detail with `lab ui --states chess`.
+  already gets a boost in `rooms.ts`. Check the a-file and near rank for glare in Opponent view with `lab ui --states chess`.
 - `chessSkins.ts` paints the glass reflections into the panes. Keep the field satin under the lamps.
   At 0.21 roughness the library lamp bloomed across the e- and f-pawns. Check the opening position
-  looking down from White as well as the close-up, where only the rim caught it.
+  looking down from White and from the opposite chair.
 
 ## Board and movement
 

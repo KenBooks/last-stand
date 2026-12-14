@@ -21,6 +21,7 @@ import { SCREEN_CANARY, screenShown } from './uiScreens';
 import { caught, type Steps } from './uiKit';
 import { type Lab, realWait } from './lab';
 import { checkGrip, mouse } from './uiStates/chessReach';
+import { checkOpponentView } from './uiStates/chess';
 
 async function dragOpening(lab: Lab): Promise<void> {
   mouse('pointerdown', 'e2');
@@ -193,8 +194,10 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       if (m.me !== side || G.player.sitting.seat !== chessTable()?.seats[side] || !G.player.sitting.guided) throw new Error('Wrong chair');
       if (id === 'bertram') checkKeeperFacing();
       checkRestingHands(p.name, hands);
+      if (side === 'b') document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
       if (side === 'w') {
-        document.querySelector<HTMLElement>(direct ? '#chess [data-view="seat"]' : '#chess [data-view="room"]')!.click();
+        const view = direct ? (id === 'odo' ? 'opponent' : 'seat') : 'room';
+        document.querySelector<HTMLElement>(`#chess [data-view="${view}"]`)!.click();
         await lab.step(SETTLE * 6);
         const point = boardWorld().project(G.camera);
         await lab.mouseTo({ x: (point.x + 1) * innerWidth / 2, y: (1 - point.y) * innerHeight / 2 });
@@ -232,6 +235,7 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       if (!hand.holding || hand.bend > 0.41 || hand.distance > 0.032) throw new Error(p.name + ' grip in motion: ' + hand.distance);
       // Board starts show both hands at rest. Dialogue starts show the carry.
       if (direct) await checkReturn(lab, p.name);
+      if (direct && id !== 'bertram') checkOpponentView(side);
     },
     async close(lab) {
       if (!direct) await checkReturn(lab, p.name);
@@ -358,8 +362,9 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
       for (let i = 0; i < 90 && m.game.moves.length < 2; i++) { await lab.step(6); await realWait(25); }
       if (m.game.moves.length !== 2) throw new Error('Wisp never answered');
       await lab.until(() => !piecesMoving(), 200, 'Practice move held');
-      document.querySelector<HTMLElement>('#chess [data-view="top"]')!.click();
+      document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
       await lab.step(SETTLE * 6);
+      checkOpponentView('w');
     },
     async close(lab) {
       if (picker) {

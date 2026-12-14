@@ -156,6 +156,7 @@ const VIEWS: Sheet = [
     text: { size: 13, weight: 600, line: 1, color: PALE, align: 'center', whole: true },
     hover: { look: { fill: 'rgba(255,231,176,.12)', border: GOLD } },
   },
+  { at: '.ch-view[data-view="opponent"]', box: { grow: 1.5 } },
   { at: '.ch-view.on', look: { fill: ['#ffe3a3', '#c89148'], border: GOLD, radius: 4 }, text: { color: '#271706' } },
   { at: '.ch-key', flex: true, box: () => ({ display: TOUCH() || innerWidth / uiScales.ui < 895 ? 'none' : 'flex', minWidth: 15, height: 16,
     padding: [0, 3], border: 1, alignItems: 'center', justify: 'center', shrink: 0 }),
