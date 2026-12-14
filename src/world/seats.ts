@@ -187,13 +187,14 @@ function nearestOn(s: Seat, px: number, pz: number): { cx: number; cz: number; n
   const u = len2 > 1e-6 ? Math.max(0, Math.min(1, ((px - s.ax) * lx + (pz - s.az) * lz) / len2)) : 0;
   const cx = s.ax + lx * u, cz = s.az + lz * u;
   let nx = px - cx, nz = pz - cz;
-  if (len2 > 1e-6) {
+  // A backed bench has a whole line of seats but only one direction, like a chair.
+  if (s.faces) {
+    nx = s.faces.x;
+    nz = s.faces.z;
+  } else if (len2 > 1e-6) {
     const len = Math.sqrt(len2), side = Math.sign(nx * -lz / len + nz * lx / len) || 1;
     nx = -lz / len * side;
     nz = lx / len * side;
-  } else if (s.faces) {
-    nx = s.faces.x;
-    nz = s.faces.z;
   } else {
     const d = Math.hypot(nx, nz) || 1;
     nx /= d;

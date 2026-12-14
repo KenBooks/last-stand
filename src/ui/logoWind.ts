@@ -189,6 +189,7 @@ export async function prepareBlow(logo: HTMLElement, target: HTMLElement | null,
       const tGlow = gather ? target!.querySelector<SVGSVGElement>('svg.logo-glow') : null;
       field.follow(place);
       field.canvas.style.visibility = 'visible';
+      if (own) field.canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 550, fill: 'forwards' });
       field.run((t) => {
         if (!swapped) {
           swapped = true;
@@ -487,7 +488,7 @@ function createField(pos: Float32Array, col: Uint8Array, rnd: Uint8Array, count:
   draw(0);   // its buffers written and the canvas configured now, not on the first frame of the exit
   document.body.appendChild(canvas);
   // gathering: settled and handed over; otherwise the last flakes (released at SWEEP) fade by then
-  const END = o.dst ? GATHERED : SWEEP + 3.2;
+  const END = o.dst ? GATHERED : o.own ? 0.6 : SWEEP + 3.2;
   let disposed = false;
   /** where things are, asked as the exit starts and on each of its frames (`follow`) */
   let measure: (() => void) | null = null;

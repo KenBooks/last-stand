@@ -54,6 +54,9 @@ import { simpleTree } from './simpleTrees';
 import { leafClusterTexture } from './foliage';
 import { cullInCells, eachInstance, gridCell } from './culling';
 import { buildFountain, type FountainLight } from './fountain';
+import { squareBenches } from './squareBenches';
+import { verge } from './verge';
+import { cottageTrim } from './cottageTrim';
 import { fireSeat, lengthSeat, type Seat } from './seats';
 import {
   COTTAGE, PODIUM, SQUARE_R, TOMB, builtAt, cottageHigh, footpathOf, fromGap, inWay, insidePalisade, toPolyline, palisadeCurve, palisadePolygon, roadLines, solidAt,
@@ -380,16 +383,10 @@ export interface Mats {
  *  as one lit box, the bloom spread each into a blob) */
 const WINDOW_GLOW = 1.3;
 
-/**
- * `m`, a paving's, shaded in broad patches over the world, some stones darker and some paler, worn and stained, so its
- * tile's own patches don't line up across the square: a tile a metre and a half, repeated, read as a grid of the same
- * blotches (from play, "texture tiling on the ground too obvious"). Its stones don't line up either: every map is
- * read twice, shifted by one of six offsets and the next as a slow noise over the world picks them (a patch a few
- * metres across each: changed every half metre, the stones were mush), and blended between (its tile's own stones came round every 1.5 m in rows, "ground texture tiling is still a little too
- * obvious"). Its own program, made at the village's warm-up.
- */
+/** Shift all the cobble maps together in irregular patches. The stains along the curbs
+ *  stay fixed in world space, including where a road joins the square. */
 function unrepeated<M extends LitMaterial>(m: M): M {
-  return rustLook(m, pavingLook());
+  return rustLook(m, pavingLook(curbLines().map(({ line }) => line), COBBLE_SPAN));
 }
 
 function makeMats(): Mats {
@@ -402,7 +399,7 @@ function makeMats(): Mats {
   const copingStone = new LitMaterial({ ...pbrMaterialMaps(limestone(11), 2, 1.2), color: 0x9c968c });
   const mats: Mats = {
     yardFloor: new LitMaterial({ ...pbrMaterialMaps(soil(), 8, 0.8), color: 0xc8b090 }),
-    cobbles: unrepeated(new LitMaterial({ ...pbrMaterialMaps(cobblestone(), 1, 1.1), color: 0xfff4e4 })),
+    cobbles: unrepeated(new LitMaterial({ ...pbrMaterialMaps(cobblestone(), 1, 1.38), color: 0xfff6ec })),
     flags: new LitMaterial({ ...pbrMaterialMaps(flagMaps, 1, 1.2), color: 0xd0c8bc }),
     ashlar: ashlarStone,
     coping: copingStone,
@@ -864,6 +861,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   obstacles.push({ x: CAMPFIRE[0], z: CAMPFIRE[1], r: 1.0, h: 0.5 });
   const seats = [fireSeat(obstacles[obstacles.length - 1], [{ root: campfireGroup }])];
   seats.push(...stillBuilt(scene, () => buildBenches(scene, M, obstacles)));
+  // These meshes stay separate from the static merge for pointing, outlining and finding the seat top.
+  seats.push(...squareBenches(scene, M.rackPlanks, obstacles));
   yield;
   stillBuilt(scene, () => buildNoticeBoard(scene, wall, M));
   // (the places of their own, world/places/: the weapons rack; before the lamps, which keep off what stands)
@@ -880,6 +879,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   // (after the lamps, which keep off what stands: placed first, the posts moved lamps every lit check reads)
   const signArms = stillBuilt(scene, () => buildSignposts(scene,
     { post: M.freeTimber, board: M.freePlanks, foot: M.freeAshlar, face: M.propFace }, obstacles));
+  scene.add(verge(curbLines()));
   // (the grass made once all that stands in it is: each blade kept under the lowest solid over where it is, read from
   // everything built but the ground, whatever it is; from play, blades grew up through the campfire's logs and the
   // lamps' plinths, and clearing the grass round each prop by hand kept it off where it grows in life, "let grass be
@@ -1042,7 +1042,7 @@ function lookAt(hour: number): Omit<BiomeLook, 'env'> {
   const dir = skyLightDir(hour).multiplyScalar(SKY_LIGHT_FAR);
   return {
     background: fog,
-    fog: { color: fog, near: 55, far: 150 },
+    fog: { color: fog, near: 26, far: 135 },
     hemi: { sky: mixHex(from.hemi, to.hemi, k), ground: mixHex(from.ground, to.ground, k), intensity: Maths.lerp(from.hemiI, to.hemiI, k) },
     moon: { color: mixHex(from.light, to.light, k), intensity: Maths.lerp(from.lightI, to.lightI, k), pos: [dir.x, dir.y, dir.z] },
     envIntensity: Maths.lerp(from.env, to.env, k),
@@ -1085,8 +1085,7 @@ function buildGround(scene: Node, M: Mats, mask: MaskUniforms): void {
   const ground = new Mesh(shapes.circle(220, 96).rotateX(-Math.PI / 2), earth);
   ground.receiveShadow = true;
   scene.add(ground);
-  // (the square and the roads cobbled alike, a tile a metre and a half in the world's frame: where they overlap, they
-  // draw the same)
+  // The square and roads share both scales of stone, even across intersections.
   scene.add(flatPatch(squareOutline(), M.cobbles, 0.012));
   roadLines.forEach((road, k) => scene.add(roadStrip(road.line, road.width, M.cobbles, k)));
   // (in the stone that stands free, no part of a house: a house's part, a kerb under a roof's ghost was one of its
@@ -1281,16 +1280,18 @@ function worldUVs(g: Geometry, tile: number): void {
   const p = g.attributes.position, uv = new Float32Array(p.count * 2);
   for (let k = 0; k < p.count; k++) {
     uv[k * 2] = p.getX(k) / tile;
-    uv[k * 2 + 1] = p.getZ(k) / tile;
+    uv[k * 2 + 1] = -p.getZ(k) / tile; // relief_uv walks v along -z
   }
   g.setAttribute('uv', new Attribute(uv, 2));
 }
+
+const COBBLE_SPAN = 2.65;
 
 /** A flat patch of `m` over the polygon `points` (x, z), `y` over the ground. */
 function flatPatch(points: readonly Spot[], m: Material, y: number): Mesh {
   const shape = new Outline(points.map(([x, z]) => new Vec2(x, -z)));
   const g = shapes.flat(shape).rotateX(-Math.PI / 2);
-  worldUVs(g, 1.5);
+  worldUVs(g, COBBLE_SPAN);
   const mesh = new Mesh(g, m);
   mesh.position.y = y;
   mesh.receiveShadow = true;
@@ -1312,7 +1313,7 @@ function roadStrip(line: readonly Spot[], width: number, m: Material, seed: numb
   const g = new Geometry();
   g.setAttribute('position', floats(positions, 3));
   g.setIndex(index);
-  worldUVs(g, 1.5);
+  worldUVs(g, COBBLE_SPAN);
   g.computeVertexNormals();
   const mesh = new Mesh(g, m);
   mesh.position.y = 0.016;
@@ -2567,7 +2568,8 @@ function buildCottage(scene: Node, wall: Wall, M: Mats, c: Cottage, rng: () => n
   // (the walls carried up past their plate into the slopes: stopped at the plate, a band under each eave opened into
   // the empty roof and out the other side, the sky seen through it from beside the house, "should not be able to peek
   // under house roof"; `lab village --only eavesClosed`)
-  const body = block(g, w, h - 0.5 + roofAtWall, d, 0, 0.5, 0, M.plaster, 1);
+  const body = block(g, w, h - 0.5 + roofAtWall, d, 0, 0.5, 0, M.plaster, 0.47);
+  cottageTrim(g, M, block, h, rise, wing);
   // the frame: posts at the corners and between, a sill and a plate along each face
   for (const sx of [-1, -0.33, 0.33, 1]) for (const sz of [-1, 1]) block(g, 0.18, h - 0.51, 0.06, sx * (w / 2 - 0.09), 0.5, sz * (d / 2 + 0.02), M.timber);
   // (a sill and a plate stand a hair proud of the posts they cross: in one plane, the two fought where they crossed)
@@ -2636,7 +2638,12 @@ function buildCottage(scene: Node, wall: Wall, M: Mats, c: Cottage, rng: () => n
       hinge.position.set(wx + k * 0.48, 1.37, d / 2 + 0.09);
       hinge.rotation.y = -k * (0.3 + rng() * 0.6);
       g.add(hinge);
-      block(hinge, 0.42, 0.74, 0.05, k * 0.21, 0, 0.025, M.planks);
+      for (const u of [0.07, 0.21, 0.35]) {
+        block(hinge, 0.135, 0.74, 0.05, k * u, 0, 0.025, M.planks, 1.4).castShadow = false;
+      }
+      for (const y of [0.09, 0.59]) {
+        block(hinge, 0.39, 0.06, 0.03, k * 0.2, y, 0.061, M.doorIron).castShadow = false;
+      }
     }
   }
   // the roof: two slopes of slate over the gables, and the gables' triangles of plaster
@@ -2644,7 +2651,7 @@ function buildCottage(scene: Node, wall: Wall, M: Mats, c: Cottage, rng: () => n
   const roofParts: Mesh[] = [];
   for (const sz of [-1, 1]) {
     // (one a hair wider: their ends, in one plane, fought where the slopes overlap at the ridge)
-    const slab = block(g, w + eave * 2 + (sz > 0 ? 0.02 : 0), slate, slope, 0, 0, 0, M.roof);
+    const slab = block(g, w + eave * 2 + (sz > 0 ? 0.02 : 0), slate, slope, 0, 0, 0, M.roof, 1.24);
     slab.position.set(0, h + rise / 2, sz * (d / 2 + eave) / 2);
     slab.rotation.x = sz * pitch;
     roofParts.push(slab);

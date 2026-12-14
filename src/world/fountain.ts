@@ -22,7 +22,7 @@ import type { Updater } from './props';
 
 /** the basin: its outer radius (to its corners), its rim's thickness, its wall's height, the water's level in it, and
  *  its floor's (m) */
-export const FOUNTAIN = { r: 2.2, rim: 0.3, high: 0.6, water: 0.46, floor: 0.08 };
+export const FOUNTAIN = { r: 2.75, rim: 0.36, high: 0.72, water: 0.57, floor: 0.08 };
 /** Whether (x, z) lies over the basin's water, inside its octagon's faces. */
 export const inBasin = (x: number, z: number): boolean => Math.hypot(x, z)
   < (FOUNTAIN.r - FOUNTAIN.rim) * Math.cos(Math.PI / 8);
@@ -34,13 +34,13 @@ export function basinTop(x: number, z: number): number {
 }
 
 /** the middle bowl on the pedestal: its foot, its radius, its water's level (m) */
-const BOWL = { foot: 1.25, r: 0.85, water: 1.52 };
+const BOWL = { foot: 1.53, r: 1.08, water: 1.92 };
 /** the top bowl: its foot, its radius, its water's level, and the finial's tip over it (m) */
-const TOP = { foot: 2.0, r: 0.42, water: 2.18, tip: 2.62 };
+const TOP = { foot: 2.49, r: 0.55, water: 2.75, tip: 3.38 };
 /** how far past the middle bowl's radius its scallops can reach (m) */
 const TIERS_PAST = 0.2;
 /** the spouts on the pedestal: their height and how far out their water lands (m) */
-const SPOUT = { y: 0.78, at: 0.3, lands: 1.5 };
+const SPOUT = { y: 0.96, at: 0.39, lands: 1.94 };
 /** the corners of the basin: an octagon's, its faces square to x and z */
 const CORNERS = 8, FIRST_CORNER = Math.PI / CORNERS;
 /** how long a tile of the stone's picture is on the turned parts (m) */
@@ -95,7 +95,9 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   scene.add(g);
   const { r, rim, high, water, floor } = FOUNTAIN;
   // the basin: an octagonal wall, its coping rolled over at the top; a pilaster and a ball at each corner
-  lathe(g, [[r, 0], [r, high - 0.1], [r + 0.08, high - 0.06], [r + 0.08, high], [r - rim - 0.05, high],
+  lathe(g, [[r + 0.1, 0], [r + 0.1, 0.12], [r + 0.035, 0.17], [r + 0.035, 0.21], [r, 0.23],
+    [r, high - 0.21], [r + 0.04, high - 0.17], [r + 0.04, high - 0.13],
+    [r + 0.1, high - 0.09], [r + 0.1, high - 0.025], [r + 0.065, high], [r - rim - 0.05, high],
     [r - rim - 0.05, high - 0.07], [r - rim, high - 0.1], [r - rim, floor]], M.coping, CORNERS, FIRST_CORNER);
   for (let k = 0; k < CORNERS; k++) {
     const a = FIRST_CORNER + k * Math.PI * 2 / CORNERS, out = r + 0.02;
@@ -103,9 +105,19 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
     pilaster.position.set(Math.sin(a) * out, (high + 0.08) / 2, Math.cos(a) * out);
     pilaster.rotation.y = a;
     g.add(pilaster);
-    const ball = new Mesh(shapes.sphere(0.11, 12, 8), M.coping);
-    ball.position.set(Math.sin(a) * out, high + 0.19, Math.cos(a) * out);
-    g.add(ball);
+    // Stepped capitals under pointed stone buds. A diamond boss and two smaller studs on each face.
+    const bud = lathe(g, [[0.19, 0.01], [0.19, 0.08], [0.12, 0.12], [0.105, 0.16],
+      [0.15, 0.23], [0.125, 0.31], [0.045, 0.4], [0, 0.48]], M.coping, 8);
+    bud.position.set(Math.sin(a) * out, high, Math.cos(a) * out);
+    const face = a - FIRST_CORNER;
+    for (const side of [-1, 0, 1]) {
+      const boss = new Mesh(shapes.octahedron(side ? 0.085 : 0.16), M.coping);
+      const along = side * 0.48, away = r * Math.cos(FIRST_CORNER);
+      boss.position.set(Math.sin(face) * away + Math.cos(face) * along, high * 0.53,
+        Math.cos(face) * away - Math.sin(face) * along);
+      boss.rotation.y = face;
+      g.add(boss);
+    }
   }
   // (what an arrow meets, as drawn: the basin's wall from outside, the tiers over it)
   const walls = [...g.children];
@@ -119,7 +131,8 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   const pools = [waterMaterial(0x3d6f78)];
   const surfaces = [flat(g, octagon(inside), water, pools[0])];
   // the pedestal, its four spouts
-  lathe(g, [[0.55, floor], [0.42, 0.22], [0.26, 0.34], [0.22, 0.9], [0.3, 1.0], [0.24, 1.08], [0.2, BOWL.foot]], M.stone, 32);
+  lathe(g, [[0.68, floor], [0.5, 0.35], [0.38, 0.57], [0.4, 0.68], [0.3, 0.74], [0.31, 1.08],
+    [0.4, 1.13], [0.4, 1.18], [0.28, 1.23], [0.2, BOWL.foot]], M.stone, 32);
   for (let k = 0; k < 4; k++) {
     const a = k * Math.PI / 2;
     const spout = new Mesh(shapes.cylinder(0.05, 0.07, 0.2, 8).rotateX(Math.PI / 2).translate(0, 0, 0.1), M.coping);
@@ -328,7 +341,7 @@ function arc(a: number, m: Material): Mesh {
   const dir = (out: number, y: number): Vec3 => new Vec3(Math.sin(a) * out, y, Math.cos(a) * out);
   const turned = a + Math.PI / 4;
   const landing = new Vec3(Math.sin(turned) * SPOUT.lands, FOUNTAIN.water, Math.cos(turned) * SPOUT.lands);
-  const curve = new Bezier2Curve3(dir(SPOUT.at + 0.02, SPOUT.y), dir(SPOUT.at + 0.7, SPOUT.y + 0.45), landing);
+  const curve = new Bezier2Curve3(dir(SPOUT.at + 0.12, SPOUT.y), dir(SPOUT.at + 0.9, SPOUT.y + 0.65), landing);
   const geometry = shapes.tube(curve, 24, 0.016, 6, false);
   // (along the tube as v, so the streaks run down it as they do the curtains)
   const uv = geometry.attributes.uv;

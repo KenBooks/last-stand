@@ -37,8 +37,7 @@ interface CrestReads {
   prepareCrest?: () => void;
 }
 
-/** frames the crest is watched for its blow: its 8 s and the blow itself (4.3 s), at the lab's 60 a second (at 12 s
- *  each blow was still running as the next was put back, and its frames were counted as the next one's) */
+/** Allow the browser's own clock time for the fade, even where the lab steps much faster than real time. */
 const WATCHED_FRAMES = 60 * 14;
 /** frames between reads of whether it has gone */
 const READ_EVERY = 30;
@@ -89,12 +88,20 @@ const crestNow = (): CrestNow | null => reads.crestNow?.() ?? null;
 const pause = (): Promise<void> => new Promise((done) => setTimeout(done, PAUSE_MS));
 
 /** The crest shown until it has gone, or for `WATCHED_FRAMES`. */
-async function watchBlow(lab: Lab): Promise<CrestNow | null> {
+async function watchBlow(lab: Lab, lines: string[], problems: string[]): Promise<CrestNow | null> {
+  let up = crestNow()?.state === 'up';
   for (let frame = 0; frame < WATCHED_FRAMES; frame += READ_EVERY) {
     await pause();
     await lab.step(READ_EVERY);
+    if (up && crestNow()?.state !== 'up') {
+      up = false;
+      const elapsed = (frame + READ_EVERY) / 60;
+      lines.push(`  crest began fading by ${elapsed.toFixed(1)} s`);
+      if (elapsed < 2 || elapsed > 2.5) problems.push(`crest left its two-second hold at ${elapsed} s`);
+    }
     if (crestNow()?.state === 'gone') break;
   }
+  if (crestNow() && crestNow()?.state !== 'gone') problems.push('the crest never finished fading');
   return crestNow();
 }
 
@@ -117,15 +124,16 @@ interface Blow {
 
 /** The crest put back up as `blow` says (the lobby left and entered again; at the boot, found as it finds it), then
  *  blown; its lines added, with the frames the engine drew it in. */
-async function blowAs(lab: Lab, blow: Blow, lines: string[]): Promise<{ now: CrestNow | null; frames: number }> {
+async function blowAs(lab: Lab, blow: Blow, lines: string[], problems: string[]): Promise<{ now: CrestNow | null; frames: number }> {
   setQuality(blow.level);
   await lab.reduceMotion(blow.still === true);
   if (blow.slow) localStorage.setItem(SLOW_KEY, LAB_SLOW);
+  // Warm-up already stepped the lobby. Start each timed hold at entry, including the first.
+  crestBlow.updateCrestBlow(0, false);
   if (blow.boot) crestBlow.initCrestBlow();
-  else crestBlow.updateCrestBlow(0, false);
   lines.push(lineOf(`${blow.name}, put back`, crestNow()));
   const before = drawnFrames;
-  const now = await watchBlow(lab);
+  const now = await watchBlow(lab, lines, problems);
   localStorage.removeItem(SLOW_KEY);
   await lab.reduceMotion(false);
   const frames = drawnFrames - before;
@@ -164,18 +172,18 @@ export async function crestBlows(lab: Lab, options: CrestOptions): Promise<Repor
     // (the boot's canvas made as the boot makes it, and the crest found as it finds it)
     setQuality('high');
     reads.prepareCrest?.();
-    const high = await blowAs(lab, { level: 'high', name: 'at High', boot: true }, lines);
+    const high = await blowAs(lab, { level: 'high', name: 'at High', boot: true }, lines, problems);
     judgeBlow('at High', high, 'wind', problems);
     const firstTook = lines.find((line) => line.startsWith('at High, put back')) ?? '';
     if (reads.prepareCrest && !firstTook.includes('the boot\'s')) {
       problems.push('the first blow\'s canvas isn\'t the one the boot made at its start (prepareCrest)');
     }
-    const again = await blowAs(lab, { level: 'high', name: 'at High again' }, lines);
+    const again = await blowAs(lab, { level: 'high', name: 'at High again' }, lines, problems);
     judgeBlow('again', again, 'wind', problems);
-    const low = await blowAs(lab, { level: 'verylow', name: 'at Very low', slow: options.canary }, lines);
+    const low = await blowAs(lab, { level: 'verylow', name: 'at Very low', slow: options.canary }, lines, problems);
     if (options.canary) lines.push('(the canary: the device marked slow for the Very low blow)');
     judgeBlow('at Very low', low, 'wind', problems);
-    const still = await blowAs(lab, { level: 'high', name: 'with reduced motion', still: true }, lines);
+    const still = await blowAs(lab, { level: 'high', name: 'with reduced motion', still: true }, lines, problems);
     judgeBlow('with reduced motion', still, 'fade', problems);
   } finally {
     if (watch) watch.drawn = null;

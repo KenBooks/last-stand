@@ -13,6 +13,7 @@ import { angleDamp } from '../util';
 import { floorFree, nearOf, SEAT, seatPointed, seatSpot, seatSpotAt, seatStands, seatTaken, type Relaxed, type Seat, type SeatSpot } from '../world/seats';
 import { outline } from '../ui/overlay/outline';
 import { navTarget, steerClear } from '../world/navigation';
+import { walkPath } from '../world/walkPath';
 import type { Obstacle } from '../types';
 
 /** A seat left to what stands at it while that holds (`leaveSeatsTo`): asked of the seat the cursor points at. */
@@ -125,6 +126,7 @@ export class Sitting {
   private heldFor = 0;
   /** where he last headed for on his way (`walkGoal`) */
   private readonly towards = new Vec3();
+  private approach: [number, number][] = [];
   private readonly last = new Vec3();
   private turnFor = 0;
   /** how far down he is (0 standing, 1 sat), and where he stood as he began to sit */
@@ -312,6 +314,15 @@ export class Sitting {
     // by the steering, which bent him back round another prop, he stood still 2 m off the spot, 7 of 231 starts round
     // the crypt's columns; round the other props by the way foes find theirs, then steered round what's left near)
     const seat = s.seat.circles;
+    while (this.approach.length) {
+      const [x, z] = this.approach[0];
+      if (Math.hypot(x - me.pos.x, z - me.pos.z) > 0.16) {
+        this.towards.set(x, 0, z);
+        goal.set(x - me.pos.x, 0, z - me.pos.z).normalize().multiplyScalar(v);
+        return;
+      }
+      this.approach.shift();
+    }
     wayTo(me, s.fx, s.fz, seat, nearOf(s.seat), _to);
     this.towards.set(_to.x, 0, _to.z);
     const tx = _to.x - me.pos.x, tz = _to.z - me.pos.z, td = Math.hypot(tx, tz) || 1;
@@ -336,6 +347,15 @@ export class Sitting {
       return;
     }
     this.phase = 'walk';
+    // Behind a long backrest the local tangent can wedge him between two adjacent
+    // circles. Walk the village's route to the open floor in front, then step in to sit.
+    const { seat, fx, fz } = this.spot;
+    const front = seat.faces;
+    this.approach = front && (seat.ax !== seat.bx || seat.az !== seat.bz)
+      && (Math.hypot(me.pos.x - fx, me.pos.z - fz) > 1.5
+        || (me.pos.x - fx) * front.x + (me.pos.z - fz) * front.z < 0)
+      ? walkPath(me.pos.x, me.pos.z, fx + front.x * 0.5, fz + front.z * 0.5, me.radius)
+      : [];
     this.best = Infinity;
     this.noNearer = 0;
     this.heldFor = 0;
