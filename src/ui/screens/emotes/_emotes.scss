@@ -1,0 +1,20 @@
+// The kit draws the wheel and its brass dial. The mirror supplies the icons' SVG paint.
+@use 'theme' as *;
+
+#emotes { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; }
+#emotes.hidden { display: none; }
+.em-scrim { position: absolute; inset: 0; background: rgba(4, 3, 6, .5); }
+.em-wheel { position: relative; width: min(ui(412px), 86vmin); height: min(ui(412px), 86vmin); }
+.em-ring { position: absolute; inset: 0; }
+.em-slice { cursor: $cursor-hand; }
+.em-slice.off { opacity: .4; pointer-events: none; }
+.em-icon { fill: #ffe7b0; stroke: none; }
+.em-icon .air { fill: none; stroke: rgba(#ffe7b0, .8); stroke-width: 2; stroke-linecap: round; }
+.em-slice.on .em-icon { fill: #92e4ce; }
+.em-slice.pick .em-icon { fill: #fffbee; }
+#emote-btn { position: fixed; top: 170px; left: 10px; z-index: 40; width: 44px; height: 44px; border-radius: 50%;
+  font-size: 24px; color: var(--accent); background: rgba(10, 9, 11, .75); border: 1px solid rgba(160, 124, 70, .6); }
+#emote-btn.hidden { display: none; }
+#emote-btn.on { border-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .em-wheel { animation: em-in .16s ease-out; } }
+@keyframes em-in { from { opacity: 0; transform: translateY(10px); } }

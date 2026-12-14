@@ -12,6 +12,7 @@ import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
 import { flippingGlass, glassPose } from '../game/hourglass';
+import { heroEmote } from './heroEmote';
 import { heroReading } from './heroReading';
 import { handsEmptied, mapPoseOf } from './heldMap';
 import { watchBody } from './models/anatomy';
@@ -498,6 +499,10 @@ export class Player {
     return this.model.sitHands?.(floor) ?? NO_HANDS;
   }
 
+  gathering(): boolean {
+    return heroEmote.gathering(this);
+  }
+
   framedHeight(): number {
     const neck = this.model.joints?.neck;
     if (!neck) return this.model.height;
@@ -850,7 +855,8 @@ export class Player {
     // (sat or getting up: any key gets him up, and nothing else is done until he's up; a key still held then acts)
     // (a click that took the tavern's mug is the mug's: sat at the bar, he stays sat)
     const clickedThing = clickTaken();
-    const acted = sitKey || len > 0 || SKILL_KEYS.some((k) => !(k === 'mouse0' && clickedThing) && (isDown(k) || wasPressed(k)));
+    const acted = sitKey || len > 0 || (this.sitting.placed && !!this.walkTo) ||
+      SKILL_KEYS.some((k) => !(k === 'mouse0' && clickedThing) && (isDown(k) || wasPressed(k)));
     if (this.sitting.update(this, dt, this.freeToSit(), acted)) {
       this.goal.set(0, 0, 0);
       this.vel.set(0, 0, 0);
@@ -1852,7 +1858,8 @@ export class Player {
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
-        over: this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined,
+        // (and an emote's arms over his own: game/emotes.ts)
+        over: heroEmote.over(this, owed, this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined),
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
@@ -1886,7 +1893,8 @@ export class Player {
       this.auraLit = this.cls.aura.drawn ? damp(this.auraLit, full ? 1 : 0, full ? AURA_EASE.in : AURA_EASE.out, dt) : 1;
       // (hidden, as the hero selection screen hides him: it lights nothing)
       // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
-      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? 1 : 0;
+      // A tucked-away item has its tip inside the gesturing hand. Its light would follow the hand up to the face.
+      const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? heroEmote.gearLight(this) : 0;
       this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
@@ -1895,7 +1903,7 @@ export class Player {
     if (this.handLight && hand) {
       const palm = this.palmPoint, dx = palm.x - this.pos.x, dz = palm.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
       this.handLight.position.set(palm.x + dx / d * HAND_LIGHT.out, palm.y - HAND_LIGHT.below, palm.z + dz / d * HAND_LIGHT.out);
-      const shown = this.obj.visible && !this.eyes ? 1 : 0;
+      const shown = this.obj.visible && !this.eyes ? heroEmote.gearLight(this, true) : 0;
       this.handLight.intensity = shown * hand.intensity * (1 + 0.3 * Math.sin(t * 2.2));
     }
   }

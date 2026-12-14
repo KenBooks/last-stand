@@ -65,6 +65,7 @@ export {
 } from './coopHouses';
 export { coopOutlineBattle, coopOutlineBlind, coopOutlineCost, coopOutlineFoe, coopOutlineSeen, coopOutlineSetting, coopOutlineStand, coopOutlineWhere } from './coopOutline';
 export { coopChoirCast, coopChoirSamples, coopChoirSetup, coopChoirSpawn } from './coopChoir';
+export { coopEmoteDropCopies, coopEmotePlay, coopEmoteStop, coopEmotesSeen } from './coopEmotes';
 export { coopPointAtSeat, coopSeatsSeen, coopSitOn, coopStandBySeat, coopStandUp } from './coopSeats';
 import { wallTouchInput } from './coopWallTouch';
 import { touchReviveEnd, touchReviveNow, touchReviveSetUp, touchReviveTurn } from './coopTouchRevive';

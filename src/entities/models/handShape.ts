@@ -343,9 +343,10 @@ const SHUT_SHAPE = tunable('shutShape', {
   universal: 1,
 });
 
-/** a fighter's one hand's knuckles: how proud they stand (over the plain hand's), how long up the back and how tall
- *  (shares of the head's size), and how softly they join the back (m) */
-const FIST_KNUCKLE = [1.5, 0.95, 0.5, 0.006];
+/** Keep the knuckle ridge long and low on a relaxed hand. The closed fist gets
+ *  its own relief in fistBones.ts. Scaling every dimension by 1.5 made four domes. */
+const PLAIN_KNUCKLE = { rise: 0.9, across: 0.68, along: 0.96, height: 0.36, blend: 0.005 };
+const FIST_KNUCKLE = { rise: 1.1, across: 0.84, along: 1.4, height: 0.49, blend: 0.007 };
 
 /** A fist's knuckle's head, standing proud on the back as the skin pulls taut over the bone's end (the hand's frame). */
 function knuckleHead(finger: DigitShape, i: number, build: HandBuild): Shape {
@@ -397,13 +398,11 @@ function palmParts(fingers: DigitShape[], thumb: DigitShape, toward: number, bui
       // (and long up the back, joined softly, each a rise in the skin from the back of the hand into its finger:
       // round and joined hard they were beads stuck across the fingers' roots, the next review)
       const one = build.fist && SHUT_SHAPE.universal > 0;
-      // (and prouder again, shorter up the back and joined harder, `FIST_KNUCKLE`: from behind, the fist raised in its
-      // guard, the back ran into the fingers as one soft lump with no row of knuckles, from play: "the fist itself
-      // needs work")
-      const [high, long, tall, soft] = FIST_KNUCKLE;
-      const proud = one ? high * SHUT_SHAPE.heads[i] : 1;
-      palm(ellipsoid(k.x, k.y + (one ? 0.005 : 0.0015), k.z + 0.0062 * deep * proud, head * 0.62 * proud,
-        head * (one ? long : 0.62) * proud, head * (one ? tall : 0.42) * proud), one ? soft : 0.004);
+      const { rise, across, along, height, blend } = one ? FIST_KNUCKLE : PLAIN_KNUCKLE;
+      const arch = one ? SHUT_SHAPE.heads[i] : 1;
+      const size = head * arch;
+      palm(ellipsoid(k.x, k.y + (one ? 0.005 : 0.003), k.z + 0.0062 * deep * rise * arch,
+        size * across, size * along, size * height), blend);
     }
     palm(ellipsoid(k.x, k.y - 0.0075, k.z - 0.0055 * deep, w * 0.98, 0.0082, 0.0046 * deep), 0.006);
   }

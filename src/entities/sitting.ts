@@ -10,7 +10,7 @@ import { Ray, Vec3 } from '../engine/api/index.ts';
 import type { SitHands, SitState, SitTurn } from '../types';
 import { G } from '../state';
 import { angleDamp } from '../util';
-import { nearOf, SEAT, seatPointed, seatSpot, seatSpotAt, seatStands, seatTaken, type Relaxed, type Seat, type SeatSpot } from '../world/seats';
+import { floorFree, nearOf, SEAT, seatPointed, seatSpot, seatSpotAt, seatStands, seatTaken, type Relaxed, type Seat, type SeatSpot } from '../world/seats';
 import { outline } from '../ui/overlay/outline';
 import { navTarget, steerClear } from '../world/navigation';
 import type { Obstacle } from '../types';
@@ -97,6 +97,8 @@ export interface Sitter {
   readonly slot: number;
   /** how long his hands take before he goes down and once he's sat, on a seat or the floor (`Model.sitHands`) */
   sitHands(floor: boolean): SitHands;
+  /** While seated, lower gesturing hands and collect anything they put down. */
+  gathering(): boolean;
 }
 
 export class Sitting {
@@ -246,6 +248,24 @@ export class Sitting {
     return true;
   }
 
+  /** Sat down on the floor where he stands, as by a fire (the Sit emote, game/emotes.ts, #993): his feet left where
+   *  they are, his hips down behind them, facing the way he faces; any key gets him up as from any seat. Returns
+   *  whether he went down: not while a sit is under way, nor with no room behind him for his hips (a prop, a wall). */
+  sitHere(me: Sitter): boolean {
+    if (this.phase !== null) return false;
+    const back = SEAT.ground.foot, x = me.pos.x - Math.sin(me.facing) * back, z = me.pos.z - Math.cos(me.facing) * back;
+    const seat: Seat = { ax: x, az: z, bx: x, bz: z, sit: 0, circles: [], meshes: [], outline: [], ground: true };
+    if (!floorFree(seat, x, z, me.radius)) return false;
+    this.asked = 0;
+    if (this.lit) outline(null);
+    this.lit = false;
+    this.spot = { seat, x, z, fx: me.pos.x, fz: me.pos.z, yaw: me.facing, hip: SEAT.ground.hip, foot: back };
+    this.phase = 'down';
+    this.u = 0;
+    this.from.copy(me.pos);
+    return true;
+  }
+
   /** Given up at once, standing (a respawn, a teleport, the hero placed). */
   clear(): void {
     this.asked = 0;
@@ -380,6 +400,9 @@ export class Sitting {
   }
 
   private rise(me: Sitter, dt: number): boolean {
+    // Already in 'up', so even a one-frame tap commits to standing. Leave the
+    // hips and the seat's own hand stages untouched until the gesture releases them.
+    if (this.state.after === 1 && me.gathering()) return true;
     // (each back in turn, his hands quicker, `handsUp`, and readied again near the end of the way up: in turn, a greatsword
     // swung back onto his shoulder in time went 45 cm a frame, and he took 2.6 s to be up)
     const st = this.state, hands = me.sitHands(!!this.spot!.seat.ground), [before, after] = SIT.handsUp;

@@ -664,7 +664,7 @@ export interface AnimState {
   hit: number;
   /** what is posed over the class's own arms and hands this frame, called once they are posed and before what follows them
    *  (the wrists, the sleeves): the map held in both hands through the eyes (entities/heldMap.ts) */
-  over?: () => void;
+  over?: (() => void) & { legs?: (stride?: number) => void };
   /** 1 at the moment a shield blocks a hit, fading out over a quarter second */
   blockHit?: number;
   /** the warrior with both hands empty: his fists held up in their guard (foes on him, hurt or striking a moment ago) */
@@ -772,6 +772,10 @@ export interface Model {
   reset?(): void;
   /** show the equipped weapon / shield */
   setGear?(gear: Gear): void;
+  /** Hand-held groups, each rooted at its grip. Emotes can tuck these away without changing the equipped pose. */
+  carried?: readonly Node[];
+  /** Set down gear for a seated gesture. On return, reach it before lifting it. */
+  restGear?(node: Node, amount: number, reach: number): void;
   /** direction of the current melee swing: +1 sweeps right to left, -1 left to right */
   readonly swing?: number;
   /** the weapons a strike is swinging this frame (none between strikes): what the swing's trail follows

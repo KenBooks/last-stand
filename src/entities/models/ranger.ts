@@ -51,7 +51,7 @@ const QUIVER_TIP = 0.4;
  *  hip (`floor`: out, ahead, over it, rig units; 0.4 out and 0.1 ahead, the limb ahead ended on his boot's toe), then
  *  let go of once he's sat, over `hands` s (`Model.sitHands`): his fingers open (to `tip[0]` of that), it tips
  *  over flat (to `tip[1]`) and his hand goes to his knee over an arc `arc` up; the reverse as he gets up (`layBow`). */
-const BOW_SIT = tunable('rangerBowSit', { lap: [0.95, 0.07], floor: [0.55, 0, 0.1], lay: [0.2, 1], tip: [0.08, 0.35], arc: 0.12, hands: 1.5, elbow: [0.3, -0.2, -1] });
+const BOW_SIT = tunable('rangerBowSit', { lap: [0.95, 0.07], floor: [0.5, 0.05, 0.1], lay: [0.12, 1], tip: [0.12, 0.43], arc: 0.09, hands: 1.6, elbow: [0.3, -0.2, -1] });
 
 /** the broadhead's middle, back from the arrow's point (m) */
 const HEAD_MIDDLE = 0.035;
@@ -975,10 +975,11 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   /** The left hand `w` of the way from where the arm has it now to where it rests on his knee (`_restL`'s arm), on an
    *  arc `BOW_SIT.arc` up (rig units), the arm solved to it within the body's ranges and out of his legs. */
   const _fromAt = new Vec3(), _fromQ = new Quat(), _kneeAt = new Vec3(), _kneeQ = new Quat();
-  const towardKnee = (w: number, elbowTo: Vec3) => {
+  const towardKnee = (w: number, elbowTo: Vec3, drop: number) => {
     const arm = [j.shoulderL, j.elbowL, j.handL];
     root.updateMatrixWorld(true);
     j.handL.getWorldPosition(_fromAt);
+    _fromAt.y -= drop;
     j.handL.getWorldQuaternion(_fromQ);
     _keyL.forEach((q, i) => q.copy(arm[i].quaternion));
     arm.forEach((joint, i) => joint.quaternion.copy(_restL[i]));
@@ -1047,26 +1048,28 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     const up = _down.copy(UP).multiplyScalar(tipFace);
     const across = _x.crossVectors(face, up);
     const tipBy = Math.sign(across.dot(length) || 1) * face.angleTo(up);
-    // (the fingers open before it goes over and close after it's up: closing as it rose into them, it turned 37
-    // degrees in the fist)
+    // Let the fingers follow the roll, with time for the last squeeze before he stands.
     const [opens, tips] = BOW_SIT.tip;
-    const fall = ramp(free, opens, tips) ** 2;
+    const fall = smooth(ramp(free, opens, tips));
     _tipQ.setFromAxisAngle(length, tipBy * fall);
     const flatAt = floorAt(_c).addScaledVector(_y.copy(GRIP).multiplyScalar(s).applyQuaternion(_q.copy(_tipQ).multiply(_edgeQ)), -1);
     // (about its grip, lowered to the floor as it goes over)
     const gripAt = _gripW.copy(GRIP).multiplyScalar(s).applyQuaternion(_edgeQ).add(_edgeAt);
     _edgeAt.sub(gripAt).applyQuaternion(_tipQ).add(gripAt);
-    _edgeAt.y = lerp(_edgeAt.y, flatAt.y, fall);
+    const drop = (_edgeAt.y - flatAt.y) * fall;
+    _edgeAt.y -= drop;
     _edgeQ.premultiply(_tipQ);
     // (the arm stays on it as it opens, then the hand goes from there to his knee on an arc up over his shin, the arm
     // solved to it: turned joint by joint, the hand went 7 cm through the shin)
     _visWas.copy(handL.vis.quaternion);
     const rest = smooth(ramp(free, tips, 1));
-    if (rest > 0) towardKnee(rest, elbowTo);
+    // Reach the grip where it lies before rolling the bow upright. Leaving the wrist
+    // at the upright height made the bow rise into an open hand on pickup.
+    if (rest > 0 || fall > 0) towardKnee(rest, elbowTo, drop);
     if (rest > 0) {
       poseHand(handL, 0.35, 0.1);
       handL.vis.quaternion.copy(_visWas).slerp(_q.identity(), rest);
-    } else loosen(handL, 0.7 * smooth(ramp(free, 0, opens)));
+    } else loosen(handL, 0.7 * smooth(ramp(free, 0, tips)));
     // (the hand as drawn kept within the wrist's range on its way: turned joint by joint from its fist round the bow on
     // the floor to his knee, it bent 38 degrees past it to the thumb's side; and short of its ends, as a resting hand's
     // is: clamped to them, it was held at two stops at once the last of its way to the knee)
@@ -1562,6 +1565,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (the draught's fist over the hook: the draw hand has let go of the string)
     if (flaskOut > 0.01) holdFlask(handR, flask, flaskOut);
     j.chest.worldToLocal(j.handR.getWorldPosition(lastHandC));
+    st.over?.legs?.();
     root.updateMatrixWorld(true);
     legBodies.place(hem);
     // Solve the carry before blending away from it. Otherwise the hidden bow
@@ -1589,6 +1593,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   }
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, weaponTip: limbTip, palm, arrowHead, height: 2,
+    carried: [bow.group],
     // (the coat, its hem and the hat's felt: his green)
     dye: new Dye('green').cloth(coat, coatHem, felt, forest).cloth(jacket, tails),
     ...heads,

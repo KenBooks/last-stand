@@ -18,7 +18,7 @@ import { taperTube, finest, lod, plate, edgeTube, strap, belt, buckle, stud, dis
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { EYE } from './face';
 import { mageHand, wristRelief, wristSkin } from './mageHand';
-import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin } from './hands';
+import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin, fistReach, fistTurn, fistOn, loosen, seatHeld } from './hands';
 import { clamp, lerp, damp, TAU, mulberry, smooth } from '../../util';
 import type { BellCloth } from './sleeve';
 import { LegIK } from './ik';
@@ -70,15 +70,13 @@ const BOOK_AT = 2.3, BOOK_AT_BARE = 1.95, BOOK_IN = 0.02;
 /** sat on the floor, the book tips out and rises clear of the floor (rad, m): hanging it went 21 cm into the floor;
  *  tipped horizontal from its top it stuck straight out from his hip. */
 const BOOK_LAY = 0.8, BOOK_LIFT = 0.12;
-/** sat on the floor, where his staff lies beside him along his way, its crystal ahead (rig units, the root's frame:
- *  its foot out to his left, ahead; its haft's half thickness over the floor), its head tipped up (rad). From review: held, his hand went down to its foot by the robe's hem and its
- *  haft through his knee. */
-const STAFF_LAY = tunable('mageStaffLay', { at: [-0.6, -0.95], over: 0.035, rise: 0.052, swing: 0.6 });
+/** Sit with the grip beside the hip, independent of staff length. Placing the foot
+ *  at a fixed distance put a short wand's grip half a metre behind the shoulder. */
+const STAFF_LAY = tunable('mageStaffLay', { at: [-0.406, 0.08], over: 0.035, rise: 0.052, swing: 0.1 });
 /** a robe's panel's lower half's swing sat (rad from straight down): it hangs from the knee */
 const PANEL_HANGS = 0.15;
-/** how far down he is as his hand lets go of the staff he lays down, as the staff goes to the floor (from, to), and
- *  as the hand goes to his knee. Moving the staff only after 0.3 left it 7.6 cm through his rising thigh. */
-const STAFF_LET_GO = 0.2, STAFF_DOWN = [0, 1], STAFF_HAND = [0, 1];
+/** After the staff lands, open the fingers before returning the hand to the knee. */
+const STAFF_RELEASE = 0.22;
 const _bookQ = new Quat(), _bookTurn = new Quat(), _bookAxis = new Vec3();
 const _bookPivot = new Vec3(), UP = new Vec3(0, 1, 0);
 /** a point on the coat's front at x, y, `lift` above it: the tunic's (a round body of the coat's own, narrower over the
@@ -247,7 +245,7 @@ const BRACE_TIME = 0.35;
 /** how long the free arm takes to drive its palm into the portal from where drawing it left the arm gathered (s): a
  *  thrust, but not one frame's (taken at once, the hand went 21 cm and the elbow 12 in a frame, `lab hall`) */
 const THRUST_TIME = 0.1;
-const ROBE_STEP = tunable('robeStep', { pace: 1.04, wheel: 0.24, sink: 0.036, bob: 0.051 });
+const ROBE_STEP = tunable('robeStep', { pace: 1.04, wheel: 0.24, sink: 0.036, bob: 0.051, dance: 0.8 });
 const REST_FEET = [0.14, 0.06, 0.22, -0.14, -0.05, -0.35], CAST_FEET = [0.13, 0.2, 0.15, -0.13, -0.1, -0.45];
 const SLAM_FEET = [0.2, 0.06, 0.4, -0.2, -0.04, -0.4], AIM_FEET = [0.13, -0.04, 0.35, -0.12, 0.14, -0.05], LANCE_FEET = [0.15, 0.36, 0.05, -0.19, -0.3, -0.75],
   // (the lance from the right hand, with no staff: the same stride set on the other side)
@@ -622,17 +620,18 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   yield;
   // --- legs: charcoal trousers into tall boots of worn brown leather (models/boot.ts, the ranger's last and sole)
   for (const [th, kn, an] of [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]] as const) {
-    // The slung belt holds the long coat in against the rising thigh. Only
-    // draw the trousers from the top of its slit down under that coat.
+    // The slit opens all the way to the hips when seated. Taper under the low belt.
     T.add(scaleUV(limb(0.46, 0.09, 0.07, 0.1, 0.3, 12), 2, 1.5), trousers, th);
     A.add(scaleUV(lathe([[0, -0.516], [0.05, -0.5], [0.07, -0.46], [0.07, -0.38],
-      [0.057, -0.334], [0.03, -0.296], [0, -0.282]], 12), 2, 1), trousers, th);
+      [0.073, -0.31], [0.079, -0.18], [0.069, -0.065], [0.06, 0], [0.033, 0.045], [0, 0.055]], 12), 2, 1.5), trousers, th);
     S.add(scaleUV(limb(0.12, 0.068, 0.064, 0.04, 0.35, 12), 2, 1.5), trousers, kn);
     buildBoot(S, { leather: boot, sole, strap: bootStrap, metal: brass }, kn, an, th === j.thighL ? 1 : -1);
     yield;
   }
 
   yield;
+  A.add(scaleUV(lathe([[0, -0.1], [0.108, -0.075], [0.137, -0.02], [0.136, 0.08], [0.128, 0.13]], 18), 3, 1),
+    trousers, j.hips, [0, 0, 0], [0, 0, 0], [1, 1, 0.79]);
   // --- the belts: a broad one at the waist with a tapered brass buckle, a second slung across the hips, and the grimoire
   // hanging from it at his left hip on a brass chain
   S.add(belt(0.155, 0.143, 0.02, 0.06, 0.012, 0, 16), beltLeather, j.spine);
@@ -680,7 +679,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const _layM = new Mat4(), _layP = new Vec3(), _layQ = new Quat();
   const _layS = new Vec3(), _layA = new Vec3(), _layH = new Mat4();
   const _layY = new Vec3(), _layZ = new Vec3();
-  function layStaff(w: number): void {
+  const layWrist = new Vec3(), layUp = new Vec3(), layTurn = new Quat(), layPole = new Vec3();
+  const layArm = [j.shoulderR, j.elbowR, j.handR], layRest = layArm.map(() => new Quat());
+  function layStaff(w: number, after: number): void {
     root.updateMatrixWorld(true);
     const k = root.scale.x, [out, ahead] = STAFF_LAY.at, rise = STAFF_LAY.rise;
     const way = _layA.set(0, 0, 1).transformDirection(root.matrixWorld).setY(0).normalize();
@@ -689,18 +690,38 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     const under = _layZ.copy(way).multiplyScalar(Math.sin(rise)).addScaledVector(UP, -Math.cos(rise));
     _layQ.setFromRotationMatrix(_layM.makeBasis(_layS.crossVectors(along, under), along, under));
     // (its foot on the floor there, the haft's half thickness over it)
-    const foot = root.localToWorld(_layP.set(out, 0, ahead));
+    const foot = root.localToWorld(_layP.set(out, 0, ahead + staffFoot * Math.cos(rise)));
     foot.y = groundHeight(foot.x, foot.z) + STAFF_LAY.over * k;
     const at = foot.addScaledVector(along, -staffFoot * k);
-    j.handR.updateWorldMatrix(true, false);
+    // Carry the grip out past his leg. The shaft turns about the hand and
+    // its foot clears the floor until the hand is low enough to set it down.
+    const rest = smooth(ramp(after, STAFF_RELEASE, 1));
+    if (rest < 1) {
+      layArm.forEach((joint, i) => layRest[i].copy(joint.quaternion));
+      at.lerp(staff.getWorldPosition(layWrist), 1 - w);
+      at.addScaledVector(_layA.set(-1, 0, 0).transformDirection(root.matrixWorld), STAFF_LAY.swing * k * Math.sin(Math.PI * w));
+      const from = _layZ.set(0, 1, 0).transformDirection(staff.matrixWorld);
+      _layQ.slerp(staff.getWorldQuaternion(layTurn), 1 - w);
+      along.lerp(from, 1 - w).normalize();
+      _layQ.premultiply(layTurn.setFromUnitVectors(from.set(0, 1, 0).applyQuaternion(_layQ), along));
+      at.y = Math.max(at.y, groundHeight(at.x, at.z) + (STAFF_LAY.over - staffFoot * along.y) * k);
+      layUp.copy(j.shoulderR.getWorldPosition(layWrist)).sub(at).normalize();
+      fistReach(handR, along, layUp, STAFF_R, layWrist).negate().add(at);
+      fistTurn(handR, along, layUp, layTurn);
+      if (rest) {
+        layWrist.lerp(j.handR.getWorldPosition(_layS), rest).y += 0.12 * k * Math.sin(Math.PI * rest);
+        layTurn.slerp(j.handR.getWorldQuaternion(_qr), rest);
+      }
+      reachArm(j.shoulderR, j.elbowR, j.P.upperL, j.P.foreL, j.chest.worldToLocal(layWrist), layPole.set(-0.65, -0.5, -1));
+      j.handR.quaternion.copy(j.elbowR.getWorldQuaternion(_qr).invert().multiply(layTurn));
+      const blend = smooth(ramp(w, 0, 0.22)) * (1 - smooth(ramp(rest, 0.65, 1)));
+      layArm.forEach((joint, i) => joint.quaternion.slerp(layRest[i], 1 - blend));
+      j.handR.updateWorldMatrix(true, false);
+    }
     _layM.compose(at, _layQ, _layS.setScalar(k)).premultiply(_layH.copy(j.handR.matrixWorld).invert());
     _layM.decompose(_layP, _layQ, _layS);
-    staff.position.lerp(_layP, w);
-    // (carried out to his side on its way, as the warrior's weapons are set down: turned down in place beside him, its
-    // lower half swept back through his hip and thigh, 4 to 9 cm)
-    _layA.set(-1, 0, 0).transformDirection(root.matrixWorld).transformDirection(_layH);
-    staff.position.addScaledVector(_layA, STAFF_LAY.swing * Math.sin(Math.PI * w));
-    staff.quaternion.slerp(_layQ, w);
+    staff.position.copy(_layP);
+    staff.quaternion.copy(_layQ);
     staff.userData.stoodOn = false;
   }
   /** The book in its place, swung out about its top by `w` of `BOOK_LAY` (sat on the floor). */
@@ -1691,9 +1712,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (his drinking hand let go of his thigh as the mug comes out, last frame's: rested, he drank sat from nothing)
     restHands(j, st.sit, [0], undefined, 0, undefined, 1, freeHands(0, flaskOut));
     body.legs = floorW * floorW * (3 - 2 * floorW);
-    // (the staff hand to his knee once he's well down: from the start, his fist round the staff as it went, the wrist
-    // bent 19 degrees past its range)
-    if (staffDown > 0) restHands(j, { ...st.sit!, w: ramp(staffDown, STAFF_HAND[0], STAFF_HAND[1]) }, [1]);
+    // The knee is the destination only after his fingers have released the staff.
+    if (staffDown > 0 && (!armed || st.sit!.after > STAFF_RELEASE)) restHands(j, st.sit, [1]);
     if (st.dead >= 0) { heroFall(j, st.dead, -1); legs.reset(); }
     else {
       // the legs: planted feet, a pelvis that follows them (ik.ts); then a crouch bends the knees instead of sinking the feet
@@ -1714,6 +1734,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     }
 
     // the skirts swing with the legs; the panels hanging over them follow the leg on their side
+    st.over?.legs?.(robed ? ROBE_STEP.dance : 1);
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
     root.updateMatrixWorld(true);
     legBodies.place(tunicSkirt);
@@ -1722,7 +1743,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // every arm within a body's ranges, each hand where the pose put it (armIK.ts)
     let slant = 0;
     // (fitted to the fist round it till it lets go: fitted open, the drawn fist turned the forearm 68 degrees past)
-    const gripped = armed && staffDown < STAFF_LET_GO;
+    const gripped = armed && (!staffDown || !st.sit!.after);
     if (!fp && st.dead < 0) {
       // Swing out at the shoulder and bring just the tip back towards the
       // target. Turn about the vertical in the forearm's frame before fitting
@@ -1752,7 +1773,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (the haft seated in the fist as the hand holds it, diagonal across the palm by the slant the arm took)
     if (armed) seat(handR, staff, STAFF_R, slant);
     if (armed && st.sit) footOutOfFloor(staff, staffFoot);
-    if (armed && staffDown > 0) layStaff(ramp(staffDown, STAFF_DOWN[0], STAFF_DOWN[1]));
+    if (armed && staffDown > 0) layStaff(staffDown, st.sit!.after);
     sets.bend();
     placeBodies();
     // (the hands only against the outer skirt: pushed in, the inner one would come out over it)
@@ -1790,7 +1811,13 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // the right hand closes round the staff wherever the arm has taken it
     root.updateMatrixWorld(true);
     // (let go of it once it's laid down)
-    if (gripped) hold(handR, _hd.set(0, 1, 0).transformDirection(staff.matrixWorld), STAFF_R, undefined, slant);
+    if (armed && staffDown > 0 && st.sit!.after <= STAFF_RELEASE) {
+      hold(handR, _layY, STAFF_R, layUp);
+      if (staffDown < 1) seatHeld(handR, staff, STAFF_R);
+      else loosen(handR, 0.7 * smooth(st.sit!.after / STAFF_RELEASE));
+      root.updateMatrixWorld(true);
+    }
+    else if (gripped) hold(handR, _hd.set(0, 1, 0).transformDirection(staff.matrixWorld), STAFF_R, undefined, slant);
     else if (armed) poseHand(handR, 0.35, 0.1);
     if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
@@ -1821,6 +1848,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
 
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, palm, height: 2.0,
+    carried: [staff],
+    sitHands: floor => ({ before: 0, after: floor && armed ? 1.05 : 0 }),
+    get fists() { return armed && !fp ? [{ hand: 'right' as const, ...fistOn(handR, staff, STAFF_R) }] : []; },
     cloths,
     // (the longcoat, the shirt's red at the throat and the linings: his oxblood)
     dye: new Dye('red').cloth(coat, coatD, shirt, lining, hoodLining, hoodWool, skirt),
