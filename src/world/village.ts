@@ -14,6 +14,8 @@
 // casting the still shadows (the hall's braziers).
 import { rustLook } from '../engine/custom';
 import { pavingLook } from '../engine/looks/paving';
+import { LanternPools } from '../engine/looks/lanternPools';
+import { hallStone } from '../engine/looks/hallStone';
 import { villageSkyMaterial } from './skyNodes';
 import {
   AdditiveBlending, Attribute, BackSide, Box3, boundsOf, CanvasTexture, CatmullRom3, Color, DoubleSide, Euler, floats, Geometry,
@@ -383,15 +385,15 @@ export interface Mats {
 
 /** how bright a cottage's window burns at night: its candlelit panes as a room's glow, short of a lamp's flame (at 2.4
  *  as one lit box, the bloom spread each into a blob) */
-const WINDOW_GLOW = 1.3;
+const WINDOW_GLOW = 1.55;
 
 /** Shift all the cobble maps together in irregular patches. The stains along the curbs
  *  stay fixed in world space, including where a road joins the square. */
-function unrepeated<M extends LitMaterial>(m: M): M {
-  return rustLook(m, pavingLook(curbLines().map(({ line }) => line), COBBLE_SPAN));
+function unrepeated<M extends LitMaterial>(m: M, pools: LanternPools): M {
+  return rustLook(m, pavingLook(curbLines().map(({ line }) => line), COBBLE_SPAN, pools));
 }
 
-function makeMats(): Mats {
+function makeMats(pools: LanternPools): Mats {
   // (the biomes' own recipes, at the same arguments: their maps and their programs are theirs, nothing made afresh)
   const stoneMaps = ashlar(21, 6, 3), flagMaps = flagstone(47, 5), panes = windowPanes();
   // (the lid's lining is a half cylinder, a tile round it whole: its picture repeated to the box's diamonds)
@@ -401,7 +403,7 @@ function makeMats(): Mats {
   const copingStone = new LitMaterial({ ...pbrMaterialMaps(limestone(11), 2, 1.2), color: 0x9c968c });
   const mats: Mats = {
     yardFloor: new LitMaterial({ ...pbrMaterialMaps(soil(), 8, 0.8), color: 0xc8b090 }),
-    cobbles: unrepeated(new LitMaterial({ ...pbrMaterialMaps(cobblestone(), 1, 1.38), color: 0xfff6ec })),
+    cobbles: unrepeated(new LitMaterial({ ...pbrMaterialMaps(cobblestone(), 1, 1.38), color: 0xfff6ec }), pools),
     flags: new LitMaterial({ ...pbrMaterialMaps(flagMaps, 1, 1.2), color: 0xd0c8bc }),
     ashlar: ashlarStone,
     coping: copingStone,
@@ -474,7 +476,7 @@ function makeMats(): Mats {
     // a bright line along the top step past the paving, from play "at night, the top step lights up too bright, not
     // sure where it's from" (#946, `lab village --only stepPlainAtNight`)
     stairGranite: new LitMaterial({
-      name: 'stairGranite', ...pbrMaterialMaps(granite(7), 2, 0.8), roughnessMap: null, color: 0xc8c4c0,
+      name: 'stairGranite', ...pbrMaterialMaps(granite(7), 2, 1.35), roughnessMap: null, color: 0xc8c4c0, vertexColors: true,
       roughness: STAIR_ROUGH,
     }),
     gable: undefined as unknown as Material,
@@ -682,7 +684,7 @@ function noticePaper(): CanvasTexture {
 /** how bright a street lamp's panes are drawn by day and by night (their picture's colours times these): drawn in
  *  a lit glowing material with the lamp's light 0.25 m off them, they burned white and the bloom hid the whole
  *  lantern ("lights too bright, can't see geometry even"; `lab village`'s lamps check) */
-const LANTERN_PANE = { day: new Color(0.22, 0.2, 0.18), night: new Color(0.5, 0.47, 0.44) };
+const LANTERN_PANE = { day: new Color(0.22, 0.2, 0.18), night: new Color(1.15, 0.91, 0.67) };
 
 /** A street lamp's pane as lit from within (one of six round the lantern, `repeat` 6 across): warm and brightest
  *  low in its middle, where the flame burns, amber to its edges, its frame's dark edge round it. */
@@ -777,7 +779,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   const updaters: Updater[] = [];
   const wall = new Wall('village');
   const levels = new Levels();
-  const M = makeMats();
+  const pools = new LanternPools();
+  const M = makeMats(pools);
   const lights: PointLight[] = [];
 
   const sky = buildDaySky();
@@ -790,7 +793,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   const maskUniforms: MaskUniforms = { uMeadow: { value: maskTexture }, uMeadowHalf: { value: mask.half } };
   // (what never moves frozen as it's built, `stillBuilt`: nothing of it is used, struck or animated)
   const before = scene.children.length;
-  stillBuilt(scene, () => buildGround(scene, M, maskUniforms));
+  stillBuilt(scene, () => buildGround(scene, M, maskUniforms, pools));
   yield;
   const ground = scene.children.slice(before);
   // (no grass drawn behind a cottage's walls: a hair inside them, and under their plate, the roof left out)
@@ -877,6 +880,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   // and never casting, the hero by one cast "no shadows FROM LIGHT, only from moon")
   const lamps = [...stair, ...stillBuilt(scene, () => buildStreetLamps(scene, M, obstacles))];
   const lanterns = lamps.map(({ lantern }) => lantern);
+  pools.place(lanterns);
+  updaters.push(lampDust(lanterns, pools));
   const lampPosts = lamps.map(({ post }) => post);
   yield;
   // (after the lamps, which keep off what stands: placed first, the posts moved lamps every lit check reads)
@@ -890,7 +895,6 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   const solids = solidsOver(scene, new Set(ground), mask);
   const meadow = buildMeadow(mask, maskTexture, updaters, solids);
   scene.add(meadow);
-  let night = 0;
   updaters.push(contactShadows(scene, obstacles));
   // (Hollis's lost pages, issue #929: one glowing page at each outdoor spot, hidden until the hunt shows it)
   buildVillageParchments(scene);
@@ -947,7 +951,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
     porchFires: hall.porchFires,
     torchFlickers: hall.flickers,
     stillLights: castingLights(scene),
-    get night() { return night; },
+    get night() { return pools.night; },
     setCalm() {},
     update(dt, t) { for (const u of updaters) u(dt, t); },
     setChest(open) { homeRig.shown = open; },
@@ -960,15 +964,15 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
       sky.set(hour);
       // On the western side the near crowns still catch direct sun as the square falls into shadow.
       leaves.color.copy(eveningLeaves).lerp(dayLeaves, dayness(hour));
-      M.window.emissiveIntensity = WINDOW_GLOW * (1 - dayness(hour));
+      pools.night = 1 - Maths.smoothstep(sunHeight(hour), 0.01, 0.46);
+      M.window.emissiveIntensity = WINDOW_GLOW * pools.night;
       // (a fire adds little to what the sun lights: at its night's strength, the sun on him too, a hand beside it burned
       // white, from play, "fire blinding skin issue again")
       campfire.intensity = BONFIRE_LIGHT * CAMPFIRE_LIGHT.by
         * (CAMPFIRE_BY_DAY + (1 - CAMPFIRE_BY_DAY) * (1 - dayness(hour)));
       for (const [from, twin] of glowTwins) twin.emissiveIntensity = from.emissiveIntensity;
       // Light the street before sunset. The glass and the shadowed pools use the same fade.
-      night = 1 - Maths.smoothstep(sunHeight(hour), 0.01, 0.46);
-      M.lantern.color.copy(LANTERN_PANE.day).lerp(LANTERN_PANE.night, night);
+      M.lantern.color.copy(LANTERN_PANE.day).lerp(LANTERN_PANE.night, pools.night);
       fountainLight(dayness(hour));
       hoardLight(M, dayness(hour));
     },
@@ -1085,8 +1089,8 @@ const lerpRGB = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a
 
 /** The ground: a meadow's sward out past the fog (bare earth where the mask has no grass), the cobbled square round the
  *  fountain, its edge wandering, and the cobbled roads winding from it. */
-function buildGround(scene: Node, M: Mats, mask: MaskUniforms): void {
-  const earth = meadowGround(new LitMaterial({ ...pbrMaterialMaps(soil(), 90, 1.1), color: 0xe0c8a4 }), mask);
+function buildGround(scene: Node, M: Mats, mask: MaskUniforms, pools: LanternPools): void {
+  const earth = meadowGround(new LitMaterial({ ...pbrMaterialMaps(soil(), 90, 1.1), color: 0xe0c8a4 }), mask, pools);
   const ground = new Mesh(shapes.circle(220, 96).rotateX(-Math.PI / 2), earth);
   ground.receiveShadow = true;
   scene.add(ground);
@@ -1341,8 +1345,11 @@ function meadowMask(trees: readonly TreeSpot[]): MeadowMask {
   for (const c of COTTAGES) {
     const path = footpathOf(c);
     if (!path) continue;
-    mask.clearPath(path, 1.5, 0.45);
-    mask.clearPath(path, 0.75, 0.1);
+    // Half a metre of thinning grass either side, on the ground and in the blade mask.
+    mask.clearPath(path, 2.05, 0.81);
+    mask.clearPath(path, 1.54, 0.64);
+    mask.clearPath(path, 1.12, 0.56);
+    mask.clearPath(path, 0.69, 0.23);
   }
   const X = TERRACE.x;
   mask.clearRect(X - TERRACE.half - 0.6, TERRACE.back - 0.6, X + TERRACE.half + 0.6, TERRACE.front + 0.5);
@@ -1357,7 +1364,9 @@ function meadowMask(trees: readonly TreeSpot[]): MeadowMask {
   // (bare out past where a body sits on its logs or by it, legs and all, `world/seats.ts`: worn alone, its tall
   // blades stood up through a hero sat on a log)
   mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE);
-  mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.6, 0.45);
+  mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.88, 0.82);
+  mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.57, 0.71);
+  mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.26, 0.51);
   mask.clearCircle(NOTICE.x, NOTICE.z, 1.3, 0.4);
   // (the bare ground behind the board where one of Hollis's lost pages lies, issue #929: no blade through it)
   for (const spot of PARCHMENTS.filter((s) => s.bare)) mask.clearCircle(spot.at[0], spot.at[1], 0.4, 0);
@@ -1599,12 +1608,16 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
   // the portico: a pair of columns either side, one entablature across the whole front
   const portico = new Node();
   const shaft = porticoShaft(COLONNADE.high);
+  const fluted = (M.column as LitMaterial).clone();
+  fluted.vertexColors = true;
+  fluted.normalScale.set(1.05, 1.05);
+  fluted.color.set(0xb5b2ab);
   scene.add(portico);
   for (const s of [-1, 1]) {
     for (const x of COLONNADE.x) {
       const cx = X + s * x, cz = COLONNADE.z;
       wall.add(block(portico, 1.0, 0.4, 1.0, cx, y0, cz, M.granite), true, 'wall', true);
-      solid(portico, shaft, M.column).position.set(cx, y0 + 0.4, cz);
+      solid(portico, shaft, fluted).position.set(cx, y0 + 0.4, cz);
       // (thinned with it: left whole, it stood solid over him from the square, the shaft under it a ghost, from play "why
       // this not becoming transparent ?")
       block(portico, 0.95, 0.32, 0.95, cx, y0 + 0.4 + COLONNADE.high, cz, capital);
@@ -1619,7 +1632,9 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
   // them be. From play, "completely thinning the wall works for walls without entrance... but if there is a gap...
   // it needs to be hinted at")
   for (const leaf of leaves) fadesWhole(leaf, 'hallLeaves');
-  fadesWhole(frontWall, 'hallFront', false, leaves);
+  // The camera fade clones the material. Put the masonry shading on the copy it draws.
+  const frontMaterials = fadesWhole(frontWall, 'hallFront', false, leaves);
+  rustLook(frontMaterials.get(facade)!, hallStone);
   fadesWhole(walls, 'hallBack');
   fadesWhole(beam, 'hallBeam');
   fadesWhole(sideWalls[0], 'hallWest');
@@ -1628,7 +1643,7 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
   // capital over it, `sortColumnsAsOne`)
   const turns = [M.granite, M.column, M.iron, capital];
   columnSets.push(inTurns(fadesWhole(roomColumns, 'hallColumn', true), turns),
-    inTurns(fadesWhole(portico, 'hallColumn'), turns));
+    inTurns(fadesWhole(portico, 'hallColumn'), [M.granite, fluted, capital]));
   return { cutaway: [roof, frontWall], torches, dais, porch, porchFires, flickers: lit.flickers };
 }
 
@@ -2821,6 +2836,25 @@ function portalMotes(): Updater {
       particles.glow.spawn({
         x: from.x, y: from.y, z: from.z, vx, vy, vz, life, drag: 1.1,
         size: rand(0.14, 0.26), sizeEnd: 0.03, color: way.colors.rim, colorEnd: way.colors.core, alpha: 0.9,
+      });
+    }
+  };
+}
+
+/** Sparse amber flecks below the glass, shared between all posts in turn. */
+function lampDust(lanterns: readonly Vec3[], pools: LanternPools): Updater {
+  const rng = mulberry(247), gold = col(0xffbe65, 2.2), dim = col(0xd98530, 0.24);
+  let due = 0, next = 0;
+  return (dt) => {
+    due += Math.min(dt, 0.1) * lanterns.length * pools.night * 2.3;
+    for (; due >= 1; due--) {
+      const lamp = lanterns[next++ % lanterns.length];
+      const angle = rng() * TAU, reach = 0.18 + rng() * 0.55;
+      particles.glow.spawn({
+        x: lamp.x + Math.cos(angle) * reach, z: lamp.z + Math.sin(angle) * reach, y: lamp.y - 0.25 - rng() * 0.85,
+        vx: -Math.sin(angle) * 0.19, vz: Math.cos(angle) * 0.19, vy: 0.1 + rng() * 0.25,
+        size: 0.025 + rng() * 0.024, sizeEnd: 0, life: 0.85 + rng() * 0.75,
+        color: gold, colorEnd: dim, alpha: pools.night * 0.8,
       });
     }
   };

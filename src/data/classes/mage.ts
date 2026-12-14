@@ -20,8 +20,7 @@ const mage: ClassDef = {
     banner: [16, 62, 92],
   },
   // (the staff's light in its crystal's colour, the bolts')
-  // (no motes: his free hand's outline glows instead, models/mage.ts)
-  aura: { light: 0xff4fd8, intensity: 1.8, hand: { light: 0x5dffa8, intensity: 0.5 } },
+  aura: { light: 0xff4fd8, intensity: 1.8, hand: { light: 0x5dffa8, intensity: 0.5 }, motes: [0x75ffad, 0x13b585] },
 
   base: {
     life: 800,

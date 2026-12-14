@@ -12,6 +12,7 @@
 import { RUST } from '../engine';
 import { rustLook } from '../engine/custom';
 import { bladeLook, swardLook } from '../engine/looks/meadow';
+import type { LanternPools } from '../engine/looks/lanternPools';
 import { ONE_GRASS, oneBand } from './meadowOne';
 import {
   Box3, Camera, CanvasTexture, ClampToEdgeWrapping, DataTexture, DoubleSide, floats, FloatType, Frustum,
@@ -817,6 +818,6 @@ export function buildMeadow(mask: MeadowMask, maskTexture: Texture, updaters: Up
 
 /** The ground under a meadow: its own colour (bare earth) where the mask has none, a sward's dark green where it has
  *  grass (seen between the blades), in broad patches. */
-export function meadowGround<M extends LitMaterial>(m: M, mask: MaskUniforms): M {
-  return rustLook(m, swardLook(mask.uMeadow.value, mask.uMeadowHalf.value));
+export function meadowGround<M extends LitMaterial>(m: M, mask: MaskUniforms, pools: LanternPools): M {
+  return rustLook(m, swardLook(mask.uMeadow.value, mask.uMeadowHalf.value, pools));
 }

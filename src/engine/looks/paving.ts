@@ -1,6 +1,7 @@
 // The square and roads share a patch field. Walk each shifted scan before blending, so colour,
 // polished edges and normal stay on the same displaced stone at a seam.
 import { RELIEF, reliefNumbers } from './relief';
+import { LANTERN_POOLS, type LanternPools } from './lanternPools';
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, NoColorSpace, RGBAFormat } from '../api/index.ts';
 import { movedByNumbers, rustShader, type RustLook, type RustShader } from '../custom';
 import { noiseTable, noiseWgsl, sampleNoiseTable } from './noiseTable';
@@ -72,7 +73,7 @@ function pavingTintMap(edges: readonly Spot[][]): DataTexture {
 
 const PAVING: RustShader = rustShader({
   name: 'paving-unrepeated',
-  hooks: RELIEF + /* wgsl */ `
+  hooks: RELIEF + LANTERN_POOLS + /* wgsl */ `
 ${noiseWgsl('ground_noise', 't_extra0')}
 // (the table's red: the paving's hash, noiseTable.ts)
 fn pave_noise(p: vec2f) -> f32 { return ground_noise_r(p); }
@@ -82,6 +83,7 @@ fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {}
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let xz = in.world.xz;
   let wash = pave_noise(xz * 0.23);
+  let pool = lantern_wash(xz, m.c[1].x);
   let pick = wash * 7.0 + ground_noise_g(xz * 0.57) * 1.35;
   let k = floor(pick);
   let fpick = fract(pick);
@@ -107,7 +109,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   // (the barest level, the level's fraction in shelter_lit.z: its stones unrepeated still, their broad shade
   // by the noise that picks them and no stains)
   if (fract(g.shelter_lit.z) > 0.1) {
-    (*s).base = vec4f(stone.rgb * m.base.rgb * in.color.rgb * mix(2.5, 3.9, wash), (*s).base.a);
+    (*s).base = vec4f(stone.rgb * m.base.rgb * in.color.rgb * mix(2.5, 3.9, wash) * pool, (*s).base.a);
     return true;
   }
   // Static 3-octave broad shade + stain tint baked into t_extra1 (1 sample instead of 4 textureGather calls).
@@ -115,7 +117,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let tint = wear.rgb * ${PAVING_SCALE.toFixed(2)};
   let edge = wear.a * (1.0 - 0.65 * smoothstep(0.006, 0.026, stone.g));
   let stain = mix(vec3f(0.56, 0.36, 0.21), vec3f(0.39, 0.58, 0.19), smoothstep(0.35, 0.66, wash));
-  let dry = 3.65 * stone.rgb * m.base.rgb * in.color.rgb * tint;
+  let dry = 3.65 * stone.rgb * m.base.rgb * in.color.rgb * tint * pool;
   (*s).base = vec4f(dry * mix(vec3f(1.0), stain, edge), (*s).base.a);
   // (the plain levels read no surface map, as the engine's own reads: Low and Very low)
   if (g.shelter_lit.z > 1.5) { return true; }
@@ -154,7 +156,10 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 });
 
 /** The paving's look: its maps read unrepeated, its vertices where its mesh has them. */
-export const pavingLook = (edges: readonly Spot[][], span: number): RustLook => movedByNumbers({
-  shader: PAVING, maps: [noiseTable(), pavingTintMap(edges)], casts: true, numbersUsed: 4,
-  numbers(out) { reliefNumbers(out, 0, { depth: 0.047, perMetre: 1 / span, fade: 34 }); },
+export const pavingLook = (edges: readonly Spot[][], span: number, pools: LanternPools): RustLook => movedByNumbers({
+  shader: PAVING, maps: [noiseTable(), pavingTintMap(edges), pools.map], casts: true, numbersUsed: 5,
+  numbers(out) {
+    reliefNumbers(out, 0, { depth: 0.047, perMetre: 1 / span, fade: 34 });
+    out[4] = pools.night;
+  },
 });

@@ -47,7 +47,7 @@ import { particles, col } from '../fx/particles';
 import { sfx, type Denial } from '../core/audio';
 import { SHINE } from '../core/materials';
 import { emit } from '../events';
-import { angleDamp, damp, hitFlash, rand, smooth } from '../util';
+import { angleDamp, damp, hitFlash, mulberry, rand, smooth } from '../util';
 import { applyShadowDetail, qualityLevel } from '../core/quality';
 import { QUALITY } from '../data/quality';
 import { farDetail, type FarDetail } from './models/farDetail';
@@ -264,6 +264,9 @@ export class Player {
   readonly heroAsOne: HeroAsOne;
   /** how lit a light lit only at full draw is (`ClassDef.aura.drawn`), eased in and out */
   private auraLit = 0;
+  private palmDust = 0;
+  // Keep cosmetic hand motes off the random stream used by the portals and combat.
+  private readonly palmRandom = mulberry(557);
   /** played here (a co-op partner is remote: driven by what its own game reports) */
   readonly local: boolean;
   /** co-op: the player's place in the party (0 = the host), and its spawn point */
@@ -1758,17 +1761,6 @@ export class Player {
     if (this.stunned && this.obj.visible && !this.eyes) {
       dazedStars(this.pos.x, this.obj.position.y + this.model.height + STUN_STARS, this.pos.z, t, this.stunnedUntil - G.time);
     }
-
-    // ambient motes around the offhand (the mage's arcana; none while hidden: as the hero selection screen hides the
-    // lobby's mage, his rose among the hall's heroes where he stood)
-    const motes = this.cls.aura.motes;
-    if (motes && this.obj.visible && Math.random() < dt * 20) {
-      const p = this.palmPoint;
-      particles.glow.spawn({
-        x: p.x + rand(-0.08, 0.08), y: p.y + rand(-0.05, 0.08), z: p.z + rand(-0.08, 0.08), vy: rand(0.2, 0.6),
-        life: rand(0.4, 0.8), size: rand(0.06, 0.14), sizeEnd: 0, color: col(motes[0], 2.5), colorEnd: col(motes[1], 0.5),
-      });
-    }
   }
 
   /** the head glances at the nearest foe within a dozen metres (not through the eyes: the camera rides the head), and
@@ -1873,6 +1865,8 @@ export class Player {
     if (import.meta.env.DEV && this.local && dead < 0 && !this.eyes && this.model.joints) watchBody(this.model.joints, action?.name ?? (move > 0.05 ? 'moving' : 'standing'));
     this.model.kit.u.uHit.value = this.hitT * 0.5;
     this.model.kit.u.uShine.value = this.eyes ? SHINE.eyes : this.shine;
+    const glowAt = this.model.heldGlow;
+    const outdoors = glowAt && !this.eyes && G.arena.place === 'village' && !G.arena.room && !G.arena.hallShown;
     if (this.staffLight) {
       // a little above the cast point: right at it, the metal round a staff's crystal (a few cm off,
       // with the light's inverse-square falloff) burns out white-green
@@ -1884,7 +1878,7 @@ export class Player {
         this.staffLight.position.set(cam.x - Math.sin(yaw) * 1.5, cam.y + 0.8, cam.z - Math.cos(yaw) * 1.5);
       } else {
         const at = this.staffLight.position.copy(this.castPoint);
-        at.y += 0.35;
+        at.y += outdoors ? 0.28 : 0.35;
         // (sat: stood, a one-hander's point hangs by his foot, and his light was always there)
         const sat = Math.min(1, (this.sitting.pose?.w ?? 0) / 0.2);
         const low = sat - sat * smooth(Maths.clamp((at.y - this.obj.position.y - AURA_LOW.from) / (AURA_LOW.to - AURA_LOW.from), 0, 1));
@@ -1900,7 +1894,11 @@ export class Player {
       // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
       // A tucked-away item has its tip inside the gesturing hand. Its light would follow the hand up to the face.
       const shown = this.obj.visible && !(this.local && (handsEmptied() || flippingGlass())) ? heroEmote.gearLight(this) : 0;
-      this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
+      const pulse = glowAt?.tip ?? (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
+      // These two lights survive class and scene switches. Restore their ordinary reach away from the green.
+      this.staffLight.distance = outdoors ? 3 : 6;
+      this.staffLight.decay = 2 + (outdoors ? 0.37 : HELD_SOFT);
+      this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * pulse * (outdoors ? 1.7 : 1);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
     // camera floods the view; held off the palm, `HAND_LIGHT`)
@@ -1909,7 +1907,21 @@ export class Player {
       const palm = this.palmPoint, dx = palm.x - this.pos.x, dz = palm.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
       this.handLight.position.set(palm.x + dx / d * HAND_LIGHT.out, palm.y - HAND_LIGHT.below, palm.z + dz / d * HAND_LIGHT.out);
       const shown = this.obj.visible && !this.eyes ? heroEmote.gearLight(this, true) : 0;
-      this.handLight.intensity = shown * hand.intensity * (1 + 0.3 * Math.sin(t * 2.2));
+      const strength = shown * (glowAt?.palm ?? 1);
+      this.handLight.intensity = strength * hand.intensity * (outdoors ? 1.9 : 1);
+      const motes = this.cls.aura.motes;
+      if (outdoors && strength > 0 && motes) {
+        const rng = this.palmRandom;
+        this.palmDust += Math.min(dt, 0.1) * 7 * strength;
+        for (; this.palmDust >= 1; this.palmDust--) {
+          particles.glow.spawn({
+            x: palm.x + (rng() - 0.5) * 0.14, y: palm.y, z: palm.z + (rng() - 0.5) * 0.14,
+            vx: (rng() - 0.5) * 0.28, vy: 0.24 + rng() * 0.29, vz: (rng() - 0.5) * 0.28,
+            life: 0.42 + 0.42 * rng(), size: 0.055 + 0.04 * rng(), sizeEnd: 0,
+            color: col(motes[0], 2.2 * strength), colorEnd: col(motes[1], 0.4),
+          });
+        }
+      } else this.palmDust = 0;
     }
   }
 
