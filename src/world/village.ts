@@ -55,6 +55,8 @@ import { leafClusterTexture } from './foliage';
 import { cullInCells, eachInstance, gridCell } from './culling';
 import { buildFountain, type FountainLight } from './fountain';
 import { squareBenches } from './squareBenches';
+import { campSeats } from './campSeats';
+import { porticoShaft, terraceStep } from './portico';
 import { verge } from './verge';
 import { cottageTrim } from './cottageTrim';
 import { fireSeat, lengthSeat, type Seat } from './seats';
@@ -843,7 +845,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   }
   stillBuilt(scene, () => { for (const c of COTTAGES) buildCottage(scene, wall, M, c, rng); });
   yield;
-  stillBuilt(scene, () => buildTrees(scene, wall, obstacles, trees));
+  const leaves = stillBuilt(scene, () => buildTrees(scene, wall, obstacles, trees));
+  const eveningLeaves = new Color(0x9192ab), dayLeaves = new Color(0xfff9eb);
   yield;
   buildYard(scene, wall, M);
   yield;
@@ -860,7 +863,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   campfire.light.userData.still = { side: 'apart', full: BONFIRE_LIGHT * CAMPFIRE_LIGHT.by };
   obstacles.push({ x: CAMPFIRE[0], z: CAMPFIRE[1], r: 1.0, h: 0.5 });
   const seats = [fireSeat(obstacles[obstacles.length - 1], [{ root: campfireGroup }])];
-  seats.push(...stillBuilt(scene, () => buildBenches(scene, M, obstacles)));
+  seats.push(...stillBuilt(scene, () => buildBenches(scene, obstacles)));
   // These meshes stay separate from the static merge for pointing, outlining and finding the seat top.
   seats.push(...squareBenches(scene, M.rackPlanks, obstacles));
   yield;
@@ -955,15 +958,17 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
     daylight(hour, look) {
       Object.assign(look, lookAt(hour));
       sky.set(hour);
-      // (the windows lit as the light goes; the lanterns' glass burns the same at any hour)
+      // On the western side the near crowns still catch direct sun as the square falls into shadow.
+      leaves.color.copy(eveningLeaves).lerp(dayLeaves, dayness(hour));
       M.window.emissiveIntensity = WINDOW_GLOW * (1 - dayness(hour));
       // (a fire adds little to what the sun lights: at its night's strength, the sun on him too, a hand beside it burned
       // white, from play, "fire blinding skin issue again")
       campfire.intensity = BONFIRE_LIGHT * CAMPFIRE_LIGHT.by
         * (CAMPFIRE_BY_DAY + (1 - CAMPFIRE_BY_DAY) * (1 - dayness(hour)));
       for (const [from, twin] of glowTwins) twin.emissiveIntensity = from.emissiveIntensity;
-      M.lantern.color.copy(LANTERN_PANE.day).lerp(LANTERN_PANE.night, 1 - dayness(hour));
-      night = 1 - dayness(hour);
+      // Light the street before sunset. The glass and the shadowed pools use the same fade.
+      night = 1 - Maths.smoothstep(sunHeight(hour), 0.01, 0.46);
+      M.lantern.color.copy(LANTERN_PANE.day).lerp(LANTERN_PANE.night, night);
       fountainLight(dayness(hour));
       hoardLight(M, dayness(hour));
     },
@@ -1455,7 +1460,8 @@ function buildTerrace(scene: Node, wall: Wall, levels: Levels, M: Mats): void {
   const steps = Math.round(high / STEP_RISE);
   for (let k = 1; k <= steps; k++) {
     const z0 = stairFoot - (k - 1) * STEP_RUN, d = z0 - front;
-    block(scene, stairHalf * 2, k * STEP_RISE, d, X, 0, front + d / 2, M.stairGranite);
+    solid(scene, terraceStep(stairHalf * 2, d, k), M.stairGranite)
+      .position.set(X, (k - 1) * STEP_RISE, front + d / 2);
   }
   levels.paint(X - stairHalf, front, X + stairHalf, stairFoot, (_x, z) => stepAt(stairFoot - z, high));
   // its cheeks: sloping walls either side, from the foot's knee to the parapet's top (convex: a body kept off them)
@@ -1533,11 +1539,14 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
   // their own: cut away with the roof over the hero inside, as from above they hid the room)
   const { doorHalf: dh, doorHigh: high } = HALL, wing = half - dh;
   const frontWall = new Node();
+  const facade = (M.ashlar as LitMaterial).clone();
+  facade.normalScale.set(2.1, 2.1);
+  facade.color.set(0xe5d7be);
   scene.add(frontWall);
   for (const s of [-1, 1]) {
     const cx = X + s * (dh + wing / 2);
     const wingX = X + s * (dh + (wing - thick) / 2);
-    wall.add(walling(frontWall, wing - thick, eaves, thick, wingX, y0, face - thick / 2, M.ashlar), true, 'wall', true);
+    wall.add(walling(frontWall, wing - thick, eaves, thick, wingX, y0, face - thick / 2, facade), true, 'wall', true);
     // (its plinth course whole: too low to hide him, and thinned it parted along its top in a dark line, a review)
     // (in the front wall's group, opened whole with it by the door: left whole, from in the hall it lay past the
     // wall's ghost as a pale bar across it, from play "this white line doesn't belong there")
@@ -1552,7 +1561,7 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
   }
   // (the lintel, the frame and the leaves are in the wall: stood in a leaf, he and the camera went through it)
   const inWall = frontWall.children.length;
-  walling(frontWall, dh * 2, eaves - high, thick, X, y0 + high, face - thick / 2, M.ashlar);
+  walling(frontWall, dh * 2, eaves - high, thick, X, y0 + high, face - thick / 2, facade);
   const leaves = hallDoor(frontWall, M, X, y0, face);
   for (const part of frontWall.children.slice(inWall)) wall.add(part, false, 'wall', true);
   const ceiling = y0 + eaves - ROOF.ceiling - 0.32;
@@ -1589,13 +1598,13 @@ function buildHall(scene: Node, wall: Wall, levels: Levels, M: Mats, obstacles: 
     1, true, PORCH_TORCH.out));
   // the portico: a pair of columns either side, one entablature across the whole front
   const portico = new Node();
+  const shaft = porticoShaft(COLONNADE.high);
   scene.add(portico);
   for (const s of [-1, 1]) {
     for (const x of COLONNADE.x) {
       const cx = X + s * x, cz = COLONNADE.z;
       wall.add(block(portico, 1.0, 0.4, 1.0, cx, y0, cz, M.granite), true, 'wall', true);
-      const shaft = shapes.cylinder(COLONNADE.radius * 0.88, COLONNADE.radius, COLONNADE.high, 18);
-      solid(portico, shaft, M.column).position.set(cx, y0 + 0.4 + COLONNADE.high / 2, cz);
+      solid(portico, shaft, M.column).position.set(cx, y0 + 0.4, cz);
       // (thinned with it: left whole, it stood solid over him from the square, the shaft under it a ghost, from play "why
       // this not becoming transparent ?")
       block(portico, 0.95, 0.32, 0.95, cx, y0 + 0.4 + COLONNADE.high, cz, capital);
@@ -2857,9 +2866,11 @@ function buildYard(parent: Node, wall: Wall, M: Mats): void {
       const t = k / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t, place = `${px.toFixed(2)},${pz.toFixed(2)}`;
       if (posted.has(place)) continue;
       posted.add(place);
-      block(scene, 0.16, 1.25, 0.16, px, 0, pz, M.freeTimber, 0.4);
+      block(scene, 0.16, 1.25, 0.16, px, 0, pz, M.rackTimber, 0.9);
+      block(scene, 0.177, 0.052, 0.177, px, 1.12, pz, M.freeBrass);
+      block(scene, 0.19, 0.045, 0.19, px, 1.235, pz, M.rackPlanks);
     }
-    for (const y of [0.45, 0.95]) block(scene, len, 0.1, 0.08, mx, y, mz, M.freePlanks, 0.4, turn);
+    for (const y of [0.45, 0.95]) block(scene, len, 0.1, 0.08, mx, y, mz, M.rackPlanks, 0.85, turn);
     // (one slab the rails' height for bodies to be kept off: the rails as drawn have a man's gap under them)
     const keep = block(scene, len, 1.1, 0.12, mx, 0, mz, M.freePlanks, 0.4, turn);
     keep.visible = false;
@@ -2950,27 +2961,28 @@ const CAMPFIRE_BARE = 3.3;
 /** the campfire's seat logs (data/village.ts) */
 const BENCH = CAMPFIRE_LOGS;
 
-/** Logs to sit on round the campfire, one draw (an instance each, as the outline of the one pointed at needs it
- *  apart), each a seat along its middle (`world/seats.ts`). */
-function buildBenches(scene: Node, M: Mats, obstacles: Obstacle[]): Seat[] {
+/** Logs to sit on round the campfire. The same instance in both draws (bark and cut ends)
+ *  belongs to one seat, so pointing at either outlines the whole log. */
+function buildBenches(scene: Node, obstacles: Obstacle[]): Seat[] {
   const [cx, cz] = CAMPFIRE;
-  const geometry = shapes.cylinder(BENCH.r[0], BENCH.r[1], BENCH.long, 10).rotateZ(Math.PI / 2);
-  const logs = new InstancedMesh(geometry, M.logs, BENCH.at.length);
-  logs.name = 'campfire benches';
-  logs.castShadow = logs.receiveShadow = true;
+  const parts = campSeats();
   const seats: Seat[] = [];
   BENCH.at.forEach((a, i) => {
     const x = cx + Math.cos(a) * BENCH.out, z = cz + Math.sin(a) * BENCH.out, yaw = -a + Math.PI / 2;
-    setInstance(logs, i, x, BENCH.y, z, 0, yaw, 0, 1);
+    for (const part of parts) setInstance(part, i, x, BENCH.y, z, 0, yaw, 0, 1);
     const n0 = obstacles.length;
     for (const k of [-0.5, 0, 0.5]) {
       const along = a + Math.PI / 2;
       obstacles.push({ x: x + Math.cos(along) * k, z: z + Math.sin(along) * k, r: BENCH.r[1] + 0.04, h: BENCH.y + BENCH.r[1] });
     }
-    seats.push(lengthSeat(x, z, yaw, BENCH.long / 2 - 0.25, BENCH.sit, obstacles.slice(n0), [logs], [{ root: logs, instance: i }]));
+    seats.push(lengthSeat(x, z, yaw, BENCH.long / 2 - 0.25, BENCH.sit, obstacles.slice(n0), parts,
+      parts.map((root) => ({ root, instance: i }))));
   });
-  logs.computeBoundingSphere();
-  scene.add(logs);
+  for (const part of parts) {
+    part.castShadow = part.receiveShadow = true;
+    part.computeBoundingSphere();
+    scene.add(part);
+  }
   return seats;
 }
 
@@ -3222,7 +3234,7 @@ function treeSpots(rng: () => number): TreeSpot[] {
 
 /** The trees, a pair of instanced meshes a kind (bark, leaves), each culled tree by tree; each in the village is an
  *  obstacle round its trunk's foot, and every trunk is met by what flies. */
-function buildTrees(scene: Node, wall: Wall, obstacles: Obstacle[], spots: readonly TreeSpot[]): void {
+function buildTrees(scene: Node, wall: Wall, obstacles: Obstacle[], spots: readonly TreeSpot[]): LitMaterial {
   const kinds: TreeKind[] = VILLAGE_KINDS.map((k) => growTree(TREE_KINDS[k]));
   const leafMat = asLeaves(seeThrough(new LitMaterial({
     map: leafClusterTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.8, vertexColors: true,
@@ -3268,4 +3280,5 @@ function buildTrees(scene: Node, wall: Wall, obstacles: Obstacle[], spots: reado
     }
     simpleTree(kind, drawnBark, ...drawnCrowns);
   });
+  return leafMat;
 }

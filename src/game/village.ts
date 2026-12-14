@@ -12,7 +12,7 @@ import {
 } from '../core/seeThrough';
 import { G } from '../state';
 import { RUN } from '../data/balance';
-import { VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
+import { CAMPFIRE, VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
@@ -758,7 +758,11 @@ function hallInside(dt: number): void {
   const doorWanted = fromAbove && outsideInFront && seesIn && !doorMiddleOffHeld ? WALL_GHOST : 0;
   doorFade = Maths.damp(doorFade, doorWanted, CUT_AWAY_FADE, dt);
   fadeHallDoor(doorFade < CUT_AWAY_NONE ? 0 : doorFade);
-  lightHim(lobby && view === 'top' && inside ? 1 : 0, dt);
+  // Side light along the shoulder facing the square. Leave the fire to light him
+  // at the logs and keep the pool free for skills in the training yard.
+  const outside = lobby && !inside && !inYard(p.pos.x, p.pos.z);
+  const fireFade = Maths.smoothstep(Math.hypot(p.pos.x - CAMPFIRE[0], p.pos.z - CAMPFIRE[1]), 3, 6);
+  lightHim(inside && view === 'top' ? 1 : outside ? 0.36 * village.night * fireFade : 0, dt, outside);
   fadeWhole('hallRoof', roofFade < CUT_AWAY_NONE ? 0 : roofFade > 1 - CUT_AWAY_NONE ? 1 : roofFade);
   // (what stands free before him further: through a hole his own size in a column he showed alone, from play "need to
   // show around him more, to give scene context, not just hero by itself")
@@ -982,8 +986,8 @@ export function holdHeroLightOff(held: boolean): void {
   heroLightOffHeld = held;
 }
 
-/** His light in the hall eased to `wanted` (a share), taken from the pool while it burns. */
-function lightHim(wanted: number, dt: number): void {
+/** The same pooled light gives him a soft key in the hall and a grazing light outside at dusk. */
+function lightHim(wanted: number, dt: number, outside: boolean): void {
   heroLightNow = Maths.damp(heroLightNow, heroLightOffHeld ? 0 : wanted, HERO_LIGHT.eases, dt);
   const burning = heroLightNow > CUT_AWAY_NONE;
   if (burning && !heroLight) {
@@ -997,7 +1001,8 @@ function lightHim(wanted: number, dt: number): void {
   if (!heroLight) return;
   // (a little toward the camera: right over him it lit his crown and burned the column beside him white, and left what
   // the camera sees of him dark, 0.089 of white at the hall's east front corner)
-  const toCamera = Math.atan2(G.camera.position.z - G.player.pos.z, G.camera.position.x - G.player.pos.x);
+  const toCamera = Math.atan2(G.camera.position.z - G.player.pos.z, G.camera.position.x - G.player.pos.x)
+    + (outside ? 1.3 : 0);
   _heroLightAt.set(
     G.player.pos.x + Math.cos(toCamera) * HERO_LIGHT.toward,
     G.player.obj.position.y + HERO_LIGHT.over,
