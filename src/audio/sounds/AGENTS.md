@@ -10,9 +10,6 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   ElevenLabs by Kenneth. Keep their leading silence. Bill's five v4 takes start at 0.42, 1.74, 5.15, 10.61
   and 14.90 s. The second ends in a chuckle. `game/hollisVoice.ts` follows the takes' word timings and pauses.
   The instrumental (Music v2.5) puts the plucked phrase under the joke and bowed strings over the vault opening.
-  The lift gives way to the earlier string take's closing cadence under “stand back”. Its A major chord resolves
-  to D minor on the wide shot (18.85 s). Keep the release through the reward caption and let it die before 22.4 s,
-  when the game stops the stems and brings the library music back.
   `core/hollisScore.ts` plays both from the same scene time through Effects and Music respectively.
   Check the mix with `lab sound hollis` and the handoff with `lab trialscenes --key`.
 - `hollow-star.mp3` is Kenneth's four-second Hollow Star cast. Start it as the hole opens and let its tail run

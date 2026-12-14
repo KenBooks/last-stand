@@ -60,11 +60,8 @@ export const SHOTS: readonly KeyShot[] = [
 /** Reduced motion keeps each story beat with a stationary camera. */
 export const STILL_SHOTS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
-/** Hollis's lines (and the narrator's last), each from when to when (s) */
-export const CAPTIONS: readonly Caption[] = [
-  ...HOLLIS_LINES.map(({ at, until, text }) => ({ at, until, text: `“${text}”` })),
-  { at: 19.4, until: 22.1, text: 'The Sunken Key is yours.' },
-];
+/** Only spoken lines. Leave the final handoff and wide shot clear. */
+export const CAPTIONS: readonly Caption[] = HOLLIS_LINES.map(({ at, until, text }) => ({ at, until, text: `“${text}”` }));
 
 /** The hero's poses (from when, which, eased in over how long) and the key's times: it shows, rises, drifts to his
  *  palm, rests there, is put away (s) */
@@ -305,7 +302,7 @@ function poseScene(p: Playing, t: number, dt: number): void {
   p.face.pose(open, round);
   moments(p, t, keyWhere);
   const line = showLine(p, t);
-  if (line !== p.said) { p.said = line; if (line && t < HOLLIS_LINES.at(-1)!.until) scholarTalk.lines++; }
+  if (line !== p.said) { p.said = line; if (line) scholarTalk.lines++; }
 }
 
 /** The caption for `t` shown. */

@@ -17,7 +17,7 @@ export const HOLLIS_LINES: Line[] = [
     words: [[0, 'eae'], [0.44, 'ua'], [0.7, 'eae'], [1.1, 'Oome'], [1.42, 'e'], [1.67, 'fAirmAe'], [2.41, 'm']] },
   { at: 10.85, until: 13.43, text: 'This is the Sunken Key.',
     words: [[0, 'ei'], [0.51, 'm'], [0.68, 'm'], [0.71, 'ie'], [0.91, 'e'], [1.09, 'eaere'], [1.74, 'eii'], [2.22, 'm']] },
-  { at: 15.06, until: 18.05, text: 'When you turn it… stand back.',
+  { at: 15.06, until: 17.63, text: 'When you turn it… stand back.',
     words: [[0, 'uea'], [0.24, 'iu'], [0.51, 'ero'], [0.72, 'im'], [1.04, 'm'], [1.61, 'm'], [1.67, 'eaAe'], [2.19, 'mAae'], [2.57, 'm']] },
 ];
 
