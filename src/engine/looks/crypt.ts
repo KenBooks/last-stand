@@ -48,7 +48,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let soil_dx = dpdx(soil_at);
   let soil_dy = dpdy(soil_at);
   // (the cobbles stood up out of their grout: their maps read where the view's ray meets them; rel.z carries orm.r)
-  let rel = relief_at(s, in, m.c[3]);
+  let rel = weathered_floor(s, in, m.c[3], 0.065);
   if (m.c[2].w < 0.5) {
     (*s).shade = dimmed_outside(xz);
     return true;
@@ -73,11 +73,12 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
     earth = max(earth, 1.0 - smoothstep(-m.c[1].z, m.c[1].w, edge));
     inward = min(inward, away / max(reach, 1e-3));
   }
-  var shade = (*s).base.rgb * (damp.g * 0.36 + 0.82);
-  shade = mix(shade, shade * vec3f(0.5, 0.55, 0.68), damp.r);
-  // moss creeping in from the wall
-  let moss = smoothstep(22.0, 28.0, length(xz)) * damp.b;
-  shade = mix(shade, vec3f(0.05, 0.075, 0.035), moss * 0.7);
+  let crown = smoothstep(0.21, 0.74, select(0.5, rel.z, rel.z >= 0.0));
+  var shade = (*s).base.rgb * (1.55 + damp.g * 1.25) * mix(0.68, 1.15, crown);
+  shade *= mix(vec3f(1.12, 1.03, 0.9), vec3f(0.53, 0.63, 0.76), damp.r);
+  // Water collects between stones and lichens creep from the wall into the joints.
+  let moss = damp.b * (0.35 * (1.0 - crown) + 0.56 * smoothstep(19.0, 28.0, length(xz)));
+  shade = mix(shade, vec3f(0.046, 0.066, 0.027) * (0.7 + crown * 0.6), moss);
   let wet = damp.r * (1.0 - earth);
   // Over 95% of the crypt floor has earth == 0: skip all 3 soil texture fetches and normal blending there.
   if (earth > 0.001) {

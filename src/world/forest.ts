@@ -25,6 +25,8 @@ import { PropSet, instanceLook, meshLook, groupLook } from './destructible';
 import { buildFire, emberMat, type FireLog, type FireSpec } from './fire';
 import { reliefContext } from '../core/parallax';
 import { rustLook } from '../engine/custom';
+import { inlaidStone } from '../engine/looks/inlaidStone';
+import { standingSigil } from './standingSigil';
 import { grassWindLook, mossLook } from '../engine/looks/forest';
 import { valueNoise3 } from '../core/patterns';
 import { tubesRelief } from './ground';
@@ -118,7 +120,9 @@ export const buildForest: BiomeBuilder = (scene) => {
 
   // --- Materials ------------------------------------------------------------
   const groundMat = mossyGround(new LitMaterial({ ...pbrMaterialMaps(forestFloor(), FLOOR_REPEAT, 1.2), color: 0xffffff }));
-  const daisMat = new LitMaterial({ ...pbrMaterialMaps(flagstone(47, 5), 1, 1.2), color: 0x94a488 });
+  const daisMat = new LitMaterial({ ...pbrMaterialMaps(flagstone(47, 5), 1, 1.2), color: 0xd6cdb1 });
+  const paving = 0.36;
+  rustLook(daisMat, inlaidStone(paving));
   // weathered rock, a tile a metre on the rocks' box-mapped faces; its own moss and lichen, so the mossy stone is only
   // greener than the bare (its colours brighter than they were on grunge, whose mean was 0.78 to the rock's 0.58)
   const stoneMaps = pbrMaterialMaps(rock(17), 1, 1.6);
@@ -140,7 +144,7 @@ export const buildForest: BiomeBuilder = (scene) => {
   const archCanopy = asLeaves(seeThrough(new LitMaterial({ map: clusterTex, alphaTest: 0.5, side: DoubleSide, roughness: 0.8, color: 0x5e8048 }), 'foliage'));
   const archCore = seeThrough(new LitMaterial({ color: 0x2c3c22, roughness: 0.95 }), 'foliage');
   // (low, beside the hero: a hole as narrow as a prop's, or the ferns round him went wherever he stood)
-  const fernMat = asLeaves(seeThrough(new LitMaterial({ map: fernTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.8 }), 'prop'));
+  const fernMat = asLeaves(seeThrough(new LitMaterial({ map: fernTexture(), color: 0xe6d5b9, alphaTest: 0.5, side: DoubleSide, roughness: 0.8 }), 'prop'));
   const oneLeaf = leafTexture();
   const litterMat = asLeaves(new LitMaterial({ map: oneLeaf, alphaTest: 0.5, roughness: 0.9 }));
   const ivyMat = asLeaves(new LitMaterial({ map: oneLeaf, alphaTest: 0.5, side: DoubleSide, roughness: 0.8, color: 0x3e6a2a }));
@@ -157,6 +161,7 @@ export const buildForest: BiomeBuilder = (scene) => {
   const capMat = new LitMaterial({ color: 0x0c2a24, emissive: 0x2affc8, emissiveIntensity: 0.75, roughness: 0.5 });
   const stemMat = new LitMaterial({ color: 0xb8b09a, roughness: 0.8 });
   const glyphMat = new LitMaterial({ color: 0x000000, emissive: 0x6aff7a, emissiveIntensity: 1.4 });
+  const inscribe = standingSigil('forest', glyphMat);
   // the props dissolve between the camera and the player in the close views (the camera never pulls in)
   for (const m of [stone, mossStone, ivyMat, mossMat, logMoss, hangMat, heartwood, capMat, stemMat, glyphMat]) seeThrough(m, 'prop');
 
@@ -171,8 +176,8 @@ export const buildForest: BiomeBuilder = (scene) => {
   scene.add(ground);
 
   // --- Central dais: old mossy flagstones with a green rune circle ------------
-  const lowerM = new Mesh(boxWithUV(2 * (h + 0.7), 0.18, 2 * (h + 0.7), 2.4), daisMat); lowerM.position.y = 0.09;
-  const upperM = new Mesh(boxWithUV(2 * h, 0.35, 2 * h, 2), daisMat); upperM.position.y = 0.175;
+  const lowerM = new Mesh(boxWithUV(2 * (h + 0.7), 0.18, 2 * (h + 0.7), paving), daisMat); lowerM.position.y = 0.09;
+  const upperM = new Mesh(boxWithUV(2 * h, 0.35, 2 * h, paving), daisMat); upperM.position.y = 0.175;
   for (const m of [lowerM, upperM]) { m.receiveShadow = m.castShadow = true; scene.add(m); }
   const runeMat = new UnlitMaterial({ map: runeCircle(11), color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false });
   const rune = new Mesh(shapes.plane(8, 8).rotateX(-Math.PI / 2), runeMat);
@@ -205,11 +210,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     mh.updateMatrix();
     mh.castShadow = mh.receiveShadow = true;
     g.add(mh);
-    const strip = new Mesh(shapes.box(0.1, 1.5, 0.02), glyphMat);
-    strip.position.set(x + sx * 0.4, ARENA.daisHeight + 1.9, z + sz * 0.4);
-    strip.rotation.set(0, Math.atan2(sx, sz), 0);
-    strip.rotateX(-0.08);
-    g.add(strip);
+    inscribe(g, x, z, mh.rotation.y);
     // moss on its shoulders and ivy climbing the side away from the glyphs
     // (a coat on its faces round its shoulders: a dome round where its middle would be unleaned, wider than its faces,
     // stood off them in a ring under the pyramidion, #287)
@@ -618,7 +619,7 @@ export const buildForest: BiomeBuilder = (scene) => {
       // daylight: its ordinary scenes are about 2.3 times as bright as the night crypt's
       adapt: 2.3,
       background: FOG,
-      fog: { color: FOG, near: 42, far: 95 },
+      fog: { color: FOG, near: 26, far: 92 },
       hemi: { sky: 0xcfe4ff, ground: 0x4a5a2c, intensity: 1.4 },
       // the sun: the shared key light
       moon: { color: 0xfff0d6, intensity: 4.0, pos: [SUN.x, SUN.y, SUN.z] },
