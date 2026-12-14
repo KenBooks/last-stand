@@ -1,61 +1,65 @@
-// A battleground's first-visit scene (`#biome-intro`, `game/biomeIntro.ts`) drawn by the engine (ui/kit's sheet;
-// #973), from `_biomeIntro.scss`'s rules: its small title low in the middle and its Skip prompt in the corner, with
-// the bar under it that fills as E is held. `biomeIntro.ts` still writes each one's opacity and the bar's share as the
-// page's inline style (`opacity`, `width`), read here as each changes: the title fades in and out once, the prompt
-// shows, and nothing flashes or moves but the bar.
+// A battleground title and a continuous hold indicator, drawn directly by the UI kit.
 import { Panel, everyLayer, layer } from './kit/panel';
-import { SheetTree, type Sheet } from './kit/sheet';
 import { OUTLINE } from './overlay/paint';
 
-/** its layer (`z-index: 60`): over the HUD, which the scene puts away anyway */
 const LAYER = 60;
-/** the words' pale parchment, and the bar's */
-const WORDS = 'rgba(235,228,212,.85)';
-const BAR = 'rgba(235,228,212,.9)';
+const GOLD = '#e3c693';
+const words = { face: 'body', size: 17, color: '#fff2db', shadows: OUTLINE } as const;
 
-/** The opacity its page element is given inline (none written: hidden, as its stylesheet starts it). */
-const opacityOf = (element: Element): number => parseFloat((element as HTMLElement).style.opacity) || 0;
+/** Give back only the layers the scene took away. Pause can return them temporarily. */
+export function introCard(name: string) {
+  const hidden = new Set<Panel>();
+  const root = new Panel(layer(LAYER), { position: 'absolute', inset: 0 }, {}, 'ui');
+  const title = new Panel(root, { position: 'absolute', inset: ['auto', 0, '16%', 0],
+    direction: 'column', alignItems: 'center', gap: 8 }, { opacity: 0 });
+  const label = new Panel(title).say(name, {
+    face: 'display', size: 27, spacing: 5, upper: true, color: '#fff0d2', shadows: OUTLINE,
+  });
+  const trim = new Panel(title, { direction: 'row', alignItems: 'center', gap: 9 });
+  const rule = () => new Panel(trim, { width: 54, height: 1 }, { fill: GOLD, opacity: 0.7 });
+  rule();
+  new Panel(trim, { width: 6, height: 6 }, { fill: GOLD, radius: 3 });
+  rule();
 
-/** The bar's share, as its inline width (`40%`), whole where it's written as no share. */
-const shareOf = (element: Element): `${number}%` => {
-  const width = parseFloat((element as HTMLElement).style.width) || 0;
-  return `${Math.min(100, Math.max(0, width))}%`;
-};
+  const prompt = new Panel(root, { position: 'absolute', inset: ['auto', 30, 24, 'auto'],
+    direction: 'row', alignItems: 'center', gap: 6, padding: [6, 12, 8, 12] },
+    { fill: 'rgba(9,8,12,.62)', radius: 5, opacity: 0 });
+  new Panel(prompt).say('Hold', words);
+  const key = new Panel(prompt, { border: 1, padding: [0, 5] }, { border: GOLD, radius: 3 });
+  new Panel(key).say('E', { ...words, weight: 700, color: GOLD });
+  new Panel(prompt).say('to skip', words);
+  const track = new Panel(prompt, { position: 'absolute', inset: ['auto', 8, 2, 8], height: 2 },
+    { fill: 'rgba(233,211,173,.22)' });
+  const fill = new Panel(track, { width: 0, height: 2 }, { fill: GOLD });
 
-const SHEET: Sheet = [
-  { at: '#biome-intro', box: { display: 'none' } },
-  { at: '#biome-intro.on', box: { display: 'flex', position: 'absolute', inset: 0 } },
-  // (low in the middle, its letters spread: "keep the title subtle")
-  {
-    at: '.biome-intro-title',
-    box: { position: 'absolute', inset: ['auto', 0, '14%', 0] },
-    look: (element) => ({ opacity: opacityOf(element) }),
-    text: { face: 'body', weight: 300, size: 18, spacing: 9, upper: true, color: WORDS, shadows: OUTLINE,
-      align: 'center' },
-  },
-  {
-    at: '.biome-intro-skip',
-    flex: true,
-    box: { position: 'absolute', inset: ['auto', 24, 24, 'auto'], direction: 'row', alignItems: 'center', gap: 5,
-      padding: [0, 0, 5, 0] },
-    look: (element) => ({ opacity: opacityOf(element) }),
-    text: { face: 'body', size: 13, color: WORDS, shadows: OUTLINE },
-  },
-  { at: '.biome-intro-skip kbd', box: { padding: [0, 5], border: 1 }, look: { border: WORDS, radius: 3 },
-    text: { weight: 700 } },
-  { at: '.biome-intro-skip .fill', box: (element) => ({ position: 'absolute', inset: ['auto', 'auto', 0, 0],
-    width: shareOf(element), height: 2 }), look: { fill: BAR } },
-];
+  function show(on: boolean): void {
+    root.show(on);
+    if (on) {
+      for (const [z, panel] of everyLayer()) {
+        // Keep the phone's turn notice above the scene.
+        if (z !== LAYER && z < 200 && panel.seen) {
+          hidden.add(panel);
+          panel.show(false);
+        }
+      }
+    } else {
+      for (const panel of hidden) panel.show(true);
+      hidden.clear();
+    }
+  }
 
-/** Every layer of the kit but the scene's left out while it plays (`on`), as photo mode's are: the whole UI was put
- *  away (`showPanels`), and the scene's own title and prompt with it. */
-export function introLayerOnly(on: boolean): void {
-  for (const [z, shown] of everyLayer()) shown.show(!on || z === LAYER);
-}
-
-/** The scene's title and prompt drawn by the engine from now on, their page element out of sight. */
-export function drawBiomeIntro(page: HTMLElement): void {
-  page.classList.add('kit-mirror');
-  const room = new Panel(layer(LAYER), { position: 'absolute', inset: 0 }, {}, 'ui');
-  new SheetTree(page, SHEET, 'ui', room);
+  show(true);
+  return {
+    label, prompt, fill, show,
+    frame(opacity: number, hint: number, share: number, touch: boolean) {
+      title.look({ opacity });
+      prompt.look({ opacity: hint });
+      key.show(!touch);
+      fill.style({ width: `${Math.round(share * 100)}%` });
+    },
+    close() {
+      show(false);
+      root.remove();
+    },
+  };
 }

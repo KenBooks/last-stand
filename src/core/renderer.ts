@@ -903,7 +903,8 @@ export function stageCamera(shot: Shot | null, cut = false): void {
     // on its old glide)
     const arc = stage.shot.ease ? stage.shot.arc : undefined;
     const leave = stage.shot.leave ?? STAGE_LEAVE;
-    rig.leave = !stage.shot.ease ? 0 : arc ? Math.max(leave, Math.min(LEAVE_TURN_MOST, turn / LEAVE_TURN)) : leave;
+    // A moving target (the biome flyover) can request a timed return without easing each frame's shot.
+    rig.leave = !stage.shot.ease ? (stage.shot.leave ?? 0) : arc ? Math.max(leave, Math.min(LEAVE_TURN_MOST, turn / LEAVE_TURN)) : leave;
     rig.crane = !!arc;
     if (arc) bowOf(arc, backFrom(stage.pos, stage.look, _back), cam.position.distanceTo(rig.focus), rig.leaveArc);
     else rig.leaveArc.set(0, 0, 0);

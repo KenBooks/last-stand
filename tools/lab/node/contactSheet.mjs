@@ -3,6 +3,7 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /** the sheet of `files` in `columns` columns of `cell` px each, written to `target` */
 export async function contactSheet(target, columns, cell, files) {
@@ -25,7 +26,7 @@ export async function contactSheet(target, columns, cell, files) {
   writeFileSync(target, canvas.toBuffer('image/png'));
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [target, columns, cell, ...files] = process.argv.slice(2);
   await contactSheet(target, Number(columns), Number(cell), files);
 }

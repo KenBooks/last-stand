@@ -9,7 +9,6 @@ import { Vec3 } from '../engine/api/index.ts';
 import { readyNextBoss } from './bossReady';
 import { foeWarm } from './warmup';
 import { G } from '../state';
-import { INTRO_HOLD } from './introHold';
 import { RUN, COOP, partyScale } from '../data/balance';
 import { WAVES, LOOT } from '../data/waves';
 import { ENEMIES, HERO, SCALING } from '../data/enemies';
@@ -143,6 +142,7 @@ export interface RunSummary {
 
 /** UI callbacks the run controller drives. */
 export interface RunUI {
+  intro?(announce: () => void): boolean;
   banner(title: string, sub?: string): void;
   showDecision(): void;
   hideDecision(): void;
@@ -237,6 +237,12 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
     rememberReached();
   }
   G.arena.setCalm(0);
+  // Give the player the full wave announcement after a first visit, including a boss's warning.
+  const announce = () => announceStart(wave, training);
+  if (training || !ui.intro?.(announce)) announce();
+}
+
+function announceStart(wave: number, training: boolean): void {
   const biome = BIOMES[G.arena.biome];
   const trial = trialOf();
   const challenge = challengeOf();
@@ -495,8 +501,7 @@ export function updateRun(dt: number): void {
     // (held while a guest readies the run: its device may take long over the fight's programs, and the wave came
     // without it; never longer than `COOP.waitForGuests`)
     r.held = fightHost() && readying.guests.length > 0 && G.time - r.started < COOP.waitForGuests;
-    // (held too while a battleground's first-visit scene plays: game/biomeIntro.ts)
-    if (!r.held && !INTRO_HOLD.on) r.timer -= dt;
+    if (!r.held) r.timer -= dt;
     if (r.timer <= 0) startWave();
   } else if (r.phase === 'fighting') {
     r.waveTime += dt;
