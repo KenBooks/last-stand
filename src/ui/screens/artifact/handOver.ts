@@ -29,6 +29,7 @@ let scene: {
   time: () => number; freeze: () => void; restore: () => void; score: ReturnType<typeof ledgerScore>;
   speech: ReturnType<Scholar['beginSpeech']>;
   card: boolean; skip: boolean; idle: boolean; shown: boolean; light: LightSlot | null;
+  claim: () => boolean;
   reduced: boolean; line: number; count: number; crest: Element | null;
 } | null = null;
 
@@ -78,10 +79,15 @@ function picture(t: number, still: boolean): void {
 }
 
 export function startHandOver(): void {
-  if (scene || !challengeRewardReady()) return;
+  if (challengeRewardReady()) playHandOver(challengesCleared().length, claimChallengeReward);
+}
+
+/** Only a successful claim opens the artifact card. A replay has no reward to claim. */
+export function playHandOver(count: number, claim: () => boolean): void {
+  if (scene) return;
   const scholar = G.arena.room === 'library' && G.arena.rooms?.library?.folk?.();
   if (!scholar || !hollisVault || !G.player) {
-    if (claimChallengeReward()) openArtifact('medallion');
+    if (claim()) openArtifact('medallion');
     return;
   }
   const speech = scholar.beginSpeech();
@@ -94,7 +100,7 @@ export function startHandOver(): void {
     light: flashFree({ color: 0xffe3b8, intensity: 0.35, distance: 1.65, hold: Infinity,
       pos: hollisVault.point(-0.32, 1.51, 0.86) }),
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-    line: -1, count: challengesCleared().length, crest,
+    line: -1, count, claim, crest,
   };
   crest?.classList.add('hidden');
   G.player.show(false);
@@ -131,7 +137,7 @@ function frame(): void {
     return;
   }
   if (G.arena.room !== 'library' || G.mode !== 'menu') {
-    if (!scene.card) claimChallengeReward();
+    if (!scene.card) scene.claim();
     end();
     return;
   }
@@ -145,9 +151,10 @@ function frame(): void {
     finishFilm();
     scene.freeze();
     scene.card = true;
-    refreshMedallion(true, scene.count);
-    if (claimChallengeReward()) openArtifact('medallion');
-    else end();
+    if (scene.claim()) {
+      refreshMedallion(true, scene.count);
+      openArtifact('medallion');
+    } else end();
     return;
   }
   let line = 0;

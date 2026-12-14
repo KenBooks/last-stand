@@ -12,7 +12,7 @@ export async function training(lab: Lab, command: {
   if (command.glass) return (await import('../turnHourglass')).turnHourglass(lab, command.canary, command.film);
   if (command.gift !== undefined) {
     const { medallionGift } = await import('../medallionGift');
-    return medallionGift(lab, command.gift, command.canary, command.film, command.skip);
+    return medallionGift(lab, command.gift, command.canary, command.film, command.skip, command.preview);
   }
   if (command.table) return (await import('../tableApproach')).tableApproach(lab, command.canary);
   if (command.preview) return (await import('../customBattle')).checkTableSpawn(lab, command.canary);

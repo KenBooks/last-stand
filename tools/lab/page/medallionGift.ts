@@ -107,15 +107,17 @@ async function soundtrack(count: number) {
 
 /** Walk through the real claim, from the hidden vault to the final energy bonus. */
 export async function medallionGift(lab: Lab, count: number, canary: boolean,
-  film = false, skip = false): Promise<Report & { score?: string; dialogue?: string; vaultFx?: string; frames?: string[] }> {
+  film = false, skip = false, preview = false): Promise<Report & { score?: string; dialogue?: string; vaultFx?: string; frames?: string[] }> {
   if (!Number.isInteger(count) || count < 1 || count > CHALLENGE_IDS.length) {
     throw new Error('Choose a valid number of clears');
   }
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
-  for (const id of CHALLENGE_IDS.slice(0, count)) recordTrial(id, 'crypt', 100, true, TRIAL.gauntlet.waves, 20);
+  if (!preview) {
+    for (const id of CHALLENGE_IDS.slice(0, count)) recordTrial(id, 'crypt', 100, true, TRIAL.gauntlet.waves, 20);
+  }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   await lab.reduceMotion(skip);
-  enterRoom('library');
+  if (!preview) enterRoom('library');
   // A cold boot still has the room to build and Hollis to seat. Give their work browser frames.
   const deadline = window.__labClock.realNow() + 30000;
   while (G.arena.room !== 'library') {
@@ -125,9 +127,11 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   }
   const room = G.arena.rooms.library, rounds = room.rounds?.();
   if (rounds) rounds.hold = true;
-  const him = villageObject('scholar')!;
-  await stand(lab, him.stand, Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
-  await useByE(lab, him, problems);
+  if (!preview) {
+    const him = villageObject('scholar')!;
+    await stand(lab, him.stand, Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
+    await useByE(lab, him, problems);
+  }
   await lab.until(talkAnswerable, 600, 'Hollis never offered his gift');
   const replies = document.querySelectorAll<HTMLButtonElement>('#talk .tk-reply');
   const take = [...replies].find(button => button.textContent?.includes('Take the medallion'));
@@ -320,14 +324,20 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     }
   }
   if (film && !skip) await advance(FILM_SECONDS * 1000);
-  await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
+  if (preview) await lab.until(() => !handOverOn(), skip ? 12 : 240, 'replay did not finish');
+  else await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
   await lab.step(35);
   if (face.geometry !== original || actor.getObjectByName('scholar mouth') ||
       beard.array.some((v, i) => v !== rest[i]) || brows.array.some((v, i) => v !== hair[i]))
     problems.push('Hollis kept his speaking pose after the film');
-  await snap('card');
-  if (challengeEnergyBonus() !== count / 100) problems.push('wrong energy bonus');
-  closeArtifact();
+  if (preview) {
+    if (artifactOpen() || challengeEnergyBonus() || G.profile.questChallenges?.done ||
+        Object.keys(G.profile.records.trials ?? {}).length) problems.push('replay gave a reward or wrote a clear');
+  } else {
+    await snap('card');
+    if (challengeEnergyBonus() !== count / 100) problems.push('wrong energy bonus');
+    closeArtifact();
+  }
   await lab.step(4);
   if (vault.visible || gift.visible || !overlay.classList.contains('hidden')) problems.push('scene left behind');
   if (handOverOn() || G.player.obj.visible !== wasShown || G.player.idle !== wasIdle) problems.push('hero not restored');

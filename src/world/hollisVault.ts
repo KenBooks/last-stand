@@ -32,7 +32,7 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
     const left = s.root.getObjectByName('scholar handL')!, right = s.root.getObjectByName('scholar handR')!;
     // The raised pads either side of the palm's hollow bear the weight.
     // The knuckles are about 100 mm from the wrist on this rig.
-    const palm = (hand: Node) => hand.localToWorld(new Vec3(0, -0.058, -0.023));
+    const palm = (hand: Node) => hand.localToWorld(new Vec3(0, -0.058, -0.0236));
     root.visible = gift.visible = true;
     Object.assign(s.act, { sit: 1, presenting: true, walk: 0, grip: 0.15, reachL: 1, reachR: 1,
       flatL: null, flatR: null, pinchL: null, pinchR: null });
