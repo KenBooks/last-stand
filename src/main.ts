@@ -89,6 +89,7 @@ import { revealingBattle, stepTableTransition, tableTransition } from './ui/warT
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { updateTrial } from './game/trialFight';
+import { keyScenePlaying } from './game/keyScene';
 import { stepPr1286Go } from './game/pr1286Go'; // PR 1286's test shortcut: to remove, unbind these lines only
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
 import { initCrestBlow, prepareCrest, updateCrestBlow } from './ui/crestBlow';
@@ -1694,7 +1695,7 @@ function musicWanted(): MusicWanted {
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
     // Keep the hour's track ready where it left off while the hero shops, even with the trade panel closed.
     if (roomHere() === 'merchant') return { track: SHOP.track, fade: FADES.lobby, ready: [track] };
-    return { track, fade: FADES.lobby, ready: [track, ...wakeReady()] };
+    return { track: keyScenePlaying() ? null : track, fade: FADES.lobby, ready: [track, ...wakeReady()] };
   }
   const ready = [music.lobby, music.battle];
   if (G.run?.phase === 'fighting') return { track: music.battle, fade: FADES.battle, ready };

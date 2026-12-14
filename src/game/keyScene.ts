@@ -4,13 +4,16 @@
 // lettering, `sceneCaptions.ts`), the key rises glowing off his table in a ring of motes, turns, drifts to the hero's
 // open palm, lies there, and is put away at his belt. About 17 s, E held skips it (`sceneSkip.ts`, the one Hold to
 // skip label of every cutscene), the camera moves by the Trials' one follower (`sceneCamera.ts`: direct cuts,
-// smooth movement within each shot), its sounds air and weight (`core/sounds/trialScenes.ts`), the village's music
-// playing on under it, nothing flashing. With less motion its shots are still.
+// smooth movement within each shot), its sounds air and weight (`core/sounds/trialScenes.ts`), Hollis's voice
+// and the key's own score, nothing flashing. With less motion its shots are still.
 // Once for the player, not each hero (round 25's `discovered.ts`, `'key'`): a second hero is handed the key with no
 // scene, by the talk as before. The quest is taken up as it begins, so a scene cut short or a page closed leaves it
 // taken. `lab keyscene` reads it frame by frame.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
+import { speakingFace } from '../entities/models/scholarSpeech';
+import { HOLLIS_LINES, HollisVoice } from './hollisVoice';
+import { hollisScore } from '../core/hollisScore';
 import { HOUSE_OBJECTS, sceneBounds } from '../data/houses';
 import { CHAMBER } from '../data/trials';
 import { heldLook } from './shotsHeld';
@@ -38,11 +41,11 @@ type Local = readonly [along: number, side: number, up: number];
  *  key (its look drawn most of the way to the key). */
 interface KeyShot { at: number; from: Local; to: Local; look: Local; lookTo?: Local; fov: number; track?: boolean; what: string }
 
-/** The five shots: wide on the two of them, over the hero's shoulder at Hollis, close on the key rising, close on the
+/** The five shots: wide on the two of them, close on Hollis, close on the key rising, close on the
  *  key coming to his palm, wide again as it's put away. Each a slow drift. */
 export const SHOTS: readonly KeyShot[] = [
   { at: 0, from: [1.75, 2.25, 1.95], to: [1.5, 2.0, 1.8], look: [0.7, 0, 1.2], fov: 46, what: 'wide: Hollis at his table, the hero before him' },
-  { at: 3.4, from: [2.35, 1.15, 1.78], to: [2.1, 1.05, 1.68], look: [0, 0, 1.3], fov: 40, what: 'over the hero\'s shoulder: Hollis speaks' },
+  { at: 3.4, from: [1.09, 0.35, 1.54], to: [0.92, 0.3, 1.49], look: [0, 0, 1.3], fov: 31, what: 'close: Hollis speaks' },
   { at: 6.6, from: [1.22, 1.08, 1.75], to: [0.9, 0.98, 1.82], look: [0.5, 0, 1.15], lookTo: [0.75, 0, 1.45], fov: 36, track: true,
     what: 'close: the key rises off the table in its ring of motes' },
   { at: 10.0, from: [0.45, 1.15, 1.87], to: [0.54, 1.04, 1.74], look: [1.2, 0, 1.3], fov: 34, track: true,
@@ -54,10 +57,7 @@ export const STILL_SHOTS = [0, 2, 4] as const;
 
 /** Hollis's lines (and the narrator's last), each from when to when (s) */
 export const CAPTIONS: readonly Caption[] = [
-  { at: 0.4, until: 3.2, text: '“Take it, then.”' },
-  { at: 3.6, until: 6.4, text: '“The Sunken Key. It has slept beneath the ruins longer than the village has stood.”' },
-  { at: 6.8, until: 9.8, text: '“Turn it in the door behind the hall, and see what wakes.”' },
-  { at: 10.2, until: 13.2, text: '“Go carefully. The stone below remembers everyone who comes.”' },
+  ...HOLLIS_LINES.map(({ at, until, text }) => ({ at, until, text: `“${text}”` })),
   { at: 13.7, until: 16.4, text: 'The Sunken Key is yours.' },
 ];
 
@@ -76,6 +76,7 @@ const ease = (t: number, a: number, b: number): number => {
 
 /** a scene under way */
 interface Playing {
+  voice: HollisVoice; score: ReturnType<typeof hollisScore>; face?: ReturnType<typeof speakingFace>;
   began: number; shot: number; still: boolean; cam: SceneCamera; key: KeyProp; look: Vec3;
   staged: { pos: Vec3; look: Vec3; fov: number }; said: string | null; lights: LightSlot[]; done: Set<string>;
   /** the frame: Hollis's place, the unit way to the hero, and across it */
@@ -175,7 +176,9 @@ export function playKeyScene(): boolean {
   hero.pos.x = stand[0];
   hero.pos.z = stand[1];
   hero.facing = Math.atan2(-along.x, -along.z);
+  const head = G.arena.rooms?.library?.folk?.()?.head;
   playing = {
+    voice: new HollisVoice(), score: hollisScore(), face: head && speakingFace(head),
     began: G.time, shot: -1, still: lessMotion(), cam: new SceneCamera(), key, look: new Vec3(),
     staged: { pos: new Vec3(), look: new Vec3(), fov: 46 }, said: null, lights: [], done: new Set(), origin, along, across, held: null,
   };
@@ -211,6 +214,12 @@ function stage(p: Playing, k: number, t: number, dt: number, key: Vec3 | null): 
   p.staged.pos.copy(_a).lerp(_b, u);
   at(p, s.look, _a); at(p, s.lookTo ?? s.look, _b);
   p.staged.look.copy(_a).lerp(_b, u);
+  // At his desk or among the shelves, frame the face from just above his eye line.
+  if (k === 1 && p.face) {
+    const centre = p.face.centre();
+    p.staged.pos.y += centre.y - 1.3;
+    p.staged.look.copy(centre);
+  }
   // (a shot that follows the key looks mostly at it)
   if (s.track && key) p.staged.look.lerp(key, 0.8);
   heldLook(p.staged.pos, p.staged.look);
@@ -280,9 +289,12 @@ export function updateKeyScene(dt: number): void {
     placeKey(p.key, keyWhere, yaw.v, Math.PI / 2, glow.v, G.camera?.position ?? _eye);
     if (!p.still) field(keyWhere, t, dt);
   }
+  if (p.held === null) p.score?.step(t);
+  const [open, round] = p.voice.pose(t, p.held !== null);
+  p.face?.pose(open, round);
   moments(p, t, keyWhere);
   const line = showLine(p, t);
-  if (line !== p.said) { p.said = line; if (line) scholarTalk.lines++; }
+  if (line !== p.said) { p.said = line; if (line && t < HOLLIS_LINES.at(-1)!.until) scholarTalk.lines++; }
 }
 
 /** The caption for `t` shown. */
@@ -330,6 +342,9 @@ const _fill = new Vec3(), _keyLight = new Vec3();
 /** The scene ended or skipped: the key put away, the hero let go, the views glide back, the panels return. */
 function finish(p: Playing): void {
   playing = null;
+  p.voice.stop();
+  p.score?.stop();
+  p.face?.stop();
   p.key.node.visible = false;
   G.scene.remove(p.key.node);
   for (const l of p.lights) release(l);

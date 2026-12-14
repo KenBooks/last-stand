@@ -31,7 +31,7 @@ import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { nextSkillEarned, skillEarnedOpen } from '../../../src/ui/screens/skillEarned/skillEarned';
 
 /** `lab trialscenes`' options */
-export interface TrialScenesOptions { canary: boolean; stall: boolean; film: boolean }
+export interface TrialScenesOptions { key?: boolean; canary: boolean; stall: boolean; film: boolean }
 
 /** the longest a frame may take at a cut or anywhere in a scene (ms), by the browser's own clock */
 const FRAME_MOST = 100;
@@ -41,7 +41,7 @@ const realNow = (): number => window.__labClock.realNow();
 
 const MOST = 1500, SETTLE = 30;
 /** the key scene's shots pictured (s) and the victory's */
-const KEY_PICTURES = [1.8, 5, 8.4, 11.4, 13.0, 15.5], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
+const KEY_PICTURES = [1.8, 3.7, 5.5, 6.2, 8.4, 11.4, 13.0, 15.5], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
 
 /** Hollis's card opened, and the reply that takes the Trials clicked, as a player clicks it. */
 function takeTheKey(): void {
@@ -114,6 +114,8 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   const { lines, problems } = seen;
   await inLibrary(lab);
   const baseHidden = hiddenNow().length;
+  const head = G.arena.rooms?.library?.folk?.()?.head;
+  const resting = head?.face.geometry;
   const lateBefore = PIPELINES.late;
   takeTheKey();
   await lab.step(2);
@@ -140,6 +142,9 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   if (!trialsOf().started || !trialsOf().key) problems.push('key: the quest was not taken up');
   if (!discovered('key')) problems.push('key: the scene was not marked seen');
   lines.push(`  captions ${play.said.size}/${KEY_CAPTIONS.length}, key drawn ${play.keyFrames} frames, quest taken: ${trialsOf().started}`);
+  if (!head || !resting || head.face.geometry !== resting) problems.push('key: no scholar or resting face not restored');
+  // Read the actual lip displacement at the first vowel, rounded "you", and the pause.
+  // A still face and a mouth left moving in silence must both fail.
   // (pictured at its shots, the clock held)
   for (const t of KEY_PICTURES) {
     await inLibrary(lab);
@@ -147,10 +152,23 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
     await lab.step(2);
     holdKeyScene(t);
     await lab.step(18);
+    if (head && resting && (t === 3.7 || t === 5.5 || t === 6.2)) {
+      const live = head.face.geometry.attributes.position, rest = resting.attributes.position;
+      let drop = 0, purse = 0;
+      for (let i = 0; i < rest.count; i++) {
+        drop = Math.max(drop, rest.getY(i) - live.getY(i));
+        purse = Math.max(purse, live.getZ(i) - rest.getZ(i));
+      }
+      lines.push(`  Hollis at ${t}s: drop ${(drop * 1000).toFixed(1)} mm, rounding ${(purse * 1000).toFixed(1)} mm`);
+      if (t === 3.7 && drop < 0.005) problems.push('key: mouth never opened for Now');
+      if (t === 5.5 && purse < 0.001) problems.push('key: no rounding for you');
+      if (t === 6.2 && (drop || purse)) problems.push('key: lips still moving during pause');
+    }
     seen.moments.push(await lab.screen(`key-scene-${t.toFixed(1)}`, [`the key scene at ${t.toFixed(1)} s`]));
     holdKeyScene(null);
     const skip = await holdToSkip(lab, keyScenePlaying);
     if (!skip.ended) problems.push('key: E held did not end it');
+    if (head?.face.geometry !== resting) problems.push('key: face not restored on skip');
     await lab.step(120);
   }
   // (skipped by E held)
@@ -315,8 +333,10 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
       return { text: `filmed ${seen.moments.length} frames`, problems: seen.problems, moments: seen.moments };
     }
     await keyScene(lab, seen, options.canary, options.stall);
-    await victory(lab, seen, options.canary, options.stall);
-    if (!options.canary && !options.stall) await seeds(lab, seen);
+    if (!options.key) {
+      await victory(lab, seen, options.canary, options.stall);
+      if (!options.canary && !options.stall) await seeds(lab, seen);
+    }
   } finally {
     cameraCanary.unmarked = false;
   }

@@ -14,13 +14,14 @@ export default {
     + '`--film` films each scene\'s highlight',
   help: 'the Hollis key scene and the Trial\'s victory scene',
   options: {
+    key: { kind: 'switch', help: 'check just the Sunken Key handoff and Hollis’s speech poses' },
     canary: { kind: 'switch', help: 'cuts left unmarked: both scenes\' cameras must be caught' },
     stall: { kind: 'switch', help: 'a 150 ms stall put into one frame of each scene: the frame check must see it' },
     film: { kind: 'switch', help: 'each scene\'s highlight filmed (frames, then an mp4 by ffmpeg) in out/trialscenes/film' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('trialScenes', { canary: Boolean(options.canary), stall: Boolean(options.stall), film: Boolean(options.film) });
+    return side.command('trialScenes', { key: Boolean(options.key), canary: Boolean(options.canary), stall: Boolean(options.stall), film: Boolean(options.film) });
   },
   finish(results, options, session) {
     if (options.film) return filmWritten(results, session.outFor('trialscenes'));

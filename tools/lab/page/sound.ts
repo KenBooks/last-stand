@@ -7,6 +7,7 @@
 // tune: #413's "the background music gets duplicated"), the nodes it made and its silence once it's over.
 import type { Report } from './lab';
 import { playInto, sfx } from '../../../src/core/audio';
+import { playStrings } from '../../../src/core/hollisScore';
 import { Clip } from '../../../src/core/clips';
 import {
   centroidOf, decibels, levelsOf, loudestOf, mono, peakOf, shareAbove, spectrumOf, tonalPeak, wavBytes,
@@ -38,6 +39,7 @@ interface Cue {
 interface Scene {
   what: string;
   cues: Cue[];
+  score?: (ctx: OfflineAudioContext) => void;
   held?: [number, number];
   /** the loudest its loudest half second may be (dB), where a sound must stay under the music */
   most?: number;
@@ -533,11 +535,16 @@ type Play = (...args: unknown[]) => unknown;
 
 /** A scene by its name: one of `SCENES`, or a sound of the game's played once. */
 function sceneFor(name: string): Scene {
+  if (name === 'hollis') return {
+    what: 'the string score for the handoff of the Sunken Key',
+    cues: [], score: c => playStrings(c, c.destination).step(17, true),
+  };
   return SCENES[name] ?? { what: `${name} played once`, cues: [{ at: 0, sound: [name] }] };
 }
 
 /** How long a scene renders (s): to the hall's ring's end after its last cue. */
 function lengthOf(scene: Scene): number {
+  if (scene.score) return 17.5;
   return Math.max(...scene.cues.map((cue) => cue.at)) + RING;
 }
 
@@ -630,6 +637,7 @@ async function render(scene: Scene, canary: boolean) {
   };
   try {
     if (canary) plantCanary(c);
+    scene.score?.(c);
     const moments = [...new Set(scene.cues.map((cue) => cue.at))].sort((a, b) => a - b);
     for (const at of moments.filter((moment) => moment > 0)) {
       void c.suspend(at).then(() => {
