@@ -2,6 +2,12 @@
 
 The rest of the commands are in [`COMMANDS.md`](../COMMANDS.md).
 
+With `--village`, the standing view reports one frame's records, draws and material checks before timing starts.
+Compare the same hour, position, facing and quality. The engine checks a different share of materials each
+frame on its 60-frame sweep, so the total can vary slightly. The breakdown by material type helps separate
+that variation from a change in which materials the engine checks every frame. The spin, flight and GPU parts
+measures skip this count.
+
 - `perf <skills>`: skills cast in turn as the player casts them (`page/perf.ts`; `maelstrom,glacialNova`), the
   biome's foes coming at the hero (`--foes`, 10), every frame timed as the game's performance report times it
   (`ui/perfHud.ts`, on the browser's clock: `perfClock`) and summed by phase: standing (60 frames), then from each

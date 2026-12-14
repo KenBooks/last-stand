@@ -1,6 +1,6 @@
 // What the frame's watches of the materials and geometries in use know of each (`useWatch.ts`, #973): a material's
-// parts are its textures, and it's polled where its look's numbers follow the game's uniforms or its see-through
-// kind's flags the house rule; a geometry's parts are its attributes and its index, and none is polled.
+// parts include its textures and its shared see-through kind. Only a look following the game's uniforms
+// or a map awaiting paint needs polling. A geometry's parts are its attributes and index.
 import { Attribute, Geometry, type Texture } from './api/index.ts';
 import { lookOf } from './custom';
 import type { AnyMaterial } from './materials';
@@ -37,8 +37,7 @@ function awaitsPaint(material: AnyMaterial): boolean {
     || isPlaceholder(material.emissiveMap);
 }
 
-/** Whether `material` is permanently looked at every frame: a look of its own whose numbers follow the game's, or a
- *  see-through kind's. (`awaitsPaint` is handled via `transientPolled` so painted materials never re-check 7 maps.) */
+/** Whether a look follows the game's uniforms every frame. Map placeholders are polled separately. */
 function polledEachFrame(material: AnyMaterial): boolean {
   const looks = (material as { kitLooks?: KitLooks }).kitLooks;
   if (looks && kitMoves(material)) return true;
@@ -46,18 +45,18 @@ function polledEachFrame(material: AnyMaterial): boolean {
     const look = lookOf(material);
     if (look && !look.static) return true;
   }
-  return !!material.seeThrough;
+  return false;
 }
 
 const EMPTY_PARTS: object[] = [];
 
-/** Parts whose changes should re-check `material`: its textures plus `itemGlowUniforms` when it wears a rarity aura. */
+/** Recheck a material when its textures, shared see-through flags or rarity glow change. */
 function partsOfMaterial(material: AnyMaterial): object[] {
   const looks = (material as { kitLooks?: KitLooks }).kitLooks;
   const hasAura = !!looks && (looks.aura.value.r + looks.aura.value.g + looks.aura.value.b > 0);
   const m0 = material.map, m1 = material.alphaMap, m2 = material.normalMap, m3 = material.bumpMap,
     m4 = material.roughnessMap, m5 = material.metalnessMap, m6 = material.emissiveMap;
-  if (!m0 && !m1 && !m2 && !m3 && !m4 && !m5 && !m6 && !hasAura) return EMPTY_PARTS;
+  if (!m0 && !m1 && !m2 && !m3 && !m4 && !m5 && !m6 && !hasAura && !material.seeThrough) return EMPTY_PARTS;
   const parts: object[] = [];
   if (m0) parts.push(m0);
   if (m1) parts.push(m1);
@@ -67,10 +66,29 @@ function partsOfMaterial(material: AnyMaterial): object[] {
   if (m5) parts.push(m5);
   if (m6) parts.push(m6);
   if (hasAura) parts.push(itemGlowUniforms);
+  if (material.seeThrough) parts.push(material.seeThrough);
   return parts;
 }
 
-/** A geometry's attributes and its index (`geometryStamp` in draws.ts reads their versions). */
+/** each geometry's attributes as a list, kept while its version stands (an attribute set or taken away moves it):
+ *  walked by name each frame, the geometries' stamps were 1 s of a slowed CPU's wave 36 */
+const attributeLists = new WeakMap<Geometry, { version: number; attributes: { version: number }[] }>();
+
+/** What a geometry's records read of it: its own version, its attributes' and index's, and its range's (the draw
+ *  range, the groups: told alone, a range never reached the engine, #1275). */
+export function geometryStamp(geometry: Geometry): number {
+  let kept = attributeLists.get(geometry);
+  if (!kept || kept.version !== geometry.version) {
+    kept = { version: geometry.version, attributes: Object.values(geometry.attributes) };
+    attributeLists.set(geometry, kept);
+  }
+  let stamp = geometry.version * 65536 + geometry.rangeVersion * 2 ** 32;
+  const attributes = kept.attributes;
+  for (let i = 0; i < attributes.length; i++) stamp += attributes[i].version;
+  return stamp + (geometry.index?.version ?? 0) * 256;
+}
+
+/** A geometry's attributes and its index (`geometryStamp` reads their versions). */
 function attributesOf(geometry: Geometry): Attribute[] {
   const parts: Attribute[] = Object.values(geometry.attributes);
   if (geometry.index) parts.push(geometry.index);

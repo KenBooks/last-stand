@@ -1,6 +1,6 @@
 // The game's kinds of see-through as the engine holds them (`SeeKind` in its common.wgsl): what's dissolved where it
 // hides the hero, each kind's numbers written to the frame's globals as the game has them (core/seeThrough.ts).
-import { Material, NormalBlending, Vec4 } from './api/index.ts';
+import { Material, NormalBlending, Vec4, noteChanged } from './api/index.ts';
 import { BLEND_GONE, SIGHT_CONE, coverRuleNow, type SeeThrough } from '../core/seeThrough';
 import { SIGHT, nearDoorAt, seesInAt, seesIntoRoom } from '../core/sight';
 import { HALL, TERRACE } from '../data/village';
@@ -51,6 +51,7 @@ const kindAt = (slot: number): number =>
 
 export class SeeKinds {
   private kinds: SeeThrough[] = [];
+  private readonly lastFlags = new Int32Array(SEE_KINDS_MOST).fill(-1);
 
   constructor(private core: Core) {}
 
@@ -64,6 +65,24 @@ export class SeeKinds {
       slot = this.kinds.push(see) - 1;
     }
     return slot + 1;
+  }
+
+  /** Before the frame takes its changes, check the shared inputs of `flagsOf` once per kind.
+   *  Its materials are watched separately for their own changes. The fade itself still goes
+   *  into the globals every frame, including the frames between crossing these thresholds. */
+  noteFlagChanges(): void {
+    for (let slot = 0; slot < this.kinds.length; slot++) {
+      const see = this.kinds[slot];
+      const flags = (this.solid(see) ? SEE_FLAGS.solid : 0)
+        | (see.blended ? SEE_FLAGS.thinned : 0)
+        | (this.cover(see) ? SEE_FLAGS.cover : 0)
+        | (this.oneLayer(see) ? SEE_FLAGS.oneLayer : 0)
+        | (TUNE.columnsUnder > 0 && see.reach ? SEE_FLAGS.underLayers : 0)
+        | (this.gone(see) || this.roofOpen(see) ? SEE_FLAGS.gone : 0);
+      if (this.lastFlags[slot] === flags) continue;
+      this.lastFlags[slot] = flags;
+      noteChanged(see);
+    }
   }
 
   /** Each kind's numbers as the game has them this frame (`seeFadeAt`'s uniforms), and the hall its doors open into. */
