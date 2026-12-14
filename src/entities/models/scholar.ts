@@ -507,6 +507,15 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     // (no faster than a man turns while his hands hold anything sat, as on his feet: unbounded there, his arm's elbow
     // turning over as his hand went from his book to his chair's seat came through as a joint 22 degrees in a frame)
     follow(dt, FOLLOW.up, smooth(clamp(satFor / FOLLOW.settle, 0, 1)), act.handL || act.handR ? FOLLOW.most : Infinity);
+    // After the neck settles, each eye converges on the same point in the shot.
+    if (act.presenting && act.look) {
+      head.group.updateWorldMatrix(true, false);
+      for (const eye of eyes) {
+        const aim = head.group.worldToLocal(tmp.copy(act.look)).sub(eye.position);
+        eye.rotation.set(clamp(-Math.atan2(aim.y, aim.z), -0.32, 0.25),
+          clamp(Math.atan2(aim.x, Math.hypot(aim.y, aim.z)), -0.46, 0.46), 0);
+      }
+    }
     cowlFollow();
     sleevesFall(dt, false);
   }
@@ -903,7 +912,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
       j.neck.rotation.y = lookYaw.v * 0.18 * gaze;
     }
     // (the nod: down and back up again, once, as a man nods to his own point)
-    const nod = nodding < NOD.time ? NOD.pitch * Math.sin(Math.PI * nodding / NOD.time) * gaze : 0;
+    const nod = nodding < NOD.time ? NOD.pitch * Math.sin(Math.PI * nodding / NOD.time) * gaze * (act.presenting ? 0.42 : 1) : 0;
     j.neck.rotation.x = neckX + nod * NOD.neck;
     j.head.rotation.set(headX + nod * (1 - NOD.neck), headY, -headY * 0.08 + muse * 0.04);
     // the eyes: along the line and down the page; up to the hero
@@ -1927,12 +1936,15 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
     yield;
   }
   // --- the brows: bushy, white, a few long hairs curling out ---
-  for (let c = 0; c < 44; c++) {
-    const side = c % 2 ? 1 : -1, x0 = side * (12 + rng() * 38), y0 = 134 + rng() * 6 + (Math.abs(x0) - 30) * -0.05, pts: Vec3[] = [];
+  // Sit the white locks over the painted brow. A higher, level root left a second
+  // dark arch underneath when his eyebrows rose in the close-up.
+  for (let c = 0; c < 56; c++) {
+    const side = c % 2 ? 1 : -1, x0 = side * (13 + rng() * 37);
+    const y0 = 124.6 + rng() * 5.8 + 5.2 * smooth(clamp((Math.abs(x0) - 13) / 23, 0, 1)), pts: Vec3[] = [];
     const len = 9 + rng() * (rng() < 0.15 ? 16 : 7);
     for (let k = 0; k <= 3; k++) {
       const s = k / 3;
-      pts.push(toG(skinXY(x0 + side * len * s, y0 + 4 * s - 5 * s * s, 1 + 3 * s)));
+      pts.push(toG(skinXY(x0 + side * len * s, y0 + 5 * s - 4 * s * s, 1 + 3 * s)));
       yield;
     }
     const w = (3 + rng() * 2) * HEAD_MM, shade = 0.85 + rng() * 0.2;

@@ -144,6 +144,9 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const face = actor.getObjectByName('face') as Mesh, original = face.geometry;
   const beard = (actor.getObjectByName('scholar beard') as Mesh).geometry.attributes.position;
   const rest = beard.array.slice();
+  const eyes = face.parent!.children.filter(part => part.name === 'eye');
+  const brows = (actor.getObjectByName('scholar beard locks') as Mesh).geometry.attributes.position;
+  const hair = brows.array.slice();
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
   const snap = async (name: string) => {
     // Keep the longest subtitles and the reward in high-resolution comparisons. Check every beat below.
@@ -157,9 +160,9 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const start = performance.now();
   const shots = [
     ['forty', 510], ['keeper', 1600], ['ledger', 2500], ['lock', 4100], ['twist', 4680],
-    ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7100],
+    ['unlocked', 5170], ['pull', 5300], ['swing', 5690], ['tip', 5900], ['vault', 7060], ['chuckle', 7460],
     ['reach', 8900], ['medallion', 10550], ['palms', 10900], ['push', 12300], ['dark', 13700],
-    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['give', 24700], ['light', 25180], ['quiet', 25700],
+    ['spark', 14850], ['close', 18600], ['blessing', 20800], ['take', 23160], ['give', 24700], ['light', 25180], ['quiet', 25700],
   ] as const;
   const overlay = document.getElementById('hollis-scene')!;
   const words = overlay.querySelector('[aria-live]')!;
@@ -205,10 +208,36 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     if (G.player.obj.visible || hollisHandInTalkMark()?.label.shown) problems.push(`${name}: hero or prompt in shot`);
     if (!handOverOn() || !vault.visible || !gift.visible || artifactOpen() || challengeEnergyBonus() !== 0)
       problems.push(`${name}: scene missing or reward taken early`);
-    if (time >= 7100 && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
+    if (time >= 7060 && name !== 'chuckle' && (Math.abs(at.x) > 0.9 || Math.abs(at.y) > 0.9))
       problems.push(`${name}: gift out of frame`);
     if (time <= 5170 && door.rotation.x !== 0) problems.push('door opened before the wheel turned');
     if (name === 'lock' && wheel.rotation.y !== 0) problems.push('wheel turned before the grip');
+    if (name === 'keeper' || name === 'chuckle') {
+      const p = face.geometry.attributes.position, base = original.attributes.position;
+      let lid = 0, corner = 0, brow = 0;
+      for (let i = 0; i < base.count; i++) {
+        const y = base.getY(i), dy = (p.getY(i) - y) * 1000;
+        if (y > 0.118 && y < 0.131) lid = Math.max(lid, -dy);
+        if (y > 0.046 && y < 0.062) corner = Math.max(corner, dy);
+      }
+      for (let i = 0; i < brows.count; i++) {
+        const y = hair[i * 3 + 1];
+        if (y > 0.13) brow = Math.max(brow, (brows.getY(i) - y) * 1000);
+      }
+      if (name === 'keeper' && lid < 2) problems.push('no blink in the pause after winters');
+      if (name === 'chuckle' && (corner < 2 || brow < 3)) problems.push('no smile or raised brow on the chuckle');
+      lines.push(`${name}: lid ${lid.toFixed(1)}, brow ${brow.toFixed(1)}, smile ${corner.toFixed(1)} mm`);
+    }
+    if (name === 'chuckle' || name === 'take' || name === 'give') {
+      if (eyes.length !== 2) throw new Error('missing eyes');
+      for (const eye of eyes) {
+        const pos = eye.getWorldPosition(new Vec3());
+        const angle = eye.getWorldDirection(new Vec3()).angleTo(G.camera.position.clone().sub(pos));
+        pos.project(G.camera);
+        if (Math.abs(pos.x) > 0.85 || Math.abs(pos.y) > 0.85) problems.push(`${name}: eyes out of shot`);
+        if (name !== 'chuckle' && !(angle < 0.05)) problems.push(`${name}: missed lens by ${angle.toFixed(3)} rad`);
+      }
+    }
     // The camera sees his face at the opening, the handoff and the last word. Read the
     // actual gap between his two lip edges, including the pauses after winters and light.
     if (['forty', 'keeper', 'medallion', 'light', 'quiet'].includes(name)) {
@@ -256,7 +285,8 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   if (film && !skip) await advance(FILM_SECONDS * 1000);
   await lab.until(artifactOpen, skip ? 12 : 240, 'no medallion card');
   await lab.step(35);
-  if (face.geometry !== original || actor.getObjectByName('scholar mouth') || beard.array.some((v, i) => v !== rest[i]))
+  if (face.geometry !== original || actor.getObjectByName('scholar mouth') ||
+      beard.array.some((v, i) => v !== rest[i]) || brows.array.some((v, i) => v !== hair[i]))
     problems.push('Hollis kept his speaking pose after the film');
   await snap('card');
   if (challengeEnergyBonus() !== count / 100) problems.push('wrong energy bonus');

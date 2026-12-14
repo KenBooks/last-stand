@@ -10,7 +10,7 @@ import { flashFree, release, type LightSlot } from '../../../fx/lights';
 import { hollisLines, hollisSpeech } from '../../../core/hollisVoice';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, claimChallengeReward } from '../../../game/challengeReward';
 import { hollisVault, scholarTalk } from '../../../world/houses/library';
-import { ease } from '../../../world/hollisVault';
+import { chuckleShot, ease } from '../../../world/hollisVault';
 import { glowMedallion, heldMedallionAt, refreshMedallion } from '../../../world/trophies/medallion';
 import { visitedHome } from '../../../game/home';
 import { screen } from '../../screenKit';
@@ -34,7 +34,7 @@ let scene: {
 
 export const handOverOn = (): boolean => !!scene;
 
-/** The first three cuts are composed in the desk's frame. For the last two the hands set the mark. */
+/** The first four cuts are composed in the desk's frame. For the last two the hands set the mark. */
 function picture(t: number, still: boolean): void {
   const at = hollisVault!.point;
   const wide = Math.max(1, 0.96 / G.camera.aspect);
@@ -44,6 +44,8 @@ function picture(t: number, still: boolean): void {
   const move = (from: number, duration: number) => still ? 0.5 : ease(t, from, duration);
   if (t < 2.3) {
     shot(at(0.28 - move(0, 2.3) * 0.1, 1.44, 1.28), at(0, 1.24, 0), 31);
+  } else if (chuckleShot(t)) {
+    shot(at(0.16, 1.38, 1.18), at(0, 1.245, 0.06), 29);
   } else if (t < 7.4) {
     const k = move(2.3, 5.1);
     // Leave room for the hand on the pull as it rises toward the lens.
@@ -58,14 +60,14 @@ function picture(t: number, still: boolean): void {
     if (!look) return;
     const front = at(0, 0, 1).sub(at(0, 0, 0)).normalize();
     const k = still ? Number(t >= 13) : ease(t, 11.4, 2.5);
-    const leave = still ? Number(t >= 22.7) : ease(t, 21.6, 2.4);
+    const leave = still ? Number(t >= 22.7) : ease(t, 21.24, 1.83);
     const side = new Vec3(-front.z, 0, front.x);
-    const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.84 * leave)
-      .addScaledVector(side, -0.26 + 0.24 * k + 0.42 * leave);
+    const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.76 * leave)
+      .addScaledVector(side, -0.26 + 0.24 * k + 0.31 * leave);
     pos.y += 0.186 + 0.284 * k - 0.09 * leave;
     // Centre the tray before the lens gets close, keeping the pearl clear of the caption.
     look.addScaledVector(front, 0.022 - 0.255 * (1 - k) ** 2 - 0.226 * leave);
-    look.y -= 0.036 * (1 - k);
+    look.y += 0.046 * leave - 0.036 * (1 - k);
     shot(pos, look, 36 - 5 * k + 4 * leave);
   }
 }
@@ -82,7 +84,7 @@ export function startHandOver(): void {
   let stopped: number | undefined;
   const crest = document.querySelector('.menu-crest:not(.hidden)');
   scene = {
-    speech, time, restore: hollisVault.begin(scholar, time), freeze: () => { stopped = time(); }, score: ledgerScore(),
+    speech, time, restore: hollisVault.begin(scholar, time, G.camera.position), freeze: () => { stopped = time(); }, score: ledgerScore(),
     card: false, skip: false, idle: G.player.idle, shown: G.player.obj.visible,
     light: flashFree({ color: 0xffe3b8, intensity: 0.35, distance: 1.65, hold: Infinity,
       pos: hollisVault.point(-0.32, 1.51, 0.86) }),

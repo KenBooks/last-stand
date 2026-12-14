@@ -11,11 +11,14 @@ import { vaultSounds } from './sounds/vault';
 const chime = guard((index: number) => {
   const v = voice(0, 0);
   const midi = [74, 77, 81, 84, 86][index % 5];
-  for (const [partial, strength] of [[1, 0.105], [2.01, 0.02625], [3.98, 0.013125]]) {
+  // Keep a little glass in the sound, with a rounded attack and less edge as the notes climb.
+  const level = 0.064 - 0.004 * (index % 5);
+  for (const [partial, share] of [[1, 1], [2.01, 0.16], [3.98, 0.045]]) {
     const gain = v.c.createGain();
     gain.connect(v.out);
     gain.gain.setValueAtTime(0, v.t);
-    gain.gain.linearRampToValueAtTime(strength, v.t + 0.012);
+    gain.gain.linearRampToValueAtTime(level * share * 0.18, v.t + 0.018);
+    gain.gain.linearRampToValueAtTime(level * share, v.t + 0.063);
     gain.gain.exponentialRampToValueAtTime(0.00005, v.t + 1.9);
     v.osc('sine', 440 * 2 ** ((midi - 69) / 12) * partial, gain);
   }

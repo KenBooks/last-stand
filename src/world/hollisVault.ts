@@ -10,6 +10,9 @@ export function ease(t: number, from: number, duration: number): number {
   return k * k * (3 - 2 * k);
 }
 
+/** The lens is on Hollis for his chuckle, then back on the tray. */
+export const chuckleShot = (t: number) => t >= 7.12 && t < 8.36;
+
 const BOOK = { y: 0.76, z: 0.55 };
 
 /** The desk is a fixed stage even when the conversation began beside a shelf. Suspend the rounds and keep
@@ -19,7 +22,7 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
   root.position.set(0, BOOK.y, BOOK.z);
   const point = (x: number, y: number, z: number) => desk.localToWorld(new Vec3(x, y, z));
   let play: ((dt: number, lines: number) => void) | null = null;
-  function begin(s: Scholar, clock: () => number) {
+  function begin(s: Scholar, clock: () => number, lens: Vec3) {
     const was = { ...s.act, presenting: s.act.presenting }, pos = s.root.position.clone(), turn = s.root.quaternion.clone();
     const hidden = [book, ...props].filter(n => n.visible);
     for (const n of hidden) n.visible = false;
@@ -72,9 +75,16 @@ export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
       const turn = Math.PI * ease(aim, 3.88, 0.76);
       s.act.handR = { at: point(-x, y, z - 0.07 * (1 - reach)).lerp(pull, under),
         palm: direction(Math.sin(turn), -Math.cos(turn), 0), fingers: forward };
-      // The scholar aims at eye height above his visitor's feet.
-      const down = ease(t, 1.6, 0.7) - ease(t, 9.1, 2.2);
-      s.update(dt, point(0.18 * (1 - down), 1.34 - 0.5 * down - 1.55, 1.38 - 0.83 * down), true, lines);
+      // Follow the book, share the joke, then look down at the gift. Start the last
+      // turn ahead of the line so the eyes meet the moving lens on “Take it”.
+      const joke = ease(t, 6.42, 0.55) - ease(t, 7.97, 0.55);
+      const down = ease(t, 1.6, 0.7) - joke - ease(t, 9.1, 2.2) + ease(t, 19.8, 1.2);
+      const invite = ease(t, 22.46, 0.54);
+      const target = point(0.18 * (1 - down), 1.34 - (0.5 - 0.22 * take) * down, 1.38 - 0.83 * down);
+      s.act.look = target.clone().lerp(lens, chuckleShot(t) ? joke : ease(t, 22.81, 0.31));
+      target.lerp(lens, invite);
+      target.y -= 1.55;
+      s.update(dt, target, true, lines);
       s.page.visible = false;
       s.root.updateWorldMatrix(true, true);
       const a = palm(left), b = palm(right);

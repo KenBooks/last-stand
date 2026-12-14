@@ -2,7 +2,7 @@
 // other scholars all share the original, including its positions, normals and texture coordinates.
 import { DoubleSide, DynamicDrawUsage, floats, Geometry, LitMaterial, Mesh } from '../../engine/api/index.ts';
 import { clamp, lerp, smooth } from '../../util';
-import { faceY, FACES, mouthY } from './face';
+import { EYE, faceY, FACES, mouthY } from './face';
 import { HEAD_MM as mm, type Head } from './head';
 
 const ramp = (v: number) => smooth(clamp(v, 0, 1));
@@ -57,14 +57,30 @@ function partLips(source: Geometry) {
   return { skin, rim, first: p.count };
 }
 
-/** Bake two displacements per moving vertex. The jaw falls away from the upper lip and
- * back towards the throat. The chin carries the beard, with less travel at the ears. */
+/** Bake displacements from the rest pose. The jaw carries the beard and the smile
+ * lifts the corners of the lips, the moustache and a little of each cheek. */
 function motion(geometry: Geometry, first?: number, undercoat = false) {
   const p = geometry.attributes.position;
-  const weights: number[] = [];
+  const weights: number[] = [], upper: number[] = [];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / mm, y = p.getY(i) / mm, z = p.getZ(i) / mm + 5;
-    if (y > 77 || z < 0 || Math.abs(x) > 65) continue;
+    const ax = Math.abs(x);
+    if (y > 160 || z < 0 || ax > 65) continue;
+    if (y >= 88) {
+      if (z < 48 || undercoat) continue;
+      const ex = ax - EYE.x, ey = y - EYE.y;
+      const arch = ramp((27 - Math.abs(ex)) / 10) * ramp((19 - Math.abs(y - 133)) / 12);
+      const cheek = ramp((23 - Math.abs(ex - 3)) / 13) * ramp((13 - Math.abs(y - 101)) / 12);
+      // Close over the cornea. The upper lid travels farther, meeting the lower lid
+      // just below the pupil. Taper to the corners and leave the brow ridge clear.
+      const lid = ramp((16 - Math.abs(ex)) / 10) * ramp((13 - Math.abs(ey)) / 8);
+      if (!arch && !cheek && !lid) continue;
+      const close = clamp(-1.7 - ey, -5.5, 1.7) * lid;
+      const shell = EYE.z + Math.sqrt(Math.max(0, 14.3 ** 2 - ex * ex - (ey + close) ** 2));
+      upper.push(i, p.getY(i), p.getZ(i), close * mm, Math.max(0, shell - z) * lid * mm,
+        arch * (x < 0 ? 4.6 : 5.7) * mm, cheek * 2.4 * mm);
+      continue;
+    }
     const h = height(x, y, z);
     // The moustache hangs across the crease but grows only from the upper lip. Stretching
     // those hairs to the lower jaw drew a pale curtain over every open vowel.
@@ -75,15 +91,26 @@ function motion(geometry: Geometry, first?: number, undercoat = false) {
     // The close beard layer extends under the unbroken skin, only 1.5 mm back. Give
     // the mouth room there, otherwise opening it exposes the layer through the gap.
     const recess = undercoat ? ramp((38 - Math.abs(x)) / 15) * ramp((y - 27) / 12) * ramp((76 - y) / 14) : 0;
-    if (!jaw && !lips && !recess) continue;
+    const corner = (0.18 + 0.82 * ramp(ax / 22)) * ramp((46 - ax) / 19)
+      * ramp((35 - Math.abs(y - 53)) / 23) * ramp((z - 51) / 27);
+    if (!jaw && !lips && !recess && !corner) continue;
     weights.push(i, p.getX(i), p.getY(i), p.getZ(i), -0.39 * x * lips * mm,
-      (0.16 * lips - jaw) * mm, -(0.23 * jaw + recess) * mm, 3.8 * lips * mm);
+      (0.16 * lips - jaw) * mm, -(0.23 * jaw + recess) * mm, 3.8 * lips * mm, corner * mm);
   }
-  const data = Float32Array.from(weights);
-  return (gap: number, round: number) => {
-    for (let k = 0; k < data.length; k += 8) {
-      p.setXYZ(data[k], data[k + 1] + round * data[k + 4], data[k + 2] + gap * data[k + 5],
-        data[k + 3] + gap * data[k + 6] + round * data[k + 7]);
+  const data = Float32Array.from(weights), lids = Float32Array.from(upper);
+  return (gap: number, round: number, blink: number, brow: number, smile: number) => {
+    for (let k = 0; k < data.length; k += 9) {
+      const lift = smile * data[k + 8];
+      p.setXYZ(data[k], data[k + 1] + round * data[k + 4] + 2.8 * clamp(data[k + 1] / (8 * mm), -1, 1) * lift,
+        data[k + 2] + gap * data[k + 5] + 3.6 * lift,
+        data[k + 3] + gap * data[k + 6] + round * data[k + 7] - 0.8 * lift);
+    }
+    // The lower lid wraps forward as it rises, keeping the cornea behind the lid
+    // even as his gaze drops back to the tray.
+    const wrap = blink * (2 - blink);
+    for (let k = 0; k < lids.length; k += 7) {
+      p.setY(lids[k], lids[k + 1] + blink * lids[k + 3] + brow * lids[k + 5] + smile * lids[k + 6]);
+      p.setZ(lids[k], lids[k + 2] + wrap * lids[k + 4] + smile * lids[k + 6] * 0.48);
     }
     p.needsUpdate = true;
   };
@@ -139,16 +166,16 @@ export function beginSpeech(head: Head) {
   }
   head.face.geometry = skin;
   head.group.add(mouth.mesh);
-  let lastGap = 0, lastRound = 0;
-  function pose(gap: number, round: number) {
-    if (lastGap === gap && lastRound === round) return;
-    lastGap = gap;
-    lastRound = round;
-    for (const deform of move) deform(gap, round);
+  let resting = true;
+  function pose(gap: number, round: number, blink: number, brow: number, smile: number) {
+    const still = !(gap || round || blink || brow || smile);
+    if (resting && still) return;
+    resting = still;
+    for (const deform of move) deform(gap, round, blink, brow, smile);
     mouth.fit(gap > 0.05);
   }
   function stop() {
-    pose(0, 0);
+    pose(0, 0, 0, 0, 0);
     head.face.geometry = shared;
     head.group.remove(mouth.mesh);
     mouth.mesh.geometry.dispose();

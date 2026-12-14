@@ -9,19 +9,19 @@ The film runs for 26 seconds from **Take the medallion**. It ends on the artifac
 | Start | Hollis | Direction |
 | --- | --- | --- |
 | 0.28 s | Forty winters, and no one’s ever asked to borrow this book. | A private joke. Look down at the last word. |
-| 5.08 s | A good place for a vault, wouldn’t you say? | Let the latch answer. |
+| 5.08 s | A good place for a vault, wouldn’t you say? | Raise his brows and smile on the chuckle. |
 | 8.44 s | There you are. The Marshal’s Medallion. | Pause as his hands close under the rim. |
 | 11.55 s | Watch the rim. | Lower the voice as the camera comes over his hands. |
 | 12.87 s | It remembers your victories. | Leave a beat before the first light. |
 | 15.04 s | Each new challenge won at the War Table lights one stone. | Emphasize “new.” Repeating a win adds nothing. |
 | 18.70 s | Each stone gives all your heroes one percent more maximum energy. | A promise to every hero on this save. |
-| 23.17 s | Take it. You’ve earned that light. | Finish by 25.6 s. |
+| 23.17 s | Take it. You’ve earned that light. | Meet the visitor’s eyes on “Take it.” Finish by 25.6 s. |
 
 ## Original music prompt
 
 > Write an original 26-second instrumental fantasy chamber cue for a secret in a candlelit library. D minor, 60 BPM, intimate and close. Leave room in the middle register for an older man speaking. Open with a breath of room tone and a soft bowed D and A. At 3.8 seconds, pluck D, F, A on a gut-string harp as the leather cover opens and a brass dial turns. Leave space for the two latch clicks. At 6.5 seconds, let a low B-flat and F bloom beneath the reveal. At 9 seconds, bring in viola as two hands lift a small gold medallion. At 11 seconds, bring back the opening fifth. At 14 seconds, let one clear glass harmonic answer the first light. Warm the harmony under the blessing. At 22 seconds resolve quietly to D major, let the last line stand alone and decay to silence by 26 seconds. No drums, vocals, choir, trailer hits or loop. Deliver a 48 kHz stereo WAV and a separate dry glass-note stem.
 
-The song plays once through the Music slider. The dialogue, glass notes and latch clicks use Effects. The first stone sounds at 14.65 seconds and one every 0.42 seconds thereafter for each additional distinct win. A single win makes one light. Ten fill the rim. The first clear of a challenge counts once across all heroes and battlegrounds in a save slot.
+The song plays once through the Music slider. The dialogue, glass notes and latch clicks use Effects. The first stone sounds at 14.65 seconds and one every 0.42 seconds thereafter for each additional distinct win. A single win makes one light. Ten fill the rim. The notes swell over 63 ms and the higher notes play a little more quietly. The first clear of a challenge counts once across all heroes and battlegrounds in a save slot.
 
 ## Sound effects prompts
 

@@ -1,5 +1,6 @@
 // Times in the supplied Hollis recording. Cut only in the room tone. The voice and the captions
 // share each added pause, so one can never run ahead of the other when the timing changes.
+import { clamp, smooth } from '../util';
 import { CHALLENGE_REWARD } from '../data/quests/challenges';
 
 export const hollisLines = [
@@ -71,12 +72,17 @@ const cues: [number, keyof typeof mouths][] = [
   [24.96, 't'], [25.09, 'rest'],
 ];
 
+// Times in the same take as the lips. Let the upper lids descend a little faster than
+// they rise. Leave the eyes open through the first words of the invitation.
+const blinks = [1.36, 4.28, 7.57, 10.99, 14.31, 18.02, 22.25, 23.38];
+const rise = (t: number, at: number, duration: number) => smooth(clamp((t - at) / duration, 0, 1));
+
 /** Sample by film time, so skipped frames, muted sound and the offline capture all give the same pose. */
-export function hollisSpeech(time: number, pose: (gap: number, round: number) => void): void {
+export function hollisSpeech(time: number, pose: (gap: number, round: number, blink: number, brow: number, smile: number) => void): void {
   let line = hollisLines.length - 1;
   while (line && time < hollisLines[line].cut + hollisLines[line].delay) line--;
   const t = time - hollisLines[line].delay;
-  if (t <= 0 || t >= cues[cues.length - 1][0]) return pose(0, 0);
+  if (t <= 0 || t >= cues[cues.length - 1][0]) return pose(0, 0, 0, 0, 0);
   let lo = 0, hi = cues.length - 1;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
@@ -86,5 +92,16 @@ export function hollisSpeech(time: number, pose: (gap: number, round: number) =>
   const [start, a] = cues[lo], [end, b] = cues[hi];
   const u = (t - start) / (end - start), blend = u * u * (3 - 2 * u);
   const [gap, round] = mouths[a], [nextGap, nextRound] = mouths[b];
-  pose(gap + (nextGap - gap) * blend, round + (nextRound - round) * blend);
+  let blink = 0;
+  for (const at of blinks) {
+    if (t >= at - 0.14 && t <= at + 0.23)
+      blink = rise(t, at - 0.14, 0.14) - rise(t, at + 0.018, 0.21);
+  }
+  const amused = rise(t, 6.56, 0.64) - rise(t, 7.56, 0.79);
+  const smile = amused + 0.25 * (rise(t, 22.37, 0.6) - rise(t, 24.83, 0.26));
+  const brow = 0.54 * (rise(t, 0.04, 0.42) - rise(t, 0.85, 0.55))
+    + rise(t, 6.55, 0.59) - rise(t, 7.33, 0.66)
+    + 0.42 * (rise(t, 10.67, 0.42) - rise(t, 11.61, 0.42))
+    + 0.68 * (rise(t, 22.34, 0.42) - rise(t, 23, 0.53));
+  pose(gap + (nextGap - gap) * blend, round + (nextRound - round) * blend, blink, brow, smile);
 }
