@@ -716,7 +716,7 @@ export function build(group: Node): Room {
   let odo: Odo | undefined;
   const customers: Vec3[] = [], spots = [V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0)];
   const odoAt = new Vec3(), dust = new Vec3();
-  b.updaters.push((dt) => {
+  b.updaters.push((dt, t) => {
     if (!odo) return;
     customers.length = 0;
     for (const p of new Set([G.player, ...G.players])) {
