@@ -87,8 +87,6 @@ export interface Room {
   /** wall `side` shown or cut away, what stands against it with it (a house's scene, its wall between two rooms:
    *  world/houseScene.ts) */
   showSide(side: WallSide, shown: boolean): void;
-  /** wall `side` shown as a ghost of itself, what stands against it with it, from this frame's `cutAway` on */
-  ghostSide(side: WallSide): void;
   /** the camera's own wall, where it has one: none in a room, which the camera passes, but for the ceilings it
    *  stays under (the Homestead's loft, world/homeLoft.ts) */
   camera?: Wall;
@@ -438,7 +436,7 @@ function plaster(side: Node, M: Mats, w: number, h: number, x: number, y: number
 /** The room's shell: the floor, the walls (plaster over a panelled wainscot between timber posts, a door in the front,
  *  windows either side of it), the ceiling's planks on beams. Each wall and the ceiling in a group of its own (the
  *  cut away's), each added to the room's wall. */
-function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node; outside: (e: Vec3) => boolean }[]; door: Door } {
+function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 'door'> {
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // (a room one with another runs its floor on to the middle of the walls between them, its boards laid from the
   // scene's frame, so the two floors are one: a sill board across the gap read as the wall's line)
@@ -456,7 +454,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
   }
   floor.receiveShadow = true;
   g.add(floor);
-  const sides: { group: Node; outside: (e: Vec3) => boolean }[] = [];
+  const sides: Build['sides'] = [];
   // each wall in its own frame: x along it, its inner face at z = 0, facing +z (into the room)
   let door: Door | null = null;
   // (the front's two windows every room's but a room within another's, whose front is the wall it shares with that one:
@@ -557,7 +555,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // (a wall between two rooms stops the camera alone: bodies are kept off it beside its doorway by the scene's
     // keep-offs, and the scene's wall is bounded by its outer walls, reckoned from its middle, houseScene.ts)
     wall.add(side, false, inner ? 'beyond' : 'wall');
-    sides.push({ group: side, outside: w.outside });
+    sides.push({ group: side, outside: w.outside, opening: inner });
   }
   if (!door) throw new Error(`room ${id} has no door`);
   // the ceiling: planks over beams across the room, a ridge beam along it
@@ -954,7 +952,7 @@ const SIDE_NAMES = ['back', 'front', 'west', 'east', 'ceiling'] as const;
 
 /** What both rooms share as they're built. */
 export interface Build { g: Node; M: Mats; wall: Wall; obstacles: Obstacle[]; updaters: Updater[]; rng: () => number;
-  sides: { group: Node; outside: (e: Vec3) => boolean }[]; door: Door; seats: Seat[] }
+  sides: { group: Node; outside: (e: Vec3) => boolean; opening?: boolean }[]; door: Door; seats: Seat[] }
 
 export function begin(id: RoomId, group: Node, seed: number): Build {
   const M = makeMats(), wall = new Wall('village');
@@ -998,8 +996,11 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   const ghosts = roomGhosts(roomBehind(id) ? 1 : 0, b.sides.length);
   const kept = new Set<Material>([b.M.floor, b.M.rug]);
   b.sides.forEach((s, i) => {
-    ghosts.sides[i].take(s.group, kept);
-    for (const object of against[i] ?? []) ghosts.sides[i].take(object, kept);
+    // The beam and banners over a full-width opening are interior fittings. Never give them a whole-wall fade,
+    // even if the same wall slot in the previous house is still fading back in.
+    const ghost = s.opening ? ghosts.free : ghosts.sides[i];
+    ghost.take(s.group, kept);
+    for (const object of against[i] ?? []) ghost.take(object, kept);
   });
   ghosts.free.take(b.g, kept);
   // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
@@ -1031,7 +1032,7 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
     },
     cutAway(eye, close = false) {
       b.sides.forEach((s, i) => {
-        const past = s.outside(eye);
+        const past = !(close && s.opening) && s.outside(eye);
         // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past.
         // A ceiling the camera is over is left out in any view, as a roof over him is: a ghost of the Hall of Records'
         // lower ceiling lay dark over the lower half of the screen with the camera drawn out over it, from Victor's
@@ -1048,12 +1049,6 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
       b.sides[at].group.visible = shown;
       for (const object of against[at] ?? []) object.visible = shown;
       if (!shown) ghosts.sides[at].toward = 0;
-    },
-    ghostSide(side) {
-      const at = SIDE_NAMES.indexOf(side);
-      b.sides[at].group.visible = true;
-      for (const object of against[at] ?? []) object.visible = true;
-      ghosts.sides[at].toward = 1;
     },
     showAll() {
       for (const s of b.sides) s.group.visible = true;

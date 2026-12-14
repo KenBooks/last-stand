@@ -8,7 +8,7 @@
 // within the window, Esc ending it; and the door inside by E putting him back
 // before the cottage's door, the village shown again and the room hidden, the
 // yard's dummies still on their spots. Each in another of the views. A room within another (the player's living room,
-// behind the records room) is walked into through the other, by the door in its back wall, and out the same way.
+// behind the records room) is walked into through the open span and out the same way.
 import { boundsOf, Box3, Mesh, Node, Vec3 } from './sceneApi.ts';
 import { boxOf } from './lab';
 import { plantLayout } from './kitPlant';
@@ -52,10 +52,7 @@ const WALK = 150;
 const PLACED_WITHIN = 0.3;
 /** how far inside its walls' inner faces the hero walked into the back wall must still stand (m) */
 const KEPT_IN = 0.1;
-/** where across each room (x, m) a walk from the door to the back wall meets nothing standing in it (Homestead's
- *  between the round table and the stair, on under the loft's west end to the back wall; the records' far over to the
- *  west: held into a wall a body slides along it toward its door, and from 1.6 m off the open doorway into the
- *  Homestead he slid into it and through) */
+/** Clear lanes (x, m) to the back wall. Both Homestead walks pass under the west end of the loft. */
 const LANES: Record<RoomId, number> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: -3.2 };
 /** how far from its back wall's face a walk down its lane may stop (m): the library's cases stand out from the wall */
 const BACK_STOP: Record<RoomId, number> = { home: 0.85, records: 0.85, tavern: 0.85, library: 1.45, merchant: 0.85 };
@@ -250,8 +247,9 @@ async function ledgerProblems(lab: Lab, moments: Pictured[]): Promise<string[]> 
   const card = document.getElementById('vcard')!;
   const opened = !card.classList.contains('hidden') && card.dataset.page === 'records';
   if (!opened) problems.push('the ledger opened no records card');
-  const pages = card.querySelectorAll('.rec-book section').length;
-  if (pages < 4) problems.push(`the ledger's card shows ${pages} pages of 4`);
+  // Feats and bests share the first section. Count the four boards by their headings.
+  const boards = card.querySelectorAll('.rec-book section h3').length;
+  if (boards < 4) problems.push(`the ledger's card shows ${boards} boards of 4`);
   moments.push(await lab.screen('houses-ledger'));
   await lab.step(3);
   const box = boxOf(card);
@@ -395,7 +393,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
       lines.push(off.line);
       problems.push(...off.problems);
     }
-    // (and down its middle last, so he stands in the room where every commit has him for what's pictured next)
+    // The war table occupies the middle of the opening. Cross beside it for the camera checks.
     const walked = await throughDoorway(lab, within, id, canary);
     lines.push(walked.line);
     problems.push(...walked.problems);
@@ -433,7 +431,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   lines.push(`${id} in ${view}: in at ${G.player.pos.x.toFixed(2)},${G.player.pos.z.toFixed(2)}; cut away: `
     + `${cutAway(id).join(', ') || 'none'}; pipelines made ${compiled}`);
   moments.push(await lab.screen(`houses-${id}-${view}`));
-  // (the living room through the ghost of the wall between the rooms, the camera in the Hall of Records)
+  // Look both ways across the open span with the camera behind the hero in the other half of the house.
   if (id === 'home' && view === 'third') {
     const through = await throughTheWall(lab, moments, view);
     lines.push(...through.lines);
@@ -471,8 +469,8 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   await stand(lab, [LANES[id], G.player.pos.z], Math.PI);
   const from = G.player.pos.z;
   await lab.step(WALK, () => ({ keys: ['w'] }));
-  // (its back wall's face in its house's scene: the hall of records' is against the living room's front)
-  const back = roomAt(id) - HOUSES[id].half[1];
+  // The open edge of the Hall of Records is inside the house. Only the far exterior wall stops a walk.
+  const back = sceneBounds(id).z0;
   const walked = from - G.player.pos.z;
   const reached = G.player.pos.z < back + BACK_STOP[id];
   if (!reached) problems.push(`${id}: walking at the back wall he stopped ${walked.toFixed(2)} m on, short of it`);

@@ -1,6 +1,6 @@
 // The opening between the two rooms of a house (the Hall of Records and the Homestead's living room, one scene:
 // world/houseScene.ts), wall to wall (world/rooms.ts `openingOf`): walked through as a player walks, straight at it,
-// with no prompt and no E, down its middle and off it either side, where a doorway's frame stood till Kenneth's review
+// with no prompt and no E, either side of the war table, where a doorway's frame stood till Kenneth's review
 // of #1076 ("should be just 1 room, connected through, no separate doorway"). Read every frame of
 // the walk: no transition (he never moves further in a frame than a walk takes him, the scene is drawn every frame and
 // nothing else is, no pipeline is made), and the room he's in follows his side of the wall between them. From Kenneth's
@@ -37,7 +37,7 @@ const CANARY_JUMP = 1;
 
 /** The hero walked from room `from` straight through the opening into `into` at `x` (m off its middle), every frame
  *  read (`canary`: he's jumped on as he crosses, which must be caught). */
-export async function throughDoorway(lab: Lab, from: RoomId, into: RoomId, canary = false, x = 0): Promise<Walked> {
+export async function throughDoorway(lab: Lab, from: RoomId, into: RoomId, canary = false, x = 2): Promise<Walked> {
   const z = doorwayZ(from, into), way = roomAt(into) > roomAt(from) ? 1 : -1;
   const startZ = z - way * DOORWAY_WALK.from, endZ = z + way * DOORWAY_WALK.past;
   G.player.walkTo = null;

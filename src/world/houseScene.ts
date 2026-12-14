@@ -42,7 +42,7 @@ export const scenesOf = (rooms: Record<RoomId, Room>): Room[] => [...new Set(Obj
  * Room `front` set in front of room `inner` (`roomAt`), the two one scene in `inner`'s frame: one group holding both
  * (each room's own group within it, named as before), one wall bodies and the camera meet (the walls between them
  * stopping the camera alone, bodies kept off them beside the doorway), their obstacles and seats in its frame, and the
- * walls between them cut away together whenever the camera and the hero are on either side of them.
+ * beam over the opening cut away from above when the camera is over the other room.
  */
 function joinRooms(inner: Room, front: Room): Room {
   const at = roomAt(front.id);
@@ -82,25 +82,8 @@ function joinRooms(inner: Room, front: Room): Room {
     cutAway(eye, close = false) {
       inner.cutAway(eye, close);
       front.cutAway(frontEye.set(eye.x, eye.y, eye.z - at), close);
-      // (the walls between them together: by each room's own rule, the living room's front was taken away before the
-      // hero in the hall, and over his shoulder in the living room it cut its front about him)
-      const apart = eye.z < between !== G.player.pos.z < between;
-      if (close) {
-        // (a ghost of both where the camera stands past his room's own wall, in it or beyond it: never inside a wall,
-        // its edges and what hangs on it seen edge on, from Victor's review, "I should not be able to see inside the
-        // wall", "it should fade to semi transparent")
-        const inFront = G.player.pos.z > between;
-        const past = inFront ? eye.z < at - HOUSES[front.id].half[1] : eye.z > HOUSES[inner.id].half[1];
-        if (apart || past) {
-          inner.ghostSide('front');
-          front.ghostSide('back');
-        }
-        return;
-      }
-      // (from above: left out where the camera stands over the other room, else solid, the other room seen through the
-      // doorway alone: a ghost of them showed all of it, from Victor's review, "in top view should not see all", "here
-      // wall should actually be solid")
-      if (apart) {
+      // Only the overhead cutaway needs both halves hidden together. The close camera can see through the opening.
+      if (!close && (eye.z < between) !== (G.player.pos.z < between)) {
         inner.showSide('front', false);
         front.showSide('back', false);
       }
