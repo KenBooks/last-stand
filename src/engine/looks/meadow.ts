@@ -9,7 +9,8 @@ import {
   CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, NoColorSpace, RGBAFormat, Texture, type DataImage,
 } from '../api/index.ts';
 import type { BladeNumbers, BladeUniforms } from '../../world/meadowNodes';
-import { rustShader, type RustLook, type RustShader } from '../custom';
+import { RELIEF, reliefNumbers } from './relief';
+import { movedByNumbers, rustShader, type RustLook, type RustShader } from '../custom';
 import { TUNE } from '../globals';
 import { ONE_GRASS } from '../../world/meadowOne';
 import { noiseTable, noiseWgsl, sampleNoiseTable } from './noiseTable';
@@ -281,14 +282,14 @@ fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {
   // (a tuft's card is lit as the ground under it, nearly: by its own face a whole tuft stood pale and the next
   // near black)
   (*v).normal = normalize(mix(face, up, mix(0.55, 0.9, tufted)) + across * side_of * 0.45 * (1.0 - tufted));
-  // spring greens, a tuft's own, some dry and gold
-  let green = mix(vec3f(0.075, 0.2, 0.03), vec3f(0.17, 0.32, 0.045), fract(h.y * 3.7));
+  // Cool shade to dry olive, whole patches going to straw together.
+  let green = mix(vec3f(0.052, 0.116, 0.042), vec3f(0.16, 0.23, 0.063), fract(h.y * 3.7));
   let dry = smoothstep(0.72, 1.0, tuft) * 0.7 + smoothstep(0.75, 0.95, patchy) * 0.25;
   (*v).c0 = vec4f(mix(green, vec3f(0.36, 0.33, 0.1), dry), 0.0);
   if (tufted > 0.5) {
     // (a tuft's greens: lush to fresh, a tuft in ten dry)
-    let lush = mix(vec3f(0.07, 0.127, 0.024), vec3f(0.108, 0.162, 0.03), fract(h.y * 3.7));
-    let straw = smoothstep(0.86, 1.0, tuft) * 0.25 + smoothstep(0.8, 0.97, patchy) * 0.12;
+    let lush = mix(vec3f(0.042, 0.088, 0.032), vec3f(0.102, 0.145, 0.038), fract(h.y * 3.7));
+    let straw = smoothstep(0.76, 1.0, tuft) * 0.36 + smoothstep(0.58, 0.91, patchy) * 0.48;
     (*v).c0 = vec4f(mix(lush, vec3f(0.2, 0.18, 0.075), straw), 0.0);
   }
   (*v).c1 = vec4f(t, side_of, strands, h.x);
@@ -417,9 +418,8 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 `,
 });
 
-/** Static sward bake cached per meadow mask: R = pre-warped mask (replaces 4 warp gathers + 1 mask fetch),
- *  G = 2-octave sward patches, B = 1-octave bare patches, A = raw unwarped mask (for bare level). Same 512x512
- *  (1 MB) footprint as the original mask texture it replaces on `swardLook`. */
+/** Splat map in the existing mask. Red and alpha keep the warped and plain path edges, green the
+ *  moisture of the sward, blue broken rock. No new texture or grass placement reads. */
 const swardBaked = new WeakMap<Texture, DataTexture>();
 
 function bakeSwardMap(mask: Texture, half: number): DataTexture {
@@ -465,7 +465,8 @@ function bakeSwardMap(mask: Texture, half: number): DataTexture {
       const at = (row * side + col) * 4;
       out[at] = Math.round(warped * 255);
       out[at + 1] = Math.round((p0 * 0.6 + p1 * 0.4) * 255);
-      out[at + 2] = Math.round(p0 * 255);
+      const rock = sampleNoiseTable(wx * 0.52 + 19, wz * 0.48 - 3, 1);
+      out[at + 2] = Math.round((rock * 0.72 + p1 * 0.28) * 255);
       out[at + 3] = src[at];
     }
   }
@@ -481,18 +482,20 @@ function bakeSwardMap(mask: Texture, half: number): DataTexture {
 
 const SWARD: RustShader = rustShader({
   name: 'meadow-sward',
-  hooks: SHARED + /* wgsl */ `
+  hooks: SHARED + RELIEF + /* wgsl */ `
 fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {}
 
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let xz = in.world.xz;
   let half = m.c[0].x;
+  relief_at(s, in, m.c[1]);
+  (*s).base = vec4f((*s).base.rgb * vec3f(3.1, 2.85, 2.5), (*s).base.a);
   let uv = xz / (half * 2.0) + 0.5;
-  // Single fetch carries pre-warped mask (r), 2-octave patches (g), 1-octave bare patches (b), and raw mask (a).
+  // Mask, moisture, exposed rock, plain mask.
   let baked = textureSampleLevel(t_extra0, samp, uv, 0.0);
   let bare = fract(g.shelter_lit.z) > 0.1;
   let read = select(baked.r, baked.a, bare);
-  // Early-out on bare earth / roads where no grass shows (~40% of village ground): 1 texture fetch total.
+  // Skip the splat blend on bare earth and roads.
   if (read <= 0.002) { return true; }
   var grass = read;
   let edge = 1.0 - abs(read * 2.0 - 1.0);
@@ -508,15 +511,24 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let blend = smoothstep(0.1, 0.7, grass);
   if (blend <= 0.001) { return true; }
   // Use baked patches inside the village bounds; fall back to live noise past +-half (distant fog horizon).
-  var patches = select(baked.g, baked.b, bare);
+  var patches = baked.g;
   if (abs(xz.x) >= half || abs(xz.y) >= half) {
     patches = blade_noise(xz * 0.15);
     if (!bare) { patches = patches * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4; }
   }
   let tinted = max(in.color.rgb, vec3f(1e-4));
   let own = (*s).base.rgb / tinted;
-  let shade = own.g * 0.6 + 0.8;
-  let sward = mix(vec3f(0.05, 0.11, 0.025), vec3f(0.11, 0.17, 0.04), patches) * shade;
+  // Keep the soil's grain and relief visible through moss. High spots break the rock patches
+  // into flecks and leave the dirt between them, especially on the shoulders of the footpaths.
+  var fleck = 0.5;
+  if (!bare) { fleck = meadow_noise(xz * 5.3); }
+  let detail = clamp(0.62 + own.g * 10.0 + (fleck - 0.5) * 0.25, 0.45, 1.55);
+  let lush = smoothstep(0.18, 0.76, patches + (fleck - 0.5) * 0.14);
+  let moss = mix(vec3f(0.105, 0.087, 0.045), vec3f(0.059, 0.083, 0.029), lush);
+  let soil = own * vec3f(0.86, 0.71, 0.58);
+  let rock = smoothstep(0.68, 0.9, baked.b + (detail - 0.9) * 0.32 + edge * 0.12);
+  let floor_rgb = mix(soil, moss * detail, 0.36 + 0.54 * lush);
+  let sward = mix(floor_rgb, vec3f(0.082, 0.071, 0.054) * detail, rock);
   (*s).base = vec4f(mix(own, sward, blend) * tinted, (*s).base.a);
   return true;
 }
@@ -565,5 +577,11 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
 
 /** The ground under the meadow: pre-baked static sward/patches map in `t_extra0`, noise lattice in `t_extra1`. */
 export function swardLook(mask: Texture, half: number): RustLook {
-  return { shader: SWARD, maps: [bakeSwardMap(mask, half), noiseTable()], numbers(out) { out[0] = half; } };
+  return movedByNumbers({
+    shader: SWARD, maps: [bakeSwardMap(mask, half), noiseTable()], numbersUsed: 8,
+    numbers(out) {
+      out[0] = half;
+      reliefNumbers(out, 4, { depth: 0.026, perMetre: 90 / 440, fade: 24 });
+    },
+  });
 }

@@ -16,10 +16,10 @@ import type { PlaceId } from '../data/biomes';
 import { tunable } from '../core/tuning';
 
 /** the engine's numbers for the air (`AIR_FLOATS` in Bulwark's gpu/volume.rs) and where each goes */
-const FLOATS = 16;
+const FLOATS = 18;
 const AT = {
   on: 0, thick: 1, halves: 2, ground: 3, far: 4, forward: 5, sun: 6, lamps: 7, ambient: 8, kept: 11, cells: 12,
-  away: 13, near: 14,
+  away: 13, near: 14, occlusion: 16, radius: 17,
 };
 
 /** The air's look, a dev build's to tune live (`--tune air.thick=0.05`): `on` 0 leaves it out. */
@@ -42,6 +42,9 @@ export const AIR = tunable('air', {
   kept: 0,
   /** the nearest the grid begins (m) */
   near: 0.5,
+  /** Contact shade in the WebGPU volume pass, out on the village green at Medium and High. */
+  occlusion: 0.85,
+  radius: 0.58,
 });
 
 /** What the engine was last told: the air's cells across, none where it's off (a harness reads it). */
@@ -56,7 +59,7 @@ export class Air {
 
   /** The air for this frame in `place`: `cells` across (the level's: 0 none), none for a scene apart (a guide's
    *  portrait). */
-  tell(cells: number, apart: boolean, place: PlaceId): void {
+  tell(cells: number, apart: boolean, place: PlaceId, contacts: boolean): void {
     const numbers = this.numbers;
     const on = cells > 0 && !apart && AIR.on > 0;
     numbers[AT.on] = on ? 1 : 0;
@@ -70,6 +73,8 @@ export class Air {
     numbers[AT.kept] = AIR.kept;
     numbers[AT.cells] = cells;
     numbers[AT.near] = AIR.near;
+    numbers[AT.occlusion] = on && contacts ? AIR.occlusion : 0;
+    numbers[AT.radius] = AIR.radius;
     AIR_TOLD.cells = on ? cells : 0;
     if (numbers.every((value, at) => value === this.told[at])) return;
     this.told.set(numbers);

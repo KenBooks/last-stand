@@ -23,6 +23,7 @@ import { syncHeroesAsOne } from '../entities/models/heroAsOne';
 import { lampShadowsAllowed } from '../core/lamps';
 import { LightCache } from './lightCache';
 import { Air } from './air';
+import { villageGrade } from './villageGrade';
 import { Marks } from './marks';
 import { GLOBALS, PLAIN_GRADE, TUNE, shadowSizeOf, writeGlobals, type Grade } from './globals';
 import { Levels } from './levels';
@@ -274,6 +275,8 @@ export class Bridge {
     if (this.watched) this.watch(this.watched);
     // (the light cache is read by a pixel's place in the world: put out for a scene apart, as the lamps are)
     const apart = world !== G.scene;
+    const outdoors = !apart && G.arena.place === 'village' && !G.arena.room && !G.arena.hallShown;
+    if (outdoors) grade = villageGrade(grade);
     this.lightsNow(apart);
     if (apart) this.lightCache.dark();
     else this.lightCache.tell();
@@ -282,7 +285,7 @@ export class Bridge {
     // (a frame whose sun casts no shadow — e.g. an offscreen portrait with a default 512 DirectionalLight — must keep
     // the engine's current shadow map size so it never destroys and reallocates the main scene's 3072x3072 shadow maps)
     this.levels.tell(grade, this.lit.sun?.castShadow ? shadowSizeOf(this.lit.sun) : 0);
-    this.air.tell(grade.airCells ?? 0, apart, G.arena.place);
+    this.air.tell(grade.airCells ?? 0, apart, G.arena.place, outdoors && !grade.lite);
     this.marks.tell(apart);
     this.frameLook.tell(grade);
     this.particles.send();

@@ -7,9 +7,13 @@
 import {
   crestWindAhead, dropCrestWind, logoWindOff, prepareBlow, prepareCrestWind, windAhead, windLinked, type WindContext,
 } from './logoWind';
+import { loadingLeft } from './loading';
 
 /** how long the crest stays over the village before the wind takes it (s) */
-const STAYS = 8;
+const STAYS = 2;
+// The loading logo is still assembling these letters for two seconds after the village first shows.
+let landed = false;
+void loadingLeft.then(() => { landed = true; });
 
 let crest: HTMLElement, art: HTMLElement;
 /** how long the village has been shown with the crest up, and where the crest stands */
@@ -61,7 +65,7 @@ export function updateCrestBlow(dt: number, showing: boolean, aside = false): vo
     shownFor = 0;
     return;
   }
-  if (state !== 'up') return;
+  if (state !== 'up' || !landed) return;
   shownFor += dt;
   // (its context not linked yet, it waits; the map opened, it goes at once, faded if its context hasn't linked)
   const ready = !wind || windLinked(wind);
@@ -82,7 +86,11 @@ async function blowAway(fade: boolean): Promise<void> {
     return;
   }
   if (!blow) {
-    gone();
+    // Keep the page drawing through the fade. Going straight to 'gone' hides the engine's copy at once.
+    crest.classList.add('blown');
+    const fade = art.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'opacity');
+    if (fade) void fade.finished.then(gone, () => undefined);
+    else gone();
     return;
   }
   blow.start(() => undefined, gone);

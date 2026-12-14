@@ -224,6 +224,11 @@ export const CASES: SeatCase[] = [
     name: 'bench', place: 'village', pick: (seats) => seats.find((s) => !s.ground), hangs: false, views: SEAT_VIEWS,
     asks: [{ what: 'step', held: false }],
   },
+  ...[0, 1].map((index) => ({
+    name: `fountain${index + 1}`, place: 'village' as const,
+    pick: (seats: readonly Seat[]) => seats.filter((s) => s.faces && lengthOf(s) > 0)[index],
+    hangs: false, views: SEAT_VIEWS, asks: [{ what: 'step' as const, held: false }],
+  })),
   // (the houses' furniture: "dont forget to add sitting in houses, where possible, some houses have armchair etc")
   {
     name: 'stool', place: 'village', room: 'tavern', pick: stoolOf, hangs: false,

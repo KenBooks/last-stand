@@ -46,7 +46,11 @@ export async function sitRound(lab: Lab, cases: readonly SeatCase[], fixture: Fi
   const problems: string[] = [];
   for (const c of cases) {
     await showPlace(lab, c, fixture);
-    const seats = G.arena.seats.filter((seat) => kindOf(seat) === kindOf(c.pick(G.arena.seats)!));
+    const picked = c.pick(G.arena.seats);
+    // Backed benches have an individual case for each placement. Don't also run them
+    // as two-way campfire logs, or repeat each other when both cases are selected.
+    const seats = G.arena.seats.filter((seat) => kindOf(picked) === 'backed'
+      ? seat === picked : kindOf(seat) === kindOf(picked));
     const tried: Tried[] = [];
     for (const [i, seat] of seats.entries()) {
       for (let way = 0; way < WAYS; way++) {
@@ -78,6 +82,7 @@ function offsOf(seat: Seat): readonly number[] {
 function kindOf(seat: Seat | undefined): string {
   if (!seat) return 'none';
   if (seat.ground) return 'fire';
+  if (seat.faces && (seat.ax !== seat.bx || seat.az !== seat.bz)) return 'backed';
   return Math.hypot(seat.bx - seat.ax, seat.bz - seat.az) > 1e-3 ? 'length' : 'point';
 }
 

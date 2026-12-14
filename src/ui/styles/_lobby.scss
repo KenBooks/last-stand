@@ -37,8 +37,13 @@ body.gear-between .menu-crest { display: none; }
 .logo .logo-glow { opacity: .8; }
 /* the crest blown away after a while over the village (ui/crestBlow.ts): the wind takes the letters;
    with no wind (reduced motion, Low quality) the letters fade too */
-.menu-crest .logo-art { transition: opacity 1.2s ease; }
-.menu-crest.blown .logo-art { opacity: 0; }
+// Keep the co-op bar in its own row. Move only the name, clear of the map and touch controls.
+.menu-crest .logo { position: relative; top: calc(24vh / var(--ui, 1)); }
+@media (max-width: 900px), (max-height: 520px) {
+  .menu-crest .logo { top: calc(40vh / var(--ui, 1)); }
+}
+.menu-crest .logo-art { transition: opacity .55s ease; }
+.menu-crest.blown .logo-art, .menu-crest.blowing .logo-art { opacity: 0; }
 .biome-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .br-label { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-dim); }
 /* the training grounds' options, two by two to take less room */

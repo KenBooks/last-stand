@@ -15,7 +15,8 @@ import type { TouchFound } from './uiTouch';
 /** the canary's problem, and what it plants */
 export const VILLAGE_HUD_CANARY = { name: 'reaches past the window', what: 'the tracker as tall as the window' };
 /** the parts that must lie clear of each other, those a screen shows */
-const PARTS = ['#minimap', '#training', '#touch-village', '#touch-skills', '#bottombar'];
+const CREST = '.menu-crest .logo';
+const PARTS = [CREST, '#minimap', '#training', '#touch-village', '#touch-skills', '#bottombar'];
 /** where a finger taps the world to put the page in touch mode, as shares of the window (clear of every control) */
 const TAP_AT = { x: 0.4, y: 0.45 };
 /** a short screen's height (css px; the short-screen layout, src/ui/AGENTS.md) */
@@ -99,6 +100,9 @@ function partsFound(): TouchFound {
     const box = boxOf(selector)!;
     const size = `${box.width.toFixed(0)}x${box.height.toFixed(0)}`;
     lines.push(`  ${selector}: ${size} px at ${box.left.toFixed(0)}, ${box.top.toFixed(0)}`);
+    if (selector === CREST && Math.abs(box.left + box.width / 2 - innerWidth / 2) > 1) {
+      problems.push('villageHud: the crest is off centre');
+    }
     if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
       problems.push(`villageHud: ${selector} reaches past the window`);
     }
