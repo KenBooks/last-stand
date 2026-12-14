@@ -83,6 +83,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1354 The notice board explains the current rules for waves and loot',
   '2026-12-13 1371 The tavern’s barrels have wooden staves and raised hoops',
   '2026-12-13 1374 Press X in the village to wave, cheer, clap, dance or sit',
+  '2026-12-13 1376 Each Ranger bow has its own shape and painted item icon',
   '2026-12-13 1377 Try Survival, Gauntlet and ten Challenges at the War Table',
   '2026-12-13 1383 Outlines show co-op partners hidden behind enemies or scenery',
   '2026-12-13 1411 Health and energy swirl in glass orbs on Medium and High',
