@@ -121,7 +121,7 @@ export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> 
   G.player.place(new Vec3(1.6, 0, 2.5).applyMatrix4(room.group.matrixWorld), Math.PI);
   lab.drawing = false;
   if (outfit) {
-    // Use his actual idle stance. Keep his hands free so the book doesn't cover his tabard.
+    // Keep his hands free so the ledger doesn't cover the coat.
     rounds.hold = true;
     s.act.sit = 0;
     s.act.walk = 0;
@@ -140,12 +140,19 @@ export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> 
         s.root.updateMatrixWorld(true);
         moments.push(inTheOpen(s, () => lab.picture('outfit-' + view, ['front'], ['Standing, ' + view],
           { at: overHim(s, 0.92), distance: 3.95 })));
+        if (view === 'front') {
+          const chest = s.root.getObjectByName('scholar chest')!;
+          for (const [label, x, y, distance] of [['shirt', 0, 0.067, 1.45], ['pin', 0.1, 0.142, 0.46]] as const) {
+            const at = chest.localToWorld(new Vec3(x, y, 0.15));
+            moments.push(inTheOpen(s, () => lab.picture('outfit-' + label, ['front'], [label], { at, distance })));
+          }
+        }
       }
     } finally {
       s.root.rotation.y = turn;
       G.player.place(G.player.pos.clone(), facing);
     }
-    return { text: 'Brother Hollis standing, from cap to shoes', problems, moments };
+    return { text: 'Brother Hollis standing, head to toe, shirt and lapel close-ups', problems, moments };
   }
   // (sat at his book: his cowl from behind and above, as a player standing behind him sees it, and from before him; his
   // table's stack from its spines' side)

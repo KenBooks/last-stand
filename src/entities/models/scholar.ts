@@ -314,6 +314,12 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   yield;
   // (his undershirt's linen, its sleeves to his wrists inside the habit's bells)
   const linen = kit.rim({ color: 0xeadfce, roughness: 1, ...tex(clothMaps(), 0.6) }, 0xd8c8a8, 0.25);
+  yield;
+  const stock = kit.std({ map: vestment('stock'), roughness: 0.82, side: DoubleSide });
+  const lapel = cloth('lapel');
+  const garnet = kit.std({ color: 0x982037, roughness: 0.24, metalness: 0.23, side: DoubleSide });
+  const pages = kit.std({ map: vestment('pages'), roughness: 0.43, side: DoubleSide });
+  yield;
   const glass = kit.std({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.075, depthWrite: false });
 
   // --- the rig, sat: hips on the seat, thighs ahead, shins down to the floor ---
@@ -376,7 +382,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     parts.push(m);
     return m;
   };
-  const M = { habit, cuff, cowl, lining, shoe, coat, trim, brass, linen };
+  const M = { habit, cuff, cowl, lining, shoe, coat, trim, brass, linen, stock, lapel, garnet, pages };
   yield* dressBody(j, add, M);
   yield;
   const seatedSet = coatTails(j, add, M, true);
@@ -1115,6 +1121,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 interface BodyMats {
   habit: Material; cuff: Material; cowl: Material; lining: Material;
   shoe: Material; coat: Material; trim: Material; brass: Material; linen: Material;
+  stock: Material; lapel: Material; garnet: Material; pages: Material;
 }
 type Add = (g: Geometry, m: Material, on: Node, name: string, cast?: boolean) => Mesh;
 
@@ -1192,6 +1199,50 @@ function followNeck(j: Joints, cowl: Mesh): () => void {
   };
 }
 
+/** The open book on his left lapel. Shape both leaves about the gutter
+ * in millimetres, then lay the whole brooch on the slope of the facing. */
+function bookPin(j: Joints, add: Add, M: BodyMats, gold: Geometry[], red: Geometry[]): void {
+  const at = (x: number, y: number, z: number) =>
+    V(0.102 + x * 0.001, 0.144 + y * 0.001, 0.157 + (z - 0.23 * x - 0.09 * y) * 0.001);
+  const leaf = (u: number, v: number, w: number, h: number, lift: number) => {
+    const d = Math.abs(u);
+    return at(w * u, v * h + 4 * Math.sin(d * 2.3) - 3, lift + 3.6 * Math.sin(d * 2.85));
+  };
+  const sheet = (w: number, h: number, lift: number) => [-1, 1].map(v =>
+    Array.from({ length: 21 }, (_, i) => leaf(i / 10 - 1, v, w, h, lift)));
+  const cover = sheet(32, 21, 0), paper = sheet(28, 17, 3.6);
+  // The covers and the edges of the page block have thickness in profile.
+  const base = sheet(28, 17, 0.3);
+  const boards = [rowsSurface(cover)];
+  const beneath = sheet(32, 21, -2);
+  for (const k of [0, 1]) {
+    boards.push(rowsSurface([beneath[k], cover[k]]));
+    gold.push(cord(cover[k], 0.00135, false, 28));
+    gold.push(rowsSurface(k === 0 ? [base[k], paper[k]] : [paper[k], base[k]]));
+  }
+  for (const i of [0, 20]) {
+    boards.push(rowsSurface([[beneath[0][i], beneath[1][i]], [cover[0][i], cover[1][i]]]));
+    gold.push(cord([cover[0][i], cover[1][i]], 0.00135, false, 4));
+    const side = i === 0 ? -1 : 1;
+    const foreEdge = [[base[0][i], base[1][i]], [paper[0][i], paper[1][i]]];
+    gold.push(rowsSurface(side > 0 ? foreEdge : foreEdge.reverse()));
+    for (const v of [-1, 1]) {
+      const corner = cover[v < 0 ? 0 : 1][i];
+      gold.push(shapes.sphere(0.0022, 8, 5).translate(corner.x, corner.y, corner.z));
+    }
+    for (const z of [1, 2.9]) {
+      const line = [-1, 1].map(v => leaf(side, v, 28, 17, z));
+      gold.push(cord(line, 0.0008, false, 4));
+    }
+  }
+  red.push(...boards);
+  const bookmark = [[at(5, -33, 3), at(8, -29, 3), at(12, -32, 3)],
+    [at(4, -21, 6), at(7, -21, 6), at(11, -21, 6)],
+    [at(2, -12, 4), at(5, -12, 4), at(9, -12, 4)]];
+  red.push(rowsSurface(bookmark));
+  add(strip(paper, 0, 1), M.pages, j.chest, 'illuminated book pin', false);
+}
+
 /** His coat on the rig. Fit the sleeves after he rests his elbows on the table. */
 function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, undefined> {
   const N = 40;
@@ -1225,30 +1276,68 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
   // A narrow velvet facing runs down each side of a pleated linen stock.
   // The book pin sits on the left lapel, where it shows above his desk.
   {
-    const buttons: Geometry[] = [], piping: Geometry[] = [], pleats: Geometry[] = [];
+    const buttons: Geometry[] = [], red: Geometry[] = [], pleats: Geometry[] = [];
     const cuts = [
       // height, inside edge, depth, width
       [-0.109, 0.005, 0.139, 0.012], [-0.015, 0.027, 0.144, 0.033], [0.074, 0.044, 0.147, 0.044],
-      [0.14, 0.057, 0.145, 0.072], [0.199, 0.075, 0.14, 0.079], [0.196, 0.08, 0.14, 0.046],
-      [0.237, 0.087, 0.144, 0.047], [0.279, 0.067, 0.134, 0.016],
+      [0.14, 0.057, 0.145, 0.072], [0.19, 0.074, 0.149, 0.079], [0.199, 0.076, 0.15, 0.044],
+      [0.237, 0.084, 0.148, 0.047], [0.279, 0.067, 0.134, 0.016],
     ];
     const stock = cuts.filter((_, i) => i !== 5).map(([y, x, z]) => {
       const row: Vec3[] = [];
       for (let k = -8; k <= 8; k++) {
-        const u = k / 8, fullness = smooth(clamp((y - 0.12) / 0.08, 0, 1));
-        row.push(V(x * u, y - 0.009 * (1 - u * u), z - 0.002 + 0.011 * fullness
+        // Let the backing recede into the collar underneath the linen band.
+        const u = k / 8, tuck = smooth(clamp((y - 0.14) / 0.13, 0, 1));
+        row.push(V(x * u, y - 0.009 * (1 - u * u), z - 0.003 - 0.014 * tuck
           + (0.004 + 0.003 * Math.cos(k * Math.PI)) * (1 - u * u)));
       }
       return row;
     });
     add(rowsSurface(stock.slice(0, 3), 3), M.cowl, j.chest, 'coat inset');
-    add(rowsSurface(stock.slice(2), 3), M.linen, j.chest, 'pleated stock');
-    // A folded cravat and a little onyx stud under the beard.
-    const knot = add(shapes.sphere(1, 18, 10).scale(0.031, 0.024, 0.016), M.linen, j.chest, 'cravat');
-    knot.position.set(0, 0.161, 0.158);
-    const stud = add(shapes.sphere(0.008, 10, 8).scale(0.85, 1, 0.65), M.trim, j.chest, 'cravat stud', false);
-    stud.position.set(0, 0.16, 0.173);
-    buttons.push(shapes.torus(0.008, 0.0014, 6, 14).scale(0.85, 1, 1).translate(0, 0.16, 0.174));
+    add(strip(stock.slice(2), 0.16, 1), M.stock, j.chest, 'pleated stock');
+    // The knot gathers two panels of linen. Fan out the
+    // pleats lower down and carry the woven border over the relief.
+    const tails: Geometry[] = [];
+    for (const side of [-1, 1]) {
+      const rows: Vec3[][] = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = k / 12, row: Vec3[] = [];
+        for (let i = 0; i <= 24; i++) {
+          const u = i / 24;
+          const x = side * lerp(0.043 * u, 0.017 * u, t);
+          const crease = Math.cos(u * 6 * Math.PI + 0.5 * t);
+          const y = lerp(0.06 + 0.019 * u + 0.002 * crease, 0.162, t);
+          const z = 0.159 + 0.004 * (1 - u) + 0.004 * t + 0.0035 * crease + 0.003 * Math.sin(Math.PI * t);
+          row.push(V(x, y, z));
+        }
+        rows.push(side < 0 ? row.reverse() : row);
+      }
+      tails.push(strip(rows, 0, 1));
+    }
+    // Turn the top edge of the stock back over the folds below the beard.
+    const band: Vec3[][] = [];
+    for (let k = 0; k <= 10; k++) {
+      const row: Vec3[] = [], t = k / 10;
+      for (let i = -18; i <= 18; i++) {
+        const u = i / 18;
+        row.push(V(u * (0.076 - 0.01 * t), 0.2 + 0.078 * t + 0.015 * u * u,
+          0.169 - 0.021 * t - 0.014 * u * u + 0.0026 * Math.sin(5 * Math.PI * t + u)));
+      }
+      band.push(row);
+    }
+    tails.push(strip(band, 0, 1));
+    add(mergeAll(tails), M.stock, j.chest, 'embroidered linen', false);
+    const knot = add(shapes.sphere(1, 18, 10).scale(0.026, 0.022, 0.017), M.linen, j.chest, 'cravat');
+    knot.position.set(0, 0.161, 0.169);
+    red.push(shapes.sphere(0.011, 12, 8).scale(0.82, 1, 0.6).translate(0, 0.16, 0.186));
+    for (const [r, z] of [[0.012, 0.186], [0.016, 0.184]]) {
+      buttons.push(shapes.torus(r, 0.0016, 6, 24).scale(0.82, 1, 1).translate(0, 0.16, z));
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      buttons.push(shapes.sphere(0.0021, 7, 4).translate(0.0115 * Math.cos(a), 0.16 + 0.014 * Math.sin(a), 0.186));
+    }
+    yield;
     for (let i = 0; i < 3; i++) {
       buttons.push(shapes.sphere(0.0048, 10, 6).translate(0, 0.04 - 0.041 * i, 0.148 - i * 0.002));
     }
@@ -1261,32 +1350,31 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
         }
         return row;
       });
-      piping.push(cord(fold.map(row => row[0]), 0.0018, false, 42));
       if (side < 0) for (const row of fold) row.reverse();
-      add(strip(fold, 0, 1), M.trim, j.chest, 'lapel');
+      const facing = strip(fold, 0, 1), uv = facing.attributes.uv;
+      // Space stitches by distance down the edge, including the lapel notch.
+      const length = [0], edge = side < 0 ? 5 : 0;
+      for (let i = 1; i < fold.length; i++) length.push(length[i - 1] + fold[i][edge].distanceTo(fold[i - 1][edge]));
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, side < 0 ? 1 - uv.getX(i) : uv.getX(i),
+        length[Math.floor(i / fold[0].length)] / length[length.length - 1]);
+      add(facing, M.lapel, j.chest, 'lapel');
       for (let i = 0; i < 4; i++) {
         const x = side * (0.064 + 0.013 * i), y = -0.078 + i * 0.053, z = 0.13 - i * 0.001;
-        buttons.push(shapes.sphere(0.008, 12, 7).scale(1, 1, 0.66).translate(x, y, z),
-          shapes.torus(0.008, 0.0016, 5, 12).translate(x, y, z + 0.001));
+        buttons.push(shapes.sphere(0.0092, 14, 7).scale(1, 1, 0.52).translate(x, y, z),
+          shapes.torus(0.0087, 0.0015, 5, 16).translate(x, y, z + 0.002),
+          shapes.torus(0.005, 0.0008, 4, 12).translate(x, y, z + 0.004));
+        red.push(shapes.sphere(0.0034, 8, 5).scale(1, 1, 0.6).translate(x, y, z + 0.0047));
       }
       for (const y of [0.174, 0.185, 0.196]) {
-        pleats.push(cord([V(0, y - 0.012, 0.158), V(side * 0.034, y, 0.157), V(side * 0.072, y + 0.018, 0.15)], 0.006, false, 14));
+        pleats.push(cord([V(0, y - 0.011, 0.172), V(side * 0.034, y + 0.002, 0.164),
+          V(side * 0.06, y + 0.012, 0.155), V(side * 0.071, y + 0.016, 0.139)], 0.006, false, 14));
       }
-      for (const dx of [0.006, 0.015]) {
-        pleats.push(cord([V(side * dx, 0.153, 0.163), V(side * dx * 1.5, 0.114, 0.161),
-          V(side * dx * 2, 0.068, 0.152)], 0.006, false, 14));
-      }
-      const x = 0.1, z = 0.153;
-      const page = [V(x, 0.122, z), V(x + side * 0.01, 0.127, z), V(x + side * 0.024, 0.128, z - 0.003),
-        V(x + side * 0.024, 0.158, z - 0.003), V(x + side * 0.009, 0.156, z), V(x, 0.151, z)];
-      buttons.push(cord(page, 0.0021, false, 22));
-      for (const dy of [0, 0.007]) buttons.push(shapes.box(0.013, 0.0016, 0.002).rotateZ(0.23 * side)
-        .translate(x + 0.012 * side, 0.136 + dy, z));
     }
-    buttons.push(shapes.box(0.003, 0.03, 0.003).translate(0.1, 0.137, 0.153));
     add(mergeAll(pleats), M.linen, j.chest, 'linen folds', false);
+    yield;
+    bookPin(j, add, M, buttons, red);
     add(mergeAll(buttons), M.brass, j.chest, 'book pin and buttons', false);
-    add(mergeAll(piping), M.lining, j.chest, 'lapel piping', false);
+    add(mergeAll(red), M.garnet, j.chest, 'garnet enamel', false);
   }
   yield;
   // An old watch on a fine chain, from the last button to the welt pocket.
@@ -1317,7 +1405,7 @@ function* dressBody(j: Joints, add: Add, M: BodyMats): Generator<void, void, und
       for (let i = 0; i <= COWL.round; i++) row.push(cowlPoint(t, (i / COWL.round) * Math.PI * 2));
       collar.push(row);
     }
-    add(strip(collar, 0, 1, 8), M.cowl, j.chest, 'cowl');
+    add(strip(collar, 0, 1, 11), M.cowl, j.chest, 'cowl');
     // (the hood's bag: the cloth swelling out of the cowl's back over his back, its point between his shoulder blades;
     // its edges on him all round, on the cowl at its top and on his back at its sides and point. A half tube hung off
     // his back, it stood off his neck and shoulders and showed into it from the side, from play: "Hoodie still does
