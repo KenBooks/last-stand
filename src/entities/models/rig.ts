@@ -2,8 +2,9 @@
 // plus reusable procedural animation helpers. Forward is +Z, left is +X.
 import { Box3, Euler, Geometry, Mat4, Material, Mesh, Node, Quat, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { clampAnkle, clampAnkleRoll } from './anatomy';
-import { groundHeight } from '../../world/ground';
+import { clampAnkle, clampAnkleRoll, ROM, ROM_ON } from './anatomy';
+import type { LegIK } from './ik';
+import { groundHeight, reliefNow } from '../../world/ground';
 import { tunable } from '../../core/tuning';
 
 export function part(geo: Geometry, mat: Material, parent: Node, x = 0, y = 0, z = 0): Mesh {
@@ -517,10 +518,62 @@ export function updateJoints(root: Node): void {
   }
 }
 
+// A runner's swing interpolates between take-off and landing. On a flight of stairs those
+// can be metres apart vertically. Keep the lift relative to the travelling hip instead. Use
+// the last contact even on the landing: the trailing boot can still be several steps up.
+const _step = new Vec3(), _pole = new Vec3();
+const HIP_BACK = ROM['hip.flexion'][0] * Math.PI / 180;
+function shortenStep(j: Joints, thigh: Node, knee: Node, ankle: Node, footH: number, legs: LegIK): void {
+  const length = j.P.thighL + j.P.shinL;
+  _hip.setFromMatrixPosition(thigh.matrixWorld);
+  _step.setFromMatrixPosition(ankle.matrixWorld);
+  const x = _hip.x, z = _hip.z, dy = _hip.y - _step.y;
+  const lift = smooth(ramp(0.68 - dy / length, 0, 0.18));
+  const left = thigh === j.thighL;
+  const foot = legs.feet[left ? 0 : 1], other = legs.feet[left ? 1 : 0];
+  const level = groundHeight(x, z);
+  // At the very first step only the leading foot knows about the change in level.
+  const landing = foot.state === 'plant' ? other : foot;
+  if (Math.abs(foot.P.y - level) < 0.1 && Math.abs(groundHeight(_step.x, _step.z) - level) < 0.1
+    && Math.abs(other.P.y - level) < 0.1
+    && (landing.state === 'plant' || Math.abs(groundHeight(landing.B.x, landing.B.z) - level) < 0.1)) return;
+
+  // Release a planted leg left too far behind before the floor pass bends the knee.
+  if (ROM_ON) {
+    const d = _pole.set(0, -1, 0).applyQuaternion(thigh.quaternion);
+    const flex = Math.atan2(d.z, -d.y);
+    if (flex < HIP_BACK) thigh.quaternion.premultiply(_q0.setFromAxisAngle(X_AXIS, flex - HIP_BACK));
+  }
+  if (!lift) return;
+  // Ease the heel up to half a leg below the hip, lower behind as it comes down the flight.
+  const dx = _step.x - x, dz = _step.z - z;
+  const descending = ramp(foot.P.y - level, 0, 0.24);
+  const high = Math.min(_step.y, _hip.y - (0.51 + 0.08 * descending) * length);
+  // If the old tread is too high, bring the boot in before lowering it. Keep the knee pointing
+  // forward even if the uncorrected leg has already turned right over.
+  let reach = Math.min(1, 0.43 * length / Math.max(0.001, Math.hypot(dx, dz)));
+  while (reach > 0 && groundHeight(x + dx * reach, z + dz * reach) + footH > high) reach = Math.max(0, reach - 0.1);
+  _step.set(x + dx * reach, high, z + dz * reach);
+  j.hips.worldToLocal(_step);
+  _step.x = thigh.position.x + Math.max(-0.1, Math.min(0.1, _step.x - thigh.position.x));
+  _q0.copy(thigh.quaternion);
+  _level.copy(knee.quaternion);
+  reachArm(thigh, knee, j.P.thighL, j.P.shinL, _step, _pole.set(left ? 0.12 : -0.12, 0, 1), -1);
+  thigh.quaternion.slerp(_q0, 1 - lift);
+  knee.quaternion.slerp(_level, 1 - lift);
+  knee.getWorldQuaternion(_k);
+  j.root.getWorldQuaternion(_fw);
+  ankle.quaternion.slerp(_k.invert().multiply(_fw), lift);
+  clampAnkle(ankle.quaternion, left, false);
+}
+
 export function groundFeet(j: Joints, footH: number): void {
   const root = j.root;
   root.updateMatrixWorld(true);
+  // The village and interiors have their own relief, without the arena's dais.
+  const legs = IK_ON && reliefNow()?.dais === false ? root.userData.legs as LegIK | undefined : undefined;
   for (const [thigh, knee, ankle] of [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]] as const) {
+    if (legs) shortenStep(j, thigh, knee, ankle, footH, legs);
     // the floor under the foot, in the root's frame (the dais's step stands above the floor round it: measured from the
     // root, a foot planted on it was in the air, neither laid flat nor kept within the ankle's range)
     ankle.getWorldPosition(_a);
