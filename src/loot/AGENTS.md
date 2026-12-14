@@ -57,7 +57,7 @@ Where each is stored is the `src/loot/` row of the root's Architecture.
   page). Clears the key, door, chamber and Trial win and keeps wave 15 available in the active slot.
   `?quest=reset&skills=all` starts the quest again with all three skills, `?quest=reset&skills=locked` without them.
 - `pr1286Skills.ts`: PR 1286's preview (or a dev build with `?pr1286Skills`) gives each hero his class's Trial skill
-  earned, once a hero and slot (Victor's review of #1307: "Seed test data with skills unlocked"); `?skills=locked`
+  earned on ordinary loads, checking the reward itself since a lock test leaves stale markers. `?skills=locked`
   forgets it on each load that asks, so the earning by a win (`?go=win`, `lab trialreward`) stays testable there.
   `?skills=all` restores even previously locked skills and prepares all three profiles in the opening slot for the
   Waking Stone's roster. Production's host never matches, and the dev flag is a dev build's alone.

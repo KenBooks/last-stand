@@ -78,7 +78,7 @@ function fresh(classId: string): Profile {
   seedPr1321Curios(p, true); // PR 1321's test curios
   seedPr1414Curios(p, true); // PR 1414's test curios
   seedPr1130Trials(p, true); // PR 1130's test progress
-  seedPr1286Skills(p, true); // PR 1286's test skills
+  seedPr1286Skills(p); // PR 1286's test skills
   resetPr1286Quest(p); // PR 1286's reset
   arrange(p);
   return p;
@@ -197,7 +197,7 @@ function loadOne(classId: string): Profile {
       if (seedPr1321Curios(loaded, false)) saveProfile(loaded); // PR 1321's test curios
       if (seedPr1414Curios(loaded, false)) saveProfile(loaded); // PR 1414's test curios
       if (seedPr1130Trials(loaded, false)) saveProfile(loaded); // PR 1130's test progress
-      if (seedPr1286Skills(loaded, false)) saveProfile(loaded); // PR 1286's test skills
+      if (seedPr1286Skills(loaded)) saveProfile(loaded); // PR 1286's test skills
       if (resetPr1286Quest(loaded)) saveProfile(loaded); // PR 1286's reset
       return loaded;
     }
@@ -206,7 +206,7 @@ function loadOne(classId: string): Profile {
       if (old) {
         old.classId = classId;
         seedPr1130Trials(old, false);
-        seedPr1286Skills(old, false);
+        seedPr1286Skills(old);
         resetPr1286Quest(old);
         saveProfile(old);
         localStorage.removeItem(LEGACY);

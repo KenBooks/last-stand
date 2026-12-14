@@ -58,6 +58,16 @@ function checkPreview(lines: string[], problems: string[]): void {
     });
     saveProfile(prior);
     for (const scene of scenes) discover(scene);
+    // An ordinary preview visit after a lock test must restore the spellbook without an unlock link.
+    history.replaceState(null, '', '?pr1286Skills');
+    G.profile = loadProfile(id);
+    if (G.player.locked(TRIAL_REWARDS[id]) || !G.player.known.has(TRIAL_REWARDS[id]))
+      problems.push('ordinary preview load left the Trial skill out of the spellbook');
+    for (const [hero, skill] of Object.entries(TRIAL_REWARDS)) {
+      const saved = peekProfile(hero, saveSlot());
+      if (!saved || earnedSkills(saved).filter((impl) => impl === skill).length !== 1)
+        problems.push(`ordinary preview should grant exactly one ${skill} to ${hero}`);
+    }
     history.replaceState(null, '', '?pr1286Skills&pr1130Trials&skills=all&quest=reset');
     G.profile = loadProfile(id);
     const quest = trialsOf();
