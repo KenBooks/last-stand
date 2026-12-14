@@ -11,8 +11,9 @@ import { SightFog } from './sightFog';
 
 type Size = { width: number; height: number };
 
-/** whether the loading screens are done with: in play a making is switched to only once it's made (`plainSet.ts`) */
-const inPlay = (): boolean => PIPELINES.waitLeft === Infinity;
+/** Once the final scene has been readied, a resize or MSAA switch must keep drawing it whole, even
+ *  while the loading logo is leaving and the boot's wait budget is still finite (TM2G-6JPJ). */
+const inPlay = (): boolean => !PIPELINES.booting;
 
 /** the scene's shares of the screen's pixels each way the laying is eased between (`easedBy`) */
 const WHOLE_FROM = 0.75;

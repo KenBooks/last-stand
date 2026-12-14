@@ -14,7 +14,7 @@ import { PIPELINES, releaseHeld, type PipelineAsked } from '../../../src/engine/
 import { LEFT_OUT, type Stretch, WHOLE_ENDS, watchLeftOut } from '../../../src/engine/leftOutWatch';
 import { RUST, rustSwitching } from '../../../src/engine';
 import { G } from '../../../src/state';
-import { qualityLevel, setQuality } from '../../../src/core/quality';
+import { qualityLevel, qualitySetting, setQuality } from '../../../src/core/quality';
 import { shareNow } from './sceneShare';
 import type { QualityLevel } from '../../../src/data/quality';
 import { isWarm, type Need } from '../../../src/game/warm';
@@ -23,7 +23,7 @@ import { buildingBehind } from '../../../src/game/behind';
 import { perfClock } from '../../../src/ui/perfHud';
 import { boxOfItsOwn } from './rustReveal';
 import { openVillageHud, standOnTheSquare } from './uiVillageHud';
-import { atEachStart, firstPick, onFirstHall, unwaitedFor, watchSet }
+import { atEachStart, firstPick, onFirstHall, previewHall, unwaitedFor, watchSet }
   from './shownWholePick';
 
 export interface ShownWholeOptions {
@@ -272,10 +272,30 @@ const named = (asked: PipelineAsked[]): string => asked.map((pipeline) => pipeli
 async function judgeFirstPick(lab: Lab, found: Findings): Promise<void> {
   const { lines, problems } = found;
   lines.push(`a first visit's hall at its reveal: ${behindSaid()}`);
+  const preview = qualitySetting() === 'auto' && RUST.backend === 'webgpu';
+  const { waitLeft, made } = PIPELINES;
+  const held = async (event: Done): Promise<void> => {
+    const seen = await watch(lab, event, [], () => true, AFTER_FRAMES);
+    seen.hung = false; // fixed stretch, still compiling by design
+    found.judge(seen);
+  };
   const set = watchSet();
   try {
-    found.judge(await watch(lab, firstPick(lab), found.moments));
+    if (preview) {
+      // The lab starts after the logo has gone. Replay the overlap with its last particles.
+      PIPELINES.waitLeft = 0;
+      PIPELINES.hold = true;
+      await held({ name: 'Auto hall preview during logo exit', act: previewHall });
+      PIPELINES.waitLeft = waitLeft;
+      lines.push(`${PIPELINES.made - made} new pipelines, ${PIPELINES.compiling} still compiling at the pick`);
+      if (PIPELINES.made === made || !PIPELINES.compiling) problems.push('no cold hall switch exercised');
+      await held(firstPick(lab));
+      if (qualityLevel() !== 'low') problems.push('the pick left the village at the hall preview level');
+      found.judge(await watch(lab, { name: 'the village as the held compiles finish', act: async () => releaseHeld() }, []));
+    } else found.judge(await watch(lab, firstPick(lab), found.moments));
   } finally {
+    PIPELINES.waitLeft = waitLeft;
+    if (preview) releaseHeld();
     set.stop();
   }
   const shown = { name: 'as the pick left him', set: set.asked.size, late: unwaitedFor(set.asked) };
