@@ -303,7 +303,7 @@ export async function closeMerchantState(lab: Lab): Promise<void> {
 
 /** The small box at the east stand, inspected before going to the counter. */
 export const DECOR_LOOK: ScreenShown = {
-  named: 'the curio close-up', root: '#decor-look', box: '.dl-box', controls: '.dl-box .btn', least: 4,
+  named: 'the curio close-up', root: '#decor-look', box: '.dl-box', controls: '.dl-box .btn', least: 6,
   also: ['#dl-name', '#dl-story', '.dl-price'],
 };
 

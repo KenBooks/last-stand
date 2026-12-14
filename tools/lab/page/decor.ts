@@ -124,7 +124,7 @@ function shopStocked(f: Findings, canary: boolean): void {
 /** E inspects the piece. Talk to Odo walks to his counter and his talk opens on it, its name and price in his
  *  lines, never the card from the bare stand (from Victor's review of #1076: "buying goes through Odo"); then I'll take
  *  it opens the card. `canary` opens the card straight from the stand. False where the card never opened. */
-async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean): Promise<boolean> {
+async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean, browse = false): Promise<boolean> {
   const stood = G.player.pos.clone();
   await lab.step(1, () => ({ keys: ['e'] }));
   await lab.step(60);
@@ -133,6 +133,11 @@ async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean): 
   if (!look || !button || !cameraStaged() || talkOpen() || cardShown() || stood.distanceTo(G.player.pos) > 0.01) {
     f.problems.push('E did not inspect the piece at the stand before talking');
     return false;
+  }
+  if (browse) {
+    await lab.clickOn(look.querySelector<HTMLElement>('.dl-next')!);
+    await lab.step(86);
+    if (stood.distanceTo(G.player.pos) > 0.01) f.problems.push('the hero walked to the browsed piece');
   }
   if (look.querySelector('#dl-name')?.textContent !== DECOR[id].name
     || look.querySelector('#dl-story')?.textContent !== DECOR[id].line
@@ -339,7 +344,8 @@ const commonsBeside = (rarity: CurioRarity): number => Math.min(COMMONS_BESIDE, 
  * count (`priceTag`). `canary` hands the gear back after the sale. (The pieces were all priced in legendaries once.)
  */
 async function rarityPays(lab: Lab, f: Findings, canary: boolean): Promise<void> {
-  const o = villageObject('shopDecor1')!;
+  // Stand at the table, browse to the east stand and buy that piece through the counter.
+  const o = villageObject('shopDecor0')!;
   const id = shopShows()[1];
   if (!id) {
     f.problems.push('the second spot shows nothing to buy with legendaries');
@@ -355,8 +361,8 @@ async function rarityPays(lab: Lab, f: Findings, canary: boolean): Promise<void>
   // (through his eyes: over the shoulder the view's middle rests nearer the first spot beside it, and E takes what the
   // view looks at, its prompt saying so)
   await standAt(lab, o.stand[0], o.stand[1], Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]), 'first');
-  if (objectNear() !== o) f.problems.push(`at the second spot the object near is ${objectNear()?.id ?? 'none'}`);
-  if (!(await askedOfOdo(lab, f, id, false))) {
+  if (objectNear() !== o) f.problems.push(`at the table the object near is ${objectNear()?.id ?? 'none'}`);
+  if (!(await askedOfOdo(lab, f, id, false, true))) {
     f.problems.push("the second spot's card never opened through Odo's talk");
     return;
   }
@@ -464,6 +470,7 @@ function shopSpotsPictured(lab: Lab, f: Findings): void {
 function shopCanaries(f: Findings): Record<string, boolean> {
   return {
     'a curio behind its card': f.problems.some((p) => p.includes('curio outside the free view')),
+    'an unresponsive arrow': f.problems.some((p) => p.includes('browse missed the curio')),
     'a sudden zoom': f.problems.some((p) => p.includes('zoom skipped its glide')),
     'a sudden return': f.problems.some((p) => p.includes('curio skipped its short turn back')),
     'a buying place inside an obstacle': f.problems.some((p) => p.includes('inside an obstacle')),

@@ -27,7 +27,14 @@ export function drawDecorLook(): void {
     { at: '.dl-box', hits: true, box: () => ({ width: width(), margin, gap: SHORT() ? 8 : 14,
       padding: SHORT() ? 16 : 24, maxHeight: innerHeight / uiScales.ui * (upright() ? 0.48 : 1) - top() - 2 * margin }),
       text: { align: 'start' } },
-    { at: '#dl-name', text: () => ({ face: 'display', size: SHORT() ? 23 : 27, weight: 700, color: '#ffe7b0' }) },
+    { at: '.dl-heading', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8 } },
+    { at: '.dl-step', box: () => {
+      const side = TOUCH() ? finger(44) : 34;
+      return { width: side, height: side, minWidth: 0, minHeight: 0, padding: 0, shrink: 0 };
+    }, text: { size: 14, line: 1, color: '#ffe7b0' } },
+    { at: '#dl-name', box: { grow: 1, basis: 0, minWidth: 0 },
+      text: () => ({ face: 'display', size: SHORT() || TOUCH() ? 21 : 25, weight: 700, color: '#ffe7b0',
+        align: 'center', line: 1.15 }) },
     { at: '#dl-story', text: { size: 18, line: 1.35, color: INK } },
     { at: '.dl-view', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8 },
       text: { size: 16, color: INK_DIM } },

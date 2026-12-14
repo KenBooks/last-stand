@@ -1,5 +1,6 @@
 // The shop close-up in the room left by its card, including a turn of the screen and a tap to leave.
 import { cameraStaged } from '../../../src/core/renderer';
+import { DECOR, priceTag } from '../../../src/data/decor';
 import { goUse, villageObject } from '../../../src/game/village';
 import { G } from '../../../src/state';
 import { talkOpen } from '../../../src/ui/screens/talk/talk';
@@ -12,21 +13,59 @@ import { DECOR_LOOK, screenShown } from './uiScreens';
 import { mouseBack, touchMode } from './uiTouch';
 
 /** A turn of the screen must keep the piece in the uncovered area. The canary puts its centre behind the card. */
-async function checkView(lab: Lab, found: Findings, canary: boolean): Promise<void> {
+async function checkView(lab: Lab, found: Findings, canary: boolean, spot = 1): Promise<void> {
   const size = `${innerWidth}x${innerHeight}`;
   const card = boxOf(document.querySelector(DECOR_LOOK.box)!);
-  const piece = shopDecor()!.holderAt(1).children.find((child) => child.userData.curio);
-  if (!piece) throw new Error('lab: no piece on the east stand');
+  const piece = shopDecor()!.holderAt(spot).children.find((child) => child.userData.curio);
+  if (!piece) throw new Error(`lab: no piece at stand ${spot}`);
   const centre = boundsOf(piece).getCenter(new Vec3()).project(G.camera);
   const x = canary ? card.left + 5 : (centre.x + 1) * innerWidth / 2;
   const y = canary ? card.top + 5 : (1 - centre.y) * innerHeight / 2;
   const clear = innerHeight >= innerWidth ? y < card.top : x < card.left;
-  if (!cameraStaged() || centre.z >= 1 || !clear || x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+  if (!cameraStaged() || Math.abs(centre.z) >= 1 || !clear || x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
     found.problems.push(`curio outside the free view at ${size}`);
   }
   const result = await screenShown(size, DECOR_LOOK, false, lab);
   found.lines.push(`${size} at ${Math.round(x)},${Math.round(y)}`, ...result.lines);
   found.problems.push(...result.problems);
+}
+
+/** Round the shop from the east stand, then back past a bare table. Never walk or start a trade. */
+async function browseStands(lab: Lab, found: Findings, canary: boolean): Promise<void> {
+  const shop = shopDecor()!;
+  const stood = G.player.pos.clone();
+  const start = shop.holderAt(1).children.find(child => child.userData.curio)!;
+  const original = start.rotation.y;
+  await lab.step(8, () => ({ keys: ['r'] }));
+  const table = shop.shownAt(0);
+  const names: string[] = [];
+  try {
+    for (const [spot, input] of [[3, 'next'], [2, 'arrowright'], [0, 'd'], [1, 'next'], [2, 'prev']] as const) {
+      if (input === 'prev') shop.show(0, null);
+      const id = shop.shownAt(spot)!;
+      if (input === 'prev') {
+        const arrow = boxOf(document.querySelector('.dl-prev')!);
+        await lab.tap({ x: arrow.left + arrow.width / 2, y: arrow.top + arrow.height / 2 });
+      } else if (input === 'next') {
+        if (!canary) await lab.clickOn(document.querySelector<HTMLElement>('.dl-next')!);
+      } else await lab.step(1, () => ({ keys: [input] }));
+      await lab.step(86);
+      const name = document.querySelector('#dl-name')?.textContent;
+      names.push(name ?? 'missing');
+      if (name !== DECOR[id].name || document.querySelector('#dl-story')?.textContent !== DECOR[id].line
+        || document.querySelector('#decor-look .db-tag b')?.textContent !== priceTag(id)) {
+        found.problems.push(`browse missed the curio at stand ${spot}`);
+      }
+      if (stood.distanceTo(G.player.pos) > 0.01 || G.player.obj.visible || G.player.walkTo || talkOpen()) {
+        found.problems.push(`browsing moved the hero or opened a talk at stand ${spot}`);
+      }
+      await checkView(lab, found, false, spot);
+    }
+    if (start.rotation.y !== original) found.problems.push('browsing left the first piece turned');
+    found.lines.push(`around the stands, then back past a bare one: ${names.join(' → ')}`);
+  } finally {
+    shop.show(0, table);
+  }
 }
 
 /** Sample the rendered lens, including the old single-frame jump as a canary. */
@@ -153,4 +192,11 @@ async function inspectWithMotion(lab: Lab, found: Findings, canary: boolean): Pr
   await lab.step(24);
   if (piece.rotation.y !== original) found.problems.push('Escape left the piece turned');
   if (!left()) found.problems.push('Escape did not return to the stand');
+  goUse(stand);
+  await lab.step(60);
+  await browseStands(lab, found, canary);
+  await lab.step(1, () => ({ keys: ['escape'] }));
+  await lab.step(SETTLE);
+  if (!left()) found.problems.push('browsing did not return to the original stand');
+  await mouseBack(lab);
 }

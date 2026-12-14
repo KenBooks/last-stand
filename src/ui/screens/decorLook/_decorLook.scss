@@ -2,7 +2,12 @@
 #decor-look { justify-content: flex-end; background: none; backdrop-filter: none; }
 .dl-box { width: min(420px, calc(44vw / var(--ui))); margin: 14px; display: flex; flex-direction: column;
   gap: 14px; padding: 24px; text-align: left; }
-#dl-name { font-size: 27px; font-weight: 700; color: #ffe7b0; }
+.dl-heading { display: flex; align-items: center; gap: 8px; }
+.dl-heading .dl-step { flex: none; width: 34px; height: 34px; min-width: 0; min-height: 0;
+  padding: 0; font-size: 14px; color: #ffe7b0; }
+body.touch .dl-step { width: calc(44px / var(--ui)); height: calc(44px / var(--ui)); }
+#dl-name { flex: 1; min-width: 0; text-align: center; font-size: 25px; line-height: 1.15; font-weight: 700; color: #ffe7b0; }
+body.touch #dl-name { font-size: 21px; }
 #dl-story { font-size: 18px; line-height: 1.35; }
 .dl-view { display: flex; align-items: center; gap: 8px; color: var(--ink-dim); }
 .dl-view span:first-child { flex: 1; }
