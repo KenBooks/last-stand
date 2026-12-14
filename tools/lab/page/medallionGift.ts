@@ -68,27 +68,41 @@ async function soundtrack(count: number): Promise<string> {
 /** Walk through the real claim, from the hidden vault to the final energy bonus. */
 export async function medallionGift(lab: Lab, count: number, canary: boolean,
   film = false, skip = false): Promise<Report & { score?: string; frames?: string[] }> {
-  if (!Number.isInteger(count) || count < 1 || count > CHALLENGE_IDS.length) throw new Error('Choose a valid number of clears');
+  if (!Number.isInteger(count) || count < 1 || count > CHALLENGE_IDS.length) {
+    throw new Error('Choose a valid number of clears');
+  }
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
   for (const id of CHALLENGE_IDS.slice(0, count)) recordTrial(id, 'crypt', 100, true, TRIAL.gauntlet.waves, 20);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   await lab.reduceMotion(skip);
   enterRoom('library');
-  await lab.until(() => G.arena.room === 'library', 300, 'library never opened');
+  // A cold boot still has the room to build and Hollis to seat. Give their work browser frames.
+  const deadline = window.__labClock.realNow() + 30000;
+  while (G.arena.room !== 'library') {
+    if (window.__labClock.realNow() >= deadline) throw new Error('library never opened');
+    await lab.step(1);
+    await window.__labClock.realFrame();
+  }
   const room = G.arena.rooms.library, rounds = room.rounds?.();
   if (rounds) rounds.hold = true;
   const him = villageObject('scholar')!;
   await stand(lab, him.stand, Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
   await useByE(lab, him, problems);
   await lab.until(talkAnswerable, 600, 'Hollis never offered his gift');
-  const take = [...document.querySelectorAll<HTMLButtonElement>('#talk .tk-reply')].find(b => b.textContent?.includes('Take the medallion'));
+  const replies = document.querySelectorAll<HTMLButtonElement>('#talk .tk-reply');
+  const take = [...replies].find(button => button.textContent?.includes('Take the medallion'));
   if (!take) throw new Error('No medallion reply');
   await lab.step(40);
   const gift = room.group.getObjectByName('library medallion')!;
   const vault = room.group.getObjectByName('Hollis vault')!;
   const door = vault.getObjectByName('vault door')!;
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
-  const snap = async (name: string) => moments.push(await lab.screen(`gift-${count}-${name}`));
+  const snap = async (name: string) => {
+    // Keep the longest subtitles and the reward in high-resolution comparisons. Check every beat below.
+    const pixels = innerWidth * innerHeight * devicePixelRatio ** 2;
+    if (pixels > 4000000 && !['close', 'blessing', 'card'].includes(name)) return;
+    moments.push(await lab.screen(`gift-${count}-${name}`));
+  };
   await snap('offer');
   const wasShown = G.player.obj.visible, wasIdle = G.player.idle;
   take.click();
