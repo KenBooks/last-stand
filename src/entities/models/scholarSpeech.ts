@@ -1,6 +1,6 @@
 // A temporary lower-face deformation for the key handoff. Move the lip rolls apart
 // at their painted seam, ease the chin back and down, and round the lips for vowels.
-import { LitMaterial, Mesh, Vec3 } from '../../engine/api';
+import { LitMaterial, Mesh } from '../../engine/api';
 import { sphere } from '../../engine/api/shapes';
 import { clamp, smooth } from '../../util';
 import { faceY, FACES, mouthY } from './face';
@@ -55,7 +55,6 @@ export function speakingFace(head: Head) {
   }
   return {
     pose,
-    centre: () => head.group.localToWorld(new Vec3(0, 0.085, 0.082)),
     stop() {
       pose(0, 0);
       head.face.geometry = rest;

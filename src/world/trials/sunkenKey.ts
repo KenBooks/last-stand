@@ -1,25 +1,13 @@
-// The Sunken Key Hollis gives for the ruins (round 23, Kenneth: "the model of the key needs improvement"; it was a
-// ring, a box and two boxes in a flat unlit glow, a bright slab): an old ornate key as a smith forges one, 25 cm
-// long, in worn bronze lit as metal is. Its bow a ring with a trefoil inside it round a boss and three knobs on its
-// rim; its shaft turned, tapering from the bow to its tip, a collar at the bow, another along it and a third before
-// the bit, a knob at its tip; its bit a plate cut in steps into five teeth of different depths. Faint runes glow cold
-// in the trefoil's three lobes, both faces. Laid along +x from its bow (x 0) to its tip (`KEY_SIZE.long`), flat in the xy
-// plane, its bit hanging under it (-y), as `lookWake` turns it: lying flat on his palm it's rolled a quarter turn
-// about its shaft, and turned in the lock about it.
-import { Geometry, LitMaterial, Vec2 } from '../../engine/api/index.ts';
+// The key carried out of the fireplace, then used at the Sunken Door.
+// The lock expects a 25 cm shaft along +x and the teeth hanging down -y.
+import { Geometry, LitMaterial, Mesh, Vec2, type UnlitMaterial } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { Outline } from '../../engine/api/shapes/path.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 
-/** Keep the bronze visible beneath the glow both in the library and at the stair. */
-export const KEY_GLOW = { halo: 0.08, base: 0.1, runes: 0.32 };
-
-/** its sizes (m): its length, its bow's ring (its middle's reach and its tube's), where its shaft starts (inside the
- *  ring's tube, so they join), the trefoil's lobes (their reach from the bow's middle, their ring's and tube's), the
- *  bit's thickness and the teeth's depths under the shaft's middle */
+export const KEY_GLOW = { halo: 0.06, base: 0.15, runes: 0.34 };
 export const KEY_SIZE = {
-  long: 0.25, ring: 0.042, tube: 0.0085, shaftFrom: 0.08,
-  lobe: { out: 0.0175, ring: 0.0125, tube: 0.0035 },
+  long: 0.25, ring: 0.042, shaftFrom: 0.08,
   bit: { from: 0.192, to: 0.242, thick: 0.0065, teeth: [0.04, 0.03, 0.045, 0.026, 0.037] },
 } as const;
 
@@ -48,48 +36,75 @@ function bitOutline(): Outline {
   return outline;
 }
 
-/** The key's metal: its bow, trefoil, boss and knobs, its shaft and its bit, merged. */
-export function keyGeometry(): Geometry {
-  const parts: Geometry[] = [];
-  const ring = KEY_SIZE.ring, add = (part: Geometry): void => { parts.push(part.toNonIndexed()); };
-  add(shapes.torus(ring, KEY_SIZE.tube, 8, 28).translate(ring, 0, 0));
-  for (let k = 0; k < 3; k++) {
-    // (the trefoil's lobes, one toward the shaft's far end left out: they open toward the bow's top and sides)
-    const a = Math.PI / 2 + (k * Math.PI * 2) / 3;
-    const x = ring + Math.cos(a) * KEY_SIZE.lobe.out, y = Math.sin(a) * KEY_SIZE.lobe.out;
-    add(shapes.torus(KEY_SIZE.lobe.ring, KEY_SIZE.lobe.tube, 6, 18).translate(x, y, 0));
-    // (a knob on the ring's rim past each lobe)
-    const rim = ring + KEY_SIZE.tube * 0.4;
-    add(shapes.sphere(0.0062, 10, 8).translate(ring + Math.cos(a) * rim, Math.sin(a) * rim, 0));
-  }
-  add(shapes.sphere(0.0068, 10, 8).scale(1, 1, 0.7).translate(ring, 0, 0));
-  const profile = SHAFT.map(([r, along]) => new Vec2(r, along));
-  add(shapes.lathe(profile, 14).rotateZ(-Math.PI / 2).translate(KEY_SIZE.shaftFrom, 0, 0));
-  const thick = KEY_SIZE.bit.thick;
-  const bit = shapes.extrude(bitOutline(), {
-    depth: thick, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1, curveSegments: 1,
-  });
-  add(bit.translate(0, 0, -thick / 2));
-  return mergeGeometries(parts);
+/** A bevelled, four-pointed leaf in the openwork bow, its point outwards. */
+function leaf(length: number, half: number, depth: number): Geometry {
+  const path = new Outline();
+  path.moveTo(0, 0);
+  path.lineTo(length * 0.36, -half);
+  path.lineTo(length, 0);
+  path.lineTo(length * 0.36, half);
+  path.lineTo(0, 0);
+  return shapes.extrude(path, { depth, bevelEnabled: true, bevelSize: 0.00045,
+    bevelThickness: 0.0005, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -depth / 2);
 }
 
-/** The runes in the trefoil's lobes, both faces: a disc in each, to glow cold. */
-export function keyRunes(): Geometry {
-  const parts: Geometry[] = [];
-  const face = KEY_SIZE.lobe.tube + 0.0006;
-  for (let k = 0; k < 3; k++) {
-    const a = Math.PI / 2 + (k * Math.PI * 2) / 3;
-    const x = KEY_SIZE.ring + Math.cos(a) * KEY_SIZE.lobe.out, y = Math.sin(a) * KEY_SIZE.lobe.out;
-    parts.push(shapes.circle(KEY_SIZE.lobe.ring * 0.62, 14).translate(x, y, face).toNonIndexed());
-    parts.push(shapes.circle(KEY_SIZE.lobe.ring * 0.62, 14).rotateY(Math.PI).translate(x, y, -face).toNonIndexed());
-  }
-  return mergeGeometries(parts);
-}
-
-/** Worn bronze, gold where it's handled: metal, a little rough, a faint warmth of its own so it never reads black in
- *  the ruins' night. */
 export function keyMetal(): LitMaterial {
-  return new LitMaterial({
-    color: 0xb58d48, metalness: 0.82, roughness: 0.52, emissive: 0x2a1a08, emissiveIntensity: 1,
-  });
+  return new LitMaterial({ color: 0x728197, metalness: 0.63, roughness: 0.32, emissive: 0x1e2a40 });
+}
+
+/** Four draws shared by both scenes. Keep the stone and the engraving legible
+ * with the glow off, including when the firelight falls across the back. */
+export function keyParts(steel: LitMaterial, runes: UnlitMaterial): Mesh[] {
+  const gold = new LitMaterial({ color: 0xd9a557, metalness: 0.79, roughness: 0.29, emissive: 0x311b08 });
+  const crystal = new LitMaterial({ color: 0x15799b, metalness: 0.36, roughness: 0.16, emissive: 0x09516c });
+  const dark: Geometry[] = [], bright: Geometry[] = [], gems: Geometry[] = [], light: Geometry[] = [];
+  const cx = KEY_SIZE.ring;
+  const radial = (geo: Geometry, a: number, r: number) => geo.rotateZ(a).translate(cx + Math.cos(a) * r, Math.sin(a) * r, 0);
+  const hoop = (r: number, tube: number) => shapes.torus(r, tube, 6, 40).translate(cx, 0, 0);
+  dark.push(hoop(0.04, 0.005), hoop(0.017, 0.004),
+    shapes.lathe(SHAFT.map(([r, u]) => new Vec2(r, u)), 16).rotateZ(-Math.PI / 2).translate(KEY_SIZE.shaftFrom, 0, 0));
+  bright.push(hoop(0.0445, 0.0016), hoop(0.0354, 0.0013), hoop(0.016, 0.0026));
+  // The compass rose has a hollow between each pair of points. The four
+  // longer points extend through the rim, with turquoise studs between.
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    bright.push(radial(leaf(i % 2 ? 0.029 : 0.041, 0.006, 0.007), a, 0.012));
+    gems.push(radial(shapes.octahedron(0.004).scale(1.32, 1, 1.6), a + Math.PI / 8, 0.04));
+    for (const side of [-1, 1]) {
+      light.push(radial(leaf(0.011, 0.0012, 0.0004).translate(0, 0, 0.0043 * side), a, 0.018));
+      bright.push(radial(shapes.box(0.005, 0.0012, 0.0015).translate(0, 0, 0.005 * side), a + 0.18, 0.04));
+    }
+  }
+  gems.push(shapes.icosahedron(0.016, 0).scale(1, 1, 0.85).translate(cx, 0, 0));
+  for (const side of [-1, 1]) {
+    light.push(shapes.octahedron(0.005).scale(0.78, 1.65, 0.4).translate(cx, 0, side * 0.0115));
+    bright.push(hoop(0.015, 0.0014).translate(0, 0, side * 0.005));
+  }
+  // Paired gilt collars, fluting along the barrel, and a pierced-looking
+  // line of inlaid stones down each tooth.
+  for (const [x, r] of [[0.085, 0.012], [0.092, 0.01], [0.148, 0.01], [0.153, 0.01],
+    [0.182, 0.0098], [0.187, 0.009], [0.243, 0.008]]) {
+    bright.push(shapes.torus(r, 0.0016, 6, 16).rotateY(Math.PI / 2).translate(x, 0, 0));
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    bright.push(shapes.box(0.056, 0.0015, 0.0014).rotateX(a).translate(0.12, Math.cos(a) * 0.00825, Math.sin(a) * 0.00825));
+  }
+  for (const sign of [-1, 1]) {
+    bright.push(shapes.box(0.049, 0.003, 0.0012).translate(0.217, -0.01, sign * 0.0045));
+    for (let i = 0; i < 9; i++) {
+      bright.push(shapes.box(0.004, 0.004, 0.0012).rotateZ(Math.PI / 4).translate(0.197 + i * 0.005, -0.008, sign * 0.0046));
+    }
+    KEY_SIZE.bit.teeth.forEach((depth, i) => {
+      const x = KEY_SIZE.bit.from + i * 0.01 + 0.0056;
+      bright.push(shapes.box(0.0015, depth - 0.019, 0.001).translate(x, -depth / 2 - 0.001, sign * 0.0044));
+      bright.push(shapes.box(0.007, 0.002, 0.001).translate(x, -depth + 0.001, sign * 0.0043));
+      gems.push(shapes.octahedron(0.0033).scale(1, 1.28, 0.52).translate(x, -depth + 0.006, sign * 0.0045));
+    });
+  }
+  const thick = KEY_SIZE.bit.thick;
+  dark.push(shapes.extrude(bitOutline(), { depth: thick, bevelEnabled: true, bevelThickness: 0.0009,
+    bevelSize: 0.0009, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -thick / 2));
+  const join = (parts: Geometry[]) => mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g));
+  return [new Mesh(join(dark), steel), new Mesh(join(bright), gold), new Mesh(join(gems), crystal), new Mesh(join(light), runes)];
 }

@@ -2,7 +2,7 @@
 // weight, no note in any of them (Kenneth's rule for spells: "no notes"; nothing here sings). The key's rising: a band
 // of air drawn upward with a soft shimmer of grit, then its settling a breath lower; the victory's swell: the Deep's
 // held breath let out, a deep soft weight under it, and a bright air rising after.
-import { glide, grit, guard, rumble, swellAt, throttle, voice, whump } from '../audio';
+import { crack, glide, grit, guard, iron, rumble, swellAt, throttle, voice, whump } from '../audio';
 
 /** The key lifting off the table: air drawn up through a band, a fine shimmer over it, `for` s. */
 function rise(span: number): void {
@@ -37,6 +37,12 @@ function victory(): void {
 
 /** the key's rise and settling, the victory's swell */
 export const trialSceneSounds = {
+  latch: guard(() => {
+    const v = voice(0, 0.18);
+    iron(v, 0, 4, 1500, 4200, 0.056, 0.11);
+    crack(v, 0.09, 0.055, v.out, 1350);
+    v.start(); v.stopAt(v.t + 0.45);
+  }),
   keyRise: guard(() => { if (throttle('keyRise', 500)) return; rise(5.6); }),
   keySettle: guard(() => { if (throttle('keySettle', 500)) return; settle(); }),
   victory: guard(() => { if (throttle('trialVictory', 1000)) return; victory(); }),

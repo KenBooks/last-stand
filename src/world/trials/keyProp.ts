@@ -1,11 +1,11 @@
 // The Sunken Key as a thing of its own, for a scene away from the stair's wake (the library's key scene,
-// game/keyScene.ts): the same key as the stair's (sunkenKey.ts: worn bronze lit as metal, runes glowing cold) with its
+// game/keyScene.ts): the same key as the stair's (sunkenKey.ts: gilt steel and a compass rose inset with gems) with its
 // halo, in a node of its own that the scene puts in the world and moves. Its look is the stair's `lookWake`: yawed
 // about the upright, rolled about its shaft, its halo faced to the eye.
 import { Mesh, Node, Vec3, type UnlitMaterial } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { CHAMBER } from '../../data/trials';
-import { KEY_GLOW, KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
+import { KEY_GLOW, KEY_SIZE, keyMetal, keyParts } from './sunkenKey';
 import { coldGlow, haloPicture } from './stairWake';
 
 /** A key's node and what it glows with. */
@@ -17,7 +17,7 @@ export function buildKeyProp(): KeyProp {
   const node = new Node();
   node.name = 'key scene key';
   node.rotation.order = 'YXZ';
-  for (const part of [new Mesh(keyGeometry(), keyMetal()), new Mesh(keyRunes(), runes)]) {
+  for (const part of keyParts(keyMetal(), runes)) {
     part.position.x = -KEY_SIZE.long * 0.5;
     part.castShadow = false;
     part.userData.noBake = part.userData.noMerge = true;

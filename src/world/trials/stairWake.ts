@@ -26,7 +26,7 @@ import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry, TAU } from '../../util';
 import type { Stair } from './stair';
 import { gapUnder, solidsIn } from './settle';
-import { KEY_GLOW, KEY_SIZE, keyGeometry, keyMetal, keyRunes } from './sunkenKey';
+import { KEY_GLOW, KEY_SIZE, keyMetal, keyParts } from './sunkenKey';
 import { boundsOf, type LitMaterial } from '../../engine/api/index.ts';
 
 /** the door into the hill and the gate pillars, as the stair has them (world/trials/stair.ts's `DOOR`, `PILLAR`) */
@@ -305,7 +305,7 @@ export function buildWake(node: Node, stone: WakeStone, plan: StairPlan): StairW
   const keyNode = new Node();
   keyNode.name = 'sunken key';
   keyNode.rotation.order = 'YXZ';
-  for (const part of [new Mesh(keyGeometry(), keyMetalMaterial), new Mesh(keyRunes(), keyRunesMaterial)]) {
+  for (const part of keyParts(keyMetalMaterial, keyRunesMaterial)) {
     part.position.x = -KEY_SIZE.long * 0.5;
     part.castShadow = false;
     part.userData.noBake = part.userData.noMerge = true;

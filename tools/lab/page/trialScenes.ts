@@ -14,6 +14,7 @@ import { holdToSkip } from './sceneSkip';
 import { backInChamber, begun, hiddenNow, intoChamber, kept, type Seen } from './trialFight';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
+import { libraryHearths, scholarTalk } from '../../../src/world/houses/library';
 import { TRIALS_WAVE } from '../../../src/data/trials';
 import { villageObject } from '../../../src/game/village';
 import { intoRoomNow, leaveRoom } from '../../../src/game/rooms';
@@ -41,7 +42,7 @@ const realNow = (): number => window.__labClock.realNow();
 
 const MOST = 1500, SETTLE = 30;
 /** the key scene's shots pictured (s) and the victory's */
-const KEY_PICTURES = [1.8, 3.7, 5.5, 6.2, 8.4, 11.4, 13.0, 15.5], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
+const KEY_PICTURES = [1.5, 1.9, 2.4, 4.3, 5.3, 5.9, 6.3, 7.9, 9.5, 11.4, 13.0, 15.5], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
 
 /** Hollis's card opened, and the reply that takes the Trials clicked, as a player clicks it. */
 function takeTheKey(): void {
@@ -146,13 +147,22 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   // Read the actual lip displacement at the first vowel, rounded "you", and the pause.
   // A still face and a mouth left moving in silence must both fail.
   // (pictured at its shots, the clock held)
+  const cache = libraryHearths.get(G.arena.rooms!.library!.group);
+  if (!cache || cache.plain.visible || scholarTalk.atFire) problems.push('key: hearth not reset after handoff');
+  const shut = cache?.slab.position.clone();
+  await inLibrary(lab);
+  takeTheKey();
+  await lab.step(2);
   for (const t of KEY_PICTURES) {
-    await inLibrary(lab);
-    takeTheKey();
-    await lab.step(2);
     holdKeyScene(t);
-    await lab.step(18);
-    if (head && resting && (t === 3.7 || t === 5.5 || t === 6.2)) {
+    await lab.step(34);
+    if (cache && shut) {
+      if (t < 6.4 && (!cache.plain.visible || keyShown() || cache.slab.position.x !== shut.x)) problems.push('key: wrong key or open stone before the turn');
+      if (t === 6.3 && cache.latch.rotation.z < 1.5) problems.push('key: plain key failed to turn');
+      if (t === 7.9 && (!keyShown() || cache.slab.position.x - shut.x < 0.46)) problems.push('key: hidden compartment stayed shut');
+      if (t > 10 && (cache.plain.visible || scholarTalk.atFire || !cache.slab.position.equals(shut))) problems.push('key: hearth left open');
+    }
+    if (head && resting && (t === 1.9 || t === 2.4 || t === 4.3)) {
       const live = head.face.geometry.attributes.position, rest = resting.attributes.position;
       let drop = 0, purse = 0;
       for (let i = 0; i < rest.count; i++) {
@@ -160,16 +170,19 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
         purse = Math.max(purse, live.getZ(i) - rest.getZ(i));
       }
       lines.push(`  Hollis at ${t}s: drop ${(drop * 1000).toFixed(1)} mm, rounding ${(purse * 1000).toFixed(1)} mm`);
-      if (t === 3.7 && drop < 0.005) problems.push('key: mouth never opened for Now');
-      if (t === 5.5 && purse < 0.001) problems.push('key: no rounding for you');
-      if (t === 6.2 && (drop || purse)) problems.push('key: lips still moving during pause');
+      if (t === 1.9 && drop < 0.005) problems.push('key: mouth never opened for Oh');
+      if (t === 2.4 && purse < 0.001) problems.push('key: no rounding for you');
+      if (t === 4.3 && (drop || purse)) problems.push('key: lips still moving during pause');
     }
     seen.moments.push(await lab.screen(`key-scene-${t.toFixed(1)}`, [`the key scene at ${t.toFixed(1)} s`]));
+    if (t !== 7.9 && t !== KEY_PICTURES.at(-1)) continue;
     holdKeyScene(null);
     const skip = await holdToSkip(lab, keyScenePlaying);
+    if (cache && shut && (cache.plain.visible || !cache.slab.position.equals(shut) || scholarTalk.atFire)) problems.push('key: skip left the cache open');
     if (!skip.ended) problems.push('key: E held did not end it');
     if (head?.face.geometry !== resting) problems.push('key: face not restored on skip');
     await lab.step(120);
+    if (t === 7.9) { await inLibrary(lab); takeTheKey(); await lab.step(2); }
   }
   // (skipped by E held)
   await inLibrary(lab);

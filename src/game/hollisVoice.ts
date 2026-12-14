@@ -10,13 +10,12 @@ interface Line {
 }
 
 export const HOLLIS_LINES: Line[] = [
-  { at: 0.4, until: 3.2, text: 'My master gave me this key.',
-    words: [[0, 'mAe'], [0.3, 'mAaer'], [0.94, 'aei'], [1.34, 'mi'], [1.58, 'ie'], [1.85, 'eii'], [2.35, 'm']] },
-  { at: 3.55, until: 6.4, text: 'Now I give it to you.',
-    words: [[0, 'eAou'], [0.49, 'Ae'], [0.77, 'eif'], [1.15, 'ie'], [1.37, 'eu'], [1.62, 'iouu'], [2.27, 'm']] },
-  { at: 6.65, until: 9.95, text: 'Take it to the stair behind the hall.',
-    words: [[0, 'aei'], [0.36, 'ie'], [0.53, 'eu'], [0.73, 'e'], [0.9, 'eaAr'], [1.42, 'miAe'],
-      [1.98, 'e'], [2.17, 'aOo'], [2.77, 'm']] },
+  { at: 0.58, until: 1.74, text: 'Here you are.',
+    words: [[0, 'ie'], [0.3, 'iu'], [0.54, 'Ar'], [0.94, 'm']] },
+  { at: 1.88, until: 4.72, text: 'Oh, you thought this was the key?',
+    words: [[0, 'Oou'], [0.42, 'iu'], [0.67, 'eOa'], [1.07, 'ei'], [1.33, 'uae'], [1.61, 'e'], [1.87, 'eii'], [2.37, 'm']] },
+  { at: 7.74, until: 10.1, text: 'This is the Sunken Key.',
+    words: [[0, 'ei'], [0.4, 'ie'], [0.61, 'e'], [0.79, 'eaere'], [1.45, 'eii'], [2.02, 'm']] },
   { at: 10.15, until: 13.55, text: 'When you turn it… stand back.',
     words: [[0, 'uea'], [0.31, 'iu'], [0.55, 'ero'], [0.97, 'im'], [1.72, 'eaAe'], [2.22, 'mAae'], [2.82, 'm']] },
 ];
