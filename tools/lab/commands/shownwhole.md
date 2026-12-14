@@ -31,6 +31,13 @@ Any draw left out is a problem.
   what draws a result kept (`KEPT`: the sight map), made at once when needed. Before the fix: 6 to 8 pipelines at the
   pick, never waited for (the village's ground, fountain, meadow and merged stills: a first visit never handed its
   village over, `compileTheBiome`); after it, none.
+- `--first --boot auto --class mage --screen 1536x730@1.25` also exercises the overlap in TM2G-6JPJ on WebGPU.
+  The ungathered logo particles can last 3.1 s past reveal. Auto stepped from Low to Medium after 3 s while
+  the engine's boot wait budget was still finite. The lab starts after the logo leaves, so it restores that finite
+  budget for six visible hall frames, feeds Auto the reported 4.85 ms GPU time at 60 fps and holds new pipelines
+  through the first six village frames. It checks the switch actually asked for new pipelines, the pick restored
+  Low and the scene stayed whole through release. Before the fix the hall lost 16 draws each frame. The final
+  `sceneReady` ends immediate quality switches (`PIPELINES.booting`) even while the logo is leaving.
 - `--probe verylow`: Auto's read of another level (`probe` in `src/core/quality.ts`: a first visit's, and every
   seventh day's) as a player's first key meets it: the level switched and, 0, 1, 3, 12 and 40 frames on, the window
   gone full screen as I opens the bag, and back.
@@ -44,7 +51,7 @@ out, and the game's watch must have noted the stretch among the notes, naming wh
 it. A first canary, the engine fitting drawing straight onto the screen at once (`rust.directAside` 0), was never
 caught by these events: none changes the scene's share.
 
-**What it found: nothing.** At Very low, 1910 by 947: 0 draws left out and 0 pipelines first asked for in play over
+**The original Very low report (#1217).** At Very low, 1910 by 947: 0 draws left out and 0 pipelines first asked for in play over
 the 18 events; a return's lobby had nothing left to warm and left none out; `--boot low --probe verylow` left none
 out (the first cold switch asked for 52 pipelines in play, made aside). The preview itself, opened as a first visit
 and as a return, drew whole. So the report is read as a startup event, a new build's shaders still compiling on a

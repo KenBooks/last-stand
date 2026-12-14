@@ -43,8 +43,9 @@ export class PlainSet {
       this.drawnOnce.add(keyOf(want));
       return;
     }
-    // (under the loading screens, what it makes is waited for there)
-    if (PIPELINES.waitLeft !== Infinity) return this.switchTo(want);
+    // Only the boot's sceneReady can wait for a switch made at once. Auto can already be previewing
+    // Medium in the visible hall before the logo leaves and waitLeft becomes infinite (TM2G-6JPJ).
+    if (PIPELINES.booting) return this.switchTo(want);
     if (!this.pending || !same(this.pending.want, want)) this.pending = { want, ready: this.makeAside(want) };
     if (this.pending.ready()) this.switchTo(want);
   }
@@ -54,7 +55,7 @@ export class PlainSet {
    *  them aside first. Switched at once in play, every draw of the making was left out until its pipeline compiled:
    *  Auto stepping Low to Medium drew the village grey for seconds (ZSW4-FVNM). */
   ahead(want: Making): void {
-    if (!same(want, this.drawn) && PIPELINES.waitLeft !== Infinity) this.switchTo(want);
+    if (PIPELINES.booting && !same(want, this.drawn)) this.switchTo(want);
   }
 
   /** The making `want` switched to, and back at once: its pipelines asked for, the scene drawn on as it was. */

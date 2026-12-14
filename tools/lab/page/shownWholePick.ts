@@ -16,6 +16,7 @@ import { Vec3 } from './sceneApi.ts';
 import { START_SPOTS } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
 import { faceCamera } from '../../../src/core/renderer';
+import { noteGpuFrame, qualityLevel, qualitySetting, sampleHallQuality } from '../../../src/core/quality';
 import * as aside from '../../../src/engine/pipelinesAside';
 import type { PipelineAsked } from '../../../src/engine/pipelinesAside';
 import { hallFocus, hallHeroes, hallOpen } from '../../../src/game/hall';
@@ -116,6 +117,17 @@ export function firstPick(lab: Lab): PickEvent {
     chooseFocus();
   };
   return { name: 'a first visit: the hero chosen, the village shown', act };
+}
+
+/** TM2G-6JPJ: a first visit's fast hall steps from Low to Medium before the pick. Keep the GPU's
+ *  new pipelines pending until the pick so even a warm browser cache exercises the race. */
+export async function previewHall(): Promise<void> {
+  if (qualitySetting() !== 'auto' || qualityLevel() !== 'low') throw new Error('expected Auto at Low');
+  for (let i = 0; i < 300 && qualityLevel() === 'low'; i++) {
+    noteGpuFrame(4.85);
+    sampleHallQuality(1 / 60);
+  }
+  if (qualityLevel() !== 'medium') throw new Error('expected the hall preview at Medium');
 }
 
 /** What the village's frames set at one of its starts, and which of those the boot never waited for. */
