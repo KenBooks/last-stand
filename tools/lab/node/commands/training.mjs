@@ -21,7 +21,7 @@ export default {
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
     back: { kind: 'switch', help: 'check both War Table fades, the battle countdown and reduced motion' },
-    film: { kind: 'switch', help: 'with --back, --glass, --map or --mist, capture the action at 20 fps' },
+    film: { kind: 'switch', help: 'film Invisible Threat as the ranger or --back, --glass, --map or --mist at 20 fps' },
     mist: { kind: 'switch', help: 'run, turn and stop in Limited Vision and check the changing sight rays' },
     glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
     gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
@@ -42,6 +42,9 @@ export default {
     if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.gift !== undefined) return side.command('training', { gift: options.gift, canary: Boolean(options.canary) });
     if (options.table) return side.command('training', { table: true, canary: Boolean(options.canary) });
+    if (options.film) {
+      return side.command('training', { film: true, canary: false }, { ms: 85000, at: 'Invisible Threat film' });
+    }
     if (options.preview) {
       await side.page.evaluate(() => history.replaceState(null, '', '?pr1377&at=table'));
       await asReturn(side);
@@ -51,7 +54,9 @@ export default {
   // (its moments written: Custom Battle at the War Table, the projections, the wave cleared)
   finish(results, options, session) {
     if (options.coop || options.visits) return results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
-    return textWithPictureFiles(results, session.outFor('training/frames'));
+    const film = options.film && !options.back && !options.glass && !options.map && !options.mist
+      && !options.table && options.gift === undefined;
+    return textWithPictureFiles(results, session.outFor(film ? 'training/invisible' : 'training/frames'));
   },
   textOf: asText,
   problemsOf: problemsIn,

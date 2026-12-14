@@ -1,6 +1,6 @@
 // The War Table shares the training controller. Exercise it after the ordinary training controls on the same page.
 import { Vec3 } from './sceneApi.ts';
-import type { Lab, Pictured } from './lab';
+import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { readTrainingOpts } from '../../../src/types';
 import { CHALLENGE_IDS, type ChallengeId } from '../../../src/data/challenges';
@@ -24,6 +24,48 @@ function begin(challenge: ChallengeId) {
   run.queue = [];
   run.boss = null;
   return run;
+}
+
+/** `training --film`: the ranger under fire, then trading hits with a husk. Capture every third game frame. */
+export async function filmInvisibleThreat(lab: Lab): Promise<Report> {
+  if (lab.player.cls.id !== 'ranger') throw new Error('Use --class ranger for the Invisible Threat film');
+  document.getElementById('btn-start')?.click();
+  await lab.until(() => G.mode === 'run' && !lab.player.sandbox, 600, 'the run never started');
+  await lab.useView('top');
+  begin('unseen');
+  lab.player.place(new Vec3(0, 0, 0), Math.PI);
+  const witch = lab.spawnFoe('witch', new Vec3(5, 0, -6));
+  witch.cd = 2;
+  const husk = lab.spawnFoe('husk', new Vec3(-12, 0, -5), { lifeMult: 7 });
+  await lab.step(50);
+  await lab.screen('settle');
+  const moments: Pictured[] = [];
+  const events = new Map<string, number>();
+  const problems: string[] = [];
+  const start = G.time;
+  for (let frame = 0; frame < 600; frame++) {
+    const time = G.time - start;
+    const aim = husk.alive ? husk.pos : witch.pos;
+    const draw = (time >= 4 && time < 5) || (time >= 6.7 && time < 7.6) || (time >= 8.3 && time < 9.2);
+    const keys = time >= 4 && time < 4.8 ? ['d'] : time >= 6 && time < 6.6 ? ['s'] : [];
+    const life = lab.player.life;
+    await lab.step(1, () => ({ aim, m0: draw, keys }));
+    const mark = (name: string) => {
+      if (!events.has(name)) events.set(name, time);
+    };
+    if (witch.concealed && husk.concealed) mark('cloaked');
+    if (witch.revealedShooter) mark('shooter');
+    if (witch.action?.events[0]?.done) mark('shot');
+    if (lab.player.life < life && !husk.concealed && husk.action?.name === 'attack') mark('melee');
+    if (husk.life < husk.maxLife && husk.alive && !husk.concealed) mark('arrow');
+    if (events.has('arrow') && husk.alive && husk.concealed) mark('hidden again');
+    if (frame % 3 === 0) moments.push(await lab.screenNow('fight-' + String(frame / 3).padStart(3, '0')));
+  }
+  for (const event of ['cloaked', 'shooter', 'shot', 'melee', 'arrow', 'hidden again']) {
+    if (!events.has(event)) problems.push('Invisible Threat film missed ' + event);
+  }
+  const text = Array.from(events, ([event, time]) => `${time.toFixed(2)} s ${event}`).join('\n');
+  return { text, problems, moments };
 }
 
 /** Check the rules on live foes and the reward on the lab's own save slot. */
@@ -60,8 +102,48 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
       moments.push(await lab.screen(`war-${id}-${view}`));
     }
     if (id === 'unseen') {
+      const revealed = () => !near.concealed && near.model.kit.u.uShine.value >= 0 && far.concealed;
+      const coverage = () => 1 + near.model.kit.u.uShine.value;
+      const cloaked = () => near.concealed && coverage() === 0;
+      const fading = () => coverage() > 0 && coverage() < 1 && Math.abs(near.bar!.alpha - coverage()) < 1e-6;
+      const strike = () => hurtPlayer(lab.player, 1, 'physical', near.pos, { foe: near, attack: 'strike' });
+      lab.player.blockCd = 1; // keep a random shield block out of both strikes
+      lab.player.guardUntil = G.time + 0.1;
+      check(strike() === 0, 'guard failed to prevent damage');
+      await lab.step(10);
+      check(cloaked(), 'a prevented strike broke the cloak');
+      check(strike() > 0, 'the foe never hurt the hero');
+      await lab.step(7);
+      check(fading(), 'the attacker or its bar popped into view');
+      await lab.step(29);
+      check(revealed(), 'dealing damage did not reveal the attacker alone');
+      check(strike() > 0, 'the second strike never landed');
+      await lab.step(36);
+      check(revealed(), 'repeated damage to the hero did not renew the reveal');
+      await lab.step(38);
+      check(fading(), 'the attacker or its bar vanished in one frame');
+      await lab.step(18);
+      check(cloaked(), 'the foe stayed visible after attacking');
+      check(near.takeDamage(1) > 0, 'the foe never took damage');
+      await lab.step(36);
+      check(revealed(), 'the foe vanished with the hit flash');
+      check(near.takeDamage(1) > 0, 'the foe never took a second hit');
+      await lab.step(36);
+      check(revealed(), 'repeated hits did not renew the reveal');
+      moments.push(await lab.screenNow('war-unseen-damage'));
+      await lab.step(38);
+      const partial = coverage();
+      check(fading(), 'the damaged foe never faded out');
       near.takeDamage(1);
-      check(!near.concealed, 'a hit never revealed the foe');
+      await lab.step(1);
+      check(coverage() > partial && coverage() - partial < 0.12, 'a mid-fade hit jumped or failed to reverse');
+      await lab.step(94);
+      check(cloaked(), 'the foe stayed visible after taking damage');
+      near.takeDamage(near.life);
+      await lab.step(7);
+      check(!near.alive && coverage() > 0 && coverage() < 1, 'the killing blow skipped the fade');
+      await lab.step(10);
+      check(!near.alive && near.model.kit.u.uShine.value >= 0, 'a killing blow left the body cloaked');
     }
     await lab.useView('top');
     const witch = lab.spawnFoe('witch', new Vec3(4, 0, -7));
@@ -74,10 +156,12 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
       ? witch.inMist && outlinedLook()?.root === witch.obj
       : witch.model.kit.u.uShine.value >= 0);
     check(hidden(), `${id} showed an idle shooter`);
+    // Isolate the shot timer from the later impact, which can start its own reveal.
+    lab.player.guardUntil = G.time + 4;
     witch.cd = 0;
     await lab.until(() => witch.action?.name === 'attack', 120, 'witch never started aiming');
     witch.cd = 100;
-    await lab.step(12);
+    await lab.step(16);
     check(visible() && far.concealed, `${id} revealed the wrong foes while aiming`);
     moments.push(await lab.screen(`war-${id}-shot`));
     await lab.until(() => !!witch.action?.events[0]?.done, 60, 'witch never fired');
@@ -85,7 +169,12 @@ export async function checkWarTable(lab: Lab, check: (ok: boolean, problem: stri
     await lab.until(() => G.time - shot >= 0.92, 90, 'shot clock stopped');
     check(visible() && far.concealed, `${id} hid the shooter too soon`);
     await lab.until(() => G.time - shot >= 1.05, 20, 'shot clock stopped');
-    check(hidden(), `${id} kept the shooter beyond one second`);
+    if (id === 'unseen') {
+      const shine = witch.model.kit.u.uShine.value;
+      check(shine > -1 && shine < 0, 'the shooter never began fading after one second');
+      await lab.step(30);
+    }
+    check(hidden(), `${id} kept the shooter after the reveal`);
     if (id === 'sight') {
       const x = lab.player.pos.x;
       lab.player.place(new Vec3(x + 1, 0, 0), Math.PI);

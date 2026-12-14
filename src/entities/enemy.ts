@@ -6,6 +6,7 @@ import { mistCentre, mistReach } from '../core/mist';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
+import { CLOAK_FADE, REVEAL_SECONDS } from '../data/challenges';
 import { BOSS_AI, ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
 import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
@@ -29,7 +30,7 @@ import { additive } from '../core/materials';
 import { HALO_AT, haloMap } from '../fx/effects';
 import { sfx } from '../core/audio';
 import { emit } from '../events';
-import { angleDamp, damp, hitFlash, pick, rand } from '../util';
+import { angleDamp, damp, hitFlash, pick, rand, smooth } from '../util';
 import { applyShadowDetail, qualityLevel } from '../core/quality';
 import { Corpse } from './corpse';
 import { BLINK_FORM, copyBack, duckDepth, duckLooks, EVADE_HOW, formLooks, vanishLooks } from './evade';
@@ -204,7 +205,7 @@ export class Enemy {
    *  waves as the player sees them, for performance); outside a training round always (the tutorial's sparring
    *  shade, a developer's spawn) */
   readonly ghostly: boolean;
-  /** Invisible Threat's cloak. A hit reveals it briefly. */
+  /** Invisible Threat's cloak. */
   readonly unseen: boolean;
   private readonly sight: number | undefined;
   get inMist(): boolean {
@@ -215,8 +216,16 @@ export class Enemy {
   }
   private aiming = false;
   private afterShot = 0;
+  private damageRevealUntil = -1;
+  private revealProgress = 0;
   get revealedShooter(): boolean { return this.alive && (this.aiming || this.afterShot > 0); }
-  get concealed(): boolean { return !this.revealedShooter && (this.inMist || (this.unseen && this.hitT <= 0)); }
+  get concealed(): boolean { return this.unseen ? this.revealProgress === 0 : this.inMist && !this.revealedShooter; }
+
+  /** Each tick of damage in either direction renews the cloak break, even between hit flashes. */
+  revealOnDamage(): void {
+    if (!this.unseen || !this.alive) return;
+    this.damageRevealUntil = G.time + REVEAL_SECONDS;
+  }
 
   // Both the host and copies see the action clock. Count from release, not the end of recovery.
   // An interrupted windup has no lingering reveal. A late snapshot may already be in recovery.
@@ -232,7 +241,7 @@ export class Enemy {
     if (since < 0) this.aiming = true;
     else {
       a.shotRevealed = true;
-      this.afterShot = Math.max(this.afterShot, 1 - since);
+      this.afterShot = Math.max(this.afterShot, REVEAL_SECONDS - since);
     }
   }
   /** stands in for a hero in a duel (entities/rival.ts): no foe of the fight's, never reported as one */
@@ -566,7 +575,7 @@ export class Enemy {
     this.baseGait = gaitRate(this.speed, this.unitLegLen) * (def.gait ?? 2.3) / 2.3;
     // The rising branch skips updateLooks: set the projection before its first crowd row or draw.
     if (this.ghostly && !def.dummy) {
-      this.applyProjection();
+      this.applyProjection(0);
       model.kit.u.uFrozen.value = this.unseen ? 0 : 0.35;
     }
     this.height = model.height * size;
@@ -1074,10 +1083,18 @@ export class Enemy {
   }
 
   /** Projection uniforms are shared by the initial spawn and the later combat updates. */
-  private applyProjection(): void {
+  private applyProjection(dt: number): void {
     const u = this.model.kit.u;
-    // Negative shine selects the cloak in the kit shader. Keep the ordinary fade for a blink or death.
-    if (this.unseen) { u.uShine.value = this.revealedShooter ? 0 : -1; return; }
+    if (this.unseen) {
+      // Reverse from the current coverage if another hit lands mid-fade. Keep dissolve free for blinks and death.
+      const reveal = !this.alive || this.revealedShooter || G.time < this.damageRevealUntil;
+      this.revealProgress = reveal ? Math.min(1, this.revealProgress + dt / CLOAK_FADE.appear)
+        : Math.max(0, this.revealProgress - dt / CLOAK_FADE.vanish);
+      const shown = smooth(this.revealProgress);
+      u.uShine.value = shown - 1;
+      if (this.bar) this.bar.alpha = shown;
+      return;
+    }
     u.uDissolve.value = Math.max(0.28, u.uDissolve.value);
     u.uEdge.value.set(0x67edff).multiplyScalar(0.18);
   }
@@ -1104,7 +1121,7 @@ export class Enemy {
     }
     const projection = this.ghostly && this.type !== 'dummy';
     if (this.def.evade) this.model.kit.u.uDissolve.value = this.goneTo ? 1 : this.forming / BLINK_FORM;
-    if (projection) this.applyProjection();
+    if (projection) this.applyProjection(dt);
     this.model.kit.u.uFrozen.value = damp(this.model.kit.u.uFrozen.value, frozen ? 1 : projection ? (this.unseen ? 0 : 0.35) : this.chill > 0 ? 0.35 : 0, 10, dt);
     this.model.kit.u.uHit.value = this.hitT;
     this.fxFrozen = this.model.kit.u.uFrozen.value;
@@ -1326,6 +1343,7 @@ export class Enemy {
       if (this.armour) amount -= Math.min(this.armour.block, amount * this.armour.cap);
     }
     if (!this.meter) this.life -= amount;
+    if (amount > 0) this.revealOnDamage();
     // (a boss sharing its life: its partner's follows it, entities/bossKit.ts)
     if (this.def.shares && !this.meter) shareHit(this, amount);
     hitFlash(this, G.time);
@@ -1442,6 +1460,7 @@ export class Enemy {
   /** Its body falling, lying and dissolving (entities/corpse.ts); false once it's gone. */
   updateDeath(dt: number): boolean {
     this.deadT += dt;
+    if (this.unseen && this.revealProgress < 1) this.applyProjection(dt);
     const bc = this.swarmCorpse;
     if (bc) {
       const drag = Math.max(0, 1 - BALLISTIC_DRAG * dt);

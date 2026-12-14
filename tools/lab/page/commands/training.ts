@@ -13,6 +13,7 @@ export async function training(lab: Lab, command: {
   if (command.gift !== undefined) return (await import('../medallionGift')).medallionGift(lab, command.gift, command.canary);
   if (command.table) return (await import('../tableApproach')).tableApproach(lab, command.canary);
   if (command.preview) return (await import('../customBattle')).checkTableSpawn(lab, command.canary);
+  if (command.film) return (await import('../warTable')).filmInvisibleThreat(lab);
   const { training: measure } = await import('../training');
   return measure(lab, command);
 }
