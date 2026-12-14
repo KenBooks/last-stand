@@ -28,7 +28,9 @@ const KNOCKED_BACK: SkillDef = {
 /** how long a bolt turned back flies at the most (s), and the least it's given to reach its foe */
 const FLIGHT = { most: 2.5, least: 0.6 };
 
-const HALF_TAN = Math.tan(BOLT_SWAT.cone * Math.PI / 360);
+// Caster positions round to float32. At the left edge this measured -5.000000339°.
+// Allow one float32 epsilon in the slope (less than 0.000007°) so both edges count.
+const HALF_TAN = Math.tan(BOLT_SWAT.cone * Math.PI / 360) + 2 ** -23;
 const LEAD = 0.11, RECOVER = 0.23;  // seconds for the jab to go out and come home
 const swatted = new WeakMap<Player, { at: number; y: number }>();
 const _way = new Vec3();
@@ -41,7 +43,7 @@ export const bareWarrior = (p: Player): boolean => p.cls.id === 'warrior' && emp
 function facingCaster(player: Player, caster: Enemy, fx: number, fz: number): boolean {
   const x = caster.pos.x - player.pos.x, z = caster.pos.z - player.pos.z;
   const forward = fx * x + fz * z;
-  return forward > 0 && Math.abs(fz * x - fx * z) <= forward * (HALF_TAN + 1e-12);
+  return forward > 0 && Math.abs(fz * x - fx * z) <= forward * HALF_TAN;
 }
 
 /** The jab is just a pose. Check eligibility afresh on contact, even if the fist has begun to move.
