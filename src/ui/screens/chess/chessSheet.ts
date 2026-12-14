@@ -287,30 +287,25 @@ const FOOT: Sheet = [
   { at: '.ch-row .btn', when: TOUCH, box: () => ({ minHeight: finger(44) }) },
 ];
 
-/** the popup of what a game won: its width at most, and how far down the screen its top stands (a share) (px) */
 const WON_WIDTH = 460;
-const WON_TOP = 0.04;
-/** an icon's side in it (px) */
 const WON_ICON = 48;
 
-/** Where the popup of what a game won stands: in the middle of the room the panel leaves (beside it, or over it on an
- *  upright screen), its top a share down. */
+/** Size the reward list to the viewport. Its height varies with the number of items and wrapped names. */
 function wonBox(): PanelStyle {
   const k = uiScales.ui;
-  const [w, h] = [innerWidth / k, innerHeight / k];
-  const panel = panelBox();
-  const shown = !document.querySelector('#chess .ch-box.ch-small');
-  const room = UPRIGHT() || !shown ? w : w - (panel.width as number) - (panel.margin as number) * 2;
-  const width = Math.min(WON_WIDTH, room - 24);
-  const tall = UPRIGHT() && shown ? h - (panel.maxHeight as number) - (panel.margin as number) : h;
-  return { position: 'absolute', inset: [Math.max(12, tall * WON_TOP), 'auto', 'auto', Math.max(12, (room - width) / 2)],
-    width, maxHeight: tall - 24, padding: small() ? [10, 12] : [16, 22], gap: small() ? 5 : 8, alignItems: 'center' };
+  return { width: Math.min(WON_WIDTH, innerWidth / k - 24), maxHeight: innerHeight / k - 24,
+    padding: small() ? [10, 12] : [16, 22], gap: small() ? 5 : 8, alignItems: 'center' };
 }
 
 /** The popup of what a game won (Kenneth: "actually show a popup, where you get the gear, and you can hover over it
  *  to see it"): a title, who was beaten, each thing won as a card (its icon, its name in its rarity's colour and what
  *  it is, edged in that colour), a hint for inspecting the stats, and Done. */
 const WON: Sheet = [
+  // The Game Over sheet can stay alongside the prize only when the two won't intersect.
+  { at: '.ch-box.ch-prize-open', when: () => UPRIGHT() || chessBox().left < (innerWidth + WON_WIDTH * uiScales.ui) / 2 + 8,
+    box: { display: 'none' } },
+  { at: '.ch-won-layer', flex: true, hits: false,
+    box: { position: 'absolute', inset: 0, direction: 'column', alignItems: 'center', justify: 'center' } },
   { at: '.ch-won', hits: true, box: wonBox, text: { align: 'center' } },
   { at: '.ch-won-title', text: () => ({ face: 'display', weight: 700, size: small() ? 22 : 30, line: 1.1, color: GOLD,
     align: 'center', spacing: 1 }) },

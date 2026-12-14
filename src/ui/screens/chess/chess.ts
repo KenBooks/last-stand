@@ -1128,7 +1128,7 @@ function prizeCard(name: string, what: string, colour: string, icon: string, ite
   return d;
 }
 
-/** The popup of what a game won shown over the room beside the panel (Kenneth: "actually show a popup, where you get
+/** The popup of what a game won centered on the screen (Kenneth: "actually show a popup, where you get
  *  the gear, and you can hover over it to see it"), heard as its best's rarity drops; Done puts it away. */
 function showPrize(p: ChessPrize): void {
   const box = $('#chess .ch-won');
@@ -1145,6 +1145,7 @@ function showPrize(p: ChessPrize): void {
     ? `Added to your bag. ${input.touchMode ? 'Press' : 'Hover over'} ${p.items.length > 1 ? 'an item' : 'the item'} for stats.` : '');
   $('.ch-won-said', box).replaceWith(said);
   $('.ch-won-hint', box).replaceWith(hint);
+  $('#chess .ch-box').classList.add('ch-prize-open');
   box.classList.remove('hidden');
   const best = Math.max(0, ...p.items.map((it) => rarityIndex(it.rarity)));
   sfx.loot(best);
@@ -1154,6 +1155,7 @@ function showPrize(p: ChessPrize): void {
 function hidePrize(): void {
   hideTooltip();
   $('#chess .ch-won').classList.add('hidden');
+  $('#chess .ch-box').classList.remove('ch-prize-open');
 }
 
 onChessPrize((p) => {

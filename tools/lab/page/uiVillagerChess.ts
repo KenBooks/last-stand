@@ -22,7 +22,7 @@ import { villageMapWristCheck } from './uiVillageMapWrist';
 import { goInto, goOut, SETTLE, standAt } from './decorStand';
 import { SCREEN_CANARY, screenShown } from './uiScreens';
 import { caught, type Steps } from './uiKit';
-import { type Lab, realWait } from './lab';
+import { boxOf, type Lab, realWait } from './lab';
 import { mouthOpen } from '../../../src/audio/hollis';
 import { speechPose } from '../../../src/audio/speech';
 import { checkGrip, mouse } from './uiStates/chessReach';
@@ -246,6 +246,13 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         await lab.step(SETTLE * 6);
         await winPrize(lab, id);
         await lab.step(45);
+        const box = boxOf(document.querySelector('#chess .ch-won')!);
+        const panel = boxOf(document.querySelector('#chess .ch-box')!);
+        if (panel.left < box.right && panel.right > box.left && panel.top < box.bottom && panel.bottom > box.top) {
+          throw new Error('Victory popup overlaps the Game Over panel');
+        }
+        const dx = (box.left + box.right - innerWidth) / 2, dy = (box.top + box.bottom - innerHeight) / 2;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) throw new Error(`Victory popup off center by ${dx}, ${dy} CSS px`);
         return;
       }
       if (side === 'b') document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
@@ -304,6 +311,8 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
     async close(lab) {
       if (victory) {
         document.querySelector<HTMLElement>('#chess .ch-won-ok')!.click();
+        await lab.madeWhole();
+        if (!boxOf(document.querySelector('#chess .ch-box')!).width) throw new Error('Game Over missing after Done');
         document.querySelector<HTMLElement>('#chess .ch-close')!.click();
         await lab.until(() => !visiting() && !G.player.sitting.under && !piecesMoving(), 2000, p.name + ' never got back');
         await goOut(lab);

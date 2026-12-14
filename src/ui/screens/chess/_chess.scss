@@ -193,9 +193,13 @@ body.touch .ch-row .btn, body.touch .ch-pick { min-height: calc(44px / var(--ui,
   body.touch .ch-box .ch-title { min-height: calc(44px / var(--ui, 1) - 20px); }
 }
 
-// --- what a game won: a popup over the room beside the panel, each thing won a card edged in its rarity's colour ---
-.ch-won { position: absolute; top: 4vh; left: calc((100vw - 400px / var(--ui, 1)) / 2); transform: translateX(-50%);
-  pointer-events: auto; width: min(460px, 90vw); padding: 18px 22px; display: flex; flex-direction: column; gap: 10px;
+// --- what a game won: a centered popup, each thing won a card edged in its rarity's colour ---
+@media (orientation: portrait), (max-height: 520px), (max-width: 740px) {
+  .ch-box.ch-prize-open { display: none; }
+}
+.ch-won-layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ch-won { pointer-events: auto; width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  padding: 18px 22px; display: flex; flex-direction: column; gap: 10px;
   text-align: center; }
 .ch-won-title { font-size: 30px; color: #ffd27a; }
 .ch-won-said { margin: 0; font-size: 14px; line-height: 1.35; color: var(--ink); }
