@@ -72,7 +72,7 @@ You can also play a party member at any board. Meet in the same building and cho
 
 Both players can put up gear or curios, or play for rating alone. Check both stakes and press **Ready**. The winner takes both stakes. On a draw each player keeps their own.
 
-In Seat view, your arm extends from the bottom of the screen as you reach across the board. Hold a piece to pick it up and drag it over the board. Release on the gold ring to play the move. Release anywhere else and your hand puts the piece back without spending your turn. You can also click or tap the piece and then its destination. Use **1–5** or the camera buttons for Seat, Top, Side, Room and Opponent. Press **5** to see the board from your opponent’s chair and **1** to return to yours. You can offer a draw, resign or ask for a rematch.
+In Seat view, you can reach either far corner on all four boards. Use the mouse wheel to zoom in or out while holding a piece. Hold a piece to pick it up and drag it over the board. Release on the gold ring to play the move. Release anywhere else and your hand puts the piece back without spending your turn. You can also click or tap the piece and then its destination. Use **1–5** or the camera buttons for Seat, Top, Side, Room and Opponent. Press **5** to see the board from your opponent’s chair and **1** to return to yours. You can offer a draw, resign or ask for a rematch.
 
 ### Play together
 

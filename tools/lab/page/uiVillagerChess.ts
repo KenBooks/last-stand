@@ -15,7 +15,7 @@ import { SLOTS } from '../../../src/data/items';
 import { ilvlReached } from '../../../src/loot/legal';
 import { basesFor, itemPower, makeItem, rarityOf } from '../../../src/loot/items';
 import { walkPath } from '../../../src/world/walkPath';
-import { type LitMaterial, type Node, Ray, Vec3 } from '../../../src/engine/api/index.ts';
+import { type LitMaterial, Mesh, type Node, Ray, Vec3 } from '../../../src/engine/api/index.ts';
 import type { KitLooks } from '../../../src/core/materials';
 import { labelSays, villageObject } from '../../../src/game/village';
 import { villageMapWristCheck } from './uiVillageMapWrist';
@@ -154,9 +154,10 @@ async function winPrize(lab: Lab, id: Villager) {
 }
 
 /** In Seat the hidden torso must not expose the top of either sleeve during a long drag. */
-async function sleeveViews(lab: Lab): Promise<Pictured[]> {
+async function sleeveViews(lab: Lab, board: Villager | 'home', problems: string[]): Promise<Pictured[]> {
   document.querySelector<HTMLElement>('#chess [data-view="seat"]')!.click();
   await lab.step(SETTLE * 6);
+  problems.length = 0;
   const shots: Pictured[] = [];
   const arm = G.player.model.joints!;
   const zoom = async (deltaY: number) => {
@@ -169,21 +170,37 @@ async function sleeveViews(lab: Lab): Promise<Pictured[]> {
     mouse('pointerdown', from);
     await lab.step(45);
     const shoulder = side === 'L' ? arm.shoulderL : arm.shoulderR;
+    function checkReach(over: string, wide = false) {
+      checkGrip(from, over);
+      const p = shoulder.getWorldPosition(new Vec3()).project(G.camera);
+      // At wide zoom the shoulder pivot can be in frame while its sleeve
+      // still runs off the edge. Use the animated vertices, not the bind pose.
+      if (wide) {
+        for (const part of shoulder.children) {
+          if (!(part instanceof Mesh) || !part.visible || !part.layers.test(G.camera.layers)) continue;
+          for (let i = 0; i < part.geometry.attributes.position.count; i++) {
+            part.getVertexPosition(i, p).applyMatrix4(part.matrixWorld).project(G.camera);
+            if (p.z >= -1 && p.z <= 1 && (p.y < -1 || Math.abs(p.x) > 1)) return;
+          }
+        }
+        problems.push(`${board} upper arm ends inside the wide view over ${over}`);
+        return;
+      }
+      if (innerWidth >= innerHeight && Math.abs(p.x) < 1 && p.y > -1) {
+        problems.push(`${board} exposed ${side} shoulder over ${over} at ${p.y.toFixed(2)} in Seat`);
+      }
+    }
     for (const rank of [7, 8]) {
       const over = file + rank;
       mouse('pointermove', over, 0.036);
       await lab.step(36);
-      checkGrip(from, over);
-      const p = shoulder.getWorldPosition(new Vec3()).project(G.camera);
-      if (innerWidth >= innerHeight && Math.abs(p.x) < 1 && p.y > -1) {
-        throw new Error(`Exposed ${side} shoulder over ${over} at ${p.y.toFixed(2)} in Seat`);
-      }
-      if (rank === 7) shots.push(await lab.screen('chessSleeve' + side));
+      checkReach(over);
+      shots.push(await lab.screen('chess' + board + over));
     }
     // Pull back nearly to the zoom limit without losing contact with the far rook's square.
     await zoom(185);
-    checkGrip(from, file + '8');
-    shots.push(await lab.screen('chessWide' + side));
+    checkReach(file + '8', true);
+    shots.push(await lab.screen('chess' + board + file + '8wide'));
     await zoom(-185);
     mouse('pointerup', file + '8', 0.036);
     await lab.until(() => !piecesMoving(), 160, 'The pawn never returned to ' + from);
@@ -195,6 +212,7 @@ async function sleeveViews(lab: Lab): Promise<Pictured[]> {
 
 export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' = 'talk'): Omit<Steps, 'order'> {
   let reaches: Pictured[] = [];
+  const problems: string[] = [];
   const direct = scene === 'board', victory = scene === 'victory';
   const p = PLAYERS[id];
   const side = direct && id === 'hollis' ? 'b' : 'w';
@@ -308,7 +326,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         if (!mouth?.visible) throw new Error(p.name + ' never spoke from his chess chair');
       }
       if (side === 'w') {
-        if (id === 'hollis' && !direct) reaches = await sleeveViews(lab);
+        if (!direct) reaches = await sleeveViews(lab, id, problems);
         const view = direct ? (id === 'odo' ? 'opponent' : 'seat') : 'room';
         document.querySelector<HTMLElement>(`#chess [data-view="${view}"]`)!.click();
         await lab.step(SETTLE * 6);
@@ -425,6 +443,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       await standAt(lab, ...start);
     },
     pictures: async () => reaches,
+    closed: () => ({ lines: [], problems }),
     check: (canary, lab) => screenShown('chess', victory ? {
       named: p.name + ' prize', root: '#chess', box: '#chess .ch-won',
       controls: '#chess .ch-won-ok', least: 1, also: ['#chess .ch-won-item', '#chess .ch-won-what'],
@@ -438,7 +457,11 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
 
 export function homeGame(picker = false): Omit<Steps, 'order'> {
   let before = 0;
+  let reaches: Pictured[] = [];
+  const problems: string[] = [];
   return {
+    pictures: async () => reaches,
+    closed: () => ({ lines: [], problems }),
     async open(lab) {
       await goInto(lab, 'home');
       const board = villageObject('homeChess')!;
@@ -474,8 +497,7 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
       if (!m?.practice || m.ghost !== 'shade' || chessSkin()?.owner !== 'home' || !G.player.sitting.sat) {
         throw new Error(`Expected Wisp practice: ${m?.practice} ${m?.ghost} ${chessSkin()?.owner} ${G.arena.room}`);
       }
-      document.querySelector<HTMLElement>('#chess [data-view="seat"]')!.click();
-      await lab.step(SETTLE * 6);
+      reaches = await sleeveViews(lab, 'home', problems);
       await dragOpening(lab);
       for (let i = 0; i < 90 && m.game.moves.length < 2; i++) { await lab.step(6); await realWait(25); }
       if (m.game.moves.length !== 2) throw new Error('Wisp never answered');
