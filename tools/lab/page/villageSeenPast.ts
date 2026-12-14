@@ -16,6 +16,7 @@ import { holdHour } from '../../../src/game/clock';
 import { holdHallWallsAllThin } from '../../../src/game/village';
 import { faceCamera, viewMode, type ViewMode } from '../../../src/core/renderer';
 import {
+  columnShaft,
   hideHallColumns,
   seeValue,
   holdBuiltOpenAlways,
@@ -324,8 +325,7 @@ const COLUMN_Z = -13.4;
 const COLUMN_READ_UP = 1;
 /** The hall's column whose capital is read, and his stand and the view's way that put it at the edge of what thins
  *  round him: where its top is, how far out of its middle it's read, in how many steps a side; how far the frame may
- *  change on it (of 0..1: a level or so of the GPU's rounding); and the corners of the hall's shafts' mesh, which
- * picks it. */
+ *  change on it (of 0..1: a level or so of the GPU's rounding). */
 const CAPITAL_Z = -24.6;
 export const CAPITAL_TOP = 7.6;
 const GRANITE_COLOUR = 0xc8c4c0;
@@ -334,11 +334,6 @@ const CAPITAL_STAND_FACING = -1.03;
 const CAPITAL_HALF = 0.33;
 const CAPITAL_STEPS = 4;
 const THROUGH_APART = 0.01;
-const ROOM_SHAFTS_CORNERS = 896;
-const PORTICO_SHAFTS_CORNERS = 448;
-/** the corners a merge's set of columns is padded with for the engine's sort (`sortAsOne` in world/sortAsOne.ts: two
- *  triangles of no area), none on a commit before it */
-const SORT_PADDING = 6;
 const BEHIND_COLUMN = 0.7;
 
 /** What the capital read is drawn in. */
@@ -367,12 +362,7 @@ function columnParts(): { shafts: Mesh[]; depths: Mesh[] } {
     const see = (mesh.material as { seeThrough?: { reach?: unknown; wholeOnly?: boolean } } | undefined)?.seeThrough;
     if (!mesh.isMesh || !see?.reach) return;
     if (see.wholeOnly) depths.push(mesh);
-    else {
-      const counted = mesh.geometry.getAttribute('position').count;
-      for (const count of [counted, counted - SORT_PADDING]) {
-        if (count === ROOM_SHAFTS_CORNERS || count === PORTICO_SHAFTS_CORNERS) shafts.push(mesh);
-      }
-    }
+    else if (columnShaft(mesh.material as Material)) shafts.push(mesh);
   });
   if (shafts.length !== 2) throw new Error('lab: village: the hall\'s shafts weren\'t found');
   return { shafts, depths };

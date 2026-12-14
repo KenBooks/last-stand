@@ -197,15 +197,20 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
   let shown = smoothstep(h.z * 0.85, h.z * 0.85 + 0.15, chance) * ring_on;
   // (and one the mask or its ring's hand-over drops: the same)
   if (shown <= 0.0) { return false; }
-  let height = shown * mix(1.0, TUFT_TALLER, tufted) * mix(0.2, 0.46, h.w) * mix(0.55, 1.0, grass) * mix(0.75, 1.25, tuft)
-    * mix(0.8, 1.15, patchy);
-  let width = shown * cell * wider * m.c[4].z * mix(0.8, 1.25, fract(h.z * 7.13)) * mix(1.0, TUFT_CARD, tufted);
   let turn = h.w * 6.2832 + h.x * 3.0;
   // (at the meadow's edge a blade leans away from it, into the grass)
   let aside = 0.35 / (span * 2.0);
   let inward = vec2f(mask_at(mask_uv + vec2f(aside, 0.0)) - mask_at(mask_uv - vec2f(aside, 0.0)),
     mask_at(mask_uv + vec2f(0.0, aside)) - mask_at(mask_uv - vec2f(0.0, aside)));
   let edge = clamp(length(inward) * 3.0, 0.0, 1.0);
+  // Reuse the mask gradient for a broken fringe of low tufts on the grassy side.
+  // Keep the same roots and ring ranks as the camera moves.
+  let fringe = edge * (1.0 - smoothstep(0.77, 1.0, min(grass, grows)));
+  let blade = shown * mix(1.0, smoothstep(0.18, 0.56, h.x) * 0.58, fringe);
+  if (blade <= 0.0) { return false; }
+  let height = blade * mix(1.0, TUFT_TALLER, tufted) * mix(0.2, 0.46, h.w) * mix(0.55, 1.0, grass) * mix(0.75, 1.25, tuft)
+    * mix(0.8, 1.15, patchy);
+  let width = blade * cell * wider * m.c[4].z * mix(0.8, 1.25, fract(h.z * 7.13)) * mix(1.0, TUFT_CARD, tufted);
   let lean2 = normalize(mix(vec2f(cos(turn), sin(turn)), normalize(inward + 1e-5), edge * 0.85));
   (*p).a = vec4f(root, height, width);
   (*p).b = vec4f(lean2, h.xy);
