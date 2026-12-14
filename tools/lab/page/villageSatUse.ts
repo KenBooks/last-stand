@@ -39,7 +39,7 @@ interface Sat {
 }
 
 /** The seat that isn't the fire's floor nearest the campfire's middle: one of its logs. */
-function campfireLog(fire: VillageObject): Seat {
+export function campfireLog(fire: VillageObject): Seat {
   let best: Seat | null = null;
   let bestD = Infinity;
   for (const seat of G.arena.seats) {

@@ -28,6 +28,14 @@ export function updateSitHint(): void {
   label.show(promptArt('E', 'Sit', LOOK));
 }
 
+/** Pause can stop the simulation before either the picker or the anchored
+ *  labels update again. Release only the seat's own hover, never the sit. */
+export function clearSitHint(): void {
+  const p = G.player;
+  if (p.sitting.pointed) p.sitting.point(p, null, 0, false);
+  if (label) label.shown = false;
+}
+
 /** The prompt, once set going (the lab reads where it shows). */
 export function sitHintLabel(): Label | null {
   return label;

@@ -16,9 +16,10 @@ import { VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
-import { input, isDown, overPanels, wasPressed, cylinder } from '../core/input';
+import { input, isDown, overPanels, spendPress, wasPressed, cylinder } from '../core/input';
 import { cameraStaged, setLens, viewMode } from '../core/renderer';
 import { aloftAt, groundHeight, onStorey } from '../world/ground';
+import { dialogOpen } from '../ui/dialogs';
 import { anchorLabel, promptArt, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
@@ -358,7 +359,7 @@ function objectAlong(r: Ray): VillageObject | null {
 /** The object under a point of the screen (client px), in the top view or under the cursor Alt holds in the close
  *  views, or null. */
 function objectAt(x: number, y: number): VillageObject | null {
-  if (!hooks.active() || (viewMode() !== 'top' && !altCursorOn())) return null;
+  if (!hooks.active() || dialogOpen() || (viewMode() !== 'top' && !altCursorOn())) return null;
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, G.camera);
   return objectAlong(ray.ray);
@@ -454,6 +455,16 @@ export { armedEverywhere } from './yardBounds';
 
 /** (`inYard` is the yard's data's: the foes ask it, with nothing of the village's to load) */
 export { inYard };
+
+/** The hand and labels already on screen when a menu takes the pointer.
+ *  A solo pause skips the next update of the world and its labels. */
+export function clearVillageHover(): void {
+  if (pointed) {
+    pointed = null;
+    G.renderer.domElement.style.cursor = '';
+  }
+  for (const { label } of labels.values()) label.shown = false;
+}
 
 /** The pointer on the village's objects: over one, the hand cursor and its name; a click or a tap on one walks the hero
  *  to it and uses it (the press never reaches the game: no attack, no move stick). */
@@ -588,7 +599,13 @@ export function updateVillage(dt = 0): void {
     syncLabels();
     return;
   }
-  steerByClick();
+  const dialog = dialogOpen();
+  if (dialog) {
+    if (pointed) clearVillageHover();
+    if (going) p.walkTo = null;
+    clickedDoor = null;
+    steering = false;
+  } else steerByClick();
   if (!p.walkTo) going = null;
   // (none named or used while E is the sit's: sat on the campfire's logs, it offered Play together over him)
   // (nor while E is another's, the tavern's mug the pointer is on: `keyTaken`)
@@ -601,6 +618,9 @@ export function updateVillage(dt = 0): void {
   // (what it opened put away by its own button: E opens it again where he stands, as he hadn't walked off it, "when I
   // press got it, I cannot press E again until I move away")
   if (opened && !hooks.shows(opened)) opened = null;
+  // E may still dismiss the object that opened this dialog (including
+  // while seated at the campfire), but never use another one behind it.
+  if (dialog && near !== opened) near = null;
   if (going && distanceTo(going) < going.reach) useNow(going);
   else if (near && usedByHolding(near)) holdAt(near, dt);
   else if (near && wasPressed('e')) {
@@ -609,6 +629,9 @@ export function updateVillage(dt = 0): void {
     else if (near.use !== 'heroes') {
       opened = null;
       hooks.leave(near);
+      // The seat under the newly uncovered pointer is picked later this
+      // frame. The E that dismissed the dialog must not sit him down too.
+      if (dialog) spendPress('e');
     }
   }
   if (opened && distanceTo(opened) > opened.reach + LEAVE) {

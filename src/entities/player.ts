@@ -39,6 +39,7 @@ import { groundHeight } from '../world/arena';
 import { resolveProps } from '../world/collision';
 import { cursorRay, input, isDown, wasPressed } from '../core/input';
 import { flashHurt, addShake, cameraYaw, lookFacing, viewMode, viewSettled, seenFromArms } from '../core/renderer';
+import { dialogOpen } from '../ui/dialogs';
 import { floatText } from '../ui/floaters';
 import { dazedStars } from '../fx/dazed';
 import { warBurst } from '../fx/warriorLight';
@@ -827,8 +828,12 @@ export class Player {
     // (the seat the cursor rests on, outlined once E would sit him on it: none paused, out of the run, in a wave; through
     // the eyes the crosshair's, as over the shoulder, #720: "Sitting options should appear in all camera views")
     const peace = G.mode !== 'run' || G.run?.phase !== 'fighting';
-    const pointing = !(this.idle || this.out);
-    if (this.local) this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
+    if (this.local) {
+      // A dialog such as Play together leaves the simulation running. Don't
+      // acquire a seat through it, even on the crosshair in a close view.
+      const pointing = peace && !this.idle && !this.out && !G.menuOpen && !dialogOpen();
+      this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
+    }
     if (this.idle || this.out || this.held || this.seized || (this.local && flippingGlass()) || heroReading.holds(this)) {
       // the co-op pause menu, out of the run (banked, he's still standing, unseen), or held by a rival's skill in a
       // duel: stand still and let go of any channel

@@ -1,5 +1,7 @@
 // One ridge and treeline for the paths into co-op. Gather at the campfire
 // to open a room and follow the lights to the cottage to visit a friend.
+import { uiScales } from './scale';
+import type { Mark } from './kit/sheetRules';
 import { now, reducedMotion } from './kit/motion';
 import { runsOnTheClock } from './kit/sheetDirty';
 import type { Painted, Rule } from './kit/sheet';
@@ -177,29 +179,94 @@ function night(c: Brush, t: number) {
 const fitsCamp = (w: number, h: number) => h >= 68 && w >= 320;
 const FPS = 30;
 
-// Keep the painted landscape in the shared atlas. Only the middle 40%
-// changes. Reuse one private tile per visible illustration at up to 30 Hz.
+// The artwork is 560 × 104, regardless of the UI scale. Measure against
+// its fixed frame so moving the layers never moves the pointer target.
+type Layer = NonNullable<Mark['picture']>;
+type View = { x: number; y: number; w: number; h: number };
+interface Drift {
+  x: number;
+  y: number;
+  at: number;
+  pointer?: { x: number; y: number };
+}
+const drifts = new WeakMap<Element, Drift>();
+
+// Use the kit's pointer events on the fixed span. Tracking the moving
+// artwork itself would let the edges dodge the pointer.
+function followMouse(element: Element, time: number): Drift {
+  const view: Drift = { x: 0, y: 0, at: time };
+  element.addEventListener('pointermove', e => {
+    if (e instanceof PointerEvent && e.pointerType === 'mouse') view.pointer = { x: e.clientX, y: e.clientY };
+  });
+  element.addEventListener('pointerleave', () => { view.pointer = undefined; });
+  drifts.set(element, view);
+  return view;
+}
+
+function drift(element: Element, box: View, time: number, still: boolean) {
+  const view = drifts.get(element) ?? followMouse(element, time);
+  const dt = time - view.at;
+  view.at = time;
+  // A closed dialog can reuse the same element. Start it at rest.
+  if (still || dt < 0 || dt > .5) {
+    view.pointer = undefined;
+    view.x = view.y = 0;
+    return view;
+  }
+  const p = view.pointer;
+  const x = p ? (p.x - box.x) * 2 / box.w - 1 : 0;
+  const y = p ? (p.y - box.y) * 2 / box.h - 1 : 0;
+  const over = p && Math.abs(x) <= 1 && Math.abs(y) <= 1;
+  const ease = -Math.expm1(-Math.min(.05, dt) / (over ? .09 : .13));
+  const follow = (from: number, to: number) => Math.abs(to - from) < .001 ? to : from + (to - from) * ease;
+  view.x = follow(view.x, over ? x : 0);
+  view.y = follow(view.y, over ? y : 0);
+  return view;
+}
+
+// Equal and opposite insets translate a layer without stretching it. The
+// left and right margins clip out empty space in the smaller atlas tiles.
+function layer(picture: Layer, x: number, y: number): Mark {
+  const margin = (1 - picture.size[0] / 560) * 50;
+  return { picture, inset: [`${y}%`, `${margin - x}%`, `${-y}%`, `${margin + x}%`] };
+}
+
+// Pines stand behind the tents but the fence passes in front of the
+// house. Send the brighter layer along with its source, even between
+// 30 Hz changes of the light. Only that tile ever needs repainting.
 export const sceneLight: Rule = {
-  at: '.scene-light', box: { position: 'absolute', inset: [0, '30%'] },
-  paint(element, w, h) {
+  at: '.scene-light', hits: true, box: { position: 'absolute', inset: 0 },
+  marks(element, parent) {
+    if (!parent) return [];
+    const box = parent.rect(), scale = uiScales[parent.scaled];
     const home = element.parentElement!.classList.contains('home-scene');
-    if (!home && !fitsCamp(w / .4, h)) return null;
-    const still = reducedMotion();
+    if (!box || !box.w || !box.h || (!home && !fitsCamp(box.w / scale, box.h / scale))) return [];
+    const still = reducedMotion(), time = now();
     if (!still) runsOnTheClock();
-    const frame = still ? 0 : Math.floor(now() * FPS);
-    return { key: 'evening-light-' + home + '-' + frame, size: [224, 104], paint(c) {
+    const aim = drift(element, box, time, still);
+    // At the edges the nearer plane travels 1.5% across or 2% vertically.
+    const x = -1.5 * aim.x, y = -2 * aim.y;
+    const subject = home ? .52 : 1;
+    const grove = home ? 1 : .45;
+    const trees = layer(home ? fence : pines, x * grove, y * grove);
+    const focus = layer(home ? house : tents, x * subject, y * subject);
+    const frame = still ? 0 : Math.floor(time * FPS);
+    const glow = layer({ key: 'evening-light-' + home + '-' + frame, size: [224, 104], paint(c) {
       c.save();
-      // The main illustration's origin is (278, 2), and this tile starts
-      // at 30% of its 560-unit width.
       c.translate(110, 2);
       moon(c, frame / FPS);
       if (home) night(c, frame / FPS);
       else fire(c, frame / FPS);
       c.restore();
       soften(c, 224);
-    } };
+    } }, x * subject, y * subject);
+    return home ? [focus, trees, glow, trim] : [trees, focus, glow, trim];
   },
 };
+
+const trim: Mark = { inset: [`${60 / 104 * 100}%`, 0, 0, 0], picture: {
+  key: 'evening-trim', shared: true, size: [560, 44], paint: c => engraving(c, 560, 32),
+} };
 
 function soften(c: Brush, w: number) {
   c.save();
@@ -212,15 +279,19 @@ function soften(c: Brush, w: number) {
   c.restore();
 }
 
-export const hearth = (): Painted => evening(true);
-
-// The field below the room controls takes spare height only.
-export function campsite(_: Element, w: number, h: number): Painted | null {
-  return fitsCamp(w, h) ? evening(false) : null;
+function fadeEdges(c: Brush) {
+  c.save();
+  c.globalCompositeOperation = 'destination-in';
+  const veil = c.createRadialGradient(280, 48, 14, 280, 48, 260);
+  veil.addColorStop(0, '#fff'); veil.addColorStop(.38, '#fff'); veil.addColorStop(1, 'transparent');
+  c.fillStyle = veil;
+  c.fillRect(0, 0, 560, 104);
+  c.restore();
+  soften(c, 560);
 }
 
-function evening(home: boolean): Painted {
-  return { key: home ? 'homestead-evening' : 'camp-evening', shared: true, size: [560, 104], paint(c) {
+const backdrop: Painted = {
+  key: 'evening-sky', shared: true, size: [560, 104], paint(c) {
     c.save();
     const sky = c.createLinearGradient(0, 0, 0, 91);
     sky.addColorStop(0, '#101b32');
@@ -248,8 +319,22 @@ function evening(home: boolean): Painted {
     }
     c.fillStyle = '#100f14';
     c.fill(new Path2D('M0 45Q100 42 204 61Q277 67 343 62T560 45V104H0Z'));
+    c.restore();
+    fadeEdges(c);
+  },
+};
+
+export const hearth = (): Painted => backdrop;
+
+// The field below the room controls takes spare height only.
+export function campsite(_: Element, w: number, h: number): Painted | null {
+  return fitsCamp(w, h) ? backdrop : null;
+}
+
+function treeline(home: boolean): Layer {
+  return { key: home ? 'home-pines' : 'camp-pines', shared: true, size: [560, 104], paint(c) {
+    c.save();
     c.translate(278, 2);
-    if (home) cottage(c);
     for (const side of [-1, 1]) {
       c.save();
       c.scale(side, 1);
@@ -271,16 +356,22 @@ function evening(home: boolean): Painted {
       }
       c.restore();
     }
-    if (!home) camp(c);
     c.restore();
-    c.save();
-    c.globalCompositeOperation = 'destination-in';
-    const veil = c.createRadialGradient(280, 48, 14, 280, 48, 260);
-    veil.addColorStop(0, '#fff'); veil.addColorStop(.38, '#fff'); veil.addColorStop(1, 'transparent');
-    c.fillStyle = veil;
-    c.fillRect(0, 0, 560, 104);
-    c.restore();
-    soften(c, 560);
-    engraving(c, 560, 92);
+    fadeEdges(c);
   } };
 }
+
+function subject(home: boolean): Layer {
+  const w = home ? 112 : 336;
+  return { key: home ? 'evening-house' : 'evening-tents', shared: true, size: [w, 104], paint(c) {
+    c.save();
+    c.translate(w / 2 - 2, 2);
+    if (home) cottage(c);
+    else camp(c);
+    c.restore();
+    soften(c, w);
+  } };
+}
+
+const pines = treeline(false), fence = treeline(true);
+const house = subject(true), tents = subject(false);
