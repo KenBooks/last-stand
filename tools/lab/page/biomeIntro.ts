@@ -10,6 +10,7 @@ import { isViewModelActive } from '../../../src/entities/viewModel';
 import { drawnSeen } from '../../../src/ui/kit/press';
 import { Vec3 } from './sceneApi';
 import { drawFrame, lightOf } from './light';
+import { canvasOf, readOpaque } from './pixels';
 
 const MOMENTS = [0.3, 2, 4, 6, 8, 9];
 const FPS = 60;
@@ -162,6 +163,42 @@ async function skip(lab: Lab, biome: BiomeId, canary: boolean, problems: string[
     await givenBack(lab, `${biome} skip`, problems);
   }
   await lab.reduceMotion(false);
+}
+
+/** Record the game's canvas every other simulation frame, including the glide back to the hero. */
+export async function filmIntros(lab: Lab): Promise<Report> {
+  const send = (window as Window & {
+    __labIntroFrame?: (biome: BiomeId, index: number, jpeg: string) => Promise<void>;
+  }).__labIntroFrame;
+  if (!send) throw new Error('biomeintro: missing film writer');
+  const frames = Math.round((INTRO.for + 1.8) * FPS / 2);
+  const area = { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const drawing = lab.drawing;
+  const lines: string[] = [];
+  await lab.setup({ fresh: true });
+  await lab.reduceMotion(false);
+  forgetIntros();
+  INTRO_LAB.on = true;
+  try {
+    for (const biome of ['crypt', 'forest'] as const) {
+      lab.drawing = true;
+      await begin(lab, biome);
+      if (!introPlaying() || G.arena.biome !== biome) throw new Error(`${biome}: no scene to film`);
+      for (let index = 0; index < frames; index++) {
+        if (index) await lab.step(2);
+        if (index < INTRO.for * FPS / 2 - 1 && !introPlaying()) throw new Error(`${biome}: scene cut short`);
+        const jpeg = canvasOf(readOpaque(area)).toDataURL('image/jpeg', 0.95);
+        await send(biome, index, jpeg.slice(jpeg.indexOf(',') + 1));
+      }
+      if (introPlaying() || !viewSettled() || !hudShown()) throw new Error(`${biome}: no return to play`);
+      lines.push(`${biome}: ${frames} frames at 30 fps in biomeintro-film`);
+    }
+  } finally {
+    lab.drawing = drawing;
+    INTRO_LAB.on = false;
+    await lab.reduceMotion(true);
+  }
+  return { text: lines.join('\n'), problems: [] };
 }
 
 /** Both real countdowns, a second visit, first-person view, pause, keyboard and touch. */
