@@ -14,7 +14,7 @@ const STATE: Steps = {
     useOf(board.use).use(board);
     document.querySelector<HTMLElement>('#chess [data-view="room"]')!.click();
     await lab.step(SETTLE * 6);
-    if (document.querySelector('#chess .ch-reward')?.textContent !== 'Win Epic gear' ||
+    if (document.querySelector('#chess .ch-reward')?.textContent !== 'Win Legendary gear' ||
         document.querySelector('#chess .ch-won:not(.hidden)')) throw new Error('Wrong reward preview');
   },
   check: (canary, lab) => screenShown('chess', {

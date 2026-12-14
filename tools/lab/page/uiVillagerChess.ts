@@ -1,4 +1,5 @@
 // Reach each game through the speaker's replies. Check a legal worker reply and the return to work, too.
+import { chessPrize } from '../../../src/chess/prize';
 import { PLAYERS, offDuty, type Villager } from '../../../src/chess/villagers';
 import { fromFen, squareAt, START_FEN } from '../../../src/chess/rules';
 import { useOf } from '../../../src/game/villageUses';
@@ -10,7 +11,9 @@ import { visiting } from '../../../src/world/chessVisit';
 import { chessSkin } from '../../../src/world/chessSkins';
 import { G } from '../../../src/state';
 import { isViewModelActive } from '../../../src/entities/viewModel';
-import { itemPower, rarityOf } from '../../../src/loot/items';
+import { SLOTS } from '../../../src/data/items';
+import { ilvlReached } from '../../../src/loot/legal';
+import { basesFor, itemPower, makeItem, rarityOf } from '../../../src/loot/items';
 import { walkPath } from '../../../src/world/walkPath';
 import { type LitMaterial, type Node, Ray, Vec3 } from '../../../src/engine/api/index.ts';
 import type { KitLooks } from '../../../src/core/materials';
@@ -112,7 +115,46 @@ async function checkCaptures(lab: Lab) {
   showPosition(fromFen(START_FEN).board);
 }
 
-export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'> {
+const owned = () => [...G.profile.inventory, ...G.profile.stash, ...Object.values(G.profile.equipped)];
+
+async function winPrize(lab: Lab, id: Villager) {
+  const p = PLAYERS[id], before = owned();
+  const tier = { bertram: 'epic', odo: 'legendary', hollis: 'ascendant' } as const;
+  if (p.prize !== tier[id]) throw new Error('Wrong prize tier for ' + p.name);
+  // Scholar's mate with the last ply played through the normal settlement.
+  const replay = chessMatch()!.game;
+  for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['d1', 'h5'], ['b8', 'c6'], ['f1', 'c4'], ['g8', 'f6']]) {
+    replay.move(squareAt(a), squareAt(b));
+  }
+  await lab.step(1);
+  if (!moveMatch(squareAt('h5'), squareAt('f7'))) throw new Error('Refused mate');
+  await lab.step(3);
+  const added = owned().filter(it => !before.some(old => old.id === it.id));
+  if (added.length !== 1 || added[0].rarity !== p.prize ||
+      before.some(it => it.rarity === p.prize && itemPower(it) > itemPower(added[0])) ||
+      !document.querySelector('#chess .ch-won:not(.hidden) .ch-won-item')) throw new Error('Wrong chess prize');
+  const item = added[0], popup = document.querySelector('#chess .ch-won')!;
+  if (popup.querySelector('.ch-won-name')?.textContent !== item.name ||
+      !popup.querySelector('.ch-won-what')?.textContent?.includes(rarityOf(item.rarity).name) ||
+      !popup.querySelector('.ch-won-what')?.textContent?.includes('Power ' + itemPower(item)) ||
+      !popup.querySelector('.ch-won-said')?.textContent?.includes(p.name)) throw new Error('Popup does not match the payout');
+  const cls = G.player.cls, ilvl = ilvlReached(G.profile);
+  // A higher-level trade in the stash must also be matched. Use a copy of the profile.
+  const trade = makeItem({ cls, slot: 'chest', ilvl: ilvl + 40, rarity: p.prize, best: true });
+  const copy = chessPrize({ ...G.profile, stash: [...G.profile.stash, trade] }, cls, p.prize);
+  if (itemPower(trade) <= itemPower(item) || itemPower(copy) < itemPower(trade) || copy.id === trade.id ||
+      copy.stats === trade.stats || copy.rarity !== p.prize) throw new Error('Did not match a stronger traded item');
+  for (const slot of SLOTS) {
+    if (cls.excludeSlots?.includes(slot)) continue;
+    for (const base of basesFor(slot, cls)) {
+      const best = makeItem({ cls, slot, base, ilvl, rarity: p.prize, best: true });
+      if (itemPower(best) > itemPower(item)) throw new Error('Stronger chess roll available on ' + base);
+    }
+  }
+}
+
+export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' = 'talk'): Omit<Steps, 'order'> {
+  const direct = scene === 'board', victory = scene === 'victory';
   const p = PLAYERS[id];
   const side = direct && id === 'hollis' ? 'b' : 'w';
   let start: [number, number, number];
@@ -168,6 +210,9 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
         openTalk(p.speaker);
         answer('Chess');
         if (document.querySelector('#talk')!.textContent?.includes('Meet at the tavern')) throw new Error('Away game offered');
+        if (!document.querySelector('#talk')!.textContent?.includes('Win ' + rarityOf(p.prize).name + ' gear')) {
+          throw new Error('Missing prize in conversation with ' + p.name);
+        }
         answer(id === 'bertram' ? 'Play Bertram' : id === 'odo' ? 'Play Odo' : 'Play Hollis');
       }
       if (!offDuty(id)) throw new Error(p.name + ' is still on duty');
@@ -196,6 +241,13 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       if (m.me !== side || G.player.sitting.seat !== chessTable()?.seats[side] || !G.player.sitting.guided) throw new Error('Wrong chair');
       if (id === 'bertram') checkKeeperFacing();
       checkRestingHands(p.name, hands);
+      if (victory) {
+        document.querySelector<HTMLElement>('#chess [data-view="room"]')!.click();
+        await lab.step(SETTLE * 6);
+        await winPrize(lab, id);
+        await lab.step(45);
+        return;
+      }
       if (side === 'b') document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
       if ((id === 'hollis' || id === 'odo') && side === 'w') {
         const mouth = id === 'odo' ? G.arena.rooms.merchant.odo?.()?.root.getObjectByName('odo mouth')
@@ -249,6 +301,14 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       if (direct && id !== 'bertram') checkOpponentView(side);
     },
     async close(lab) {
+      if (victory) {
+        document.querySelector<HTMLElement>('#chess .ch-won-ok')!.click();
+        document.querySelector<HTMLElement>('#chess .ch-close')!.click();
+        await lab.until(() => !visiting() && !G.player.sitting.under && !piecesMoving(), 2000, p.name + ' never got back');
+        await goOut(lab);
+        await standAt(lab, ...start);
+        return;
+      }
       if (!direct) await checkReturn(lab, p.name);
       if (!direct && id === 'bertram') {
         // Follow the body throughout the glide, including a quick reversal.
@@ -267,7 +327,6 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
         if (neck.distanceTo(G.camera.position) > 0.48) throw new Error('Body vanished before camera reached it');
         await lab.reduceMotion(true);
       }
-      const owned = () => [...G.profile.inventory, ...G.profile.stash, ...Object.values(G.profile.equipped)];
       const before = owned();
       const resign = document.querySelector<HTMLElement>('#chess .ch-b2')!;
       resign.click();
@@ -290,18 +349,7 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
         await lab.step(4);
         await again();
         if (owned().length !== before.length) throw new Error('Gear awarded on a loss');
-        // Scholar's mate with the last ply played through the normal settlement.
-        const replay = chessMatch()!.game;
-        for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['d1', 'h5'], ['b8', 'c6'], ['f1', 'c4'], ['g8', 'f6']]) {
-          replay.move(squareAt(a), squareAt(b));
-        }
-        await lab.step(1);
-        if (!moveMatch(squareAt('h5'), squareAt('f7'))) throw new Error('Rematch refused mate');
-        await lab.step(3);
-        const added = owned().filter(it => !before.some(old => old.id === it.id));
-        if (added.length !== 1 || added[0].rarity !== p.prize ||
-            before.some(it => it.rarity === p.prize && itemPower(it) > itemPower(added[0])) ||
-            !document.querySelector('#chess .ch-won:not(.hidden) .ch-won-item')) throw new Error('Wrong chess prize');
+        await winPrize(lab, id);
         document.querySelector<HTMLElement>('#chess .ch-won-ok')!.click();
       }
       if (id === 'odo' && direct) {
@@ -323,7 +371,10 @@ export function villagerGame(id: Villager, direct = false): Omit<Steps, 'order'>
       await goOut(lab);
       await standAt(lab, ...start);
     },
-    check: (canary, lab) => screenShown('chess', {
+    check: (canary, lab) => screenShown('chess', victory ? {
+      named: p.name + ' prize', root: '#chess', box: '#chess .ch-won',
+      controls: '#chess .ch-won-ok', least: 1, also: ['#chess .ch-won-item', '#chess .ch-won-what'],
+    } : {
       named: p.name + ' playing chess', root: '#chess', box: '#chess .ch-box',
       controls: '#chess .ch-view, #chess .btn', least: 7, also: ['#chess .ch-them', '#chess .ch-us'],
     }, canary, lab),

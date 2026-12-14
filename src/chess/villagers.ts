@@ -2,9 +2,9 @@ import type { VillageObject } from '../data/village';
 
 // Regular players use the chess worker's search, with a fixed strength and their own set.
 export const PLAYERS = {
-  bertram: { name: 'Bertram', speaker: 'keeper', home: 'tavern', level: 'wisp', difficulty: 'Easy', prize: 'rare' },
-  hollis: { name: 'Brother Hollis', speaker: 'scholar', home: 'library', level: 'wraith', difficulty: 'Hard', prize: 'legendary' },
-  odo: { name: 'Odo', speaker: 'shopCounter', home: 'merchant', level: 'shade', difficulty: 'Medium', prize: 'epic' },
+  bertram: { name: 'Bertram', speaker: 'keeper', home: 'tavern', level: 'wisp', difficulty: 'Easy', prize: 'epic' },
+  hollis: { name: 'Brother Hollis', speaker: 'scholar', home: 'library', level: 'wraith', difficulty: 'Hard', prize: 'ascendant' },
+  odo: { name: 'Odo', speaker: 'shopCounter', home: 'merchant', level: 'shade', difficulty: 'Medium', prize: 'legendary' },
 } as const;
 export type Villager = keyof typeof PLAYERS;
 export type Venue = typeof PLAYERS[Villager]['home'] | 'home';

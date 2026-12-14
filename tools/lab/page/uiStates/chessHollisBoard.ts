@@ -4,6 +4,6 @@ import { villagerGame } from '../uiVillagerChess';
 
 const STATE: Steps = {
   order: 259,
-  ...villagerGame('hollis', true),
+  ...villagerGame('hollis', 'board'),
 };
 export default STATE;

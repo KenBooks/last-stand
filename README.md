@@ -58,13 +58,13 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 
 Brother Hollis and Odo speak in the library and shop and react to captures, checks and the end of a game. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
 
-Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns one piece of gear. You see its rarity before playing and the item itself when you win.
+Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns the highest-power gear your hero can roll at that rarity and progress. If you already have something stronger in that tier equipped, in your bag or in your stash, the prize matches it. You see only the rarity before the match. The Victory popup reveals the item and it goes straight into your bag.
 
 | Board | Opponent | Difficulty | Estimated rating | Win reward |
 | --- | --- | --- | ---: | --- |
-| Tavern · wood | Bertram | Easy | 500 | Rare |
-| Shop · sapphire | Odo | Medium | 900 | Epic |
-| Library · glass | Brother Hollis | Hard | 1,300 | Legendary |
+| Tavern · wood | Bertram | Easy | 500 | Epic |
+| Shop · sapphire | Odo | Medium | 900 | Legendary |
+| Library · glass | Brother Hollis | Hard | 1,300 | Ascendant |
 
 For practice, use the ebony and ivory board under the **Homestead** stairs. The Wisp plays at any of those three levels or Expert (about 1,800). Practice leaves your rating unchanged and awards no gear.
 

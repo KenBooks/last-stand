@@ -13,7 +13,7 @@ import { stageCamera, viewMode } from '../../../core/renderer';
 import { CLASSES } from '../../../data/classes';
 import { curioColour as colourOfCurio, DECOR, type DecorId } from '../../../data/decor';
 import { decorOf } from '../../../loot/decor';
-import { rarityIndex, rarityOf } from '../../../loot/items';
+import { itemPower, rarityIndex, rarityOf } from '../../../loot/items';
 import { offerProblem, tradeLocked } from '../../../loot/trade';
 import { ChessGame, endingText, fromFen, inCheck, kingOf, other, promotes, squareName, START_FEN, type Colour, type Kind, type Piece } from '../../../chess/rules';
 import { STAKE_MOST, type Stake } from '../../../chess/stakes';
@@ -417,10 +417,10 @@ function card(name: string, what: string, colour: string | null, press: (() => v
   return b;
 }
 
-/** A line of the list: a heading (`sub`), or a word that nothing's there (`none`). */
-function line(kind: 'sub' | 'none', text: string): HTMLElement {
+/** A line of the list or victory popup. */
+function line(kind: 'sub' | 'none' | 'won-said' | 'won-hint', text: string): HTMLElement {
   const p = document.createElement('p');
-  p.className = kind === 'sub' ? 'ch-sub' : 'ch-none';
+  p.className = 'ch-' + kind;
   p.textContent = text;
   return p;
 }
@@ -1124,19 +1124,22 @@ function prizeCard(name: string, what: string, colour: string, icon: string, ite
 }
 
 /** The popup of what a game won shown over the room beside the panel (Kenneth: "actually show a popup, where you get
- *  the gear, and you can hover over it to see it"), heard as its best's rarity drops; Take it puts it away. */
+ *  the gear, and you can hover over it to see it"), heard as its best's rarity drops; Done puts it away. */
 function showPrize(p: ChessPrize): void {
   const box = $('#chess .ch-won');
   const list = $('.ch-won-items', box);
   list.replaceChildren(
-    ...p.items.map((it) => prizeCard(it.name, itemWhat(it, null), rarityOf(it.rarity).color, itemIconSVG(it), it)),
+    ...p.items.map((it) => prizeCard(it.name, `${itemWhat(it, null)} · Power ${itemPower(it)}`, rarityOf(it.rarity).color, itemIconSVG(it), it)),
     ...[...counted(p.curios)].map(([id, n]) => prizeCard(DECOR[id as DecorId].name, `Curio${n > 1 ? ` ×${n}` : ''}`,
       curioColour(id), '', null)),
   );
-  const things = p.items.length + p.curios.length;
-  $('.ch-won-said', box).textContent = `You beat ${p.from}. ${things > 1 ? 'These are' : 'This is'} yours now, in your bag.`;
-  $('.ch-won-hint', box).textContent = p.items.length
-    ? `${input.touchMode ? 'Press' : 'Hover over'} ${p.items.length > 1 ? 'an item' : 'the item'} to see it whole.` : '';
+  // Rebuild variable lines like the cards. The kit otherwise kept the first
+  // opponent's text width when the next victory reopened the same dialog.
+  const said = line('won-said', `You beat ${p.from}!`);
+  const hint = line('won-hint', p.items.length
+    ? `Added to your bag. ${input.touchMode ? 'Press' : 'Hover over'} ${p.items.length > 1 ? 'an item' : 'the item'} for stats.` : '');
+  $('.ch-won-said', box).replaceWith(said);
+  $('.ch-won-hint', box).replaceWith(hint);
   box.classList.remove('hidden');
   const best = Math.max(0, ...p.items.map((it) => rarityIndex(it.rarity)));
   sfx.loot(best);

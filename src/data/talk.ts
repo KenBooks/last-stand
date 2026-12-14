@@ -7,10 +7,17 @@
 // none leads further in or back, and no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
 // and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
 // (`Profile.talk`).
+import { PLAYERS, type Villager } from '../chess/villagers';
+import { RARITIES } from './items';
 import type { FolkId } from '../ui/guide/folkPortraits';
 import { ALE_BOOST, BREW_IDS, BREWS, KEEPER, type BrewId } from './tavern';
 import { HOLLIS_QUEST } from './quests/hollis';
 import { RUINS_KEY, TRIALS_QUEST, TRIALS_WAVE } from './sunkenTrials';
+
+function chessNote(id: Villager): string {
+  const { difficulty, prize } = PLAYERS[id];
+  return `${difficulty} · Win ${RARITIES.find(r => r.id === prize)!.name} gear`;
+}
 
 /** What a talk knows as it's had: whether this is the first meeting, and whether a node was heard (in an earlier talk
  *  or this one). */
@@ -140,7 +147,7 @@ export const HOLLIS: Speaker = {
     chess: {
       says: ['Bertram won my glass chess set off me once. He brought it back the next morning. Said the horses kept turning to watch him sleep. Shall we see which way they look at you?'],
       replies: [
-        { text: 'Play Hollis', note: 'Hard · Win Legendary gear', act: 'chessHere', to: null },
+        { text: 'Play Hollis', note: chessNote('hollis'), act: 'chessHere', to: null },
         MORE,
       ],
     },
@@ -300,7 +307,7 @@ export const TUNWELL: Speaker = {
     }),
     chess: {
       says: ['I can leave the bar for a game. Take a stool at the round table.'],
-      replies: [{ text: 'Play Bertram', note: 'Easy · Win Rare gear', act: 'chessHere', to: null }],
+      replies: [{ text: 'Play Bertram', note: chessNote('bertram'), act: 'chessHere', to: null }],
     },
   },
 };
@@ -345,7 +352,7 @@ export const ODO: Speaker = {
     chess: {
       says: ['Gold and silver on blue stone. My finest set. Shall we play a game here?'],
       replies: [
-        { text: 'Play Odo', note: 'Medium · Win Epic gear', act: 'chessHere', to: null },
+        { text: 'Play Odo', note: chessNote('odo'), act: 'chessHere', to: null },
       ],
     },
   },

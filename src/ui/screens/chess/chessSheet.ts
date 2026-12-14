@@ -289,7 +289,7 @@ const FOOT: Sheet = [
 
 /** the popup of what a game won: its width at most, and how far down the screen its top stands (a share) (px) */
 const WON_WIDTH = 460;
-const WON_TOP = 0.14;
+const WON_TOP = 0.04;
 /** an icon's side in it (px) */
 const WON_ICON = 48;
 
@@ -304,18 +304,18 @@ function wonBox(): PanelStyle {
   const width = Math.min(WON_WIDTH, room - 24);
   const tall = UPRIGHT() && shown ? h - (panel.maxHeight as number) - (panel.margin as number) : h;
   return { position: 'absolute', inset: [Math.max(12, tall * WON_TOP), 'auto', 'auto', Math.max(12, (room - width) / 2)],
-    width, maxHeight: tall - 24, padding: [18, 22], gap: 10, alignItems: 'stretch' };
+    width, maxHeight: tall - 24, padding: small() ? [10, 12] : [16, 22], gap: small() ? 5 : 8, alignItems: 'center' };
 }
 
 /** The popup of what a game won (Kenneth: "actually show a popup, where you get the gear, and you can hover over it
  *  to see it"): a title, who was beaten, each thing won as a card (its icon, its name in its rarity's colour and what
- *  it is, edged and glowing in that colour), a word that an item shows whole on the pointer over it, and Take it. */
+ *  it is, edged in that colour), a hint for inspecting the stats, and Done. */
 const WON: Sheet = [
   { at: '.ch-won', hits: true, box: wonBox, text: { align: 'center' } },
   { at: '.ch-won-title', text: () => ({ face: 'display', weight: 700, size: small() ? 22 : 30, line: 1.1, color: GOLD,
     align: 'center', spacing: 1 }) },
-  { at: '.ch-won-said', box: { margin: 0 }, text: { size: 14, line: 1.35, color: INK, align: 'center' } },
-  { at: '.ch-won-items', flex: true, scrolls: true, box: { direction: 'column', gap: 8, overflow: 'scroll', minHeight: 0,
+  { at: '.ch-won-said', box: { margin: 0 }, text: { size: 15, line: 1.3, color: INK, align: 'center', anywhere: true } },
+  { at: '.ch-won-items', flex: true, scrolls: true, box: { alignSelf: 'stretch', direction: 'column', gap: 8, overflow: 'scroll', minHeight: 0,
     shrink: 1, padding: 2 } },
   {
     at: '.ch-won-item',
@@ -324,7 +324,7 @@ const WON: Sheet = [
     box: { direction: 'row', alignItems: 'center', gap: 12, padding: [8, 12], border: 1, minWidth: 0, shrink: 0 },
     look: (element) => {
       const c = cardColour(element);
-      return { fill: alpha(c, 0.1), border: c, radius: 4, shadow: { blur: 14, y: 0, color: alpha(c, 0.45) } };
+      return { fill: [alpha(c, 0.1), alpha(c, 0.035)], border: c, radius: 4 };
     },
     hover: { look: { fill: 'rgba(255,231,176,.1)' } },
   },
@@ -336,11 +336,11 @@ const WON: Sheet = [
       const c = cardColour(element.parentElement ?? element);
       return { fill: [alpha(c, 0.95), alpha(c, 0.35)], border: '#000', radius: WON_ICON * 0.35 };
     } },
-  { at: '.ch-won-text', flex: true, box: { direction: 'column', gap: 2, grow: 1, shrink: 1, basis: 0, minWidth: 0 } },
+  { at: '.ch-won-text', flex: true, box: { direction: 'column', alignItems: 'start', gap: 3, grow: 1, shrink: 1, basis: 0, minWidth: 0 } },
   { at: '.ch-won-name', text: (element) => ({ face: 'display', weight: 700, size: 16, line: 1.2,
     color: cardColour(element), align: 'start', anywhere: true }) },
-  { at: '.ch-won-what', text: { size: 12, line: 1.3, color: INK_DIM, align: 'start' } },
-  { at: '.ch-won-hint', box: { margin: 0 }, text: { size: 12, italic: true, color: INK_DIM, align: 'center' } },
+  { at: '.ch-won-what', text: { size: 14, line: 1.3, color: INK, align: 'start' } },
+  { at: '.ch-won-hint', box: { margin: 0 }, text: { size: 13, color: INK_DIM, align: 'center' } },
   { at: '.ch-won-row', flex: true, box: { direction: 'row', justify: 'center', minHeight: 40, shrink: 0 } },
   { at: '.ch-won-ok', box: () => ({ padding: [9, 28], ...(TOUCH() ? { minHeight: finger(44) } : {}) }),
     text: { size: 15, align: 'center' } },
