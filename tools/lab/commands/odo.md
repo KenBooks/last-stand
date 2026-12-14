@@ -2,6 +2,9 @@
 
 From [`COMMANDS.md`](../COMMANDS.md): Odo's day in his shop, in full.
 
+`npm run lab -- odo --tasks write` frames his clothes and face as he leans over the ledger, then shows
+Odo and Brother Hollis side by side under the same portrait lighting. Both card pictures must be made.
+
 Odo's day in his shop as a player meets it (`page/odo.ts`; `src/entities/models/odoLife.ts`, posed by
 `merchant.ts`, his shop `src/world/houses/merchant.ts`, its goods `merchantWares.ts`). The hero walks in with Odo dusting: the duster must be set down, his
 desk reached within 9 s, the hero greeted and his head within 25 degrees of him. With the hero by the door he must
