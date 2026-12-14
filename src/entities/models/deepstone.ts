@@ -97,9 +97,6 @@ const SKIRT_CLEAR = { gap: 0.02, most: 1.4, step: 0.01, hinge: 0.06, ride: 0.16 
 /** how wide the front tabard is (rig units): between the thighs, whose plates' fronts stand 0.12 out at its middle;
  *  at 0.27 it lay over both thighs, and a raised thigh came through it */
 const FRONT_WIDE = 0.15;
-/** how long the back tabard is, a share of the front's: at 0.8 a knee bent back to lift its foot came through its
- *  foot (round 18) */
-const BACK_LONG = 0.5;
 /** how far a tasset follows its thigh forward: at 0.8 a raised thigh came 3 to 4 cm through its rim (round 18) */
 const TASSET_FOLLOWS = 1;
 /** and back: left still, a thigh swung back met its side's rim, 1.5 cm in a walk's frame */
@@ -807,23 +804,29 @@ function buildGuardian(kind: Guardian): Model {
     S.pair(shell(prof, tassetRule(k), 12, TASSET, -0.35), k ? slate : dark, tassetL, tassetR);
     trimPair(() => edge(1.1, -0.15, tassetRule(k), 0.008, 12, TASSET, -0.35), tassetL, tassetR, k === 1);
   }
-  // (the tabards: a long pointed one before, a shorter behind, a narrow strip laid down the front's middle)
+  // The keeper's front plate ends at the thigh guards. Its rear cloth keeps its own length for knee clearance.
   // (hung off the belt's face, clear of the thighs' plates: at 0.215 the front one lay on them stood still, 0.187 out,
   // and a raised thigh came through its top, round 18)
   const tabardF = joint(j.hips, 0, -0.04, TABARD_OFF.front), tabardB = joint(j.hips, 0, -0.04, -TABARD_OFF.back);
   tabardF.name = 'tabardFront';
   tabardB.name = 'tabardBack';
-  const long = deepstone ? 0.82 : 0.44, wide = 0.27;
+  const frontLength = deepstone ? 0.21 : 0.44, backLength = deepstone ? 0.41 : 0.22, wide = 0.27;
   const tabard = (len: number, w: number): [number, number][] => [
     [-w / 2, 0], [w / 2, 0], [w * 0.42, -len * 0.55], [w * 0.22, -len * 0.9], [0, -len], [-w * 0.22, -len * 0.9],
     [-w * 0.42, -len * 0.55],
   ];
-  plate(tabard(long, FRONT_WIDE), 0.03, slate, tabardF, null, [0, 0, 0], [0, 0, 0], 0, 0, true);
-  plate(tabard(long * 0.72, FRONT_WIDE * 0.42), 0.02, dark, tabardF, null, [0, -0.04, 0.02], [0, 0, 0], 0, 0, false);
-  plate(tabard(long * BACK_LONG, wide * 1.05), 0.03, dark, tabardB, null, [0, 0, 0], [0, Math.PI, 0], 0, 0, true);
-  for (const [y, k] of deepstone ? [[-0.2, 1], [-0.46, 0.75]] : [[-0.16, 0.85]]) {
-    S.pair(flatSwirl(0.045 * k, y, 0.025 * k, 1, 0.006), slate, tabardF, null, [0, 0, 0.004]);
+  if (deepstone) {
+    const w = FRONT_WIDE / 2;
+    plate([[-w, 0], [w, 0], [w, -frontLength + 0.04], [w * 0.6, -frontLength],
+      [-w * 0.6, -frontLength], [-w, -frontLength + 0.04]], 0.03, dark, tabardF, null, [0, 0, 0]);
+    S.add(seal(0.039, 0.045), gold, tabardF, [0, -0.11, 0.009]);
+    S.add(seal(0.026, 0.031), slate, tabardF, [0, -0.11, 0.016]);
+  } else {
+    plate(tabard(frontLength, FRONT_WIDE), 0.03, slate, tabardF, null, [0, 0, 0], [0, 0, 0], 0, 0, true);
+    plate(tabard(frontLength * 0.72, FRONT_WIDE * 0.42), 0.02, dark, tabardF, null, [0, -0.04, 0.02]);
+    S.pair(flatSwirl(0.045 * 0.85, -0.16, 0.025 * 0.85, 1, 0.006), slate, tabardF, null, [0, 0, 0.004]);
   }
+  plate(tabard(backLength, wide * 1.05), 0.03, dark, tabardB, null, [0, 0, 0], [0, Math.PI, 0], 0, 0, true);
 
   // --- torso: a broad sculpted cuirass over the waist, a raised breastbone, a high collar, the lantern
   const chestRule = oval(0.35, 0.28, 0.22, (p) => {
@@ -1288,8 +1291,8 @@ function buildGuardian(kind: Guardian): Model {
     const ahead = legPoints(legsNow, true, _ahead), behind = legPoints(legsNow, false, _behind);
     tabardF.position.z = TABARD_OFF.front + (skirts ? rideOut(ahead, _frontRest, FRONT_WIDE / 2, true, -0.03) : 0);
     tabardB.position.z = -TABARD_OFF.back + (skirts ? rideOut(behind, _backRest, wide * 0.525, false, 0.03) : 0);
-    tabardF.rotation.x = -(skirts ? clearSwing(ahead, tabardF.position, long, FRONT_WIDE / 2, true, -0.03, fore) : 0);
-    tabardB.rotation.x = skirts ? clearSwing(behind, tabardB.position, long * BACK_LONG, wide * 0.525, false, 0.03, aft) : 0;
+    tabardF.rotation.x = -(skirts ? clearSwing(ahead, tabardF.position, frontLength, FRONT_WIDE / 2, true, -0.03, fore) : 0);
+    tabardB.rotation.x = skirts ? clearSwing(behind, tabardB.position, backLength, wide * 0.525, false, 0.03, aft) : 0;
     tassetL.rotation.x = (Math.min(0, swingL) * TASSET_FOLLOWS + Math.max(0, swingL) * TASSET_BACK) * skirts;
     tassetR.rotation.x = (Math.min(0, swingR) * TASSET_FOLLOWS + Math.max(0, swingR) * TASSET_BACK) * skirts;
     // (its lanterns swung by its stride, against its step, and a little out as it turns)

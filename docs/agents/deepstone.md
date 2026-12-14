@@ -11,6 +11,10 @@ erased the facets. Their light rises with the windup, as do the recessed carving
 parented to the shutters so it goes with them as the lantern is exposed. Keep the boot bevel small independently
 of the slab's thickness. The old bevel nearly spanned the boot and tapered it to a point.
 
+The keeper's front plate stops at the thigh guards (0.21 rig units) with a flat hem and a small diamond. Its old
+0.82 taper and centre stripe looked like a sword. Keep the rear length independent and pass each plate's own
+length to `clearSwing` so lifting a knee only moves the plate it reaches.
+
 The Deepstone Guardian and its Sentinels, after Kenneth's reference picture (a massive armoured
 knight of carved slate edged in gold). Round 12 read as "stacked tubes with loose hoops floating round it",
 round 13 (from Kenneth: "need a better model") as smooth, rounded and plain. Its armour is turned shells
