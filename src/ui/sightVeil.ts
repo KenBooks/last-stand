@@ -1,73 +1,101 @@
-// Limited Vision. Layer cool mist over the engine's sight fog, tested against the world's depth.
-// From above we look through a hole in a blanket. Close to the ground we look through banks of mist.
-import { BackSide, Mesh, Node, UnlitMaterial } from '../engine/api/index.ts';
-import * as shapes from '../engine/api/shapes/index.ts';
-import { latticeFbm, smoothstep } from '../core/patterns';
+// Limited Vision. The clearing moves through the mist. The clouds themselves move with the wind.
+import { Attribute, Mesh, Node, RepeatWrapping, UnlitMaterial } from '../engine/api/index.ts';
+import { plane } from '../engine/api/shapes/index.ts';
+import { latticeFbm } from '../core/patterns';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { viewMode } from '../core/renderer';
 import { onWholeView, wholeView } from '../core/wholeView';
 import { seenWithin } from '../core/sight';
-import { mistCentre, mistEdge, mistTurn, mistWisps } from '../core/mist';
+import { mistCentre, mistRim, mistWisps, WIND } from '../core/mist';
 import { G } from '../state';
 import { outlineShooters } from './overlay/outline';
 
-// Keep the edges past the corners of the widest overhead view even as the layers rotate.
-const SPAN = 14;
-
-// Two small maps, made once.
-function mistMap(round: boolean, ground = false) {
-  const size = round && !ground ? 512 : 256, height = round ? size : 96;
-  const canvas = canvasOf(size, height), ctx = ctx2d(canvas);
-  const pixels = ctx.createImageData(size, height), noise = latticeFbm(18, round ? 18 : 14, 397);
-  for (let j = 0; j < height; j++) for (let i = 0; i < size; i++) {
-    const u = i / size, v = j / height, p = (j * size + i) * 4;
-    const d = round ? Math.hypot(u - 0.5, v - 0.5) * (ground ? 4 : SPAN) / mistEdge(Math.atan2(v - 0.5, u - 0.5)) : 0;
-    const cloud = noise(u, v) - 0.5;
-    const light = 99 + 94 * cloud + (round ? 0 : 28 * (0.5 - v));
+// One seamless tile. The vertex alpha supplies the clearing, so the map never has to follow him.
+function mistMap() {
+  const size = 256, canvas = canvasOf(size, size), ctx = ctx2d(canvas);
+  const pixels = ctx.createImageData(size, size), noise = latticeFbm(6, 6, 397, 5);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const p = (j * size + i) * 4;
+    const cloud = noise(i / size, j / size) - 0.5;
+    const light = 92 + 107 * cloud;
     pixels.data[p] = light * 0.79;
     pixels.data[p + 1] = light;
-    pixels.data[p + 2] = light * 1.13;
-    const alpha = round ? smoothstep(0.56, 1.08, d + 0.41 * cloud) : 0.92 + 0.16 * cloud;
-    pixels.data[p + 3] = 255 * alpha * (ground ? 1 - smoothstep(0.94, 1.43, d) : 1);
+    pixels.data[p + 2] = light * 1.15;
+    pixels.data[p + 3] = 230 + 115 * cloud;
   }
   ctx.putImageData(pixels, 0, 0);
-  return textureFromCanvas(canvas);
+  const map = textureFromCanvas(canvas);
+  map.wrapS = map.wrapT = RepeatWrapping;
+  return map;
 }
 
+// Across each bank, from the outside in. Its last wisps reach into the clearing.
+type Row = [radius: number, alpha: number, height?: number];
+const blanket: Row[] = [[8, 1], [1.07, 1], [0.91, 0.68], [0.74, 0.19], [0.59, 0]];
+const foot: Row[] = [[1.48, 0], [1.08, 1], [0.9, 0.67], [0.69, 0.14], [0.56, 0]];
+const wall = (reach: number): Row[] => [[reach, 1, 18], [reach, 1, -18]];
+
 function build() {
-  const root = new Node(), low = new Node(), high = new Node();
+  const root = new Node(), map = mistMap();
   root.name = 'Limited Vision';
-  root.add(low, high);
-  const bank = mistMap(false), blanket = mistMap(true);
-  const wall = shapes.cylinder(1, 1, 1, 192, 1, true);
-  const p = wall.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), scale = mistEdge(Math.atan2(z, x));
-    p.setXYZ(i, x * scale, p.getY(i), z * scale);
-  }
-  const plane = shapes.plane(SPAN, SPAN).rotateX(-Math.PI / 2);
-  for (const [radius, opacity] of [[1.04, 1], [0.88, 0.42], [0.68, 0.16]]) {
-    const m = new UnlitMaterial({ map: bank, transparent: true, fog: false, depthWrite: false, opacity, side: BackSide });
-    const layer = new Mesh(wall, m);
-    layer.scale.set(radius, 36, radius);
-    layer.renderOrder = -Math.round(radius * 10);
-    low.add(layer);
-  }
-  for (const [y, opacity] of [[0.48, 0.92], [1.55, 0.72], [3, 0.37]]) {
-    const layer = new Mesh(plane, new UnlitMaterial({ map: blanket, transparent: true, fog: false, depthWrite: false, opacity }));
-    layer.position.y = y;
-    high.add(layer);
-  }
-  // Feather the foot of the banks. A full plane would run through the scenery at the horizon.
-  const foot = new Mesh(plane, new UnlitMaterial({
-    map: mistMap(true, true), transparent: true, fog: false, depthWrite: false, opacity: 0.7,
-  }));
-  foot.position.y = 0.48;
-  foot.scale.set(4 / SPAN, 1, 4 / SPAN);
-  foot.renderOrder = -12;
-  low.add(foot);
   G.scene.add(root);
-  return { root, low, high };
+
+  // Bend a strip round the opening. From above its rows run out across the floor. In close views
+  // they run up the banks. Keep the projected texture continuous across the join in either view.
+  function layer(rows: Row[], y: number, opacity: number, wind: 0 | 1, wake: number) {
+    const count = mistRim.length;
+    const geo = plane(1, 1, count, rows.length - 1);
+    const { position, uv } = geo.attributes;
+    const color = new Attribute(new Float32Array(position.count * 4).fill(1), 4);
+    geo.setAttribute('color', color);
+    const mesh = new Mesh(geo, new UnlitMaterial({
+      map, transparent: true, fog: false, depthWrite: false, vertexColors: true, opacity,
+    }));
+    mesh.position.y = y;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -Math.round(10 * opacity);
+    root.add(mesh);
+    for (let row = 0; row < rows.length; row++) {
+      for (let i = 0; i <= count; i++) color.setW(row * (count + 1) + i, rows[row][1]);
+    }
+
+    return (visible: boolean, radius: number) => {
+      mesh.visible = visible;
+      if (!visible) return;
+      const centre = mistCentre(), wisps = mistWisps();
+      const ox = centre.x + wake * (wisps.x - centre.x), oz = centre.z + wake * (wisps.z - centre.z);
+      mesh.position.x = ox;
+      mesh.position.z = oz;
+      const span = wind ? 13 : 24;
+      const offsetX = ox - G.time * WIND[wind].x, offsetZ = oz - G.time * WIND[wind].z;
+      for (let row = 0; row < rows.length; row++) {
+        const height = rows[row][2] ?? 0;
+        for (let i = 0; i <= count; i++) {
+          const index = row * (count + 1) + i;
+          const ray = mistRim[i % count], distance = radius * ray.reach * rows[row][0];
+          const x = ray.x * distance, z = ray.z * distance;
+          position.setXYZ(index, x, height, z);
+          uv.setXY(index, (offsetX + x + height) / span, (offsetZ + z + (wind ? -height : height)) / span);
+        }
+      }
+      position.needsUpdate = true;
+    };
+  }
+  const base = layer(blanket, 0.48, 1, 0, 0);
+  const haze = layer(blanket, 1.8, 0.63, 1, 0.65);
+  const ground = layer(foot, 0.48, 0.7, 1, 0.35);
+  const bank = layer(wall(1.04), 0, 1, 0, 0);
+  const veil = layer(wall(0.87), 0, 0.46, 1, 0.55);
+  const thin = layer(wall(0.69), 0, 0.16, 0, 1);
+  function place(top: boolean, radius: number) {
+    base(top, radius);
+    haze(top, radius);
+    ground(!top, radius);
+    bank(!top, radius);
+    veil(!top, radius);
+    thin(!top, radius);
+  }
+  return { root, place };
 }
 
 let mist: ReturnType<typeof build> | undefined;
@@ -84,25 +112,9 @@ export function placeMist(): void {
     }
     return;
   }
-  const { root, low, high } = mist ??= build();
+  const { root, place } = mist ??= build();
   root.visible = !wholeView();
-  const centre = mistCentre(), wisps = mistWisps();
-  root.position.set(centre.x, 0, centre.z);
-  root.scale.set(radius, 1, radius);
-  root.rotation.y = mistTurn();
-  high.visible = viewMode() === 'top';
-  low.visible = !high.visible;
-  const layers = (high.visible ? high : low).children;
-  // The opaque bank stays on the visibility boundary. Offset the translucent layers in
-  // the rotating bank's local space so each passes a patch of ground at a different time.
-  const dx = (wisps.x - centre.x) / radius, dz = (wisps.z - centre.z) / radius;
-  const c = Math.cos(mistTurn()), s = Math.sin(mistTurn());
-  for (let i = 1; i < layers.length; i++) {
-    const share = i === 1 ? 0.55 : i === 2 ? 1 : 0.35;
-    layers[i].position.x = (dx * c - dz * s) * share;
-    layers[i].position.z = (dx * s + dz * c) * share;
-    layers[i].rotation.y = 0.16 * Math.sin(0.4 * G.time + i * 3);
-  }
+  if (root.visible) place(viewMode() === 'top', radius);
   shooters.length = 0;
   for (const foe of G.enemies) {
     if (foe.ally || !foe.hasRig) continue;

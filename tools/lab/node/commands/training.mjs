@@ -21,7 +21,8 @@ export default {
     + 'the fall\'s revive, restart and continue, no rewards, repeat and leave; includes a normal-run damage control',
   options: {
     back: { kind: 'switch', help: 'check both War Table fades, the battle countdown and reduced motion' },
-    film: { kind: 'switch', help: 'with --back, --glass or --map, capture the action at 20 fps' },
+    film: { kind: 'switch', help: 'with --back, --glass, --map or --mist, capture the action at 20 fps' },
+    mist: { kind: 'switch', help: 'run, turn and stop in Limited Vision and check the changing sight rays' },
     glass: { kind: 'switch', help: 'flip the War Table hourglass in all three views and check the hand and sand' },
     gift: { kind: 'number', usage: 'clears', help: 'take the medallion from Hollis after this many different clears' },
     map: { kind: 'switch', help: 'inspect the War Table and return, or with --coop check who puts gear away' },
@@ -35,6 +36,7 @@ export default {
   },
   async each(side, options) {
     if (options.coop || options.visits) return runTrainingCoop(side, options);
+    if (options.mist) return side.command('training', { mist: true, film: !!options.film, canary: !!options.canary });
     if (options.back) return side.command('training', { back: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.map) return side.command('training', { map: true, film: !!options.film, canary: Boolean(options.canary) });
     if (options.glass) return side.command('training', { glass: true, film: !!options.film, canary: Boolean(options.canary) });
