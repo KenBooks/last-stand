@@ -58,17 +58,19 @@ fn relief_mapped_normal(n: vec3f, dp1: vec3f, dp2: vec3f, duv1: vec2f, duv2: vec
   return normalize(t * scale * bent.x + b * scale * bent.y + n * bent.z);
 }
 
-fn relief_at(s: ptr<function, Surface>, in: VertexOut, relief: vec4f) -> vec3f {
-  let dx = dpdx(in.uv);
-  let dy = dpdy(in.uv);
+fn relief_mapped(s: ptr<function, Surface>, in: VertexOut, relief: vec4f, uv: vec2f, shifted: bool) -> vec3f {
+  let dx = dpdx(uv);
+  let dy = dpdy(uv);
   let dp1 = dpdx(in.world);
   let dp2 = dpdy(in.world);
-  // (the plain levels read no maps: no relief either)
-  if (relief.w <= 0.0 || g.shelter_lit.z > 1.5) { return vec3f(in.uv, -1.0); }
-  let hit = relief_uv(in.uv, dx, dy, in.world, relief);
+  if (g.shelter_lit.z > 1.5) {
+    if (shifted) { (*s).base = m.base * in.color * textureSampleGrad(t_base, samp, uv, dx, dy); }
+    return vec3f(uv, -1.0);
+  }
+  let hit = relief_uv(uv, dx, dy, in.world, relief);
   // Skip redundant base/orm/normal re-samples when relief did not displace UV (past fade or on flat stone tops:
   // Bulwark's lit shader already sampled all three at in.uv before calling surface_hook).
-  if (hit.z > -1.5) { return hit; }
+  if (!shifted && hit.z > -1.5) { return hit; }
   let at = hit.xy;
   (*s).base = m.base * in.color * textureSampleGrad(t_base, samp, at, dx, dy);
   let orm = textureSampleGrad(t_orm, samp, at, dx, dy);
@@ -78,6 +80,18 @@ fn relief_at(s: ptr<function, Surface>, in: VertexOut, relief: vec4f) -> vec3f {
   if (dot(up, g.cam_pos.xyz - in.world) < 0.0) { up = -up; }
   (*s).normal = relief_mapped_normal(up, dp1, dp2, dx, dy, textureSampleGrad(t_normal, samp, at, dx, dy).xyz);
   return vec3f(at, orm.r);
+}
+
+fn relief_at(s: ptr<function, Surface>, in: VertexOut, relief: vec4f) -> vec3f {
+  return relief_mapped(s, in, relief, in.uv, false);
+}
+
+// Vary the spacing and direction of neighbouring repeats gently, without cross-fading
+// two sets of joints or introducing a seam. All four maps follow the same coordinates.
+fn weathered_floor(s: ptr<function, Surface>, in: VertexOut, relief: vec4f, amount: f32) -> vec3f {
+  let p = in.world.xz;
+  let drift = sin(p * vec2f(0.58, 0.47) + p.yx * 0.32) + sin(p.yx * 0.87 - p * 0.26) * 0.58;
+  return relief_mapped(s, in, relief, in.uv + drift * amount, true);
 }
 `;
 

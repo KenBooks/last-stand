@@ -3,6 +3,8 @@
 // flagstone paths from the gates and a ring walk, spirit beacons and braziers. Broken columns,
 // sarcophagi and gravestones break up the floor; a ruined necropolis and dead trees stand beyond.
 import { rustLook } from '../engine/custom';
+import { inlaidStone } from '../engine/looks/inlaidStone';
+import { standingSigil } from './standingSigil';
 import { beaconLook, dampLook, outsideLook } from '../engine/looks/crypt';
 import {
   AdditiveBlending, Attribute, Bezier3Curve3, CatmullRom3, Color, DataTexture, DoubleSide, Euler, floats, Geometry,
@@ -176,10 +178,13 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
   const wallMaps = ashlar(21, 6, 3);
   const wallMat = new LitMaterial({ ...pbrMaterialMaps(wallMaps, 1, 1.2), color: 0xb4b8c6 });
   // the dais in riven slate; the paths to them in pale marble, lighter than the cobbles
-  const daisMat = new LitMaterial({ ...pbrMaterialMaps(slate(33, 2, 2), 1, 1.2), color: 0xb8b8c0 });
+  const daisMat = new LitMaterial({ ...pbrMaterialMaps(slate(33, 2, 2), 1, 1.2), color: 0xd2cfd1 });
+  rustLook(daisMat, inlaidStone(0.5));
   // (the braziers' plinths in honed granite: in slate's strata their steps read as planks)
   const graniteMat = new LitMaterial({ ...pbrMaterialMaps(granite(7), 2, 0.8), color: 0xd0d0d8 });
   const walkMat = new LitMaterial({ ...pbrMaterialMaps(marble(33, 5), 1, 1.2), color: 0xb8b8c0 });
+  const paving = 0.34;
+  rustLook(walkMat, inlaidStone(paving, true));
   const darkStone = new LitMaterial({ ...pbrMaterialMaps(wallMaps, 1, 1), color: 0x7a7e8a });
   // (weathered limestone, pitted and streaked: in a plain grunge the columns read flat, painted grey)
   const carved = new LitMaterial({ ...pbrMaterialMaps(limestone(11), 2, 1.6), color: 0x8a8c92 });
@@ -239,6 +244,7 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
   // obelisks at the dais corners
   const obeliskGeo = buildObeliskGeo();
   const glyphMat = new LitMaterial({ color: 0x000000, emissive: 0x3ab8ff, emissiveIntensity: 2.2 });
+  const inscribe = standingSigil('crypt', glyphMat);
   // the props and walls dissolve between the camera and the player in the close views (the camera never pulls in)
   for (const m of [wallMat, darkStone, carved, iron, boneMat, deadWood, banner, gold, weedMat, wax, flameMat, nicheMat, glyphMat]) seeThrough(m, 'prop');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -248,12 +254,8 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
     ob.position.set(x, ARENA.daisHeight, z);
     ob.castShadow = ob.receiveShadow = true;
     g.add(ob);
-    // glowing glyph strips on the two outward faces
-    for (const [fx, fz] of [[sx, 0], [0, sz]]) {
-      const strip = new Mesh(shapes.box(fx ? 0.02 : 0.12, 1.6, fz ? 0.02 : 0.12), glyphMat);
-      strip.position.set(x + fx * 0.5, ARENA.daisHeight + 2.0, z + fz * 0.5);
-      g.add(strip);
-    }
+    inscribe(g, x, z, Math.atan2(sx, 0));
+    inscribe(g, x, z, Math.atan2(0, sz));
     obstacles.push({ x, z, r: 0.95, h: 6, mark: { shape: 'obelisk' } });
     breakable.add(obstacles.length - 1, 60, 0x4a4a58, groupLook(g, updaters, updaters.length));
   }
@@ -262,12 +264,18 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
   const walkParts: Geometry[] = [];
   for (const a of GATES) {
     const len = WALL_R - (h + 0.7);
-    const g = boxWithUV(3.2, 0.02, len, 0.25);
+    const g = boxWithUV(3.2, 0.02, len, paving);
     g.translate(0, 0.01, h + 0.7 + len / 2).rotateY(Math.PI / 2 - a);
     walkParts.push(g.toNonIndexed());
   }
-  walkParts.push(ringWalk(17.4, 19.6, 0.25));
-  const walks = new Mesh(mergeGeometries(walkParts), walkMat);
+  walkParts.push(shapes.ring(17.4, 19.6, 128, 1).rotateX(-Math.PI / 2).translate(0, 0.012, 0).toNonIndexed());
+  const paths = mergeGeometries(walkParts);
+  // The slabs and their parallax continue across the joins even where the paths turn.
+  const { normal, position, uv } = paths.attributes;
+  for (let i = 0; i < uv.count; i++) if (normal.getY(i) > 0.9) {
+    uv.setXY(i, position.getX(i) * paving, -position.getZ(i) * paving);
+  }
+  const walks = new Mesh(paths, walkMat);
   walks.name = 'crypt walks';
   walks.receiveShadow = true;
   scene.add(walks);
@@ -541,7 +549,7 @@ export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generato
     seats,
     look: {
       background: FOG,
-      fog: { color: FOG, near: 42, far: 90 },
+      fog: { color: FOG, near: 23, far: 80 },
       hemi: { sky: 0x8090c8, ground: 0x1c1826, intensity: 1.05 },
       moon: { color: 0xc4d0ff, intensity: 2.7, pos: [-16, 34, 12] },
       env: CRYPT_ENV,
@@ -596,15 +604,6 @@ function fluted(g: Geometry, axis: 'x' | 'y'): void {
   g.computeVertexNormals();
 }
 
-/** Flat ring of flagstones between radii r0 and r1, the slabs following the ring. */
-function ringWalk(r0: number, r1: number, texel: number): Geometry {
-  const segs = 128, g = shapes.ring(r0, r1, segs, 1).rotateX(-Math.PI / 2);
-  const uv = g.attributes.uv, around = TAU * ((r0 + r1) / 2) * texel;
-  for (let j = 0; j <= 1; j++) for (let i = 0; i <= segs; i++) uv.setXY(j * (segs + 1) + i, (i / segs) * Math.round(around), j * (r1 - r0) * texel);
-  g.translate(0, 0.012, 0);
-  return g.toNonIndexed();
-}
-
 /** A pointed-arch window pane (w wide, ht tall), facing -Z. */
 function lancetGeo(w: number, ht: number): Geometry {
   const s = new Outline(), hw = w / 2, spring = ht - w * 0.8;
@@ -642,7 +641,12 @@ function buildObeliskGeo(): Geometry {
   const plinth = boxWithUV(1.3, 0.35, 1.3, 0.6); plinth.translate(0, 0.67, 0);
   const shaft = shapes.cylinder(0.5, 0.72, 4.2, 4, 1).rotateY(Math.PI / 4); shaft.translate(0, 2.95, 0);
   const cap = shapes.cone(0.55, 0.9, 4).rotateY(Math.PI / 4); cap.translate(0, 5.5, 0);
-  return mergeGeometries([base, plinth, shaft, cap].map((g) => g.toNonIndexed()));
+  const uv = shaft.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 2.5);
+  const collar = boxWithUV(0.94, 0.15, 0.94).translate(0, 4.96, 0);
+  const neck = boxWithUV(0.82, 0.08, 0.82).translate(0, 4.77, 0);
+  const foot = boxWithUV(1.18, 0.12, 1.18).translate(0, 0.9, 0);
+  return mergeGeometries([base, plinth, foot, shaft, neck, collar, cap].map((g) => g.toNonIndexed()));
 }
 
 /** A column's base's mouldings over its plinth, from the plinth's top (m): a torus, a hollow under a fillet, and a

@@ -42,7 +42,7 @@ export const AIR = tunable('air', {
   kept: 0,
   /** the nearest the grid begins (m) */
   near: 0.5,
-  /** Contact shade in the WebGPU volume pass, out on the village green at Medium and High. */
+  /** Contact shade in the WebGPU volume pass on the village green and the battlegrounds. */
   occlusion: 0.85,
   radius: 0.58,
 });

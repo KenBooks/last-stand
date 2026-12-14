@@ -18,16 +18,21 @@ const MOSS: RustShader = rustShader({
 fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {}
 
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
-  relief_at(s, in, m.c[0]);
+  let hit = weathered_floor(s, in, m.c[0], 0.12);
   let xz = in.world.xz;
   let patches = moss_table_b(xz * 0.11) * 0.6 + moss_table_b(xz * 0.37 + 7.0) * 0.3 + moss_table_b(xz * 1.3) * 0.1;
-  let moss = smoothstep(0.4, 0.7, patches);
-  // (the tint's own noise read only where there's moss to tint: a gather takes no gradients, so the branch
-  // leaves it out)
-  if (moss > 0.0) {
-    let tint = vec3f(0.045, 0.09, 0.025) * (moss_table_b(xz * 3.1) * 0.6 + 0.7);
-    (*s).base = vec4f(mix((*s).base.rgb, tint, moss * 0.75), (*s).base.a);
-  }
+  // Trampled earth along the four approaches. Fallen leaves still stand out of the
+  // moss and small stones catch light where the soil has worn away.
+  let high = smoothstep(0.25, 0.82, select(0.5, hit.z, hit.z >= 0.0));
+  let grit = moss_table_g(xz * 4.3);
+  let track = 1.0 - smoothstep(0.55, 2.6, min(abs(xz.x), abs(xz.y)) + patches + grit * 0.3);
+  let moss = smoothstep(0.32, 0.72, patches + (grit - high) * 0.14 - track * 0.3);
+  let litter = (*s).base.rgb * mix(vec3f(0.93, 0.95, 0.85), vec3f(0.65, 0.56, 0.48), track);
+  let tint = mix(vec3f(0.036, 0.055, 0.022), vec3f(0.099, 0.105, 0.035), grit);
+  let under = mix(litter, tint * (0.65 + high), moss * (0.87 - 0.46 * high));
+  let flecks = smoothstep(0.74, 0.95, grit) * high * track;
+  (*s).base = vec4f(mix(under, vec3f(0.14, 0.11, 0.084), flecks * 0.55), (*s).base.a);
+  (*s).roughness = mix((*s).roughness, 0.94, moss);
   return true;
 }
 `,

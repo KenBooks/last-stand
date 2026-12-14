@@ -23,7 +23,7 @@ import { syncHeroesAsOne } from '../entities/models/heroAsOne';
 import { lampShadowsAllowed } from '../core/lamps';
 import { LightCache } from './lightCache';
 import { Air } from './air';
-import { villageGrade } from './villageGrade';
+import { worldGrade } from './worldGrade';
 import { Marks } from './marks';
 import { GLOBALS, PLAIN_GRADE, TUNE, shadowSizeOf, writeGlobals, type Grade } from './globals';
 import { Levels } from './levels';
@@ -275,8 +275,8 @@ export class Bridge {
     if (this.watched) this.watch(this.watched);
     // (the light cache is read by a pixel's place in the world: put out for a scene apart, as the lamps are)
     const apart = world !== G.scene;
-    const outdoors = !apart && G.arena.place === 'village' && !G.arena.room && !G.arena.hallShown;
-    if (outdoors) grade = villageGrade(grade);
+    const outdoors = !apart && !G.arena.room && !G.arena.hallShown;
+    if (outdoors) grade = worldGrade(grade, G.arena.place);
     this.lightsNow(apart);
     if (apart) this.lightCache.dark();
     else this.lightCache.tell();
