@@ -1,14 +1,14 @@
 // The tavern's room, the Ember & Oak (data/houses/tavern.ts: its cottage, its size, what's used in it): the hearth, the
 // bar with its shelves of bottles and kegs, the party's round table with the village's map on it and the party board.
 // Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder.
-import { LitMaterial, Mesh, Node, Outline, Vec3 } from '../../engine/api/index.ts';
+import { LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
   banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
   framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
-  writing,
+  pedestal, writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
@@ -18,6 +18,7 @@ import { mulberry } from '../../util';
 import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
 import { buildChessTable, takenSpots } from '../chessTable';
+import { part } from '../decorKit';
 import { BAR_STOOL_HIGH, BAR_STOOL_RUNG, BAR_STOOL_X, BAR_STOOLS } from '../../data/tavern';
 import { buildRoomParchment } from '../parchments';
 
@@ -96,10 +97,10 @@ export function build(group: Node): Room {
   // z-fighting", Victor's review)
   const chessTop = new LitMaterial({ ...pbrMaterialMaps(wood(), 3, 0.2), color: 0xd9b28b, roughness: 1.7 });
   /** a table in the tavern's wood: its top a hair over the rim, at the height the cups stand */
-  const inn = (x: number, z: number, w: number, d: number, round = false, top = worn): void => {
+  const inn = (x: number, z: number, w: number, d: number, round = false): void => {
     table(g, T, x, z, w, d, obstacles, TOP - WORN, round);
-    if (round) drum(g, w / 2 - 0.05, w / 2 - 0.05, WORN, x, TOP - WORN, z, top, 24).castShadow = false;
-    else box(g, w - 0.08, WORN, d - 0.08, x, TOP - WORN, z, top).castShadow = false;
+    if (round) drum(g, w / 2 - 0.05, w / 2 - 0.05, WORN, x, TOP - WORN, z, worn, 24).castShadow = false;
+    else box(g, w - 0.08, WORN, d - 0.08, x, TOP - WORN, z, worn).castShadow = false;
   };
   hearth(g, M, new Vec3(0.6, 0, -hz), 0, high, b.updaters, obstacles);
   // (tankards and a pot on the mantel)
@@ -178,7 +179,8 @@ export function build(group: Node): Room {
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
   // --- a small table in the middle, a chessboard on it (world/chessTable.ts) ---
-  inn(0.3, -0.2, 0.9, 0.9, true, chessTop);
+  pedestal(g, T, 0.3, -0.2, 0.9, obstacles, TOP - WORN);
+  chessTabletop(g, chessTop);
   const smallTable = obstacles[obstacles.length - 1];
   // (white's stool, black's across the board from it, and one for whoever watches)
   const stools = [CHESS_WHITE, CHESS_WHITE + Math.PI, 2.2].map((a) => {
@@ -257,6 +259,27 @@ export function build(group: Node): Room {
     *seatFolk() { yield* keep.seatSteps(); },
     keeper: keep.keeper, serveAle: keep.serve, always: keep.always, tavern: () => keep,
   });
+}
+
+/** A flush joint at the candle. The raised disc's 12 mm step made the inner edge of the rim
+ * flash in close views. The two surfaces now end at the same circle, with no shelf underneath. */
+function chessTabletop(g: Node, top: LitMaterial): void {
+  const sides = 96, join = 0.4;
+  const centre = shapes.circle(join, sides).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
+  part(g, centre, top, [0.3, TOP, -0.2]).castShadow = false;
+  const profile = [
+    [0, -0.072], [0.44, -0.072], [0.447, -0.069], [0.45, -0.063],
+    [0.45, -0.009], [0.448, -0.004], [0.444, -0.001], [0.44, 0], [join, 0],
+  ];
+  const edge = shapes.lathe(profile.map(([r, y]) => new Vec2(r, y)), sides);
+  // Run the grain around the rim, keeping the upper band satin under the flame.
+  const uv = edge.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    const [r, y] = profile[i % profile.length];
+    uv.setXY(i, (0.45 - r + y) * 2, uv.getX(i) * 4);
+  }
+  const band = new LitMaterial({ map: top.map, color: 0x9c4925, roughness: 0.96, envMapIntensity: 0.08 });
+  part(g, edge, band, [0.3, TOP, -0.2]).castShadow = false;
 }
 
 /** Bread and orchard fruit on the long table, inside the strip left clear for returning mugs. */

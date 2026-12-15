@@ -748,14 +748,19 @@ export function shelveOnWall(g: Node, shelving: Shelving): void {
   shelveAsOne(books, shelving);
 }
 
+/** A round table's foot and collision circle, also used under the chess table's turned top. */
+export function pedestal(g: Node, M: Mats, x: number, z: number, w: number, obstacles: Obstacle[], high: number): void {
+  drum(g, 0.07, 0.09, high - 0.06, x, 0, z, M.timber, 10);
+  drum(g, w * 0.25, w * 0.3, 0.06, x, 0, z, M.timber, 14);
+  obstacles.push({ x, z, r: w / 2 + 0.05, h: high });
+}
+
 /** A table on its legs at (x, z), `w` by `d` and `high`, its top oak. Its circles into `obstacles`. */
 export function table(g: Node, M: Mats, x: number, z: number, w: number, d: number, obstacles: Obstacle[], high = 0.76,
   round = false): void {
   if (round) {
     drum(g, w / 2, w / 2, 0.06, x, high - 0.06, z, M.oak, 24);
-    drum(g, 0.07, 0.09, high - 0.06, x, 0, z, M.timber, 10);
-    drum(g, w * 0.25, w * 0.3, 0.06, x, 0, z, M.timber, 14);
-    obstacles.push({ x, z, r: w / 2 + 0.05, h: high });
+    pedestal(g, M, x, z, w, obstacles, high);
     return;
   }
   box(g, w, 0.06, d, x, high - 0.06, z, M.oak);

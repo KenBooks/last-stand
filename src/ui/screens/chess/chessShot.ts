@@ -4,9 +4,9 @@
 // from the side, from across the room, or from just in front of the opponent. The board is framed in
 // the part of the screen the panel leaves, as a display spot is (ui/screens/curioSpot/spotShot.ts), and
 // `core/renderer.ts`'s `stageCamera` glides the camera to it.
-import { Quat, Vec3 } from '../../../engine/api/index.ts';
+import { type Quat, Vec3 } from '../../../engine/api/index.ts';
 import type { Shot } from '../../../core/renderer';
-import { boardWorld, chessTable, sideOf } from '../../../world/chessTable';
+import { BOARD, boardWorld, chessTable, sideOf } from '../../../world/chessTable';
 import type { Colour } from '../../../chess/rules';
 import type { Covered } from '../curioSpot/spotShot';
 
@@ -26,15 +26,17 @@ export const VIEW_NAMES: Record<ChessView, string> = { seat: 'Seat', top: 'Top',
  * angle", Kenneth's). At 1.9 m the edge's lean is 6 degrees, and the camera stays under the chandelier (3.0 m up,
  * 0.7 m off the table's middle) and the tavern's beams.
  */
-const SHOT = { back: 0.56, over: 0.61, keep: 0.47, high: 1.9, nudge: 0.004, out: 0.74, sideOver: 0.36, fov: 45 } as const;
+const SHOT = { back: 0.56, over: 0.61, keep: 0.49, high: 1.9, nudge: 0.004, out: 0.74, sideOver: 0.36, fov: 45 } as const;
+const EDGE = BOARD.sq * 4 + BOARD.frame;
+// Allow the near corners of the trapezoid to clear the panel, even on a narrow landscape screen.
+const SEAT_WIDTH = 0.80;
+const OPPONENT_WIDTH = 0.86;
 
 /** The room's shot (m, rad, degrees): how far out from the board's middle, how high over the point looked at, which is
  *  `lift` over the board (the player stood or sat behind it wholly in view: from 1.7 m off, looking at the board, a
  *  hero stood by his stool had his head cut off), how far round from straight across the table toward its h-file side,
  *  the field of view. */
 const ROOM = { out: 2.3, up: 1.2, lift: 0.3, turn: 0.55, fov: 52 } as const;
-
-const _up = new Vec3(0, 1, 0), _fwd = new Vec3(), _right = new Vec3(), _down = new Vec3();
 
 /** The seat's view turned by the player (Kenneth's: "Allow to move cam around a bit, not too much though, and allow to
  *  zoom with scroll wheel, only for that view"): how far round the board (rad), how far up or down (rad), and how
@@ -76,7 +78,8 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
     // Leave space for the hand resting on the near rim, below the board.
     aim.x += s.x * 0.052;
     aim.z += s.z * 0.052;
-    fov = 42;
+    const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
+    fov = 360 / Math.PI * Math.atan(Math.tan(42 * Math.PI / 360) * Math.max(1, SEAT_WIDTH / free));
   }
   else if (view === 'top') {
     // (as wide as keeps the board whole in the part of the screen the panel leaves, and no wider: from 0.9 m over
@@ -109,42 +112,28 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
     const b = sideOf('b');
     pos.set(aim.x - b.z * SHOT.out, aim.y + SHOT.sideOver, aim.z + (underLoft ? 1 : -1) * Math.abs(b.x) * SHOT.out);
   }
-  // (the board set in the middle of what the panel leaves: from the side the look turned off it, `spotShot`'s turn;
-  // from overhead and from the seat the whole shot slid over instead. Overhead, a look turned that far off straight
-  // down would roll the picture round, the player's side no longer at its foot; from the seat, the board seen askew
-  // with the panel up and square with it made small, "When the menu is opened (from seat view), I would like the board
-  // to be cenetred ... thats how it should be when its maximized as well", Kenneth's)
   const far = pos.distanceTo(aim);
   // On a phone the sheet occupies the bottom half. Fit the board (or both players) across the narrow dimension.
-  if (aspect < 1 && view !== 'top' && view !== 'opponent') {
+  if (aspect < 1 && view !== 'top' && view !== 'opponent' && view !== 'seat') {
     const width = view === 'room' ? 1.95 : 0.62;
     fov = Math.max(fov, 360 / Math.PI * Math.atan(width / (2 * far * aspect)));
   }
-  const half = Math.tan((fov * Math.PI) / 360);
-  _fwd.copy(aim).sub(pos).normalize();
-  _right.crossVectors(_fwd, _up).normalize();
-  _down.crossVectors(_right, _fwd).normalize().multiplyScalar(-1);
-  const shift = new Vec3()
-    .addScaledVector(_right, far * half * aspect * covered.side)
-    .addScaledVector(_down, far * half * covered.foot);
-  if (view === 'top') pos.add(shift);
-  // (from the seat the camera stays straight behind the board and its lens slides instead (`chessLens`): slid over, the
-  // board was seen from off its right, askew, "instead of having a slight angled view looking to the left, have it
-  // more cenetred, even with big menu open", Kenneth's)
-  if (view !== 'top' && view !== 'opponent' && covered.foot) aim.addScaledVector(_down, far * half * covered.foot);
-  return { pos, look: view === 'top' ? aim.clone().add(shift) : aim, fov };
+  return { pos, look: aim, fov };
 }
 
-/** how far toward the middle of what the panel leaves the seat's view sets the board (1: its very middle; less, nearer
- *  the screen's: "have the chess board slightly closer to ceneter, to the rights", Kenneth's) */
-const SEAT_CENTRE = 0.26;
-
-/** Where the board's middle is set on the screen by sliding the lens (the screen's middle 0, its edges 1, up and right
- *  the way on). Opponent centres the board in the space left by the panel. Seat shifts it partway. */
-export function chessLens(view: ChessView, side: Colour | null, covered: Covered): { x: number; y: number } {
-  if (view === 'opponent') return { x: -covered.side, y: covered.foot };
-  if (covered.foot || view !== 'seat' || !side) return { x: 0, y: 0 };
-  return { x: -SEAT_CENTRE * covered.side, y: 0 };
+/** Centre the board in the viewport. Slide the lens only as far as needed to clear the panel.
+ * Moving the overhead camera itself made the pieces lean and froze the panel's opening width into the shot. */
+export function chessLens(view: ChessView, side: Colour | null, covered: Covered, aspect: number): { x: number; y: number } {
+  if (covered.foot || !covered.side || view === 'room' || view === 'side' || (view === 'seat' && !side)) {
+    return { x: 0, y: covered.foot };
+  }
+  const width = view === 'top' ? 2 * EDGE / SHOT.keep : view === 'seat' ? SEAT_WIDTH : OPPONENT_WIDTH;
+  // Widths are shares of screen height. On a narrow screen use the width the shot fitted instead.
+  const free = Math.min(1, aspect * (1 - covered.side));
+  const halfBoard = (view === 'seat' ? Math.min(width, free) : width * free) / aspect;
+  const gap = 0.02 / aspect;
+  const shift = Math.min(covered.side, Math.max(0, halfBoard + gap + 2 * covered.side - 1));
+  return { x: -shift, y: 0 };
 }
 
 // --- the camera's way from one shot to the next ------------------------------------------------------------------

@@ -161,9 +161,10 @@ const mySide = (m: Match | null): Colour => m?.me ?? 'w';
 function covered(): Covered {
   // (made small, the panel's a corner: the board framed in the whole screen)
   if (panelSmall()) return { side: 0, foot: 0 };
-  const drawn = shownBox($('#chess .ch-box'));
-  const box = drawn.width ? drawn : chessBox();
   const sheet = matchMedia('(orientation: portrait)').matches;
+  // During the opening animation the drawn rectangle may still belong to the previous panel.
+  const drawn = sheet && shownBox($('#chess .ch-box'));
+  const box = drawn && drawn.width ? drawn : chessBox();
   return sheet
     ? { side: 0, foot: Math.min(0.8, (innerHeight - box.top) / innerHeight) }
     : { side: Math.min(0.8, (innerWidth - box.left) / innerWidth), foot: 0 };
@@ -283,7 +284,7 @@ const seatNeck = new Vec3();
 /** Use the main camera's eased shift. Writing its view offset in frameScreens loses it to updateCamera. */
 export function chessShift(): { x: number; y: number } | null {
   if (!chessOpen()) return null;
-  const to = chessLens(view, aimedSide ?? null, covered());
+  const to = chessLens(view, aimedSide ?? null, covered(), G.camera.aspect);
   return { x: to.x * innerWidth / 2, y: -to.y * innerHeight / 2 };
 }
 
@@ -370,7 +371,7 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
   }
   from = o ?? from;
   if (!was) {
-    if (seatedSide() || viewMode() === 'first') view = 'seat';
+    view = 'seat';
     heroShown = G.player.obj.visible;
     heroIdle = G.player.idle;
     G.player.idle = true;

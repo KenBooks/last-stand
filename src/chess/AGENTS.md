@@ -26,6 +26,7 @@ Follow the [root instructions](../../AGENTS.md). Keep the rules free of the engi
 
 ## Verification
 
+- Run `npm run lab -- ui --states chessFraming` to check the opening Seat and Top views. Keep the board centered on wide screens. On narrower screens move the lens just enough to clear the panel. Use the panel's target width while it opens. The lab also samples the rim beside Bertram's candle for jumps in brightness. In `world/houses/tavern.ts`, keep the turned rim and center flush at the same radius and segment count. The old raised disc left a strip that flashed at the join.
 - Run `npm run chess:test` for rules and settlement. Follow the [lab workflow](../../tools/lab/AGENTS.md) for browser checks.
 - Use `npm run lab -- ui --states chessBertram,chessOdo,chessHollis` for conversation starts, and `chessBertramBoard,chessOdoBoard,chessHollisBoard` for chair, camera, moves and return. Use `chessBertramPrize,chessOdoPrize,chessHollisPrize` for checkmate, payout and the Victory popup. Use `chessHome,chessWisp` for the picker and practice. `chessReach` checks the grip, illegal return, ring and legal placement from first person. `chessDrag` checks cancellation, quick clicks, fast release and clearing a capture with the other hand.
 - Use `npm run lab -- coop --scenarios chess` for two local games and `npm run lab -- dressing --ab` to compare tavern geometry with main. Geometry counts alone cannot establish frame time.
