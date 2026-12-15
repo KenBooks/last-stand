@@ -20,6 +20,7 @@ import { initInput, updateInputRay, endInputFrame, input, isDown, wasPressed, wa
 import { initAudio, setCombatPaused, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
+import { recitalMusic } from './game/recital';
 import { updateMusic, type MusicWanted } from './core/music';
 import { caveMusic } from './game/caveMusic';
 import { wakeMusic, wakeReady } from './game/ruinsWake';
@@ -1717,6 +1718,8 @@ function musicWanted(): MusicWanted {
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
+    const solo = recitalMusic(track);
+    if (solo) return solo;
     // A house's own music, alone (Odo's Wares'): the hour's track kept ready, paused where it was left, even with the
     // trade panel closed.
     const room = roomHere();
