@@ -37,8 +37,9 @@ export const MODAL: Sheet = [
       ...heldToWindow() }),
     text: { align: 'center' },
   },
-  // (its fade in: `@keyframes pop`)
-  { at: '.modal-box', look: { shadow: { blur: 60, y: 20, color: 'rgba(0,0,0,.9)' } },
+  // Measure and paint during the transparent first frame of the fade. Its layout can
+  // be the only one before the text appears. Closing still hides the tree via display.
+  { at: '.modal-box', look: { keepsTexts: true, shadow: { blur: 60, y: 20, color: 'rgba(0,0,0,.9)' } },
     enters: { time: 0.3, opacity: 0 } },
   // (what's in it keeps its height and the box scrolls it, as a block's children do: a flex column shrank them)
   { at: '.modal-box > *', box: { shrink: 0 } },

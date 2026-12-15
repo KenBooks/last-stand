@@ -1,0 +1,9 @@
+// Start at Hollis’s board without talking to him.
+import type { Steps } from '../uiKit';
+import { villagerGame } from '../uiVillagerChess';
+
+const STATE: Steps = {
+  order: 277,
+  ...villagerGame('hollis', 'board'),
+};
+export default STATE;

@@ -16,7 +16,7 @@ A 3D wave-survival action RPG that runs in your browser, alone or with up to thr
 | --- | --- |
 | ![Four players, each in a colour of their own, fighting in the Crypt](docs/screenshots/party.jpg) | ![A downed partner being revived in the middle of a fight](docs/screenshots/down.jpg) |
 
-Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
+Nearly everything is made by code as the game runs: the models, their animation, the effects, the sound effects and most textures. What isn't: the painted skill icons (`src/ui/skillArt/`), gear icons and equipment portraits (`src/ui/gearArt.ts`), the optional party portraits (`src/ui/portraits/`), the music (`src/audio/music/`), Bertram’s, Hollis’s and Odo’s recorded lines (`src/audio/`) and a few small CC0 photos (ground, bark) the maps take their colours from (`src/core/photos/`). There are no downloaded 3D models.
 
 ## How to play
 
@@ -53,6 +53,30 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 - **Custom Battle** at the War Table lets you practice any wave. Choose your battleground, enemies and battle rules. You can disable foe damage or cooldowns, enable infinite energy and switch between ghostly and solid-looking foes. Practice earns no loot, score or progress.
 - The village keeps your clock's hours: day and night, with lamps lit after dusk.
 - **Duels:** in the village, a party can fight each other. The room's host sets a duel up at the weapons rack before the training yard (battleground, 1 v 1 or 2 v 2, first to 1, 3 or 5 rounds, own gear or none, who is on which side or watches), each fighter readies up there, and the host begins. No foes, no rewards, nothing lost or saved.
+
+### Chess
+
+Knights face straight toward the opponent on all four boards, including the glass swans in the library.
+
+Bertram, Brother Hollis and Odo speak in their own rooms and react to captures, checks and the end of a game. Ask Bertram about his first shift or the Ember & Oak. His follow-up questions pick up where you left off on that save. His 44 lines include drink orders and chess banter. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
+
+Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns the highest-power gear your hero can roll at that rarity and progress. If you already have something stronger in that tier equipped, in your bag or in your stash, the prize matches it. You see only the rarity before the match. The opponent list and Victory popup keep their text at the correct width as they fade in. Your prize appears in the center of the screen. The item goes straight into your bag.
+
+| Board | Opponent | Difficulty | Estimated rating | Win reward |
+| --- | --- | --- | ---: | --- |
+| Tavern · wood | Bertram | Easy | 500 | Epic |
+| Shop · sapphire | Odo | Medium | 900 | Legendary |
+| Library · glass | Brother Hollis | Hard | 1,300 | Ascendant |
+
+For practice, use the ebony and ivory board under the **Homestead** stairs. The Wisp plays at any of those three levels or Expert (about 1,800). Practice leaves your rating unchanged and awards no gear.
+
+You can also play a party member at any board. Meet in the same building and choose their name. If you're alone, **Invite a friend** opens Friends. At home, use it again to add your friend to the guest list so they can choose your Homestead at the door.
+
+Both players can put up gear or curios, or play for rating alone. Check both stakes and press **Ready**. The winner takes both stakes. On a draw each player keeps their own.
+
+Chess opens in Seat view with the board centered. On smaller screens the camera shifts just enough to keep the menu clear of the squares. Use **1–5** or the camera buttons for Seat, Top, Side, Room and Opponent. Press **5** to see the board from your opponent’s chair and **1** to return to yours.
+
+You can reach either far corner on all four boards. Use the mouse wheel to zoom in or out while holding a piece. Hold a piece to pick it up and drag it over the board. Release on the gold ring to play the move. Release anywhere else and your hand puts the piece back without spending your turn. You can also click or tap the piece and then its destination. You can offer a draw, resign or ask for a rematch.
 
 ### Play together
 
@@ -165,6 +189,7 @@ The README's pictures are retaken with `npm run lab -- readme` and the key diagr
 | `src/game/` | Wave flow, scoring, loot rolls, bank / continue (`run.ts`); the village and the hall of heroes |
 | `src/world/` | The battlegrounds (`crypt.ts`, `forest.ts`), the village, shared props, collision |
 | `src/fx/` | Particles, effects, pooled lights |
+| `src/chess/` | Chess rules, computer opponents, ratings, gear prizes and player stakes |
 | `src/loot/` | Items, persistent profiles (one per class and save slot: stash / equipment / records), save slots, skill loadout |
 | `src/net/` | Co-op: rooms and links between the games, the players' state, the host's reports of the fight |
 | `src/ui/` | HUD, menus, tooltips, loadout editor, skill icons |

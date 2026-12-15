@@ -24,6 +24,8 @@ import { odoBrocade } from './odoBrocade';
 import type { LegIK } from './ik';
 import { stripRig } from './shapes';
 import { buildNeck, handSkin, headSteps, toGroup, HERO_HEADS, type Head } from './head';
+import { speakingMouth } from './speakingMouth';
+import type { SpeechPose } from '../../audio/hollis/poses';
 import { built } from './steps';
 import { buildHand, bare, loosen, poseHand, roundSeat, wrapRound, type Digit, type Hand, type Round } from './hands';
 import { clamp, damp, lerp, mulberry, smooth } from '../../util';
@@ -56,6 +58,7 @@ const LIFT_PASSES = 4, LIFT_CLEAR = 0.0005;
 export const ODO_FAR = 7;
 
 export interface Odo {
+  say(pose: SpeechPose): void;
   /** his root: the shop's group is its parent, his place and facing his day's */
   root: Node;
   /** Place him at work before the first frame inside, including on a quick re-entry. */
@@ -328,6 +331,22 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
   yield* dressHead(head, hatFelt, silk, feather, gold, stone, thread);
   yield;
   seatEars(head);
+  yield;
+  const lips = speakingMouth(head, 'odo', rowsSurface);
+  const jaw = new Node();
+  jaw.name = 'odo jaw';
+  head.group.add(jaw);
+  for (const part of head.beards) jaw.add(part);
+  const whiskers = head.group.getObjectByName('odo whiskers');
+  const say = (pose: SpeechPose) => {
+    lips(pose);
+    jaw.position.y = -0.0038 * pose.open;
+    jaw.rotation.x = 0.019 * pose.open;
+    if (whiskers) {
+      whiskers.position.y = 0.0016 * pose.brow + 0.0007 * pose.smile;
+      whiskers.position.z = 0.001 * pose.round;
+    }
+  };
   yield;
 
   // --- the hands: the heroes' own, bare ---
@@ -713,7 +732,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
 
   // An unattached model (including a guide portrait) has no business moving the shop's props.
   pose(0);
-  return { root: j.root, openShop, update, life, parts, joints: j, hands: { L: handL, R: handR }, legs: gait.legs, get posed() { return posed; } };
+  return { root: j.root, say, openShop, update, life, parts, joints: j, hands: { L: handL, R: handR }, legs: gait.legs, get posed() { return posed; } };
 }
 /** His clothes on the rig: a teal waistcoat over a stocky chest and belly, buttoned in brass, his saffron shirt's
  *  collar bound with a silk cravat; a wide belt with a brass buckle, two pouches, a coin purse and a ring of keys; a short tan

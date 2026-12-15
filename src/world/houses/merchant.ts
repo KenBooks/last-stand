@@ -6,6 +6,7 @@
 // round the walls and its two showpieces are merchantWares.ts; its counter and display tops an oiled wood apart from the
 // floor's planks (`oiledWood`). As every
 // room: 10 point lights, two casting (the hearth and the chandelier).
+import { gamesTable } from '../chessFurniture';
 import {
   Box3, Color, DoubleSide, Geometry, LitMaterial, Mat4, Material, Maths, Mesh, Node, Outline, Quat, Vec2, Vec3,
   floats, mergeGeometries,
@@ -28,6 +29,7 @@ import { pbrMaterialMaps, wood } from '../../core/textures';
 import { GemMaterials, gemGeometry, type GemCut } from '../cutGems';
 import { gemTray, TRAY_FLOOR, TRAY_R } from '../gemTray';
 import { dressWares } from '../merchantWares';
+import { offDuty } from '../../chess/villagers';
 import { dressJar, jarGeo, waresShelf } from '../shopShelves';
 import {
   armour, armsMats, armsRack, bracketLantern, hangRecord, restRecord, settle, shieldOnPegs, strongbox,
@@ -717,7 +719,7 @@ export function build(group: Node): Room {
   const customers: Vec3[] = [], spots = [V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0)];
   const odoAt = new Vec3(), dust = new Vec3();
   b.updaters.push((dt, t) => {
-    if (!odo) return;
+    if (!odo || offDuty('odo')) return;
     customers.length = 0;
     for (const p of new Set([G.player, ...G.players])) {
       if (!p || (p !== G.player && p.away) || customers.length >= spots.length) continue;
@@ -766,10 +768,9 @@ export function build(group: Node): Room {
   g.add(chest);
   settle(chest);
   b.obstacles.push({ x: 1.7, z: 2.0, r: 0.45, h: 0.5 });
-  for (const [x, z, s] of [[-hx + 0.5, hz - 0.6, 0.6], [-hx + 0.5, hz - 1.25, 0.5], [-hx + 0.5, hz - 0.6, 0.45]] as const) {
-    crate(g, M, x, z === hz - 0.6 && s < 0.5 ? 0.6 : 0, z, s, s, s, s * 2);
-  }
-  b.obstacles.push({ x: -hx + 0.5, z: hz - 0.9, r: 0.55, h: 1.0 });
+  crate(g, M, hx - 0.48, 0, hz - 1.28, 0.54, 0.54, 0.54, 0.1);
+  crate(g, M, hx - 0.48, 0.54, hz - 1.28, 0.43, 0.43, 0.43, -0.18);
+  b.obstacles.push({ x: hx - 0.48, z: hz - 1.28, r: 0.34, h: 1.0 });
   barrel(g, M, hx - 0.5, 0, hz - 0.5);
   barrel(g, M, hx - 1.15, 0, hz - 0.45);
   b.obstacles.push({ x: hx - 0.8, z: hz - 0.5, r: 0.6, h: 0.8 });
@@ -777,6 +778,7 @@ export function build(group: Node): Room {
   // from it, as the library's is: between two beams, 0.2 over the ceiling's height, its wheel and candles ran into
   // the one at -0.5, `lab houses`)
   chandelier(g, M, -0.5, high, 1.5, high - CROSS_UNDER);
+  gamesTable(b, 'merchant');
   dressShopDecor(b); // (his curios for sale, each in its place: world/shopDecor.ts)
   return finish(id, b, {
     *seatFolk() {

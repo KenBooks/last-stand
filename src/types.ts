@@ -5,6 +5,7 @@ import type { createKit } from './core/materials';
 import type { Joints } from './entities/models/rig';
 import type { Dye } from './entities/models/dye';
 import type { HeroLook } from './data/heroLooks';
+import type { ChessRecord } from './chess/rating';
 import type { Hand } from './entities/models/hands';
 import type { ArmBuild } from './entities/models/build';
 import type { BiomeId } from './data/biomes';
@@ -404,11 +405,13 @@ export interface Profile {
   odoSold?: { day: number; spots: number[] };
   /** his look and hair colour (data/heroLooks.ts; none kept: his first look, his own hair) */
   look?: HeroLook;
+  /** his chess rating and games rated at the tavern's table (chess/rating.ts); none: no rated game yet */
+  chess?: ChessRecord;
   /** its class's starter stash has been given to it (`ClassDef.starterStash`) */
   starterGiven?: boolean;
   /** what the village's folk remember of this hero (ui/talk.ts), by who they are: how many times they've talked, and
    *  the nodes of their talk he's heard */
-  talk?: Record<string, { visits: number; heard: string[] }>;
+  talk?: Record<string, { visits: number; heard: string[]; next?: Record<string, number> }>;
   /** Hollis's lost-parchment hunt (game/hollisQuest.ts): per hero, so an unfinished hunt saves and a party hunts alone */
   questHollis?: { started: boolean; collected: string[]; done: boolean };
   /** the war table's challenges' reward taken from Hollis (game/challengeReward.ts): marked on every hero of the slot
@@ -683,6 +686,8 @@ export interface AnimState {
   /** what is posed over the class's own arms and hands this frame, called once they are posed and before what follows them
    *  (the wrists, the sleeves): the map held in both hands through the eyes (entities/heldMap.ts) */
   over?: (() => void) & { legs?: (stride?: number) => void };
+  /** The seated chess pose lets the mage's hand light ebb and return. */
+  chessQuiet?: number;
   /** 1 at the moment a shield blocks a hit, fading out over a quarter second */
   blockHit?: number;
   /** the warrior with both hands empty: his fists held up in their guard (foes on him, hurt or striking a moment ago) */

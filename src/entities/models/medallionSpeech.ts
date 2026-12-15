@@ -135,7 +135,7 @@ function inside(skin: Geometry, rim: number[]) {
   geo.setAttribute('color', floats(colors, 3));
   geo.setIndex(indices);
   const mesh = new Mesh(geo, new LitMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }));
-  mesh.name = 'scholar mouth';
+  mesh.name = 'scholar medallion mouth';
   mesh.visible = false;
   function fit(open: boolean) {
     mesh.visible = open;
@@ -159,11 +159,13 @@ export function beginSpeech(head: Head) {
   const { skin, rim, first } = partLips(shared);
   const mouth = inside(skin, rim);
   const move = [motion(skin, first)];
-  for (const part of head.group.children) {
-    if (part instanceof Mesh && part.name.startsWith('scholar beard')) {
+  // Dialogue splits the facial hair into movable parts, with the beard under the jaw.
+  head.group.traverse(part => {
+    if (part instanceof Mesh && (part.name.startsWith('scholar beard') ||
+        part.name === 'scholar brows' || part.name === 'scholar moustache')) {
       move.push(motion(part.geometry, undefined, part.name === 'scholar beard'));
     }
-  }
+  });
   head.face.geometry = skin;
   head.group.add(mouth.mesh);
   let resting = true;

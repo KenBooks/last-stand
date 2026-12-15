@@ -8,6 +8,7 @@
 // (world/village.ts `takeStashChest`), its lid swung and its hoard heaped as the room runs. As every room: 10 point
 // lights, two casting (the hearth and the chandelier). Built of the rooms' kit (world/rooms.ts) and found by
 // world/houses.ts with every other house's room in this folder.
+import { gamesTable } from '../chessFurniture';
 import { LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { HOME_CHEST } from '../../data/houses/home';
@@ -120,7 +121,9 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   (view.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(west, M, view, -0.1, 1.75, 1.0, 1.25);
   view.write((cx, w, h) => landscape(cx, w, h, 19));
-  lantern(west, M, -0.1, 2.75, 0, 0, 1, { ...LANTERN, intensity: 3.2 });
+  // Keep the room's light count fixed. Hang the reading lamp just west of the
+  // chess window so the dark pieces catch a highlight under the stair.
+  lantern(back, M, -2.14, 1.79, 0, 0, 1, { ...LANTERN, color: 0xffd69e, intensity: 3.6, reach: 3.4 });
   // (the bookcases' and the open shelf's footprints against it, tight: circles round them stood out into the floor
   // between them and the stair, Victor's review)
   for (const kase of HOME_CASES.cases) keepBox(b, -hx, -kase.along - kase.wide / 2, -hx + HOME_CASES.deep + 0.04, -kase.along + kase.wide / 2);
@@ -157,6 +160,7 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(g, west, M, obstacles, rng);
   // (the loft, its stair and the nook under it; the room's floor its relief)
+  gamesTable(b, 'home');
   const { relief, camera, flight } = buildLoft(b, high);
   const room = finish(id, b, { relief, camera, flight });
   yield;

@@ -9,7 +9,7 @@ import {
   CanvasTexture, DirectionalLight, HemisphereLight, Mat4, Mesh, Node, PerspectiveCamera, Quat, SRGBColorSpace, Vec3,
   World,
 } from '../../engine/api/index.ts';
-import { scholarBook, scholarSteps } from '../../entities/models/scholar';
+import { scholarBook, scholarSteps, type Scholar } from '../../entities/models/scholar';
 import { odoShop, odoSteps } from '../../entities/models/merchant';
 import { keeperSteps, KEEPER_MADE } from '../../entities/models/keeper';
 import { KEEPER_PORTRAIT } from '../../data/tavern';
@@ -23,6 +23,7 @@ export interface Sitter {
   root: Node;
   head: Node;
   eyes: readonly Node[];
+  say?: Scholar['say'];
   look(dt: number, at: Vec3): void;
 }
 
@@ -44,7 +45,8 @@ export const FOLK: Record<FolkId, Folk> = {
       if (!book) return null;
       return (function* () {
         const s = yield* scholarSteps(book);
-        return { root: s.root, head: joint(s.root, 'scholar head'), eyes: eyesOf(s.root), look: (dt, at) => s.update(dt, at, true, 0) };
+        return { root: s.root, head: joint(s.root, 'scholar head'), eyes: eyesOf(s.root), say: s.say,
+          look: (dt, at) => s.update(dt, at, true, 0) };
       })();
     },
     backdrop: { glow: ['#6a4220', '#2a180c', '#0c0806'], shelf: (x) => `rgba(${90 + ((x * 13) % 60)}, ${40 + ((x * 7) % 30)}, 20, .16)` },
@@ -56,7 +58,7 @@ export const FOLK: Record<FolkId, Folk> = {
       if (!shop) return null;
       return (function* () {
         const o = yield* odoSteps(shop);
-        return { root: o.root, head: o.joints.head, eyes: eyesOf(o.root), look: () => {} };
+        return { root: o.root, head: o.joints.head, eyes: eyesOf(o.root), say: o.say, look: () => {} };
       })();
     },
     backdrop: { glow: ['#5a4a26', '#22180c', '#0a0806'], shelf: (x) => `rgba(${120 + ((x * 11) % 70)}, ${90 + ((x * 5) % 50)}, ${50 + ((x * 3) % 40)}, .14)` },
@@ -74,7 +76,7 @@ export const FOLK: Record<FolkId, Folk> = {
           b.joints.neck.rotation.x += KEEPER_PORTRAIT.neck.pitch;
           b.joints.head.rotation.x += KEEPER_PORTRAIT.head.pitch;
         };
-        return { root: b.root, head: b.joints.head, eyes: eyesOf(b.root), look };
+        return { root: b.root, head: b.joints.head, eyes: eyesOf(b.root), say: b.say, look };
       })();
     },
     backdrop: { glow: ['#6a4a1c', '#26180a', '#0a0705'], shelf: (x) => (x % 3 ? `rgba(${40 + ((x * 7) % 30)}, ${80 + ((x * 11) % 50)}, 40, .16)` : `rgba(${140 + ((x * 13) % 60)}, ${90 + ((x * 5) % 40)}, 30, .16)`) },

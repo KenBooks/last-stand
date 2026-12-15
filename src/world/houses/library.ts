@@ -4,6 +4,7 @@
 // lectern before the back wall between two candle stands (used, it opens the in-game guide); reading desks with candles,
 // open books, scrolls and a quill; a globe; a hearth with an armchair before it; rugs; the front windows lit warm from
 // outside and dust drifting by them. As every room: 10 point lights, two casting (the hearth and the chandelier).
+import { gamesTable } from '../chessFurniture';
 import {
   Box3, Color, DoubleSide, LitMaterial, Mat4, Material, Mesh, Node, Vec2, Vec3,
 } from '../../engine/api/index.ts';
@@ -18,6 +19,7 @@ import { scholarSteps, type Scholar } from '../../entities/models/scholar';
 import { COVER, openBook } from '../openBook';
 import { BOOK_COLOURS, SPINES, bookModel, lieBook, shelfOfBooks, shelve, shelvingOf, spineMaterial, type Shelving } from '../books';
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
+import { offDuty } from '../../chess/villagers';
 import { HOUSE_OBJECTS } from '../../data/houses';
 import type { VillageObject } from '../../data/village';
 import { buildRoomParchment } from '../parchments';
@@ -187,6 +189,9 @@ function readingDesk(g: Node, M: Mats, b: Build, loose: Shelving, x: number, z: 
   drum(d, 0.05, 0.06, 0.02, -0.5, 0.78, 0.22, M.brass, 10);
   candle(d, M, -0.5, 0.8, 0.22, 0.2, CANDLE);
   stool(d, M, 0, 0.75, 0.5);
+  temp.obstacles.push({ x: 0, z: 0.75, r: 0.22, h: 0.5 });
+  // A walk past a desk must clear its corners as well as its legs.
+  for (const dx of [-0.52, 0.52]) temp.obstacles.push({ x: dx, z: 0, r: 0.43, h: 0.78 });
   // (its circles where they stand in the room)
   d.updateMatrix();
   for (const o of temp.obstacles) {
@@ -493,17 +498,19 @@ export function build(group: Node): Room {
   rug(g, M, 0, -2.4, 3.2, 2.0, ['#4a1414', '#c09a50', '#1e2a40'], 41);
   rug(g, M, 0, 1.2, 3.6, 2.4, ['#1e2a3a', '#b08a40', '#5a1a14'], 43);
   codex(g, M, b, 0, -hz + 1.6);
+  gamesTable(b, 'library');
   const seat = scholarDesk(g, M, b);
   // (the books lying about the room: the reading desk's stack, those on the floor; the shelves' model and spines, from
   // play "These models are not same as books on shelves fix": they were plain leather boxes)
   const loose = shelvingOf();
-  readingDesk(g, M, b, loose, 1.9, 2.2, -0.2, 2);
+  // Leave a full walking lane past the stool to both chess chairs.
+  readingDesk(g, M, b, loose, 1.25, 1.52, Math.PI - 0.2, 2);
   const theGlobe = globe(g, M, 3.1, -2.2);
   // (he sets it turning: out of the room's merge)
   keepApart(theGlobe);
   b.obstacles.push({ x: 3.1, z: -2.2, r: 0.35, h: 1.3 });
   const floor = new Node();
-  for (const [x, z, n] of [[-1.3, -3.3, 6], [4.6, 3.2, 4], [-4.6, -0.2, 3]] as const) {
+  for (const [x, z, n] of [[-1.3, -3.3, 6], [4.68, 1.64, 4], [-4.6, -0.2, 3]] as const) {
     for (let k = 0; k < n; k++) {
       const at = [x + (rng() - 0.5) * 0.04, z + (rng() - 0.5) * 0.04];
       lieBook(loose, floor, at[0], k * 0.055, at[1], 0.055, 0.32 - k * 0.012, 0.24, (rng() - 0.5) * 0.7, rng);
@@ -541,7 +548,7 @@ export function build(group: Node): Room {
   const hero = new Vec3();
   b.updaters.push((dt) => {
     // (his circlet shown by his rounds alone: shown for a warm-up's draw before he's seated, hidden again here)
-    if (!scholar || !rounds || !roundsRoom) { gift.visible = giftMedallion.visible = false; return; }
+    if (!scholar || !rounds || !roundsRoom || offDuty('hollis')) { gift.visible = giftMedallion.visible = false; return; }
     if (vault.play) { vault.play(dt, scholarTalk.lines); return; }
     giftMedallion.visible = false;
     const me = G.player;

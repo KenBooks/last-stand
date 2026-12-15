@@ -6,8 +6,14 @@
 // talked, is kept in the hero's profile (`Profile.talk`).
 import { discovered } from '../../../game/discovered';
 import { scrollToTop } from '../../kit/drawn';
+import { PLAYERS, villagerFor, offDuty } from '../../../chess/villagers';
+import { requestGame } from '../chess/visit';
+import { banner } from '../../hud';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
+import { hush, reply, speak } from '../../../audio/hollis';
+import { nextTake, serve, tell } from '../../../audio/bertram';
+import { answer } from '../../../audio/odo';
 import { BREW_IDS, type BrewId } from '../../../data/tavern';
 import { wasPressed } from '../../../core/input';
 import { G } from '../../../state';
@@ -44,7 +50,7 @@ let replay: (() => void) | undefined;
 let curioAsked: { spot: number; id: DecorId } | null = null;
 let context: TalkContext | null = null;
 /** what this hero has heard of the speaker's talk, as kept in his profile */
-let memory: { visits: number; heard: string[] } | null = null;
+let memory: NonNullable<typeof G.profile.talk>[string] | null = null;
 let node = '';
 /** the node's replies offered now, and which has the keys' focus */
 let replies: TalkReply[] = [];
@@ -81,6 +87,13 @@ export const talkNode = (): string => node;
 
 /** A talk with `id` (data/talk.ts `SPEAKERS`) begun: a first meeting's start, or a later visit's. */
 export function openTalk(id: string, replayGift?: () => void): void {
+  const person = villagerFor(id);
+  if (person && offDuty(person)) {
+    if (id === 'shopCounter') takeAsked();
+    banner(PLAYERS[person].name, 'Away playing chess');
+    closedFrom(villageObject(id));
+    return;
+  }
   speaker = SPEAKERS[id] ?? null;
   if (!speaker) return;
   replay = replayGift;
@@ -115,6 +128,7 @@ export function openTalk(id: string, replayGift?: () => void): void {
   const card = $('#talk');
   $('.tk-name', card).textContent = speaker.name;
   $('.tk-title', card).textContent = speaker.title;
+  $('.tk-ask .tk-label', card).textContent = id === 'scholar' ? 'Ask Hollis' : 'Ask about';
   face().show(speaker.portrait ?? null);
   card.classList.remove('hidden');
   go(speaker.start(context));
@@ -131,6 +145,7 @@ export function closeTalk(): void {
   if (!talkOpen()) return;
   $('#talk').classList.add('hidden');
   const id = speaker?.id ?? '';
+  hush('talk');
   speaker = null;
   scholarTalk.offer = false;
   face().show(null);
@@ -160,9 +175,11 @@ function go(to: string): void {
   node = to;
   // The medallion stays in the vault until the hero accepts.
   const circlet = context.questFound && !context.questDone;
-  scholarTalk.offer = speaker.id === 'scholar' && circlet;
+  scholarTalk.offer = speaker.id === 'scholar' && to !== 'chess' && circlet;
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
+  const take = n.takes?.[nextTake(memory, to, n.takes.length)];
+  if (take) lines.unshift(take[1]);
   // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own
   // under the rest, so numbered in node order a card read 1, 5, 6 over 2, 3, 4, and the keys' focus, counted among
   // the buttons as drawn, lit the wrong one: a stable sort puts the numbers, the keys and the buttons in one order)
@@ -170,10 +187,8 @@ function go(to: string): void {
   if (replay) replies = replies.filter(r => r.act === 'challengeReward');
   // (a way out always ends the list, in the row of what can be asked: the × and Esc were the only ones)
   replies.push({ text: 'Leave', to: null, chat: true, leave: true });
-  if (!before) {
-    memory.heard.push(to);
-    if (!replay) saveProfile(G.profile);
-  }
+  if (!before) memory.heard.push(to);
+  if (!replay && (!before || take)) saveProfile(G.profile);
   const says = $('#talk .tk-says');
   says.replaceChildren(...lines.map((line) => {
     const p = document.createElement('p');
@@ -184,6 +199,10 @@ function go(to: string): void {
   scrollToTop(says);
   offer();
   spoke();
+  if (speaker.id === 'scholar') speak('talk', reply(to, context));
+  else if (speaker.id === 'shopCounter') answer(to, context.curiosLeft);
+  else if (take) tell(take[0]);
+  else hush('talk');
 }
 
 /** The replies laid out as buttons, each with its number's key; one with a note under its name, three to a row; what
@@ -197,7 +216,7 @@ function offer(): void {
   // (what to do and what can be asked, each under a heading of its own, a group with nothing in it gone)
   const doing = replies.some((r) => !r.chat);
   $('#talk .tk-do').classList.toggle('hidden', !doing);
-  $('#talk .tk-do .tk-label').textContent = speaker?.doLabel ?? '';
+  $('#talk .tk-do .tk-label').textContent = node === 'chess' ? 'Chess' : speaker?.doLabel ?? '';
   list.classList.toggle('choices', replies.some((r) => r.note));
   const span = (name: string, words: string): HTMLSpanElement => {
     const e = document.createElement('span');
@@ -215,7 +234,10 @@ function offer(): void {
     b.classList.toggle('main', !!r.main);
     b.classList.toggle('leave', !!r.leave);
     b.classList.toggle('chat', !!r.chat);
-    const text = span('tx', r.note ? '' : said(r.text, context!));
+    const takes = r.chat && r.to ? speaker?.nodes[r.to]?.takes : undefined;
+    const next = r.to ? memory?.next?.[r.to] : undefined;
+    const prompt = takes && next !== undefined ? takes[(next || takes.length) - 1]?.[2] : undefined;
+    const text = span('tx', r.note ? '' : prompt ?? said(r.text, context!));
     if (r.note) text.append(span('nm', said(r.text, context!)), span('note', said(r.note!, context!)));
     b.append(span('k', String(i + 1)), text);
     (r.chat ? chat : list).append(b);
@@ -242,15 +264,23 @@ function pick(i: number): void {
   }
   if (!r.to) {
     const play = replay;
+    const person = villagerFor(speaker?.id ?? '');
     closeTalk();
+    if (person && r.act === 'chessHere') {
+      requestGame(person);
+      return;
+    }
     if (play && r.act === 'challengeReward') play();
     else if (r.act) acted(r.act);
     return;
   }
   if (r.act) acted(r.act);
   go(r.to);
-  // (the keys stay where they were among the same replies)
-  if (r.chat) setFocus(i);
+  // A chess invitation has a different first action and may have fewer replies.
+  if (r.chat) {
+    const next = replies.indexOf(r);
+    if (next >= 0) setFocus(next);
+  }
 }
 
 // (the keys while it's up, and Escape ending it: ui/dialogs.ts)
@@ -265,7 +295,13 @@ villageUse('talk', {
 /** What a reply picked does: the tavern's keeper pours the ale asked of him; Hollis's hunt is taken up, or its
  *  reward taken from his hand, or the challenges' medallion. */
 function acted(act: TalkAct): void {
-  if ((BREW_IDS as readonly string[]).includes(act) && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player, act as BrewId);
+  if ((BREW_IDS as readonly string[]).includes(act) && G.player) {
+    const brew = act as BrewId;
+    if (G.arena.rooms?.tavern?.serveAle?.(G.player, brew) && G.profile.talk?.keeper) {
+      serve(G.profile.talk.keeper, brew);
+      saveProfile(G.profile);
+    }
+  }
   if (act === 'quest') acceptQuest();
   if (act === 'trials') acceptTrials();
   // (the circlet taken: the hunt done, and the artifact's card told by `questCompleted`, ui/screens/artifact)

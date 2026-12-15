@@ -26,6 +26,7 @@ import { particles } from './fx/particles';
 import { initLights, updateLights, clearLights } from './fx/lights';
 import { initEffects, updateEffects, clearEffects } from './fx/effects';
 import { buildArena, painted } from './world/arena';
+import { stepGlides } from './world/chessTable';
 import { separateEnemies } from './world/collision';
 import { prepareWalks } from './world/walkPath';
 import { groundHeight } from './world/ground';
@@ -62,6 +63,7 @@ import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCar
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
 import { handOverOn } from './ui/screens/artifact/handOver';
+import { chessShift } from './ui/screens/chess/chess';
 import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
 import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
@@ -1547,6 +1549,9 @@ function update(dt: number): void {
   perfLap('village');
   // the player can move and cast in both the arena and the lobby (sandbox); co-op partners as reported
   updateRaising(G.player, G.mode === 'run' && !G.menuOpen && (isDown('e') || touchReviving()));
+  // Both the player's pose and the villager's pose need the piece at this
+  // frame's position. The room update runs after both hands have been posed.
+  if (G.arena.room) stepGlides(dt);
   for (const p of G.players) p.update(dt);
   perfLap('player');
   updateHall(dt);
@@ -1600,7 +1605,7 @@ function update(dt: number): void {
   }
   updateScoreboard(dt);
   // (top-down only: a close view shifted off its middle would leave the crosshair off the aim)
-  const vs = heroSelectOpen() ? heroSelectShift() : view === 'top' ? lobbyViewShift() : { x: 0, y: 0 };
+  const vs = chessShift() ?? (heroSelectOpen() ? heroSelectShift() : view === 'top' ? lobbyViewShift() : { x: 0, y: 0 });
   setViewShift(vs.x, vs.y);
   const focus = cameraFocus(dt);
   // (talking to one of the village's folk: the camera looks round with him while the card is up, game/talkCam.ts)

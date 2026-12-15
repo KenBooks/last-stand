@@ -26,6 +26,8 @@ import { buildHumanoid, reachArm, resetPose, type Joints } from './rig';
 import { footShape } from './ik';
 import { type LegIK } from './ik';
 import { FolkGait, FOLK_STANCE_HALF } from './folkGait';
+import { speakingMouth } from './speakingMouth';
+import type { SpeechPose } from '../../audio/hollis/poses';
 import { stripRig } from './shapes';
 import { buildNeck, handSkin, headSteps, type Head, type HeadSpec } from './head';
 import { built } from './steps';
@@ -211,10 +213,13 @@ export interface KeeperPose {
 export interface FootSpot { x: number; z: number; yaw: number }
 
 export interface Keeper {
+  say(pose: SpeechPose): void;
   /** his root: the brain stands it on the floor and turns it */
   root: Node;
   /** his body posed for the frame */
   pose(dt: number, p: KeeperPose): void;
+  /** Fit the shirt and apron to a seated pose supplied by the table. */
+  dressSeated(): void;
   /** a thing put in his hand (`side`), carried by it from now, or taken out of it and left in `to`'s frame where it is */
   carry(side: 'left' | 'right', thing: Node): void;
   drop(thing: Node, to: Node): void;
@@ -319,6 +324,11 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   // scattered black patches against the lighter paint on his jaw.
   for (const tuft of head.beards.slice(1)) (tuft.material as LitMaterial).color.multiplyScalar(2.1);
   buildNeck(j.neck, kit, 'keeper', P.neckL, j.head);
+  const lips = speakingMouth(head, 'bertram', rowsSurface);
+  const jaw = new Node();
+  jaw.name = 'bertram jaw';
+  head.group.add(jaw);
+  for (const part of head.beards) jaw.add(part);
 
   // --- the hands: the heroes' own, bare, his forearms in his own skin ---
   const skin = handSkin(kit, 'keeper');
@@ -981,7 +991,17 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
 
   return {
     root: j.root,
+    say(speech) {
+      lips(speech);
+      jaw.position.y = -0.004 * speech.open;
+      jaw.rotation.x = 0.02 * speech.open;
+    },
     pose,
+    dressSeated() {
+      for (const layer of layers) layer.lay();
+      j.root.updateMatrixWorld(true);
+      apronCloth.lay();
+    },
     carry(side, thing) {
       (side === 'left' ? j.handL : j.handR).attach(thing);
       // (the hand closing on it quickly, a grasp's turn: eased at an open hand's pace, the thing was turned back with it,

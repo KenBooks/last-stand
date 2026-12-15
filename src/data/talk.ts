@@ -7,10 +7,18 @@
 // none leads further in or back, and no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
 // and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
 // (`Profile.talk`).
+import type { BertramLine } from '../audio/bertram/poses';
+import { PLAYERS, type Villager } from '../chess/villagers';
+import { RARITIES } from './items';
 import type { FolkId } from '../ui/guide/folkPortraits';
 import { ALE_BOOST, BREW_IDS, BREWS, KEEPER, type BrewId } from './tavern';
 import { HOLLIS_QUEST } from './quests/hollis';
 import { RUINS_KEY, TRIALS_QUEST, TRIALS_WAVE } from './sunkenTrials';
+
+function chessNote(id: Villager): string {
+  const { difficulty, prize } = PLAYERS[id];
+  return `${difficulty} · Win ${RARITIES.find(r => r.id === prize)!.name} gear`;
+}
 
 /** What a talk knows as it's had: whether this is the first meeting, and whether a node was heard (in an earlier talk
  *  or this one). */
@@ -52,7 +60,7 @@ export type Said = string | ((c: TalkContext) => string);
  *  `challengeReward`, the Marshal's Medallion given for the war table's challenges (his hand-over,
  *  ui/screens/artifact/handOver.ts); `trade`, Odo's trade opened; `curios`, his curios of the day listed; `buyCurio`,
  *  the curio asked about shown to buy (ui/screens/decor); `trials`, the quest under the ruins taken up. */
-export type TalkAct = BrewId | 'buyCurio' | 'challengeReward' | 'curios' | 'quest' | 'reward' | 'trade' | 'trials';
+export type TalkAct = BrewId | 'buyCurio' | 'challengeReward' | 'chessHere' | 'curios' | 'quest' | 'reward' | 'trade' | 'trials';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
  *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). One with a `note` is a thing to choose
  *  (a beer): its name over what it gives, three to a row. One that's `chat` is a thing to ask about, under the rest. */
@@ -66,7 +74,11 @@ export interface TalkReply {
 }
 /** A node of a talk: what's said, a paragraph each (`again` instead when it was heard before), the replies, and
  *  the heading of its follow-ups' row (`label`, the talk card's default `Ask about`: drawn by #1332's card). */
-export interface TalkNode { says: Said[]; again?: Said[]; replies: TalkReply[]; label?: string }
+export interface TalkNode {
+  says: Said[]; again?: Said[]; replies: TalkReply[]; label?: string;
+  /** A sequence of voiced stories, one per visit to this topic. Keep the text and clip together. */
+  takes?: [clip: BertramLine, text: string, followUp?: string][];
+}
 /** Someone talked to: his name, what he is, the node his talk starts at, and his nodes. */
 export interface Speaker {
   id: string; name: string; title: string;
@@ -113,9 +125,10 @@ const HOLLIS_HUB: TalkReply[] = [
   { text: 'About the ruins.', to: 'ruinsOn', quest: true, when: (c) => c.trialsStarted },
   TAKE_MEDALLION,
   ask('The challenges', 'challenges'),
-  ask('Yourself', 'self'),
-  ask('The village', 'village'),
-  ask('Anything strange?', 'rumour'),
+  ask('How did you get here?', 'self'),
+  ask('Who built the wall?', 'village'),
+  ask('Any ghost stories?', 'rumour'),
+  ask('Chess, Brother?', 'chess'),
 ];
 export const HOLLIS: Speaker = {
   id: 'scholar',
@@ -135,20 +148,34 @@ export const HOLLIS: Speaker = {
       ],
     },
     // --- where his talk opens, and Something else's way back ---
-    none: { says: ['Mind the candle. Reach wave 10, and I may have work for you.'], replies: HOLLIS_HUB },
+    none: { says: ['Mind the candle! Last time a sleeve caught fire, we lost three kings and half a dynasty. Reach wave ten and I’ll trust you with a little work.'], replies: HOLLIS_HUB },
+    chess: {
+      says: ['Bertram won my glass chess set off me once. He brought it back the next morning. Said the horses kept turning to watch him sleep. Shall we see which way they look at you?'],
+      replies: [
+        { text: 'Play Hollis', note: chessNote('hollis'), act: 'chessHere', to: null },
+        MORE,
+      ],
+    },
     quest: {
-      says: [(c) => (c.questStarted
-        ? `${c.questCount} of ${c.questNeed} pages so far. The rest are still out there.`
-        : 'Ah. A hero with time on his hands. I have work, if you’ll take it.')],
+      says: [
+        c => c.questStarted
+          ? 'I asked Bertram if he’d seen a page. He lifted his mug to check. Look indoors as well. One blew straight back into my own library.'
+          : 'The wind tore ten pages from our oldest charter. I caught one… then let go to catch my hat. Bring them back and the circlet’s yours.',
+        c => c.questStarted
+          ? `${c.questCount} of ${c.questNeed} pages · Water, board, fire, fence, both roads, the stair and three indoors.`
+          : 'Hollis’s Lost Parchments · Find 10 pages for Hollis’s Circlet (+2% movement speed for every hero, forever).',
+      ],
       replies: HOLLIS_HUB,
     },
-    // (he holds the circlet out to the hero while this shows: world/scholarRounds.ts `offer`, told by ui/talk.ts)
+    // He holds the gift out while he speaks. Keep the reward visible even if the player skips the story.
     questHand: {
-      says: ['All ten! The circlet is yours. Not for wearing: set it in your homestead, and every hero moves faster.'],
+      says: ['All ten! Oh, look. A little boot print, right across the founding of Wardenhollow. I think I’ll leave it. Here, take the circlet.',
+        'Hollis’s Circlet · +2% movement speed for every hero, forever.'],
       replies: HOLLIS_HUB,
     },
     questDone: {
-      says: ['The circlet rests in your homestead: +2% movement speed for every hero, forever.'],
+      says: ['A little girl came in to ask if she’d made it into the history of Wardenhollow. I showed her the boot print she’d left on the charter. She signed it.',
+        'Your circlet grants every hero +2% movement speed, forever.'],
       replies: HOLLIS_HUB,
     },
     hub: { says: ['What else?'], replies: HOLLIS_HUB },
@@ -216,36 +243,42 @@ export const HOLLIS: Speaker = {
     },
     // --- the rest of his hub ---
     self: {
-      says: ['I came up the valley road as a novice with a borrowed pen, forty winters ago. I still have the pen.'],
-      replies: [ask('And the pen?', 'pen'), MORE],
+      says: ['Oh… Forty winters ago? I was a novice then. This whole library was a cart with a broken wheel. I stopped to mend it, opened a book, and… well, the wheel’s still broken.'],
+      replies: [ask('What did you bring?', 'pen'), MORE],
     },
-    pen: { says: ['It writes. Not well, and not always what I meant. Rather like novices.'], replies: [MORE] },
+    pen: { says: ['A borrowed pen. I still have it. It writes. Not well, and not always what I meant. Rather like novices.'], replies: [MORE] },
     village: {
-      says: ['Wardenhollow: small, stubborn, and older than it looks. Most of its stones were something else before they were walls.'],
-      replies: [ask('Something else?', 'stones'), MORE],
+      says: ['When the old wall fell, we rebuilt it with headstones. We turned the names inwards, so the dead could keep an eye on us. My mother’s by the gate. I tell her the news on my way home.'],
+      replies: [ask('What other stones did you use?', 'stones'), MORE],
     },
     stones: {
       says: ['Altar stones, milestones, a gallows or two. Best not to ask which one is your doorstep.'],
       replies: [MORE],
     },
     rumour: {
-      says: ['Lean closer. The old charters speak of a sealed door behind the great hall. The masons swear there is nothing there.'],
+      says: ['The old charter mentions a sealed door behind the great hall. I knocked on it once. Three quick taps, two slow. Last night I heard the very same knock. From inside this table.'],
       replies: [{ ...ask('A sealed door?', 'below'), when: (c) => !c.trialsStarted }, MORE],
     },
-    // A hero may have cleared several challenges before visiting the library.
     challengeHand: {
-      says: ['You’ve earned the Marshal’s Medallion. Come closer. I’ve kept it here all these years.'],
+      says: [
+        c => c.challengeCount === c.challengeNeed
+          ? 'Every stone? Where’s my pen? I promised the Marshal I’d write down the name of the first person to light them all.'
+          : 'Hold out your hand. Feel that? The first stone beats a little faster than your heart. There. It’s keeping time with you now.',
+        c => `Marshal’s Medallion · ${c.challengeCount} of ${c.challengeNeed} stones lit. +${c.challengeCount}% max energy for every hero.`,
+      ],
       replies: HOLLIS_HUB,
     },
-    // (asked about: how many are cleared, or the medallion waiting, or given)
     challenges: {
-      says: [(c) => (c.challengeDone
-        ? c.challengeCount === c.challengeNeed
-          ? `Every stone shines. Your medallion is fully charged, granting all heroes +${c.challengeCount}% max energy.`
-          : `${c.challengeCount} of ${c.challengeNeed} stones shine. That’s +${c.challengeCount}% max energy for every hero. Win each remaining challenge to charge it fully.`
-        : c.challengeReady
-          ? 'Take the medallion. Each different challenge you win adds another stone’s light, until they all shine.'
-          : 'Win a challenge at the war table in your homestead, then come see me. I’ll have the Marshal’s Medallion for you.')],
+      says: [c => {
+        if (c.challengeDone && c.challengeCount === c.challengeNeed) {
+          return 'Do you know what I miss? The click each stone made when you lit it. I kept count from this very chair. I stayed up for the last one.';
+        }
+        if (c.challengeDone) return 'I used to rub that dark stone on my sleeve for luck. Wore a hole clean through the elbow. Try a new challenge at the War Table instead.';
+        if (c.challengeReady) return 'That ticking kept me up all night. I took two clocks apart before I thought to check the medallion. Please, take it. I’d like some sleep.';
+        return 'The Marshal kept a pebble for every battle she lost. One winter we played them all out on the War Table. I won two. Win one challenge at home and I’ll give you her medallion.';
+      }, c => c.challengeDone || c.challengeReady
+        ? `${c.challengeCount} of ${c.challengeNeed} stones lit · +1% max energy per stone for every hero.`
+        : 'War Table · Homestead · +1% max energy per new challenge won.'],
       replies: [TAKE_MEDALLION, MORE],
     },
   },
@@ -255,9 +288,10 @@ export const HOLLIS: Speaker = {
 const BEERS: TalkReply[] = BREW_IDS.map((id) => ({ text: BREWS[id].def.name, note: BREWS[id].gives, to: null, act: id }));
 const TUNWELL_REPLIES: TalkReply[] = [
   ...BEERS,
-  ask('Yourself', 'self'),
-  ask('This place', 'house'),
-  ask('Advice', 'advice'),
+  ask('Your first shift?', 'self'),
+  ask('The Ember & Oak', 'house'),
+  ask('Any advice?', 'advice'),
+  ask('Chess', 'chess'),
 ];
 export const TUNWELL: Speaker = {
   id: 'keeper',
@@ -268,14 +302,51 @@ export const TUNWELL: Speaker = {
   start: () => 'start',
   nodes: {
     start: {
-      says: [`On the house! It lasts the first ${ALE_BOOST.waves} waves of your next run.`],
+      says: [`Free drinks · Lasts the first ${ALE_BOOST.waves} waves of your next run.`],
+      takes: [
+        ['start1', 'Welcome to the Ember and Oak! First mug’s on the house. Which’ll it be?'],
+        ['start2', 'Oh, there you are! I kept your place. Had to sit in it myself for a bit.'],
+        ['start3', 'Come in, come in. You can tell me where you’ve been once your teeth stop rattling.'],
+        ['start4', 'Elbows on the bar, please. I’ve just scrubbed the tables.'],
+      ],
       replies: TUNWELL_REPLIES,
     },
-    ...answers(TUNWELL_REPLIES, {
-      self: 'Bertram Tunwell. Twenty winters behind this bar, and my father thirty before me.',
-      house: 'The Ember & Oak. The fire’s never once gone out, and the oak is the bar you’re leaning on.',
-      advice: 'Bank before you get greedy. The fallen bring nothing home, and they don’t drink.',
-    }),
+    self: {
+      says: [],
+      takes: [
+        ['self1', 'Bertram Tunwell. Twenty winters behind this bar. Dad did thirty. First time he let me serve, I had to stand on a keg. Served the whole room before I worked out why I was getting shorter.', 'Your father?'],
+        ['self2', 'Dad used to whistle down the cellar stairs. Three notes, and I’d send up another barrel. First night on my own, I caught myself waiting down there in the dark.', 'Heard it since?'],
+        ['self3', 'That little tune of Dad’s? I heard it last market day. A lad was whistling it to his dog. I gave him an apple. The lad, I mean.', 'Retell your story'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
+    house: {
+      says: [],
+      takes: [
+        ['house1', 'The oak was a tree right here in the taproom. Mum wanted it cut down. Dad wanted a tavern. You’re leaning on the compromise.', 'And the fire?'],
+        ['house2', 'Folks say this fire’s never gone out. True enough. The winter the roof fell in, Mum carried the last coal to the bakehouse in a soup ladle.', 'What did it cost?'],
+        ['house3', 'Know what the baker charged us for keeping that coal alive? A seat by the fire, for life. That’s why I keep the stool nearest it free.', 'Retell the tale'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
+    advice: {
+      says: [],
+      takes: [
+        ['advice1', 'Had a fellow come in with a sack of gold once. Went back for the matching sack. I’m still looking after his hat. Bank your haul when it’s good.', 'Another tip?'],
+        ['advice2', 'If you start naming the things you’ll buy when you get home, that’s your cue. Bank what you’ve got. Go home and buy them.', 'One last tip?'],
+        ['advice3', 'When you’re down to your last breath, ask yourself who’s going to tell the tale if you stay. I’d rather hear it from you.', 'Advice again?'],
+      ],
+      replies: TUNWELL_REPLIES,
+    },
+    chess: {
+      says: [],
+      takes: [
+        ['chess1', 'A game? Aye, take a stool. Odo carved those knights to pay off a tab. One’s got my nose.'],
+        ['chess2', 'Hollis told you about the glass horses, did he? I put them facing the wall. Come morning, there they were, looking right at me. We’ll use the wooden ones.'],
+        ['chess3', 'I learnt to play on this bar with buttons and bottle corks. Mum took my queen and sewed it back on my coat. Shall we?'],
+      ],
+      replies: [{ text: 'Play Bertram', note: chessNote('bertram'), act: 'chessHere', to: null }],
+    },
   },
 };
 
@@ -292,6 +363,7 @@ const ODO_REPLIES: TalkReply[] = [
   ask('Yourself', 'self'),
   ask('The village', 'village'),
   ask('How curios work', 'wares'),
+  ask('Chess', 'chess'),
 ];
 export const ODO: Speaker = {
   id: 'shopCounter',
@@ -315,6 +387,12 @@ export const ODO: Speaker = {
       village: 'Good people, plain shelves. Hollis has books, Bertram has beer, and I have everything worth looking at.',
       wares: 'A fresh lot every day. What you buy goes to your homestead, to stand where you like.',
     }),
+    chess: {
+      says: ['Gold and silver on blue stone. My finest set. Shall we play a game here?'],
+      replies: [
+        { text: 'Play Odo', note: chessNote('odo'), act: 'chessHere', to: null },
+      ],
+    },
   },
 };
 

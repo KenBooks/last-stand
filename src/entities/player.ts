@@ -125,6 +125,7 @@ const BOW_CONTACT = { range: 2, follow: 16, groundEase: 0.15, handoffSpeed: 8 };
  *  and washes the coat, the hand itself a light's breadth away (at the palm the hand blew out white; under it alone,
  *  against the coat, it lit a hard spot on the skirt, a torch) */
 const HAND_LIGHT = { below: 0.25, out: 0.2 };
+const stillHands = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 /** how hard the wall holds a body pressed into it from sliding along it, a share of his speed into it: walked into it
  *  within 10° of square on, he stops (with none, he slid along a face he walked into square on without end; within
  *  31°, along the thicket he stopped at every rock and bush that turned its face 19° toward him) */
@@ -255,6 +256,8 @@ const TILT_ABOUT = 1;
 export class Player {
   readonly cls: ClassDef;
   readonly model: Model;
+  /** A seated player's reach, before the model fits its sleeves and wrists. */
+  chessPose?: (dt: number) => void;
   /** the head turning to the nearest foe (models/ik.ts) */
   private look: LookAt | null = null;
   /** a bow's hero (`ClassDef.quiver`): how many arrows are on the string (one between shots, a fan's for it); put back in
@@ -277,6 +280,7 @@ export class Player {
   private palmDust = 0;
   // Keep cosmetic hand motes off the random stream used by the portals and combat.
   private readonly palmRandom = mulberry(557);
+  private chessQuiet = 0;
   /** played here (a co-op partner is remote: driven by what its own game reports) */
   readonly local: boolean;
   /** co-op: the player's place in the party (0 = the host), and its spawn point */
@@ -529,6 +533,8 @@ export class Player {
   sits = Player.sitsAtFirst;
   /** his sit on a log or a stone */
   readonly sitting = new Sitting();
+  /** whether his weapons are put by as he sits (`putBy`) */
+  private weaponsBy = false;
   /** his neck over his feet as he last stood (m): `framedHeight` lowers his height with it as he sits */
   private standingNeck = 0;
   /** the most light a highlight on him reflects outside the eyes (`kit.u.uShine`; 0: as it is): the hall of heroes'
@@ -765,7 +771,7 @@ export class Player {
     this.gear = gearOf(this.cls, equipped);
     this.fitToGear();
     this.giantHands = false;
-    this.model.setGear?.(this.gear);
+    this.model.setGear?.(this.weaponsBy ? weaponless(this.gear) : this.gear);
     this.heroAsOne.invalidate();
     this.life = this.stats.maxLife * prevLifePct;
   }
@@ -859,6 +865,18 @@ export class Player {
     this.obj.visible = v;
   }
 
+  /** His weapons put by while he sits (a staff, a bow, a blade and its shield, gone from his hands once he's halfway
+   *  down and back as he's halfway up), on his own game and on his partners' alike, as each knows how far he's sat:
+   *  at the chess table he sat holding his staff over the board, "when sitting at the chair, remove the gear, you
+   *  should not be holding a staff, bow, or stword, anything", Kenneth's. */
+  private putBy(): void {
+    const sit = this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null;
+    const by = (sit?.w ?? 0) > 0.5 || (this.local && this.sitting.drawingChair);
+    if (by === this.weaponsBy) return;
+    this.weaponsBy = by;
+    this.model.setGear?.(by ? weaponless(this.gear) : this.gear);
+  }
+
   /** In the fight: standing, in the arena and still in the run (what enemies go for). */
 
   get active(): boolean { return this.alive && !this.away && !this.out; }
@@ -942,6 +960,16 @@ export class Player {
       // acquire a seat through it, even on the crosshair in a close view.
       const pointing = peace && !this.idle && !this.out && !G.menuOpen && !dialogOpen();
       this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
+    }
+    if (this.local && this.sitting.guided && peace) {
+      this.sitting.update(this, dt, true, false);
+      this.goal.set(0, 0, 0);
+      if (this.sitting.walking) {
+        this.sitting.walkGoal(this, this.stats.moveSpeed, this.goal);
+        stepVelocity(this.vel, this.goal, dt);
+      } else this.vel.set(0, 0, 0);
+      this.steered = true;
+      return;
     }
     if (this.idle || this.out || this.held || this.seized || (this.local && flippingGlass()) || heroReading.holds(this)) {
       // the co-op pause menu, out of the run (banked, he's still standing, unseen), or held by a rival's skill in a
@@ -1982,6 +2010,7 @@ export class Player {
     // (Very low: a co-op partner posed one frame in `poseEvery`, the time between given to that one; where he stands
     // and faces above every frame. The local hero and the hall's are posed every frame)
     const every = this.local ? 1 : QUALITY[qualityLevel()].poseEvery;
+    this.putBy();
     this.poseOwed += dt;
     if (!(every > 1 && G.players.includes(this) && ++this.poseTurn % every)) {
       const owed = this.poseOwed;
@@ -1996,6 +2025,11 @@ export class Player {
         this.model.setGear?.(hands ? { ...this.gear, weapon: null, shield: false, offWeapon: null, twoHanded: false } : this.gear);
         this.heroAsOne.invalidate();
       }
+      const chess = (this.local ? this.sitting.sat : this.remote.sit.w > 0.98) && this.chessPose;
+      if (chess || this.chessQuiet) {
+        this.chessQuiet = stillHands?.matches ? (chess ? 1 : 0)
+          : Maths.clamp(this.chessQuiet + (chess ? owed / 0.85 : -owed / 1.05), 0, 1);
+      }
       this.model.animate({
         giantHands: this.giantHands,
         t, dt: owed * aloftSlow(this), phase: this.phase, move, moveDir: dir, lean, action, calm: scenePose ? poseCalm(scenePose) : 0,
@@ -2006,8 +2040,10 @@ export class Player {
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
-        // (and an emote's arms over his own: game/emotes.ts)
-        over: heroEmote.over(this, owed, this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined),
+        chessQuiet: this.chessQuiet,
+        over: chess ? () => chess(owed) : this.local && this.sitting.drawingChair && this.model.hands
+          ? () => this.sitting.drawChair(this.model.hands!)
+          : heroEmote.over(this, owed, this.local ? glassPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined),
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
@@ -2031,7 +2067,11 @@ export class Player {
     // afterwards about the feet lifts the gauntlets entirely above the frame.
     if (this.eyes && this.colossus) this.model.root.scale.setScalar(this.colossus.base * formSize(this));
     // (dev builds: a joint taken past a body's range is reported; through the eyes the arms keep hand-placed poses)
-    if (import.meta.env.DEV && this.local && dead < 0 && !this.eyes && this.model.joints) watchBody(this.model.joints, action?.name ?? (move > 0.05 ? 'moving' : 'standing'));
+    if (import.meta.env.DEV && this.local && dead < 0 && !this.eyes && this.model.joints) {
+      const pose = this.chessPose && this.sitting.sat ? 'playing chess' : this.sitting.pose ? 'sitting or rising'
+        : move > 0.05 ? 'moving' : 'standing';
+      watchBody(this.model.joints, action?.name ?? pose);
+    }
     this.model.kit.u.uHit.value = this.hitT * 0.5;
     this.model.kit.u.uShine.value = this.eyes ? SHINE.eyes : this.shine;
     const glowAt = this.model.heldGlow;
@@ -2069,7 +2109,7 @@ export class Player {
       // The same lights survive class and scene switches. Keep the crystal's spill off the far wall in a cottage.
       this.staffLight.distance = held ? (indoors ? 2.4 : 3) : 6;
       this.staffLight.decay = 2 + (held ? 0.37 : HELD_SOFT);
-      this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * pulse * (indoors ? 1.32 : held ? 1.7 : 1);
+      this.staffLight.intensity = shown * (this.gear.weapon && !this.weaponsBy ? 1 : 0) * glow * this.auraLit * pulse * (indoors ? 1.32 : held ? 1.7 : 1);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
     // camera floods the view; held off the palm, `HAND_LIGHT`)
@@ -2078,7 +2118,7 @@ export class Player {
       const palm = this.palmPoint, dx = palm.x - this.pos.x, dz = palm.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
       this.handLight.position.set(palm.x + dx / d * HAND_LIGHT.out, palm.y - HAND_LIGHT.below, palm.z + dz / d * HAND_LIGHT.out);
       const shown = this.obj.visible && !this.eyes ? heroEmote.gearLight(this, true) : 0;
-      const strength = shown * (glowAt?.palm ?? 1);
+      const strength = shown * (glowAt?.palm ?? 1) * (1 - smooth(this.chessQuiet));
       this.handLight.intensity = strength * hand.intensity * (indoors ? 1.45 : held ? 1.9 : 1);
       const motes = this.cls.aura.motes;
       if (held && strength > 0 && motes) {
@@ -2372,3 +2412,9 @@ export class Player {
 
 /** seconds to get back up after a revive */
 const RISE = 0.6;
+
+/** `gear` with nothing in his hands: no weapon, off-hand weapon or shield, nor their glow (`Player.putBy`). */
+function weaponless(gear: Gear): Gear {
+  const { weapon: _w, offhand: _o, ...rarity } = gear.rarity;
+  return { ...gear, weapon: null, offWeapon: null, shield: false, twoHanded: false, school: null, rarity };
+}

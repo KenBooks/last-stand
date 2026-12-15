@@ -1,14 +1,14 @@
 // The tavern's room, the Ember & Oak (data/houses/tavern.ts: its cottage, its size, what's used in it): the hearth, the
 // bar with its shelves of bottles and kegs, the party's round table with the village's map on it and the party board.
 // Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder.
-import { LitMaterial, Mesh, Node, Outline, Vec3 } from '../../engine/api/index.ts';
+import { LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
   banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
   framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
-  writing,
+  pedestal, writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
@@ -17,6 +17,8 @@ import { lengthSeat } from '../seats';
 import { mulberry } from '../../util';
 import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
+import { buildChessTable, takenSpots } from '../chessTable';
+import { part } from '../decorKit';
 import { BAR_STOOL_HIGH, BAR_STOOL_RUNG, BAR_STOOL_X, BAR_STOOLS } from '../../data/tavern';
 import { buildRoomParchment } from '../parchments';
 
@@ -57,6 +59,11 @@ const TOP = 0.76, WORN = 0.012;
 const HELD_CANDLE_ROOM = 0.16;
 /** where the party table's candle stands from its middle (m) */
 const PARTY_CANDLE = [0.25, -0.5] as const;
+/** the angle round the small table white's stool stands at (rad, from +x toward +z: where its first stool always
+ *  stood), how far off the table's middle its candle stands beside the board (m: the board 0.21 to its edge that way,
+ *  the dish 0.066 across), how far a mug put down keeps off the board's middle (m: its corners 0.29 out), and off each
+ *  place a piece taken may stand beside the board (m: a mug's body 4.5 cm round, a piece's base 1.3) */
+const CHESS_WHITE = 0.6, CHESS_STOOL = 0.75, CHESS_CANDLE = 0.32, CHESS_BOARD_ROOM = 0.34, CHESS_TAKEN_ROOM = 0.07;
 /** the top of the hearth's mantel shelf (m: `hearth` in rooms.ts, its opening's 1.0 high, 0.35 over it, 0.1 thick) */
 const MANTEL_TOP = 1.45;
 
@@ -85,6 +92,10 @@ export function build(group: Node): Room {
   const rim = new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0xa8461a });
   const worn = new LitMaterial({ ...pbrMaterialMaps(boards(), [1, 2], 0.5), color: 0xfff0d8, roughness: 0.6 });
   const T: Mats = { ...M, oak: rim, timber: legs };
+  // (the chess table's top a wood of its own, a fine grain and a faint relief: in the boards' and the rim's, a texel a
+  // centimetre and more seen from a seat, its grain stood in steps that shimmered as the view moved, "textures
+  // z-fighting", Victor's review)
+  const chessTop = new LitMaterial({ ...pbrMaterialMaps(wood(), 3, 0.2), color: 0xd9b28b, roughness: 1.7 });
   /** a table in the tavern's wood: its top a hair over the rim, at the height the cups stand */
   const inn = (x: number, z: number, w: number, d: number, round = false): void => {
     table(g, T, x, z, w, d, obstacles, TOP - WORN, round);
@@ -167,14 +178,34 @@ export function build(group: Node): Room {
   supper(g, M, lx, lz + 0.44);
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
-  // --- a small table in the middle ---
-  inn(0.3, -0.2, 0.9, 0.9, true);
-  for (const a of [0.6, 2.2, 3.9]) {
-    const [sx, sz] = [0.3 + Math.cos(a) * 0.75, -0.2 + Math.sin(a) * 0.75];
-    b.seats.push(stoolSeatOf(stool(g, T, sx, sz), sx, sz));
-  }
-  heldCandle(g, M, 0.3, TOP, -0.2, 0.16, CANDLE, 1.1);
-  TOP_THINGS.push({ x: 0.3, z: -0.2, room: HELD_CANDLE_ROOM });
+  // --- a small table in the middle, a chessboard on it (world/chessTable.ts) ---
+  pedestal(g, T, 0.3, -0.2, 0.9, obstacles, TOP - WORN);
+  chessTabletop(g, chessTop);
+  const smallTable = obstacles[obstacles.length - 1];
+  // (white's stool, black's across the board from it, and one for whoever watches)
+  const stools = [CHESS_WHITE, CHESS_WHITE + Math.PI, 2.2].map((a) => {
+    const [sx, sz] = [0.3 + Math.cos(a) * CHESS_STOOL, -0.2 + Math.sin(a) * CHESS_STOOL];
+    // (sat on facing the board, whichever side he comes from: sat on as he came, he could sit with his back to it,
+    // "when sitting at stools, make sure you are facing the board", Kenneth's. The table one of its circles, his feet
+    // at its edge: past the stool's circle toward the board, his feet stood in the table's, and the stool was never
+    // sat on, "cant sit for some reason at the chairs, other chairs work though", his)
+    const base = stoolSeatOf(stool(g, T, sx, sz), sx, sz);
+    const seat = { ...base, circles: [...base.circles, smallTable], faces: { x: -Math.cos(a), z: -Math.sin(a) }, near: 0,
+      feet: CHESS_STOOL - smallTable.r - 0.01 };
+    b.seats.push(seat);
+    return seat;
+  });
+  buildChessTable(g, 0.3, -0.2, TOP, CHESS_WHITE, { w: stools[0], b: stools[1] });
+  // (its candle off to the board's side, its loop along the table's edge: in the middle it stood on the board. By its
+  // a-file, white's left: by the h-file it stood between the two places Kenneth circled for the pieces taken, "when you
+  // eat a piece, have it placed on the side of the board, see orange circles", where each side's catch stands now)
+  const candleAt = CHESS_WHITE + Math.PI / 2;
+  const [cx, cz] = [0.3 + Math.cos(candleAt) * CHESS_CANDLE, -0.2 + Math.sin(candleAt) * CHESS_CANDLE];
+  // (finer than the room's, seen a foot off from the stools, its light higher over it: "cup need better work/more
+  // detail", Kenneth's of it)
+  heldCandle(g, M, cx, TOP, cz, 0.16, { ...CANDLE, color: 0xffd6a0, intensity: 1.12 }, -CHESS_WHITE, true);
+  TOP_THINGS.push({ x: cx, z: cz, room: HELD_CANDLE_ROOM }, { x: 0.3, z: -0.2, room: CHESS_BOARD_ROOM },
+    ...takenSpots().map((at) => ({ ...at, room: CHESS_TAKEN_ROOM })));
   // --- barrels by the door, the party board beside it ---
   barrel(g, M, -hx + 0.5, 0, hz - 0.5);
   barrel(g, M, -hx + 1.15, 0, hz - 0.45);
@@ -228,6 +259,27 @@ export function build(group: Node): Room {
     *seatFolk() { yield* keep.seatSteps(); },
     keeper: keep.keeper, serveAle: keep.serve, always: keep.always, tavern: () => keep,
   });
+}
+
+/** A flush joint at the candle. The raised disc's 12 mm step made the inner edge of the rim
+ * flash in close views. The two surfaces now end at the same circle, with no shelf underneath. */
+function chessTabletop(g: Node, top: LitMaterial): void {
+  const sides = 96, join = 0.4;
+  const centre = shapes.circle(join, sides).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
+  part(g, centre, top, [0.3, TOP, -0.2]).castShadow = false;
+  const profile = [
+    [0, -0.072], [0.44, -0.072], [0.447, -0.069], [0.45, -0.063],
+    [0.45, -0.009], [0.448, -0.004], [0.444, -0.001], [0.44, 0], [join, 0],
+  ];
+  const edge = shapes.lathe(profile.map(([r, y]) => new Vec2(r, y)), sides);
+  // Run the grain around the rim, keeping the upper band satin under the flame.
+  const uv = edge.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    const [r, y] = profile[i % profile.length];
+    uv.setXY(i, (0.45 - r + y) * 2, uv.getX(i) * 4);
+  }
+  const band = new LitMaterial({ map: top.map, color: 0x9c4925, roughness: 0.96, envMapIntensity: 0.08 });
+  part(g, edge, band, [0.3, TOP, -0.2]).castShadow = false;
 }
 
 /** Bread and orchard fruit on the long table, inside the strip left clear for returning mugs. */

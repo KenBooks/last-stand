@@ -10,7 +10,8 @@ export function speakingFace(head: Head) {
   const rest = head.face.geometry, skin = rest.clone();
   const fixed = rest.attributes.position, moving = skin.attributes.position;
   const shape = FACES[HERO_HEADS.mage.who];
-  const beard = head.group.children.filter(node => node.name.startsWith('scholar beard'));
+  const jaw = head.group.getObjectByName('scholar jaw') ?? head.group;
+  const beard = jaw.children.filter(node => node.name.startsWith('scholar beard'));
   const points: { i: number; drop: number; back: number; narrow: number; forward: number }[] = [];
   const mm = HEAD_MM;
   for (let i = 0; i < fixed.count; i++) {

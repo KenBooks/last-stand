@@ -12,7 +12,7 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 
 | Directory | Contents |
 | --- | --- |
-| `audio/` | The music's tracks |
+| `audio/` | Music and the recorded voices of Bertram, Brother Hollis and Odo |
 | `combat/` | Damage both ways, projectiles, lures, and the skills' behaviours (`skills/`) |
 | `core/` | The renderer and its post chain, the views, input, sound and music, textures and materials, quality |
 | `data/` | Pure tuning data, typed against `types.ts` |
