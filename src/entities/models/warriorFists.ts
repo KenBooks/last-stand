@@ -607,7 +607,7 @@ const WRATH_EYES = tunable('wrathEyes', { raised: [0.8, 1.05, 0.3] });
  * high together, the back arched, then brought down onto the floor before him as he drops onto a knee's bend, a quake
  * deeper and wider. Returns the feet's spread it wants (0 none).
  */
-export function fistWrath(j: Joints, k: number, form: number, t: number, eyes: boolean): number {
+export function fistWrath(j: Joints, k: number, form: number, t: number, eyes: boolean, giant = false): number {
   if (form === 0) {
     const out = curve(HOOK_OUT, k), coil = Math.min(0, out), go = Math.max(0, out);
     if (!eyes) {
@@ -644,14 +644,17 @@ export function fistWrath(j: Joints, k: number, form: number, t: number, eyes: b
     // (raised at arm's length to the eyes' height, then down through the view to the floor before him)
     const [across, high, near] = WRATH_EYES.raised;
     const y = lerp(lerp(-0.4, high, up), -0.75, down), ahead = lerp(lerp(0.64, near, up), 0.68, down);
-    const x = lerp(lerp(0.11, across, up), 0.11, down);
+    const spacing = giant ? 0.22 : 0.11;
+    const x = lerp(lerp(spacing, across, up), spacing, down);
     place(j, true, onScreen(j, [-x, y, ahead], _far), w, eyes);
     place(j, false, onScreen(j, [x, y, ahead], _far), w, eyes);
   } else {
     between(j, _mid);
     const y = lerp(lerp(0, 0.5, up), -0.8 * deep, down), z = lerp(lerp(0.25, 0.15, up), 0.5, down);
-    place(j, true, _far.set(_mid.x + 0.08, _mid.y + y, _mid.z + z), w);
-    place(j, false, _far.set(_mid.x - 0.08, _mid.y + y, _mid.z + z), w);
+    // Allow for two plated fists side by side at the bottom of Faultbreaker.
+    const spacing = giant ? 0.175 : 0.08;
+    place(j, true, _far.set(_mid.x + spacing, _mid.y + y, _mid.z + z), w);
+    place(j, false, _far.set(_mid.x - spacing, _mid.y + y, _mid.z + z), w);
   }
   lineTo(fistLine.L, sided(LINE.punch, true), w); lineTo(fistLine.R, LINE.punch, w);
   return form === 2 ? 1 : 0.6;

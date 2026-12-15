@@ -14,13 +14,23 @@ import shadowedDusk from '../audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../audio/music/sunlit-battle.mp3?url';
 import cryptMotif from '../audio/music/crypt-motif.mp3?url';
 import merchantsCozySatchel from '../audio/music/merchants-cozy-satchel.mp3?url';
+import caveShaft from '../audio/music/cave-shaft-of-light.mp3?url';
+import caveSiege from '../audio/music/cave-iron-crown-siege.mp3?url';
+import ruinsAwakening from '../audio/music/ruins-awakening.mp3?url';
+import giftFromAbove from '../audio/music/gift-from-above.mp3?url';
+import chamberAwakening from '../audio/music/chamber-awakening.mp3?url';
+import ruinsWaiting from '../audio/music/ruins-waiting.mp3?url';
 
 export type { TrackShown, Piece } from './musicTrack';
 
+export { MUSIC_LEVEL } from './musicTrack';
+
 /** each track whole, for a browser that can't decode its chunks */
-const URLS: Record<TrackId, string> = {
+export const WHOLE_TRACKS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif,
+  'gift-from-above': giftFromAbove,
+  'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-iron-crown-siege': caveSiege,
+  'ruins-awakening': ruinsAwakening, 'chamber-awakening': chamberAwakening, 'ruins-waiting': ruinsWaiting,
   'merchants-cozy-satchel': merchantsCozySatchel,
 };
 const IDS = Object.keys(TRACKS) as TrackId[];
@@ -44,7 +54,7 @@ function trackOf(id: TrackId): Track {
   let track = tracks.get(id);
   if (!track) {
     const chunks = streamed ? chunksOf(id) : null;
-    track = chunks ? new StreamedTrack(id, chunks, undecodable) : new WholeTrack(id, URLS[id]);
+    track = chunks ? new StreamedTrack(id, chunks, undecodable) : new WholeTrack(id, WHOLE_TRACKS[id]);
     tracks.set(id, track);
   }
   return track;
@@ -82,6 +92,28 @@ export function updateMusic(dt: number, wanted: MusicWanted): void {
     track.step(ctx, dt, id === wanted.track, wanted.fade, crossing ? SHOP.crossfade : 0);
     if (id !== wanted.track && !wanted.ready.includes(id)) track.release(ctx);
   }
+}
+
+/** A track cued from its top (a cutscene's: `TrackDef.once`), heard at once as it's next wanted. */
+export function cueMusic(id: TrackId): void {
+  const ctx = audioContext();
+  if (!ctx) return;
+  const track = trackOf(id);
+  track.leftAt(ctx, 0);
+  track.level = track.decoded ? 1 : 0;
+}
+
+/** Whether a track is decoded and the music can be heard (a cutscene starts with its track only then). */
+export function musicReady(id: TrackId): boolean {
+  const ctx = audioContext();
+  return !!ctx && ctx.state === 'running' && trackOf(id).decoded;
+}
+
+/** Where a track plays now on the music's clock (s), or null while it isn't playing: a cutscene cut to it follows
+ *  it, so its shots fall on the music's beats whatever the frames do. */
+export function musicClock(id: TrackId): number | null {
+  const ctx = audioContext();
+  return ctx && trackOf(id).playing ? trackOf(id).position(ctx) : null;
 }
 
 /** What each track does now (for the lab's `music`). */

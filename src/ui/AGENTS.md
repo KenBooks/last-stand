@@ -95,9 +95,8 @@ The PWA's worker and caches are `scripts/AGENTS.md`; the skill icons' pictures `
 
 ## Notes by module
 
-What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
-backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
-end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+See [Trials and skill notes](../../docs/agents/trials-modules.md#interface) before editing interface for the Trials.
 
 <!-- sorted -->
 - `altCursor.ts`: what a press under mouse look points at is `pointOf`: the cursor Alt holds, the crosshair without it. A locked mouse's events keep `clientX`/`clientY` where the lock was taken, and the lobby's floor read its names there (from play: "in village cannot pick up items dropped by other players in 1st person or 3rd person view (using Alt)"; `lab coop --scenarios floor-pick`). `game/groundItems.ts` reads it; any other pick under the lock should too.

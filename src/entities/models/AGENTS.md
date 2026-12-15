@@ -71,9 +71,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
 ## Notes by module
 
-What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
-backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
-end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+See [Trials and skill notes](../../../docs/agents/trials-modules.md#models) before editing models for the Trials.
 
 <!-- sorted -->
 - `actPose.ts`: a hero posed by Brother Hollis's act (`ScholarAct`, set each frame by a copy of his rounds run for the hero: `readerOf` in `game/studyBooks.ts`), Hollis's `standing` from `scholar.ts` ported to a hero's rig (his stoop, look, arms' IK, hands' turns and grips; the hero's legs his own): the library's study takes, reads and puts back its books by it, from Kenneth's "I want EXACT animation from Hollis, not similar" after a take of the hero's own read "Horrid, 0/10". Change Hollis's pose and the heroes' follows: [`docs/agents/insights.md`](../../../docs/agents/insights.md). `lab insights --film` films both side by side. Two things are added to his standing: his eyes run along the lines while both hands hold the open book (`EYES`, `ActState.reading`), and a breath in the spine and chest

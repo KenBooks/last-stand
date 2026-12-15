@@ -1219,7 +1219,7 @@ export function updateNameTags(): void {
   if (!isCoop()) return;
   for (const p of G.players) {
     const t = nameTagFor(p);
-    const share = Math.max(0, p.life / p.stats.maxLife);
+    const share = Math.max(0, p.healthNow / p.healthCap);
     const away = isAway(p);
     const name = nameOf(p);
     const key = `${name}|${away ? 1 : 0}`;
@@ -1505,7 +1505,7 @@ export function updateCoopHud(): void {
   for (const p of [G.player, ...others]) {
     const t = tagFor(p);
     syncPortrait(t.portrait, p);
-    const share = Math.max(0, p.life / p.stats.maxLife);
+    const share = Math.max(0, p.healthNow / p.healthCap);
     t.frameFill.style.width = `${(share * 100).toFixed(1)}%`;
     // (on the host, a guest still readying the run it started: how far along, from its `rdy` reports)
     const ready = readyingOf(p);

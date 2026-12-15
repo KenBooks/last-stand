@@ -16,7 +16,7 @@ import { ovalTube, wristBent, wristOf } from './wrist';
 import { FurSway } from './furSway';
 import { LegIK, IK } from './ik';
 import { fitArm, solveArm, type ArmResult, recall, remembered, type ArmMemory } from './armIK';
-import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
+import { bodyShape, clampWrist, GRIPPED_FLEXION, twistAngle } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
 import { backcloth, fittings, guardHairs, sun } from './warriorDress';
@@ -42,6 +42,7 @@ import {
   FIST, fistGuard, fistStance, fistPunch, fistRampage, fistPounce, fistRush, fistWrath, fistLine, fistsLens,
 } from './warriorFists';
 import type { Hand } from './hands';
+import { reachForGrip } from './colossusHands';
 import {
   TWO_REST, TWO_FORE_CUT, TWO_FORE_ROW, TWO_BACK_CUT, TWO_OUTS, twoRestOf, ONE_FORE_CUT, ONE_FORE_ROW, ONE_BACK_CUT, ONE_BACK_OUT,
   CUT_TURN, TWO_CUT_TURN, DUAL_CUT, DUAL_CUT_TURN,
@@ -2927,7 +2928,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     if (!st.sit) _lapTaken.fill(false);
     // (through the eyes the hands drawn larger, `EYES.hand`: the fists seat and close round their handles at that scale.
     // Bare, his own size, as the ranger's hands are: drawn larger, the fists were two blobs filling the view's foot)
-    const handK = HAND_K * (fp && !bare ? EYES.hand : 1);
+    const handK = HAND_K * (fp && !bare ? EYES.hand : st.giantHands && !fp ? 1.38 : 1);
     bareEyes = fp && bare;
     fistsLens(bareEyes);
     handL.vis.scale.setScalar(handK); handR.vis.scale.setScalar(handK);
@@ -3604,7 +3605,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // Savage Fists: the lead hand's jab, then the rear hand's cross, over the guard. A shield on the other arm:
         // every punch is the right hand's, the shield held
         aw = 1;
-        fistPunch(j, k, side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0);
+        fistPunch(j, k, a.form !== 3 && side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0);
       } else if (a.name === 'rampage') {
         // Rampage: a flurry of punches thrown as he walks on, the lead hand's and the rear's in turn
         aw = 1; fistRampage(j, a.beat ?? 0, still, t, fp);
@@ -3621,7 +3622,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       } else if (a.name === 'wrath') {
         // Wrath: a hook under 5 Frenzy, a two-fisted slam from 5, a quake from 10 (`form`)
         aw = 1;
-        if (fistWrath(j, k, a.form ?? 0, t, fp) > 0) feet = WIDE_FEET;
+        if (fistWrath(j, k, a.form ?? 0, t, fp, st.giantHands) > 0) feet = WIDE_FEET;
       } else if (a.name === 'cast') {
         const w = pulse(k, 0, 1);
         aw = w;
@@ -4548,6 +4549,18 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       if (bare && !fp) palmIn(handL, 1, 1);
     }
 
+    if (st.giantHands && !fp && st.dead < 0) {
+      // The palms face one another on the double slam. Turn over only the
+      // striking fist on a grab, allowing for the roll already in the elbow.
+      const reach = a?.name === 'punch' ? smooth(clamp((a.t - 0.38) / 0.12, 0, 1))
+        * (1 - smooth(clamp((a.t - 0.57) / 0.28, 0, 1))) : 0;
+      const inward = Math.PI / 2 - (a?.name === 'wrath' ? 1.25 * Math.sin(Math.PI * a.t) : 0);
+      const left = inward - twistAngle(j.elbowL.quaternion, PALM_AXIS);
+      const right = -inward + 1.12 * reach - twistAngle(j.elbowR.quaternion, PALM_AXIS);
+      handL.vis.quaternion.copy(j.handL.quaternion).invert().multiply(_wg[0].setFromAxisAngle(PALM_AXIS, left));
+      handR.vis.quaternion.copy(j.handR.quaternion).invert().multiply(_wg[0].setFromAxisAngle(PALM_AXIS, right));
+    }
+    if (st.giantHands && a?.name === 'punch' && a.form === 3 && st.dead < 0) reachForGrip(handR, st.charge ?? 0, fp);
     if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
     wrists.R.bend(handR.vis);

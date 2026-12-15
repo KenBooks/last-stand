@@ -72,6 +72,8 @@ import { FENCE, STANDS_FREE, Wall } from './wall';
 import { buildPlaces } from './places';
 import { buildVillageParchments } from './parchments';
 import { PARCHMENTS } from '../data/quests/hollis';
+import { alongPath, BACK_PATHS, CRACK, RUINS_BARE, STAIR, stairHole } from '../data/sunkenTrials';
+import { groundDisk } from './groundDisk';
 import { buildDoor, doorSign } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
@@ -328,8 +330,8 @@ class Levels {
   readonly n = Math.ceil((2 * RELIEF.half) / RELIEF.cell) + 1;
   readonly heights = new Float32Array(this.n * this.n);
 
-  /** `height(x, z)` over the rectangle from (x0, z0) to (x1, z1), where it's higher than what's there */
-  paint(x0: number, z0: number, x1: number, z1: number, height: (x: number, z: number) => number): void {
+  /** Keep the highest surface, except where the village ground itself is cut away. */
+  paint(x0: number, z0: number, x1: number, z1: number, height: (x: number, z: number) => number, cut = false): void {
     const { cell, half } = RELIEF, n = this.n;
     const i0 = Math.max(0, Math.floor((x0 + half) / cell)), i1 = Math.min(n - 1, Math.ceil((x1 + half) / cell));
     const j0 = Math.max(0, Math.floor((z0 + half) / cell)), j1 = Math.min(n - 1, Math.ceil((z1 + half) / cell));
@@ -338,7 +340,7 @@ class Levels {
         const x = i * cell - half, z = j * cell - half;
         if (x < x0 || x > x1 || z < z0 || z > z1) continue;
         const h = height(x, z);
-        if (h > this.heights[j * n + i]) this.heights[j * n + i] = h;
+        if (cut || h > this.heights[j * n + i]) this.heights[j * n + i] = h;
       }
     }
   }
@@ -785,6 +787,9 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   const updaters: Updater[] = [];
   const wall = new Wall('village');
   const levels = new Levels();
+  // A slope through the worn tread centres, flat from the last step to the portal.
+  levels.paint(...stairHole(), (_x, z) =>
+    -STAIR.rise * Math.min(STAIR.steps, Math.max(0, (CRACK.z - z) / STAIR.tread + 0.5)), true);
   const pools = new LanternPools();
   const M = makeMats(pools);
   const lights: PointLight[] = [];
@@ -1097,7 +1102,8 @@ const lerpRGB = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a
  *  fountain, its edge wandering, and the cobbled roads winding from it. */
 function buildGround(scene: Node, M: Mats, mask: MaskUniforms, pools: LanternPools): void {
   const earth = meadowGround(new LitMaterial({ ...pbrMaterialMaps(soil(), 90, 1.1), color: 0xe0c8a4 }), mask, pools);
-  const ground = new Mesh(shapes.circle(220, 96).rotateX(-Math.PI / 2), earth);
+  // (cut where the ruins' sunken stair goes down: world/places/ruins.ts builds it in the hole)
+  const ground = new Mesh(groundDisk(220, 96, [stairHole()]), earth);
   ground.receiveShadow = true;
   scene.add(ground);
   // The square and roads share both scales of stone, even across intersections.
@@ -1374,6 +1380,12 @@ function meadowMask(trees: readonly TreeSpot[]): MeadowMask {
   mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.57, 0.71);
   mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.26, 0.51);
   mask.clearCircle(NOTICE.x, NOTICE.z, 1.3, 0.4);
+  // (the ruins' paved court before the sunken stair and the stair itself bare, the ruins' ground thinned, the ways
+  // to them round either side of the hall trodden: world/places/ruins.ts)
+  for (const [x0, z0, x1, z1, keep] of RUINS_BARE) mask.clearRect(x0, z0, x1, z1, keep, 0);
+  for (const way of BACK_PATHS) for (const [x, z] of alongPath(way, 0.5)) mask.clearCircle(x, z, 0.75, 0.3);
+  const [hx0, hz0, hx1, hz1] = stairHole();
+  mask.clearRect(hx0 - 0.3, hz0 - 0.3, hx1 + 0.3, hz1 + 0.2, 0, 0);
   // (the bare ground behind the board where one of Hollis's lost pages lies, issue #929: no blade through it)
   for (const spot of PARCHMENTS.filter((s) => s.bare)) mask.clearCircle(spot.at[0], spot.at[1], 0.4, 0);
   // (the rack's foot, and the ground before it trodden by who comes to it)
@@ -2795,7 +2807,7 @@ function houseDoor(g: Node, M: Mats, id: RoomId, face: number): void {
     head: HOUSE_DOOR.head,
     frameOut: HOUSE_DOOR.frameOut,
     frame: true,
-  }, HOUSES[id].cottage + 11);
+  }, HOUSES[id].cottage! + 11);
   door.group.position.set(0, HOUSE_DOOR.sill, face);
   g.add(door.group);
   // (the steps out from the footing, 0.1 m past the wall's face; the upper one narrower, on the lower, and its top a

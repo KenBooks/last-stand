@@ -4,12 +4,15 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { TRACKS, type TrackId } from '../../src/data/music.ts';
 import { type Audio, decode, encodeMp3, readWav, resample } from './audio.ts';
-import { CHUNK_RATE, type ChunkManifest, decodeChunks, layOut, writeChunks } from './chunks.ts';
+import { CHUNK_RATE, KBPS, type ChunkManifest, decodeChunks, layOut, writeChunks } from './chunks.ts';
 import { checkJoins, cleanJoin, type Lateness } from './joins.ts';
 import { findLoops, likenessAlong, type Loop, loopFrom, loopSeconds, SHORTEST, WINDOW } from './loops.ts';
+import { ONSET_HOP, onsetsNear, padded } from './onsets.ts';
 import { findPeriods } from './period.ts';
 import { clean, even, fadeLevel, levelDb, seams } from './seam.ts';
+import { cutClip, loopClip, readClip, type Reading } from './sfx.ts';
 import { drawMap } from './similarity.ts';
 import { makeTrack } from './track.ts';
 
@@ -22,15 +25,28 @@ const RATE = 44100;
 const CANARY_OFF = 0.037;
 /** how late the canary reads every other chunk (frames) */
 const CANARY_LATE = 37;
+/** how far the onsets' canary shifts the piece (s), and how far round `--near` onsets are looked for by default */
+const ONSET_SHIFT = 0.25;
+const ONSET_WITHIN = 1.0;
+/** a sound effect's MP3 quality (LAME's VBR: 7 is about 60 kbps mono), a clip's fade out by default (s) */
+const SFX_QUALITY = 7;
+const SFX_FADE = 0.1;
 
 const USAGE = `usage: npm run music -- <command>
   period <wav>                                     where a piece repeats itself
   loops <wav> [--shortest s] [--lag s]             where a piece can loop
   map <wav>                                        the piece's self-similarity pictured: tools/music/out
   make <wav> <mp3> --from s --to s [--crossfade s] a loop made into an MP3 track and its Opus chunks, each checked
+  make <piece> <mp3> --once                        a complete cutscene song with no loop
+  chunks <mp3> [--kbps n]                          stream an existing master using its loop in TRACKS
   joins <mp3> [--canary]                           the joins of a track's chunks (in the folder named for it)
   levels <mp3>...                                  how loud each track is, and the gain matching the first
-  seam <mp3> --start s --end s [--canary]          an MP3's loop seam as a browser decodes and loops it`;
+  onsets <mp3> --near s [--within s] [--canary]    the strongest onsets round a moment (a cutscene's hit)
+  seam <mp3> --start s --end s [--canary]          an MP3's loop seam as a browser decodes and loops it
+  sfx <clip> [--from s --to s --fade s --gain dB --out mp3]
+                                                   a sound effect's onset, end and level; cut mono into --out
+  sfxloop <clip> --out mp3 [--from s --to s --crossfade s --gain dB]
+                                                   a sound effect made into a loop, its seam checked`;
 
 /** The piece's likeliest periods. */
 function showPeriods(path: string): void {
@@ -112,6 +128,18 @@ function make(path: string, out: string, start: number, end: number, fade: numbe
   if (!showJoins(own, manifest, dir)) process.exitCode = 1;
 }
 
+/** A one-shot song keeps its opening silence and its entire ending on the scene clock. */
+function makeOnce(path: string, out: string): void {
+  const audio = decode(path, CHUNK_RATE);
+  const manifest = layOut(audio, audio.seconds, audio.seconds);
+  const dir = chunksDir(out);
+  mkdirSync(dirname(out), { recursive: true });
+  encodeMp3(audio, out, QUALITY, RATE);
+  writeChunks(audio, dir, basename(dir), manifest);
+  console.log(out + ': ends at ' + audio.seconds.toFixed(6) + ' s');
+  if (!showJoins(audio, manifest, dir)) process.exitCode = 1;
+}
+
 /** Where a track's chunks go: the folder beside its MP3, named for it. */
 function chunksDir(mp3: string): string {
   return join(dirname(mp3), basename(mp3, extname(mp3)));
@@ -122,7 +150,7 @@ function showJoins(own: Audio, manifest: ChunkManifest, dir: string, late?: Late
   const joins = checkJoins(own, manifest, decodeChunks(dir, basename(dir), manifest), late);
   const failed = joins.filter((joined) => !cleanJoin(joined));
   const worst = (pick: (joined: (typeof joins)[number]) => number) => Math.max(...joins.map(pick));
-  console.log(`  ${joins.length} joins, the seam among them: the largest step ` +
+  console.log(`  ${joins.length} joins: the largest step ` +
     `${worst((joined) => joined.stepRatio).toFixed(2)} of the track's own, the error at most ` +
     `${worst((joined) => joined.errorDb - joined.sidesDb).toFixed(1)} dB over the chunks alone: ` +
     `${failed.length ? `${failed.length} HEARD` : 'clean'}`);
@@ -158,6 +186,70 @@ function seamCheck(path: string, loopStart: number, loopEnd: number, canary: boo
     every = !every;
   }
   if (!every) process.exitCode = 1;
+}
+
+/** The strongest onsets within `within` s of `near` s (with `canary`, the piece shifted by `ONSET_SHIFT` too, and
+ *  the strongest checked to move by it, to a frame). */
+function showOnsets(path: string, near: number, within: number, canary: boolean): void {
+  const audio = decode(path, RATE);
+  const mono = audio.mono();
+  const found = onsetsNear(mono, RATE, near, within);
+  console.log(`${basename(path)}: the strongest onsets within ${within.toFixed(2)} s of ${near.toFixed(3)} s`);
+  for (const onset of found) {
+    console.log(`  ${onset.at.toFixed(3)} s: strength ${onset.strength.toFixed(2)}, the quarter second after it ` +
+      `${onset.riseDb >= 0 ? '+' : ''}${onset.riseDb.toFixed(1)} dB on the one before`);
+  }
+  if (!canary || found.length === 0) return;
+  const moved = onsetsNear(padded(mono, RATE, ONSET_SHIFT), RATE, near + ONSET_SHIFT, within)[0];
+  const off = moved ? moved.at - ONSET_SHIFT - found[0].at : Infinity;
+  const caught = Math.abs(off) <= ONSET_HOP / RATE;
+  console.log(`  canary, the piece ${(ONSET_SHIFT * 1000).toFixed(0)} ms later: its strongest onset moved by ` +
+    `${((off + ONSET_SHIFT) * 1000).toFixed(1)} ms: ${caught ? 'caught' : 'MISSED'}`);
+  if (!caught) process.exitCode = 1;
+}
+
+/** A clip's reading as a line: its loudest, its peak, its onset and its end. */
+function readingLine(reading: Reading): string {
+  return `loudest ${reading.loudest.toFixed(1)} dB (5 ms), peak ${reading.peak.toFixed(1)} dB, its onset at ` +
+    `${reading.onset.toFixed(3)} s, its sound ended by ${reading.end.toFixed(3)} s`;
+}
+
+/** A sound effect read (its onset, its end, its level), and cut from `from` to `to` into `out` where given. */
+function sfx(path: string, line: CommandLine): void {
+  const audio = decode(path, RATE);
+  const reading = readClip(audio);
+  console.log(`${basename(path)}: ${audio.seconds.toFixed(3)} s, ${readingLine(reading)}`);
+  const out = line.options.out;
+  if (typeof out !== 'string') return;
+  const cut = {
+    from: seconds(line, 'from', reading.onset),
+    to: seconds(line, 'to', reading.end),
+    fadeOut: seconds(line, 'fade', SFX_FADE),
+    gainDb: seconds(line, 'gain', 0),
+  };
+  mkdirSync(dirname(out), { recursive: true });
+  encodeMp3(cutClip(audio, cut), out, SFX_QUALITY, RATE);
+  const made = decode(out, RATE);
+  console.log(`  cut ${cut.from.toFixed(3)} to ${cut.to.toFixed(3)} s (${(cut.to - cut.from).toFixed(3)} s), faded out ` +
+    `over ${cut.fadeOut} s, ${cut.gainDb} dB: ${out}, ${(statSync(out).size / 1024).toFixed(1)} KB`);
+  console.log(`  as decoded: ${made.seconds.toFixed(3)} s, ${readingLine(readClip(made))}`);
+}
+
+/** A sound effect made into a loop and written to `out`, its seam checked as a browser decodes it. */
+function sfxLoop(path: string, line: CommandLine): void {
+  const audio = decode(path, RATE);
+  const out = line.options.out;
+  if (typeof out !== 'string') return usage(2);
+  const from = seconds(line, 'from', 0);
+  const to = seconds(line, 'to', audio.seconds);
+  const loop = loopClip(audio, from, to, seconds(line, 'crossfade', 0.4), seconds(line, 'gain', 0));
+  mkdirSync(dirname(out), { recursive: true });
+  encodeMp3(loop.audio, out, SFX_QUALITY, RATE);
+  console.log(`${basename(path)}: ${from} to ${to} s made into a loop: ${out}, ${loop.audio.seconds.toFixed(3)} s, ` +
+    `${(statSync(out).size / 1024).toFixed(1)} KB; loop it from ${loop.loopStart.toFixed(4)} s to ` +
+    `${loop.loopEnd.toFixed(4)} s`);
+  console.log(`  as decoded: ${readingLine(readClip(decode(out, RATE)))}`);
+  if (!showSeams(out, loop.loopStart, loop.loopEnd)) process.exitCode = 1;
 }
 
 /** Each track's loudness (its RMS, dB) and the gain that plays it as loud as the first. */
@@ -199,7 +291,14 @@ function readCommandLine(args: string[]): CommandLine {
         crossfade: { type: 'string' },
         start: { type: 'string' },
         end: { type: 'string' },
+        near: { type: 'string' },
+        within: { type: 'string' },
+        kbps: { type: 'string' },
+        once: { type: 'boolean' },
         canary: { type: 'boolean' },
+        fade: { type: 'string' },
+        gain: { type: 'string' },
+        out: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -253,10 +352,28 @@ export function main(args: string[]): void {
   } else if (line.command === 'map') showMap(pathsOf(line, 1)[0]);
   else if (line.command === 'make') {
     const [wav, mp3] = pathsOf(line, 2);
-    make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
+    if (line.options.once) makeOnce(wav, mp3);
+    else make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
+  } else if (line.command === 'chunks') {
+    const [path] = pathsOf(line, 1);
+    const id = basename(chunksDir(path)) as TrackId;
+    const track = TRACKS[id];
+    if (!track) throw new Error('unknown track: ' + id);
+    const audio = decode(path, CHUNK_RATE);
+    const manifest = layOut(audio, ...track.loop);
+    const dir = chunksDir(path);
+    const kbps = Number(line.options.kbps ?? KBPS);
+    if (!Number.isInteger(kbps) || kbps < KBPS || kbps > 44) throw new Error('expected 32 to 44 kbps');
+    writeChunks(audio, dir, id, manifest, kbps);
+    if (!showJoins(audio, manifest, dir)) process.exitCode = 1;
   } else if (line.command === 'joins') {
     joinsCheck(pathsOf(line, 1)[0], line.options.canary === true);
-  } else if (line.command === 'seam') {
+  } else if (line.command === 'onsets') {
+    showOnsets(pathsOf(line, 1)[0], seconds(line, 'near'), seconds(line, 'within', ONSET_WITHIN),
+      line.options.canary === true);
+  } else if (line.command === 'sfx') sfx(pathsOf(line, 1)[0], line);
+  else if (line.command === 'sfxloop') sfxLoop(pathsOf(line, 1)[0], line);
+  else if (line.command === 'seam') {
     seamCheck(pathsOf(line, 1)[0], seconds(line, 'start'), seconds(line, 'end'), line.options.canary === true);
   } else {
     console.error(`no such command: ${line.command}`);

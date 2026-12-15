@@ -42,7 +42,8 @@ export function pwa(): Plugin {
         // chose, a page of an older build asked for its chunk where no cache held it and the host had it no more,
         // #856: "Failed to fetch dynamically imported module: .../assets/three-webgpu-Dq2KBQmG.js"; the optional
         // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
-        // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
+        // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users; and a skill's recorded
+        // sounds, `assets/sfx-`, fetched as a hero first has the skill: `src/core/clips.ts`)
         .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION && f !== SHARE
           && !f.startsWith('assets/gear-') && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl') && !MUSIC.test(f)).sort();
       const html = bundle['index.html'];

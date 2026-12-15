@@ -59,9 +59,8 @@ reach of a revive E raises him instead), he walks there at a walk, round what st
 
 ## Notes by module
 
-What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
-backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
-end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+See [Trials and skill notes](../../docs/agents/trials-modules.md#enemies-and-hero-poses) before editing enemies and hero poses for the Trials.
 
 <!-- sorted -->
 - `corpse.ts`: a foe killed sunk into the ground deeper than `DUCKED_DEATH.limpUpTo` (0.1 m, `data/balance.ts`) comes up out of it as a duck's end brings it (`DUCK.up`, 0.3 s), posed as it stood ducked, and goes limp once it's out (`rising`, `goLimp`). Let fall limp from under the floor, the floor pushed every point up out of it in a step, and in verlet a push is a speed: a Sporecaller shot as it ducked flew 6.8 m up (from play: "it will fly high up, it should not (he's not a charged spring)"). Left to its model's fall in the ground, it tipped over out of sight ("now mushroom disappears completely when killed in its mushroom form"); posed by that fall as it came up, the limp body read its hips off its place and ran off 3.6 m a frame. `lab evade`'s last line: standing and ducked alike now (highest 1.67 and 1.74 m, 3.10 and 3.24 m from where each died, shown over the floor 90 of 90 frames), `--canary` plants each fault.

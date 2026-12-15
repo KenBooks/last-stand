@@ -14,23 +14,13 @@ import { checkJoins, cleanJoin, type Lateness, type Samples } from '../../music/
 import { Ears } from './musicTap';
 import { FetchLog, hrefOf } from './fetchLog';
 import { forgetMusicBytes } from '../../../src/core/musicBytes';
-import quietBeginnings from '../../../src/audio/music/quiet-beginnings.mp3?url';
-import shadowedDusk from '../../../src/audio/music/shadowed-dusk.mp3?url';
-import sunlitBattle from '../../../src/audio/music/sunlit-battle.mp3?url';
-import cryptMotif from '../../../src/audio/music/crypt-motif.mp3?url';
-import merchantsCozySatchel from '../../../src/audio/music/merchants-cozy-satchel.mp3?url';
+import { WHOLE_TRACKS as WHOLE } from '../../../src/core/music';
 
 export interface MusicStreamOptions {
   tracks: TrackId[];
   /** plant faults the checks must catch */
   canary: boolean;
 }
-
-const WHOLE: Record<TrackId, string> = {
-  'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif,
-  'merchants-cozy-satchel': merchantsCozySatchel,
-};
 
 /** the most a visit may fetch before its first sound, and over `VISIT_S` of it (bytes): what it heard and the two
  *  chunks it fetches ahead, some 14 s of music at 44 kbps (a whole track was 1 to 1.7 MB) */
@@ -81,7 +71,7 @@ async function joinsLine(id: TrackId, chunks: Chunks, late: Lateness): Promise<{
   const failed = joins.filter((joined) => !cleanJoin(joined));
   const lags = joins.map((joined) => Math.abs(joined.lag));
   const steps = joins.map((joined) => joined.stepRatio);
-  const words = `${joins.length} joins, the seam among them: lag at most ${Math.max(...lags)} samples, step at most `
+  const words = `${joins.length} joins: lag at most ${Math.max(...lags)} samples, step at most `
     + `${Math.max(...steps).toFixed(2)} of the track's own`;
   const where = failed.map((joined) => `${joined.at.toFixed(3)} s (lag ${joined.lag})`).join(', ');
   const verdict = failed.length ? `${failed.length} heard, at ${where}` : 'clean';
@@ -205,13 +195,15 @@ async function lapLine(ctx: AudioContext, id: TrackId, chunks: Chunks, letGoBetw
   const ears = new Ears();
   const [loopStart, loopEnd] = chunks.manifest.loop.map((frame) => frame / chunks.manifest.rate);
   try {
-    track.leftAt(ctx, loopStart + LAP_INTO_LOOP);
+    // For a film, revisit the final bars and ensure the clock stops instead of starting a second lap.
+    const once = TRACKS[id].once;
+    track.leftAt(ctx, once ? loopEnd - LAP_FIRST_S : loopStart + LAP_INTO_LOOP);
     const first = await playFor(ctx, track, ears, LAP_FIRST_S);
     if (letGoBetween) forgetMusicBytes();
     track.leftAt(ctx, loopEnd - LAP_BEFORE_END);
     const seam = await playFor(ctx, track, ears, LAP_SEAM_S);
     // (through the seam: back in the loop's first seconds)
-    const crossed = track.position(ctx) < loopStart + LAP_SEAM_S;
+    const crossed = once ? track.position(ctx) === loopEnd : track.position(ctx) < loopStart + LAP_SEAM_S;
     const again = [...fetched.counts.entries()].filter(([, count]) => count > 1);
     const names = again.map(([url]) => url.split('/').pop()?.replace(/-[\w-]+\.webm$/, '') ?? url);
     return { heard: first && seam, crossed, fetchedAgain: names };
@@ -233,11 +225,12 @@ interface Lap {
 /** A lap in words, and its problems: not heard, not through the seam (it measured nothing), or a chunk fetched
  *  again. */
 function judgeLap(id: TrackId, lap: Lap, problems: string[]): string {
+  const boundary = TRACKS[id].once ? 'end of the cue' : 'loop seam';
   if (!lap.heard) problems.push(`${id}'s lap wasn't heard`);
-  if (!lap.crossed) problems.push(`${id}'s lap never came through its seam: it measured nothing`);
+  if (!lap.crossed) problems.push(`${id} never reached the ${boundary}`);
   if (lap.fetchedAgain.length) problems.push(`${id}'s lap fetched ${lap.fetchedAgain.join(', ')} again`);
   const again = lap.fetchedAgain.length ? `${lap.fetchedAgain.length} chunks fetched again` : 'no chunk fetched again';
-  return `a lap through the seam: ${lap.crossed ? 'through it' : 'never through it'}, ${again}`;
+  return `${boundary}: ${lap.crossed ? 'reached' : 'missed'}, ${again}`;
 }
 
 /** A visit in words, and its problems against the budgets. */

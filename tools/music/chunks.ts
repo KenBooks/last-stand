@@ -54,9 +54,11 @@ export function lineUpLoop(audio: Audio, start: number, end: number): number {
 export function layOut(audio: Audio, loopStart: number, loopEnd: number): ChunkManifest {
   const rate = audio.rate;
   const start = Math.round(loopStart * rate);
-  const end = lineUpLoop(audio, start, Math.round(loopEnd * rate));
+  const once = loopStart === loopEnd;
+  const end = once ? start : lineUpLoop(audio, start, Math.round(loopEnd * rate));
   const pad = Math.round(PAD * rate);
-  if (end + pad > audio.length) throw new Error('the track ends too soon after its loop for the last join\'s pad');
+  if (once && Math.abs(end - audio.length) > 1) throw new Error('cue length differs from the recording');
+  if (!once && end + pad > audio.length) throw new Error('the track ends too soon after its loop for the last join\'s pad');
   const chunks = [...spans(0, start, rate), ...spans(start, end, rate)];
   return { rate, pad, fade: Math.round(FADE * rate), loop: [start, end], chunks };
 }
@@ -72,7 +74,8 @@ export function chunkName(id: string, index: number): string {
 }
 
 /** `audio` (at `CHUNK_RATE`) written as `id`'s chunks and manifest in `dir`, any old chunks of it cleared first. */
-export function writeChunks(audio: Audio, dir: string, id: string, manifest: ChunkManifest): number {
+export function writeChunks(audio: Audio, dir: string, id: string, manifest: ChunkManifest,
+  kbps = KBPS): number {
   if (audio.rate !== CHUNK_RATE) throw new Error(`chunks are cut at ${CHUNK_RATE} Hz, not ${audio.rate}`);
   mkdirSync(dir, { recursive: true });
   for (const old of readdirSync(dir)) {
@@ -82,7 +85,7 @@ export function writeChunks(audio: Audio, dir: string, id: string, manifest: Chu
   manifest.chunks.forEach((span, index) => {
     const [from, to] = heldBy(manifest, span, audio.length);
     const path = join(dir, chunkName(id, index));
-    encodeOpus(slice(audio, from, to), path, KBPS);
+    encodeOpus(slice(audio, from, to), path, kbps);
     bytes += statSync(path).size;
   });
   writeFileSync(join(dir, 'chunks.json'), `${JSON.stringify(manifest, null, 2)}\n`);

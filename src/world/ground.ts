@@ -199,7 +199,7 @@ function reliefAt(x: number, z: number): number {
 
 
 /** the dais's level at `m` out from the middle along its squares' axes, where the place has one */
-const daisAt = (m: number): number => (relief?.dais === false ? 0 : levelAt(m));
+const daisAt = (m: number): number => (relief?.dais === false ? -Infinity : levelAt(m));
 
 /** the floor's level at `m` out from the middle along the squares' axes */
 function levelAt(m: number): number {

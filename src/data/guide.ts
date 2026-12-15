@@ -38,6 +38,8 @@ export const AI_NOTES: Record<string, string> = {
   rootmother: 'Rooted in the middle of the arena: sends creeping vines, hurls branches where you are running (in pairs, and a rain of four later), flings seed pods, raises thorns round her trunk, and burrows under the floor to rise near a hero far off.',
   seedpod: 'Lies where it lands and hatches into Thornlings unless popped.',
   bigpod: 'Lies where it lands and hatches into a Mossback unless popped: it takes several hits.',
+  sentinel: 'Sleeps as a statue till its turn, then walks at you: up close it slams or sweeps an arc burnt onto the floor first; further off it throws a stone at where you stand, its landing ringed.',
+  deepstone: 'Shards in lanes, a beam from its eyes that follows you, lights struck where you run and a stamp of runes; up close a sweep, and now and then a smite of both fists before it, warned by gold runes, that throws you back.',
 };
 
 /** A weapon way of holding the warrior's gear (or any class whose skills follow its gear): its name, how it plays,
@@ -167,6 +169,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       bloodrush: 'Dash through a line of foes, striking each one you pass through. It builds no Frenzy and its hits do not keep it from draining, but at full Frenzy it has no cooldown: dash again and again while it lasts, each dash before its 6 seconds have run costing twice the last (22, 44, 88, 176 Energy), back to 22 only once 6 seconds pass without one. Your other skills can be cast as it runs: end it with Wrath for a harder blow.',
       wrath: 'Spend your Frenzy: the more you have, the harder it hits, and it has no cooldown. From 5 it slams everything round you, at 10 it cracks the ground and throws them back. Cast it in the air just before a Pounce lands, or as a Bloodrush ends, and it hits up to half as hard again with that speed behind it.',
       unchained: 'Use it at full Frenzy: for 8 s it won\'t decay over time and can climb to 15 — casting Wrath still spends it as usual, so build past 10 before finishing with Wrath.',
+      colossusForm: 'Double your size and gain a full bar of temporary Health. This Health takes damage first and disappears when you shrink. Your primary attack throws small enemies or punches heavy ones back. Your secondary attack launches small foes and stuns them on landing. Both are free with no cooldown. You move slower, stomp as you walk and resist stuns, grabs, roots and knockback. Your other strikes hit harder and reach farther. In the training yard, press the skill again or leave to shrink.',
     },
     loadouts: [
       { name: 'The bulwark', keys: { mouse0: 'cleave', mouse2: 'raiseShield', '1': 'tempest', '2': 'bullRush', '3': 'powerStrike', '4': 'ironBellow' }, why: 'Sword and shield: block the big hits, spin through packs, and keep Iron Bellow for emergencies. The easiest way to survive deep waves.' },
@@ -181,6 +184,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       { name: 'Gather and sweep', steps: ['bullRush', 'cleave'], how: 'Bull Rush throws everything it swept up together where you stop: turn and Cleave the whole heap, refilling your Energy.' },
       { name: 'Breathing room', steps: ['ironBellow', 'potion'], how: 'Surrounded and low: Iron Bellow hurls them back and wards you, then drink while they come back.' },
       { name: 'Into the pack', steps: ['bloodrush', 'wrath'], how: 'Bare hands: at full Frenzy, Bloodrush through a line of foes again and again with no cooldown while your Energy lasts (each dash costs twice the last), then turn and spend it all with Wrath.' },
+      { name: 'Walking quake', steps: ['colossusForm', 'powerStrike'], how: 'Turn into the Colossus, walk into the pack as your steps scatter it, and bring Power Strike down as a slam with a far wider shockwave.' },
       { name: 'Unchained wrath', steps: ['unchained', 'rampage', 'wrath'], how: 'Bare hands: Unchained, then Rampage through the pack to climb past 10 Frenzy, and end it with the strongest Wrath there is.' },
     ],
   },
@@ -192,6 +196,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       'Void Lance pierces everything in its line: line foes up before you channel it.',
       'Maelstrom drags foes in as it rolls: cast it ahead of a pack, not on top of it.',
       'Bosses shake off freezes and are not dazed: save those for the pack around them.',
+      'Save Hollow Star for a crowd. Its cooldown continues between waves and gear cannot shorten it.',
     ],
     skills: {
       splinterBolt: 'Aim at a foe to guide the bolt toward it. Fire into open space to let it seek a nearby foe. The splinters seek other targets.',
@@ -202,6 +207,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       voidLance: 'Slow to move while channelling: start it from a safe spot.',
       glacialNova: 'Cast it as they reach you, then walk away or hit them while frozen.',
       maelstrom: 'It pulls: cast it so it rolls through the pack.',
+      hollowStar: 'Aim at a tight pack. The hole swallows the nearest small, non-elite enemies first. Large enemies and elites are pulled in and take damage over time. Bosses stay put and take double damage.',
       blink: 'Hold to pick the spot. Nothing hits you on the way, so blink through attacks.',
       potion: 'You can move while drinking.',
     },
@@ -213,6 +219,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
     combos: [
       { name: 'Freeze and burn', steps: ['glacialNova', 'cinderburst'], how: 'Freeze the pack round you, step back, and burst them while they cannot move.' },
       { name: 'Into the storm', steps: ['maelstrom', 'starfall'], how: 'Maelstrom drags the pack together; drop Starfall on the knot it makes.' },
+      { name: 'Event horizon', steps: ['glacialNova', 'hollowStar'], how: 'Freeze the pack around you, step back and open the hole beneath them. The pull keeps them together as the ice breaks.' },
       { name: 'Out and through', steps: ['blink', 'voidLance'], how: 'Veilstep out of the pack, turn, and lance the line that follows you.' },
     ],
   },
@@ -225,6 +232,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       'Snarebloom Arrow roots every foe where it lands: they still strike what they can reach, but take a quarter more from every hit while held. In co-op its vines catch your partners too.',
       'Strawman pulls the common foes off you for a few seconds: shoot them while they gather round it.',
       'Hailfletch roots you while you shoot: use it from a safe spot or behind a Strawman.',
+      'Crimson Flight steers itself. Keep moving or draw another shot while the red trail winds through the pack.',
       'Casters dodge or duck single arrows they see coming: hit them from the side or from above.',
       'Every bow shoots the same way, whatever its base: the base only sets its look, from the plain hunting bow and the tall longbow to the horn-eared Hornback Bow and the crystal-tipped Thornglass Bow.',
     ],
@@ -233,6 +241,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       fanShot: 'Up close, every arrow of the fan can hit the same big foe.',
       piercingShot: 'Line foes up: it goes through all of them.',
       arrowRain: 'Arrows fall at random across the area: best on a packed group. It never comes down close by, so it is no help against the foes at your side: shoot those, or step away first.',
+      crimsonFlight: 'Tap for an automatic shot. Hold until half drawn, aim near the foe you want to hit first, then release. The arrow seeks fresh targets after that. When only one remains, it loops back through that foe until it runs out of strikes or time.',
       quarryMark: 'Mark the one you are about to kill to get your cooldowns back.',
       snarebloom: 'Loose it at the pack\'s feet, not just at a foe: it blooms wherever it lands. Drawn to full, the vines hold longest.',
       strawman: 'Place it between you and the pack. Elites and bosses ignore it.',
@@ -243,6 +252,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
     ],
     combos: [
       { name: 'Lure and rain', steps: ['strawman', 'arrowRain'], how: 'Raise the Strawman, let the pack gather round it, and rain arrows on the knot.' },
+      { name: 'Crimson thicket', steps: ['snarebloom', 'crimsonFlight'], how: 'Root the pack with Snarebloom, then send the arrow through it. Each pass deals extra damage while the vines hold.' },
       { name: 'Reset', steps: ['quarryMark', 'piercingShot'], how: 'Mark a wounded foe and finish it: every cooldown but the draught\'s comes back at once.' },
       { name: 'Hold and rain', steps: ['snarebloom', 'arrowRain'], how: 'Root the pack where it stands, step back past Hailfletch\'s least reach and rain on the held knot.' },
       { name: 'Root the line', steps: ['snarebloom', 'piercingShot'], how: 'Rooted foes stand still and take more: line them up and drive a Lancewood Shot through them all.' },

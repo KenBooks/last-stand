@@ -22,6 +22,7 @@ import { HOUSE_OBJECTS } from '../../data/houses';
 import type { VillageObject } from '../../data/village';
 import { buildRoomParchment } from '../parchments';
 import { buildCirclet } from '../trophies/circlet';
+import { hearthKey, type HearthKey } from '../trials/hearthKey';
 import { buildHeldMedallion } from '../trophies/medallion';
 import { scholarRounds, type Rounds, type RoundsRoom } from '../scholarRounds';
 import { buildStudy, study, studyHidden } from '../studyBooks';
@@ -305,9 +306,10 @@ function codex(g: Node, M: Mats, b: Build, x: number, z: number): void {
  *  and holds the hero's eye; how many of his lines have shown (each a nod as he says it); whether he holds his gift
  *  out to the hero (world/scholarRounds.ts `offer`); and which gift: his circlet (the hunt's hand-in, issue #929) or
  *  the Marshal's Medallion (the war table's challenges' reward: ui/screens/artifact/handOver.ts). */
-export const scholarTalk = { talking: false, lines: 0, offer: false, gives: 'circlet' as 'circlet' | 'medallion' };
+export const scholarTalk = { talking: false, lines: 0, offer: false, atFire: false, gives: 'circlet' as 'circlet' | 'medallion' };
 /** the Marshal's Medallion in his hand over a curio's size: a hand's width across, so it reads held up */
 const HELD_MEDALLION_SCALE = 1.5;
+export const libraryHearths = new WeakMap<Node, HearthKey>();
 
 /** Brother Hollis's reading table (data/houses.ts `SCHOLAR_DESK`, turned to face the room): a chair with a high back
  *  where he sits, the table before it, his book open on it facing him, a candle (its light one of the room's ten, the
@@ -473,7 +475,9 @@ export function build(group: Node): Room {
     (top) => { openBook(top, M, 0, 0, 0, 0, 0.36, 7); });
   lantern(west, M, -(hz - 0.45), 2.4, 0, 0, 1, { ...LANTERN, intensity: 8, reach: 8 });
   // --- the east wall: the hearth between two cases, an armchair before it, a lantern by the front ---
-  hearth(g, M, new Vec3(hx, 0, -0.6), -Math.PI / 2, high, b.updaters, b.obstacles);
+  const fireAt = new Vec3(hx, 0, -0.6);
+  hearth(g, M, fireAt, -Math.PI / 2, high, b.updaters, b.obstacles);
+  libraryHearths.set(g, hearthKey(g, fireAt, M));
   const east = onWall(g, id, 'east');
   bookcase(g, M, shelves.east, east, 2.25, 1.7, caseHigh, rng, b.obstacles);
   bookcase(g, M, shelves.east, east, -2.95, 1.6, caseHigh, rng, b.obstacles);
@@ -544,6 +548,11 @@ export function build(group: Node): Room {
       roundsRoom.gift = giving;
     }
     const me = G.player;
+    // The key scene poses Hollis itself while he stands by the hearth.
+    if (scholarTalk.atFire) {
+      gift.visible = giftMedallion.visible = held.visible = openHeld.visible = cloth.visible = false;
+      return;
+    }
     rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer);
   });
   // (a book for his hands, its look a shelf's (its map and colour set to the book he takes), and an open one to read

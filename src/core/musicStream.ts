@@ -127,6 +127,7 @@ export class StreamedTrack extends Track {
 
   protected override wrapped(at: number): number {
     const [start, end] = this.loopSeconds();
+    if (start === end) return Math.min(at, end);
     return at < end ? at : start + ((at - start) % (end - start));
   }
 
@@ -145,6 +146,7 @@ export class StreamedTrack extends Track {
     const last = this.scheduled[this.scheduled.length - 1];
     if (!last) return;
     const next = this.nextOf(last.index);
+    if (next < 0) return;
     this.askFrom(last.index);
     const half = this.chunks.manifest.fade / 2 / this.chunks.manifest.rate;
     if (last.endAt - now > SCHEDULE_AHEAD) return;
@@ -193,7 +195,12 @@ export class StreamedTrack extends Track {
       this.end(chunk);
       // (the last one run out with nothing after it, the page held past its end: on from the next once it's here)
       if (this.started && !this.scheduled.length && this.stalledAt === null) {
-        this.stalledAt = this.spanOf(this.nextOf(index))[0];
+        const next = this.nextOf(index);
+        if (next < 0) {
+          // Leave the film clock at its last sample until the scene releases or re-cues it.
+          if (this.timer !== null) clearInterval(this.timer);
+          this.timer = null;
+        } else this.stalledAt = this.spanOf(next)[0];
       }
     };
     source.start(startWhen, playFrom - piece.origin, playTo - playFrom);
@@ -215,7 +222,7 @@ export class StreamedTrack extends Track {
   /** Chunk `index` and the `FETCH_AHEAD` after it fetched and decoded, unless they are or are on their way. */
   private askFrom(index: number): void {
     let at = index;
-    for (let count = 0; count <= FETCH_AHEAD; count++) {
+    for (let count = 0; at >= 0 && count <= FETCH_AHEAD; count++) {
       this.ask(at);
       at = this.nextOf(at);
     }
@@ -255,7 +262,7 @@ export class StreamedTrack extends Track {
   private keepOnly(index: number): void {
     const kept = new Set<number>();
     let at = this.scheduled[0]?.index ?? index;
-    for (let count = 0; count <= FETCH_AHEAD + 1; count++) {
+    for (let count = 0; at >= 0 && count <= FETCH_AHEAD + 1; count++) {
       kept.add(at);
       at = this.nextOf(at);
     }
@@ -268,14 +275,16 @@ export class StreamedTrack extends Track {
   private indexAt(at: number): number {
     const frame = this.wrapped(at) * this.chunks.manifest.rate;
     const index = this.chunks.manifest.chunks.findIndex(([from, to]) => frame >= from && frame < to);
-    return index < 0 ? 0 : index;
+    if (index >= 0) return index;
+    const { chunks, loop } = this.chunks.manifest;
+    return loop[0] === loop[1] ? chunks.length - 1 : 0;
   }
 
-  /** The chunk after `index`: past the loop's last, its first. */
+  /** The chunk after `index`: past the last, the first of the loop or -1 for a finished cue. */
   private nextOf(index: number): number {
     const { chunks, loop } = this.chunks.manifest;
     if (index + 1 < chunks.length) return index + 1;
-    return Math.max(0, chunks.findIndex(([from]) => from === loop[0]));
+    return chunks.findIndex(([from]) => from === loop[0]);
   }
 
   /** Chunk `index`'s span (s). */

@@ -43,9 +43,8 @@ The lobby's village (`village.ts`, `villagePlan.ts`, `villageWays.ts`, `rooms.ts
 
 ## Notes by module
 
-What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
-backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
-end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+See [Trials and skill notes](../../docs/agents/trials-modules.md#rooms-and-ruins) before editing rooms and ruins for the Trials.
 
 <!-- sorted -->
 - `arena.ts`, `village.ts`, `houses.ts`: the village is built a piece at a time (`villageSteps`, yielding between the ground, the meadow, the square, the hall, the cottages, the trees and the rest, `builtInSlices` painting a frame once 40 ms has gone) and the houses' rooms a room a task (`buildRooms(pause)`): built at once, the village and the four rooms were one task each of 2.2 and 1.4 s in a boot with the CPU 4 times slower, and the arena step's longest task 2.0 to 3.4 s; now 1.1 s on a first visit and 0.45 on a return (`npm run stalls -- --scenario boot --cpu-slowdown 4 --js`). The village's build time, which the biomes' build is guessed from, leaves out the frames painted between (`villageBuildMs`). A piece added to the village goes between two `yield;`s of its own, never reading what a later one builds.
@@ -94,7 +93,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   stones behind it from the hero's eye, so `lab odogems` reads it in his hand once lifted clear of the tray, and
   `lab odo` reads his hand against the velvet (it comes no lower over it than 3.4 cm, taking a stone by its top).
 - `ground.ts`, `walkPath.ts`, `wall.ts`, `collision.ts`: a place may have two floors (`Relief.upper`: the Homestead's loft, `docs/agents/village-rooms.md`). The floor the bodies stand on is a flag set by the hero's feet (`standAt`; the house is his alone), read by `groundHeight`, `reliefNow` (the engine's legs take the relief again as it changes), the walls' keep-ins (`Part.aloft`), the obstacles (`Obstacle.aloft`) and the walk planner (a grid for each floor, its way between them up the stair's points, `walkPath(..., toFloor)`); a read on the other floor goes through `onStorey`. A wall part used `'keep'` keeps bodies off alone (the camera and arrows pass it), and a part's `passes` lets a cast through while it says so (the loft's deck while the hero stands under it). The planner's grid is 0.25 m in a room (`SMALL`): at 0.5 m a gap a body walks with its margin to spare could fall between two rows.
-- `houses.ts`, `houses/`: each house's room built by its file (`build(group)`), found by the folder and matched to its data (`data/houses/<id>.ts`) by id; a house with data and no build fails as the village is built (`builderOf`). What every room has (walls, roof, door, sign, bookcase, chandelier) is the kit, `rooms.ts`.
+- `houses.ts`, `houses/`: village builders match house ids and use the kit in `rooms.ts`. `Arena.buildRoom` builds a `later` room on demand with its lights and baking. Folk skip it until `roomBuilt`.
 - `houses/home.ts`, `homeDecor.ts`, `decorCarve.ts`: a long room build can yield between pieces just as the village
   does. Finish before joining the rooms so all the curios are there for the warm-up. The Marble Bust needs its
   sculpt before the heroes' preload, so start the worker as the room begins (`preloadBust`). Paint indexed vertices

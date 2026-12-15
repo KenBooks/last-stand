@@ -4,6 +4,7 @@
 // button: a click, a tap, its number's key, or the arrows and Enter; what's got first, then what can be asked about
 // (`.tk-chat`), under it. A reply leads on to what he says next, or ends the talk; the × and Escape (main.ts) end it too. What was heard, and how many times they've
 // talked, is kept in the hero's profile (`Profile.talk`).
+import { discovered } from '../../../game/discovered';
 import { scrollToTop } from '../../kit/drawn';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
@@ -11,6 +12,7 @@ import { BREW_IDS, type BrewId } from '../../../data/tavern';
 import { wasPressed } from '../../../core/input';
 import { G } from '../../../state';
 import { saveProfile } from '../../../loot/profile';
+import { keySceneWanted, playKeyScene } from '../../../game/keyScene';
 import { scholarTalk } from '../../../world/houses/library';
 import { keeperTalk } from '../../../world/tavernKeeper';
 import { closedFrom, villageObject } from '../../../game/village';
@@ -24,6 +26,8 @@ import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../../../game/challengeReward';
 import { startHandOver } from '../artifact/handOver';
+import { acceptTrials, ruinsOpen, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
+import { hollisAwaits } from '../../sealedDoorMark';
 import { idOpen } from '../../domCache';
 import { curiosLeft, takeAsked } from '../../../game/decorShop';
 import { DECOR, rarityCount, type DecorId } from '../../../data/decor';
@@ -68,6 +72,8 @@ function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => voi
 export const talkOpen = (): boolean => idOpen('talk');
 /** Whether the talk can be answered: as soon as it's up (a harness reads it). */
 export const talkAnswerable = (): boolean => talkOpen();
+/** The replies the card offers now, in its buttons' order (a harness reads it: `lab talkthreads`). */
+export const talkOffered = (): readonly TalkReply[] => replies;
 /** The node the talk is at (a harness reads it). */
 export const talkNode = (): string => node;
 
@@ -85,6 +91,9 @@ export function openTalk(id: string): void {
     challengeCount: challengesCleared().length, challengeNeed: challengesNeed(),
     challengeReady: challengeRewardReady(), challengeDone: challengeRewardDone(),
     curio: null, curiosLeft: 0,
+    trialsAvailable: trialsAvailable(), trialsStarted: trialsStarted(), trialsFound: trialsFound(),
+    doorTried: speaker.id === 'scholar' && hollisAwaits(trialsStarted()),
+    ruinsOpen: ruinsOpen(), ruinsSeen: discovered('ruins'),
   };
   // (Odo: the curio asked about at its stand, if one was, and how many of the day's still stand)
   curioAsked = id === 'shopCounter' ? takeAsked() : null;
@@ -146,7 +155,10 @@ function go(to: string): void {
   scholarTalk.gives = circlet ? 'circlet' : 'medallion';
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
-  replies = n.replies.filter((r) => !r.when || r.when(context!));
+  // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own
+  // under the rest, so numbered in node order a card read 1, 5, 6 over 2, 3, 4, and the keys' focus, counted among
+  // the buttons as drawn, lit the wrong one: a stable sort puts the numbers, the keys and the buttons in one order)
+  replies = n.replies.filter((r) => !r.when || r.when(context!)).sort((a, b) => Number(!!a.chat) - Number(!!b.chat));
   // (a way out always ends the list, in the row of what can be asked: the × and Esc were the only ones)
   replies.push({ text: 'Leave', to: null, chat: true, leave: true });
   if (!before) {
@@ -211,6 +223,13 @@ function pick(i: number): void {
   const r = replies[i];
   if (!r) return;
   sfx.click();
+  // (the key handed over: the card closed and the key's scene played, once for the player: game/keyScene.ts)
+  if (r.act === 'trials' && keySceneWanted()) {
+    closeTalk();
+    if (playKeyScene()) return;
+    acted(r.act);
+    return;
+  }
   if (!r.to) {
     closeTalk();
     if (r.act) acted(r.act);
@@ -236,6 +255,7 @@ villageUse('talk', {
 function acted(act: TalkAct): void {
   if ((BREW_IDS as readonly string[]).includes(act) && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player, act as BrewId);
   if (act === 'quest') acceptQuest();
+  if (act === 'trials') acceptTrials();
   // (the circlet taken: the hunt done, and the artifact's card told by `questCompleted`, ui/screens/artifact)
   if (act === 'reward') claimReward();
   // (the medallion: his hand-over, a short scene, then its artifact's card: ui/screens/artifact/handOver.ts)

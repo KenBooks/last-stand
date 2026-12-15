@@ -17,6 +17,8 @@ import { initAudio, setCombatPaused, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
 import { updateMusic, type MusicWanted } from './core/music';
+import { caveMusic } from './game/caveMusic';
+import { wakeMusic, wakeReady } from './game/ruinsWake';
 import { FADES, SHOP } from './data/music';
 import { schedule, updateTimers } from './core/timers';
 import { updateSpectate } from './game/spectate';
@@ -77,6 +79,7 @@ import { updateChallengeVeil } from './ui/challengeVeil';
 import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
 import { inVillageYard } from './game/yardBounds';
+import { TRIAL } from './game/trialState';
 import {
   initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
 } from './ui/villageMap';
@@ -85,6 +88,9 @@ import { chooseWarTable, choosingChallenge } from './game/warTable';
 import { revealingBattle, stepTableTransition, tableTransition } from './ui/warTableTransition';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
+import { updateTrial } from './game/trialFight';
+import { keyScenePlaying } from './game/keyScene';
+import { stepPr1286Go } from './game/pr1286Go'; // PR 1286's test shortcut: to remove, unbind these lines only
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
 import { initCrestBlow, prepareCrest, updateCrestBlow } from './ui/crestBlow';
 import { hourNow, holdHour } from './game/clock';
@@ -942,7 +948,9 @@ function syncPractice() {
   placeBook();
   G.player.inBag = G.mode === 'menu' && panelsOpen() !== null && !heroSelectOpen();
   if (G.mode !== 'menu') return;
-  const now = lobbyPractice() && inVillageYard(G.player.pos.x, G.player.pos.z) && !heroSelectOpen();
+  // (the trial's fight in the Deep is practice as the yard is: its skill bar, game/trialFight.ts)
+  const inPractice = inVillageYard(G.player.pos.x, G.player.pos.z) || TRIAL.on;
+  const now = lobbyPractice() && inPractice && !heroSelectOpen();
   const bag = barInBag() && !heroSelectOpen();
   if (now === practising && bag === bagBar) return;
   practising = now;
@@ -1515,6 +1523,8 @@ function update(dt: number): void {
   updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
+  updateTrial(dt);
+  stepPr1286Go(dt); // PR 1286's test shortcut
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
   // goTo; in the boot's task it was 120 to 176 ms of a return's loading)
   if (revealed && villageActive()) prepareWalks(HERO_RADIUS);
@@ -1675,12 +1685,16 @@ setInterval(() => { if (!ticksHeld()) stepBetweenFrames(); }, TICK_LOOK_MS);
 function musicWanted(): MusicWanted {
   const music = BIOMES[G.arena.biome].music;
   if (!revealed) return { track: null, fade: FADES.lobby, ready: [] };
+  const wake = wakeMusic();
+  if (wake) return wake;
+  const cave = caveMusic();
+  if (cave) return cave;
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
     // Keep the hour's track ready where it left off while the hero shops, even with the trade panel closed.
     if (roomHere() === 'merchant') return { track: SHOP.track, fade: FADES.lobby, ready: [track] };
-    return { track, fade: FADES.lobby, ready: [track] };
+    return { track: keyScenePlaying() ? null : track, fade: FADES.lobby, ready: [track, ...wakeReady()] };
   }
   const ready = [music.lobby, music.battle];
   if (G.run?.phase === 'fighting') return { track: music.battle, fade: FADES.battle, ready };

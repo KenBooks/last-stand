@@ -128,6 +128,8 @@ export interface Pinch { board: number; thick: number; end: number }
 export interface Scholar {
   /** his root: stand it on the chair's seat, facing the table (+z) */
   root: Node;
+  /** Only his own head. The library portrait and the mage share his resting skin. */
+  readonly head: Head;
   /** what he's doing (his rounds set it; sat at his table by default) */
   readonly act: ScholarAct;
   /** his pose for the frame: `hero` where the local hero is (world space) or null, `talking` while he's talked to,
@@ -687,6 +689,15 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
    */
   function standing(dt: number, heroAt: Vec3 | null, talking: boolean, said: number): void {
     clock += dt;
+    // A zero-time dialogue cut places him in a new pose. Carrying the desk
+    // gaze through it turns his chest and drags both shoulders into shot.
+    const cut = dt === 0 && talking && !!heroAt;
+    if (cut) {
+      gaze = 1;
+      heldWas.clear();
+      gait.speed = 0;
+      gait.place();
+    }
     if (said !== saidBefore && talking) nodding = 0;
     saidBefore = said;
     nodding += dt;
@@ -749,8 +760,8 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
     // (his head quicker to where he looks as he goes: as slow as a man's turn to a book, it trailed his body by 20
     // degrees as he set off from a turn, from play: "looking sideways when walking forwards")
     const headRate = act.walk > 0.1 ? 14 : 5;
-    lookYaw.v = damp(lookYaw.v, yaw, headRate, dt);
-    lookPitch.v = damp(lookPitch.v, pitch, headRate, dt);
+    lookYaw.v = cut ? yaw : damp(lookYaw.v, yaw, headRate, dt);
+    lookPitch.v = cut ? pitch : damp(lookPitch.v, pitch, headRate, dt);
     const bodyPitch = j.spine.rotation.x + j.chest.rotation.x;
     j.spine.rotation.y += lookYaw.v * 0.1;
     j.chest.rotation.y += lookYaw.v * 0.2;
@@ -800,7 +811,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
       }
       setHand(hand, qa.clone());
     }
-    grip = damp(grip, act.grip, 8, dt);
+    grip = cut ? act.grip : damp(grip, act.grip, 8, dt);
     poseHand(handL, lerp(0.25, 0.75, grip * smooth(clamp(act.reachL, 0, 1))), 0.15, 0, clock, 0);
     poseHand(handR, lerp(0.25, 0.75, grip * smooth(clamp(act.reachR, 0, 1))), 0.15, 0, clock, 0);
     holdWhatTheyHold();
@@ -1066,6 +1077,7 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
 
   return {
     root: j.root,
+    head,
     act,
     table: book.table,
     book,
@@ -1813,13 +1825,21 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
     out.push(hairCard(pts, (s) => w * (1 - 0.75 * s * s), toG(bend(V(0, (y0 + yEnd) / 2, 40))), 5, 0, (s) => shade * (0.85 + 0.15 * s), outFromBeard(ys)));
     yield;
   }
+  // The jaw carries the long locks, but never the moustache or hair at the temples.
+  const beardLocks = new Mesh(mergeAll(out), white);
+  beardLocks.name = 'scholar beard locks';
+  beardLocks.castShadow = true;
+  G.add(beardLocks);
+  out.length = 0;
   // --- the moustache: from under the nose out over the corners of the mouth, its ends down into the beard (under its
   // close layer: they ran past it and showed below it as a dark tuft) ---
   for (let c = 0; c < 70; c++) {
     const side = c % 2 ? 1 : -1, x0 = side * (1 + rng() * 22), y0 = 55 + rng() * 6, pts: Vec3[] = [];
     const xEnd = side * (26 + rng() * 7), yEnd = 30 - rng() * 8;
     for (let k = 0; k <= 4; k++) {
-      const s = k / 4, x = lerp(x0, xEnd, smooth(s * 0.8 + 0.2 * s)), y = lerp(y0, yEnd, s * s);
+      const s = k / 4, x = lerp(x0, xEnd, smooth(s * 0.8 + 0.2 * s));
+      // Sweep the moustache above the lip until it reaches the corners.
+      const y = Math.max(lerp(y0, yEnd, s * s), 57 - 36 * smooth(clamp((Math.abs(x) - 12) / 16, 0, 1)));
       const lift = 1 + 3.5 * Math.sin(Math.PI * Math.min(1, s * 1.2)) * (1 - 0.5 * s) + rng() * 0.6 - 1.5 * s * s;
       pts.push(toG(skinXY(x, y, lift)));
       yield;
@@ -1914,7 +1934,7 @@ function* dressHead(head: Head, white: Material, capFelt: Material, brass: Mater
   }
   const locksGeo = mergeAll(out);
   const lockMesh = new Mesh(locksGeo, white);
-  lockMesh.name = 'scholar beard locks';
+  lockMesh.name = 'scholar hair and moustache';
   lockMesh.castShadow = true;
   G.add(lockMesh);
 

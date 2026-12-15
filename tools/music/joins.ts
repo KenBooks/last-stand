@@ -49,6 +49,7 @@ export function checkJoins(audio: Samples, manifest: ChunkManifest, decoded: Sam
   const joins: Join[] = [];
   for (let index = 1; index <= chunks.length; index++) {
     const seam = index === chunks.length;
+    if (seam && loop[0] === loop[1]) break;
     // (past the loop's last chunk comes its first: the seam)
     const coming = seam ? chunks.findIndex((span) => span[0] === loop[0]) : index;
     const played = new Played(manifest, decoded, late);

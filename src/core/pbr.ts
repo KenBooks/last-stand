@@ -2,11 +2,12 @@
 // worker can make them (core/pbr.worker.ts) while the loading screen stays live. `core/textures.ts`
 // turns them into canvases and textures.
 import { makeFbm, mulberry, clamp, smooth } from '../util';
+import { shaleSurface } from './shale';
 import { faceData, type HeadGrid } from '../entities/models/face';
 import { ashlarSpan, fract, hash3, jointBevel, latticeCells, latticeFbm, latticeNoise, mix, smoothstep, wrap, type Cells, type Field } from './patterns';
 
 /** Per-pixel output of a PBR sampler: height, albedo rgb (0..1), roughness. */
-interface PBRSample { h: number; r: number; g: number; b: number; rough: number }
+export interface PBRSample { h: number; r: number; g: number; b: number; rough: number }
 type PBRSampler = (u: number, v: number, out: PBRSample) => void;
 /** A material's maps as RGBA pixels, `size` square (or `size` wide and `height` tall); a face's with the ray grid it
  *  was painted on, which its head is built on (cast once, by the worker painting it). */
@@ -1052,8 +1053,10 @@ function fur(): PBRData {
   }, 3);
 }
 
+const shale = (): PBRData => buildPBR(512, shaleSurface(), 2.2);
+
 /** Every recipe, by name; its arguments are part of what it makes. */
-export const RECIPES = { cobblestone, ashlar, flagstone, marble, slate, rock, granite, limestone, moss, grunge, wood, boards, floorboards, limewash, hammered, burlap, forestFloor, soil, bark, leather, oiled, skin, wool, felt, mail, cloth, steel, fur, bowWood, face: faceData };
+export const RECIPES = { shale, cobblestone, ashlar, flagstone, marble, slate, rock, granite, limestone, moss, grunge, wood, boards, floorboards, limewash, hammered, burlap, forestFloor, soil, bark, leather, oiled, skin, wool, felt, mail, cloth, steel, fur, bowWood, face: faceData };
 export type RecipeName = keyof typeof RECIPES;
 export type RecipeArgs<N extends RecipeName> = Parameters<(typeof RECIPES)[N]>;
 export const recipeKey = (name: RecipeName, args: readonly unknown[]): string => `${name}(${args.join(',')})`;
@@ -1087,6 +1090,6 @@ export const PRELOAD: { [N in RecipeName]: [N, RecipeArgs<N>] }[RecipeName][] = 
   ['face', ['warrior']], ['face', ['mage']], ['face', ['ranger']],
   ['rock', [17]], ['marble', [33, 5]], ['cobblestone', []], ['slate', [33, 2, 2]], ['bark', []], ['forestFloor', []], ['soil', []],
   ['flagstone', [47, 5]], ['moss', [5]], ['granite', [7]], ['limestone', [11]], ['ashlar', [33, 2, 2]], ['ashlar', [21, 6, 3]], ['grunge', []], ['wood', []], ['burlap', []],
-  ['floorboards', []], ['limewash', []],
+  ['floorboards', []], ['limewash', []], ['shale', []],
   ['boards', []], ['hammered', []], ['leather', []], ['oiled', []], ['skin', []], ['wool', []], ['felt', []], ['mail', []], ['cloth', []], ['fur', []], ['bowWood', []],
 ];

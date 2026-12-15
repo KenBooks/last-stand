@@ -48,6 +48,17 @@ test('every join of chunks cut from the piece is clean, the seam among them', ()
   }
 });
 
+test('a one-shot checks every internal join and stops at the empty loop', () => {
+  const audio = piece(5);
+  const cue = layout();
+  cue.loop = [5 * RATE, 5 * RATE];
+  const decoded = cut(audio, cue);
+  const joins = checkJoins(audio, cue, decoded);
+  assert.equal(joins.length, cue.chunks.length - 1);
+  assert.ok(joins.every((join) => !join.seam && cleanJoin(join)));
+  assert.ok(checkJoins(audio, cue, decoded, (i) => i === 1 ? 37 : 0).some((join) => !cleanJoin(join)));
+});
+
 test('chunks read 37 samples late every other one are heard', () => {
   const audio = piece(6);
   const joins = checkJoins(audio, layout(), cut(audio, layout()), (index) => (index % 2 === 1 ? 37 : 0));

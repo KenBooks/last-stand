@@ -15,6 +15,9 @@ import { seedPr1076Curios } from './pr1076Curios'; // PR 1076's test curios: to 
 import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to remove, unbind these lines only
 import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insights: to remove, unbind these lines only
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
+import { seedPr1130Trials } from './pr1130Trials'; // PR 1130's test progress: to remove, unbind these lines only
+import { seedPr1286Skills, takePr1286Roster } from './pr1286Skills'; // PR 1286's test skills
+import { resetPr1286Quest } from './pr1286Reset'; // PR 1286's reset: to remove, unbind these lines only
 import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, swapCells, type Cells, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
 import { seedPr1304Trophies } from './pr1304Trophies'; // PR 1304's test trophies: to remove, unbind these lines only
@@ -74,6 +77,9 @@ function fresh(classId: string): Profile {
   seedPr1403Drag(p, true); // PR 1403's full bag
   seedPr1321Curios(p, true); // PR 1321's test curios
   seedPr1414Curios(p, true); // PR 1414's test curios
+  seedPr1130Trials(p, true); // PR 1130's test progress
+  seedPr1286Skills(p); // PR 1286's test skills
+  resetPr1286Quest(p); // PR 1286's reset
   arrange(p);
   return p;
 }
@@ -140,13 +146,31 @@ function read(key: string, classId: string, repair?: { needed: boolean }): Profi
   p.inventory = inventory;
   p.stash = stash;
   arrange(p, took);
-  if (repair) repair.needed = split || changed;
+  // The roster also reads inactive heroes through this path. Replace earned skills on
+  // read, just as loadLoadout replaces their bindings, and persist on the next full load.
+  const replaced = CLASSES[classId].replaced;
+  const migrated = replaced && Array.isArray(p.trialSkills)
+    && p.trialSkills.some((id: string) => Object.hasOwn(replaced, id));
+  if (migrated) p.trialSkills = [...new Set(p.trialSkills.map((id: string) => Object.hasOwn(replaced, id) ? replaced[id] : id))];
+  if (repair) repair.needed = split || changed || !!migrated;
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
   return p;
 }
 
 export function loadProfile(classId: string): Profile {
+  // PR 1286's test skills. Persist first-time heroes as well, so the roster can read
+  // their rewards before the first class switch. Ordinary loads never create other heroes.
+  const roster = takePr1286Roster();
+  const current = loadOne(classId);
+  for (const id of roster) {
+    const hero = id === classId ? current : loadOne(id);
+    if (!hero.saved) saveProfile(hero);
+  }
+  return current;
+}
+
+function loadOne(classId: string): Profile {
   try {
     const repair = { needed: false };
     const p = read(KEY(classId), classId, repair);
@@ -172,12 +196,18 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1403Drag(loaded, false)) saveProfile(loaded); // PR 1403's full bag
       if (seedPr1321Curios(loaded, false)) saveProfile(loaded); // PR 1321's test curios
       if (seedPr1414Curios(loaded, false)) saveProfile(loaded); // PR 1414's test curios
+      if (seedPr1130Trials(loaded, false)) saveProfile(loaded); // PR 1130's test progress
+      if (seedPr1286Skills(loaded)) saveProfile(loaded); // PR 1286's test skills
+      if (resetPr1286Quest(loaded)) saveProfile(loaded); // PR 1286's reset
       return loaded;
     }
     if (classId === 'mage' && saveSlot() === 1) {
       const old = read(LEGACY, classId);
       if (old) {
         old.classId = classId;
+        seedPr1130Trials(old, false);
+        seedPr1286Skills(old);
+        resetPr1286Quest(old);
         saveProfile(old);
         localStorage.removeItem(LEGACY);
         return old;

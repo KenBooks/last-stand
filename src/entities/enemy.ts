@@ -15,6 +15,7 @@ import { resolveWorld } from '../world/collision';
 import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, markFoeGridDirty, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
 import { TRAMPLES_FROM, trampleProps } from '../world/destructible';
 import { AI, fx, lured } from './enemyAI';
+import { swallowDone, swallowStep, type Swallowed } from './swallow';
 import { carrying, flown, HAND_OFF, placeBefore, throwOf, tipOf, tossOf, type Carry, type Toss } from './carry';
 import { lures, type Lure } from '../combat/lures';
 import { anchorLabel, removeLabel } from '../ui/floaters';
@@ -117,6 +118,7 @@ import {
   setSwarmCoreFrameActive, stepAndPackSwarmCore,
 } from './swarmCoreBridge';
 import { bossFrame, bossLook, checkPhase, shareHit, telegraphShare, weakLooks } from './bossKit';
+import { trialFoe } from '../game/trialState';
 
 /** a co-op guest's copy's own evade and the host's word of it, coming back, come within this (s) */
 const OWN_EVADE_ECHO = 1.5;
@@ -341,6 +343,10 @@ export class Enemy {
   /** how its kill threw it, and its body from then (entities/corpse.ts) */
   fling: Fling | null = null;
   corpse: Corpse | null = null;
+  /** A scripted boss collapse can take over the body after the normal kill bookkeeping. */
+  deathMotion?: (dt: number, elapsed: number) => boolean;
+  /** caught by a Hollow Star: its death is its fall into the hole, no body left (entities/swallow.ts) */
+  swallowed: Swallowed | null = null;
   /** a boss with a fight in phases (`EnemyDef.bossKit`, entities/bossKit.ts): its phase (0 the first), and the
    *  seconds left of its weak-spot window */
   bossPhase = 0;
@@ -539,7 +545,7 @@ export class Enemy {
 
     // Unified presentation for all normal + elite wave foes: simulation data only; live rigs come from RigPool,
     // distant/crowd rendering comes from SwarmBank (headless server falls back cleanly when swarmReady is false).
-    const wantsPooled = !standIn && !this.boss && !this.guard && !def.dummy && !this.ghostly && !this.sight;
+    const wantsPooled = !standIn && !this.boss && !this.guard && !def.dummy && !this.ghostly && !this.sight && !def.ownsBody;
     const tpl = wantsPooled ? ensureKindTemplate(typeId, def.model) : null;
     if (tpl && tpl.swarmReady) {
       this.pooled = true;
@@ -610,7 +616,8 @@ export class Enemy {
     G.scene.add(obj);
 
     // (in the village a dummy's readout shows while the hero is in the training yard alone: from play, "training dummy
-    // labels only should be visible when player enters the training area")
+    // labels only should be visible when player enters the training area"), never in a room shown over the yard's ground
+    // (the stone chamber's cavern: #1130's round 9)
     if (def.dummy) {
       this.meter = new DamageMeter(def.name, () => ({ x: this.pos.x, y: obj.position.y + this.height + 0.3, z: this.pos.z }),
         () => G.mode === 'run' || inVillageYard(G.player.pos.x, G.player.pos.z));
@@ -736,9 +743,11 @@ export class Enemy {
   /** Carried before `by`'s charge along `way` (its length 1) for `seconds`, dazed meanwhile (combat/damage
    *  `carryEnemy`), then let go as the charge stops: thrown on ahead, or, an elite or a boss, shoved on. A training
    *  dummy stands its ground. */
-  carry(by: Player, way: XZ, seconds: number): void {
+  carry(by: Player, way: XZ, seconds: number, move?: Carry['move']): void {
     if (!this.alive || this.def.dummy) return;
-    this.carried = { by, way: { x: way.x, z: way.z }, until: G.time + seconds, dash: by.dash };
+    if (move && (this.hero || this.guard || this.boss || this.standIn || (this.def.heft ?? 1) > 1)) return;
+    this.carried = { by, way: { x: way.x, z: way.z }, until: G.time + seconds, dash: move ? null : by.dash, move,
+      grip: move === 'grip' ? { from: this.pos.clone(), start: G.time, lift: 0 } : undefined };
     this.tossed = null;
     this.knock.set(0, 0, 0);
     this.daze(seconds);
@@ -746,11 +755,11 @@ export class Enemy {
 
   /** Thrown through the air at `vx`, `vz` and `vy` (m/s), and dazed where it lands (enemyAI's `toss`, played on every
    *  game: a co-op guest's copy rises and falls as the host's reports carry it on). */
-  toss(vx: number, vz: number, vy: number): void {
+  toss(vx: number, vz: number, vy: number, height = 0): void {
     // (a copy its own game carried throws itself as the host does: the host's throw of it comes after)
     if (!this.alive || (this.net && (this.carried || this.ownFor >= 0))) return;
     this.carried = null;
-    this.tossed = tossOf(vx, vz, vy);
+    this.tossed = tossOf(vx, vz, vy, height);
     this.cancelAction();
   }
 
@@ -786,7 +795,7 @@ export class Enemy {
       this.carried = null;
       this.ownFor = 0;
       const { vx, vz, vy } = throwOf(this.pos, this.radius, c);
-      if (!this.hero && !this.boss) this.tossed = tossOf(vx, vz, vy);
+      if (!this.hero && !this.boss) this.tossed = tossOf(vx, vz, vy, c.grip?.lift);
     }
     if (this.ownFor < 0) return false;
     this.ownFor += dt;
@@ -810,7 +819,7 @@ export class Enemy {
       return;
     }
     const { vx, vz, vy } = throwOf(this.pos, this.radius, c);
-    fx('toss', this.id, vx, vz, vy);
+    fx('toss', this.id, vx, vz, vy, c.grip?.lift ?? 0);
   }
 
   /** On through the air by `dt` (along the ground too where it `moves`: a guest's copy is carried on by the host's
@@ -864,7 +873,8 @@ export class Enemy {
    *  they are then while the lobby's foes stand in the village's frame (kept in them, the yard's dummies were shoved
    *  into the room's corner, by the fountain, and left there: `lab houses`). */
   private keepInWorld(): void {
-    if (G.arena.room) return;
+    // (but the trial's foes, which stand in the stone chamber's own walls: game/trialFight.ts)
+    if (G.arena.room && !trialFoe(this)) return;
     // (a big one breaks the breakable props it walks into, before it's kept off them: from the owner, "Big enemies
     // should break it by simply walking over it")
     trampleProps(this.pos.x, this.pos.z, this.radius);
@@ -1167,7 +1177,7 @@ export class Enemy {
 
     if (this.pooled) {
       const wantsLive = this.corpse !== null || (!this.spawning && this.alive && this.deadT < 0 && (
-        isFeaturedLive(this.id) || !!this.tossed || !!this.goneTo || this.forming > 0 || this.ducked > 0
+        isFeaturedLive(this.id) || !!this.carried?.grip || !!this.tossed || !!this.goneTo || this.forming > 0 || this.ducked > 0
       ));
       if (!wantsLive || !this.ensureRig()) {
         if (this.rig) {
@@ -1214,6 +1224,7 @@ export class Enemy {
     this.obj.position.x = this.pos.x;
     this.obj.position.z = this.pos.z;
     if (this.tossed) this.obj.position.y = ground + this.tossed.y;
+    else if (this.carried?.grip) this.obj.position.y = ground + this.carried.grip.lift;
     else if (!this.spawning) {
       // (ducked, drawn down into the ground but for its top: entities/evade.ts)
       this.obj.position.y = damp(this.obj.position.y + this.sunk, ground, 12, G.dt);
@@ -1261,6 +1272,7 @@ export class Enemy {
       // (from the data, so a co-op guest's copy has it too)
       action: this.action ? { name: this.action.name, t: Math.min(1, this.action.t / this.action.dur), hit: this.hitShare(this.action.name) } : null,
       hit: this.hitT, dead: this.deadT >= 0 ? Math.min(1, this.deadT / 0.8) : -1, boss: bossLook(this),
+      kindle: this.brain.kindle,
     };
     const body = this.crowdBody();
     if (body) {
@@ -1378,6 +1390,7 @@ export class Enemy {
     this.alive = false;
     this.life = 0;
     this.deadT = 0;
+    if (this.swallowed) { this.dieSwallowed(); return; }
     const curY = this.inSwarm || !this.hasRig ? this.swarmY : this.obj.position.y;
     const seen = inView(this.pos.x, curY + this.height * 0.5, this.pos.z, this.height);
     // Visible kills ALWAYS get a full 16-point Verlet Corpse ragdoll up to MAX_LIVE_CORPSES (bosses/guards always).
@@ -1419,6 +1432,12 @@ export class Enemy {
     this.barComposed = null;
     const c = this.auraColor ?? 0x7dffd0;
     const center = new Vec3(this.pos.x, this.height * 0.5, this.pos.z);
+    if (this.deathMotion) {
+      this.leavePoseCrowd();
+      if (this.aura) this.aura.visible = false;
+      emit('enemyKilled', this);
+      return;
+    }
     if (this.boss || G.enemies.length < 100 || deathBurstsThisFrame < 8) {
       deathBurstsThisFrame++;
       burst(center, { count: this.boss ? 120 : 26, color: c, speed: this.boss ? 9 : 5, up: 3, life: 0.9, size: 0.3 });
@@ -1457,10 +1476,38 @@ export class Enemy {
     emit('enemyKilled', this);
   }
 
+  /** Slain by a Hollow Star: no burst and no body, its fall into the hole posed in script (entities/swallow.ts),
+   *  on a rig borrowed now where it can be (else drawn shrinking in its kind's crowd). */
+  private dieSwallowed(): void {
+    if (this.pooled && this.ensureRig('urgent') && this.rig) {
+      this.rig.obj.position.set(this.pos.x, this.swarmY, this.pos.z);
+      this.rig.obj.updateMatrixWorld(true);
+    }
+    this.inSwarm = !this.hasRig;
+    this.carried = null;
+    this.tossed = null;
+    this.ownFor = -1;
+    this.cancelAction();
+    for (const fn of this.onDeath.splice(0)) fn();
+    removeLabel(this.bar);
+    this.bar = null;
+    this.barComposed = null;
+    this.leavePoseCrowd();
+    emit('enemyKilled', this);
+  }
+
   /** Its body falling, lying and dissolving (entities/corpse.ts); false once it's gone. */
   updateDeath(dt: number): boolean {
     this.deadT += dt;
+    if (this.deathMotion && !this.swallowed) return this.deathMotion(dt, this.deadT);
     if (this.unseen && this.revealProgress < 1) this.applyProjection(dt);
+    if (this.swallowed) {
+      const shown = swallowStep(this, dt, this.hasRig ? this.obj : null);
+      if (shown < 0) { swallowDone(this); return false; }
+      if (!this.hasRig) pushSwarmFoe(this.type, this.pos.x, this.swarmY, this.pos.z, this.facing, this.unitScale * shown,
+        this.phase, 0, 0, G.time, 0, 0, 0, 0, 4, this.id);
+      return true;
+    }
     const bc = this.swarmCorpse;
     if (bc) {
       const drag = Math.max(0, 1 - BALLISTIC_DRAG * dt);
@@ -1568,6 +1615,7 @@ export class Enemy {
     removeLabel(this.bar);
     this.bar = null;
     this.barComposed = null;
+    if (this.swallowed) swallowDone(this);
     if (this.pooled) {
       // Pooled wave foe: detach any active Corpse ragdoll and return pooled rig in O(1).
       this.corpse?.dispose();

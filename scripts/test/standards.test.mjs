@@ -92,6 +92,13 @@ test('notes-size: AGENTS.md files and the notes are held, other Markdown isn\'t'
   assert.ok(!['README.md', 'docs/agents/CLAUDE.md', 'tools/lab/COMMANDS.md', 'src/ui/CLAUDE.md'].some(isNote));
 });
 
+test('assets: Trials recordings are limited to the named effects and dialogue', () => {
+  assert.equal(assetProblem('src/audio/sounds/hollis-strings.mp3', 300 * 1024), null);
+  assert.match(assetProblem('src/audio/sounds/cave-suck-in.mp3', 129 * 1024), /over 128 KB/);
+  assert.match(assetProblem('src/audio/sfx/sfx-moonleap-float.mp3', 21 * 1024), /over 20 KB/);
+  assert.match(assetProblem('src/audio/sounds/other.mp3', 1000), /where none may be/);
+});
+
 test('assets: a binary file outside the allowed folders, or over its folder\'s size, is named', () => {
   assert.ok(isBinary(Buffer.from([0x52, 0x49, 0x00, 0x46])));
   assert.ok(!isBinary(Buffer.from('<svg></svg>')));

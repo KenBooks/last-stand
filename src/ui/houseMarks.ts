@@ -9,6 +9,8 @@ import { COTTAGES } from '../data/village';
 import { Vec3 } from '../engine/api/index.ts';
 import { hollisGiftAction, hollisHasGift } from '../game/challengeReward';
 import { drawText, measure, vertical, type TextStyle } from './overlay/paint';
+import { trialsStarted } from '../game/trialsQuest';
+import { hollisAwaits, updateSealedDoorMark } from './sealedDoorMark';
 import { partnersInHouses } from '../net/session';
 import { isCoop } from '../net/role';
 import { groundHeight } from '../world/ground';
@@ -42,7 +44,7 @@ function markOf(id: RoomId): { label: Label; says: string } {
   if (m) return m;
   const door = houseDoor(id);
   const label = anchorLabel(ORDER.tag, () => (byHouse.has(id) && outside()
-    ? { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * COTTAGES[HOUSES[id].cottage].size, z: door.z } : null), true);
+    ? { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * (COTTAGES[HOUSES[id].cottage ?? -1]?.size ?? 1), z: door.z } : null), true);
   m = { label, says: '' };
   marks.set(id, m);
   return m;
@@ -91,11 +93,15 @@ function visibleSign(x: number, floor: number, z: number, height: number) {
 let handIn: Label | null = null;
 let handInSaid = '';
 
+/** Whether Hollis is wanted now: the hunt's pages all found, or the sealed Sunken Door tried with the Trials' wave
+ *  reached and their quest not yet taken up (ui/sealedDoorMark.ts). */
+const hollisWanted = (): boolean => hollisHasGift() || hollisAwaits(trialsStarted());
+
 /** Where the hand-in marker stands: over the library's door, or nowhere (null hides it). */
 function handInAt(): { x: number; y: number; z: number } | null {
-  if (!handIn || !hollisHasGift() || !outside() || villageCardOf()?.use === 'warTable') return null;
+  if (!handIn || !hollisWanted() || !outside() || villageCardOf()?.use === 'warTable') return null;
   const door = houseDoor('library');
-  return visibleSign(door.x, groundHeight(door.x, door.z), door.z, 3.05 * COTTAGES[HOUSES.library.cottage].size);
+  return visibleSign(door.x, groundHeight(door.x, door.z), door.z, 3.05 * (COTTAGES[HOUSES.library.cottage ?? -1]?.size ?? 1));
 }
 
 /** The hand-in marker as drawn, and what it says (`lab quest` holds it shown with all ten found). */
@@ -111,7 +117,7 @@ const _talkAt = new Vec3();
 
 /** Where the indoor marker stands: over Hollis's head, or nowhere (null hides it). */
 function talkAt(): { x: number; y: number; z: number } | null {
-  if (!talk || !hollisHasGift() || G.arena.room !== 'library') return null;
+  if (!talk || !hollisWanted() || G.arena.room !== 'library') return null;
   const root = G.arena.rooms?.library?.folk?.()?.root ?? null;
   if (!root) return null;
   root.getWorldPosition(_talkAt);
@@ -139,9 +145,10 @@ export function updateHouseMarks(): void {
     m.says = says;
     if (says) m.label.show(textArt(says, { ...ALLY_NAME, size: 14, weight: 700 }));
   }
+  updateSealedDoorMark();
   handIn ??= anchorLabel(ORDER.marker, handInAt, 'fade');
   talk ??= anchorLabel(ORDER.marker, talkAt, 'fade');
-  const action = hollisHasGift() ? hollisGiftAction() : '';
+  const action = hollisHasGift() ? hollisGiftAction() : hollisWanted() ? 'Ask about the ruins' : '';
   const found = action && outside() ? 'Hollis · ' + action : '';
   if (found !== handInSaid) {
     handInSaid = found;

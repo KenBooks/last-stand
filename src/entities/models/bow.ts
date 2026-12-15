@@ -404,10 +404,14 @@ export class Bow {
   }
 
   /** points along a limb's middle as last set, from its root to its tip, every `step` of its segments (the bow's frame; `up`
-   *  the top limb): what a probe measures the limbs by (tools/lab carry) */
-  limbLine(up: boolean, step = 2): Vec3[] {
-    const out: Vec3[] = [], s = up ? 1 : -1;
-    for (let i = 0; i <= SEG; i = i < SEG ? Math.min(SEG, i + step) : SEG + 1) out.push(new Vec3(0, s * this.line[i * 2], this.line[i * 2 + 1]));
+   *  the top limb). Moonleap reuses its points through each draw and release. */
+  limbLine(up: boolean, step = 2, out: Vec3[] = []): Vec3[] {
+    const s = up ? 1 : -1;
+    let k = 0;
+    for (let i = 0; i <= SEG; i = i < SEG ? Math.min(SEG, i + step) : SEG + 1) {
+      (out[k++] ??= new Vec3()).set(0, s * this.line[i * 2], this.line[i * 2 + 1]);
+    }
+    out.length = k;
     return out;
   }
 

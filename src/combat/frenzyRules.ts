@@ -19,7 +19,7 @@ export function regenAt(frenzy: number, unchained: boolean): number {
  *  Frenzy (Bloodrush) cast at one. */
 export function cooldownFor(def: SkillDef, frenzy: number, cdr: number): number {
   if (def.freeAtFullFrenzy && frenzyFull(frenzy)) return 0;
-  return def.cooldown * (1 - cdr / 100);
+  return def.fixedCooldown ? def.cooldown : def.cooldown * (1 - cdr / 100);
 }
 
 /** The Energy a cast of `def` costs after `over` casts of it one after another, none of them a whole cooldown after the

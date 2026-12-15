@@ -36,6 +36,7 @@ import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
 import { statusRowAhead, updateStatusRow } from './statusRow';
 import { showTarget } from './targetFrame';
+import { TRIAL as guardianTrial } from '../game/trialState';
 import { drawWaveBadge } from './waveBadge';
 import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
@@ -88,6 +89,7 @@ interface HotbarSlot { key: SkillKey; el: HTMLElement; cd: HTMLElement; cdt: HTM
 let slots: HotbarSlot[] = [];
 /** the hero the hotbar was built for */
 let builtFor: Player | null = null;
+let giantBar = false;
 let bannerTimer: ReturnType<typeof setTimeout> | undefined;
 /** how many times the banner was shown: the engine's begins again at each (`bannerPanel.ts`) */
 let bannersShown = 0;
@@ -311,6 +313,7 @@ function setSlotFace(el: HTMLElement, def: SkillDef | null): void {
 /** Build the in-run hotbar from the player's current loadout, updating kept slot elements in place so weapon-style
  *  swaps never destroy and repaint all 7 hotbar slots. */
 export function buildHotbar(player: Player): void {
+  giantBar = !!player.colossus && !player.colossus.ending;
   const bar = $('#hotbar');
   const kept = slots.length === SKILL_KEYS.length && slots.every((s) => s.el.parentElement === bar);
   if (kept) {
@@ -577,13 +580,14 @@ export function updateHud(): void {
   const p = G.player, r = G.mode === 'run' ? G.run : null;
   if (!p) return;
   // (a skill's card showing keeps its raised cost up to the moment: Bloodrush's)
+  if (giantBar !== (!!p.colossus && !p.colossus.ending)) buildHotbar(p);
   updateSkillCost();
   const s = p.stats;
-  const lifeK = Math.max(0, p.life / s.maxLife);
+  const lifeK = Math.max(0, p.healthNow / p.healthCap);
   setStyle(h('.bar.life .fill'), 'width', pct(lifeK));
   setStyle(h('.bar.life .lag'), 'width', pct(lifeK));
   h('.bar.life').classList.toggle('low', lifeK < 0.3);
-  setText(h('.bar.life .txt'), barReading(p.life, s.maxLife, 'up'));
+  setText(h('.bar.life .txt'), barReading(p.healthNow, p.healthCap, 'up'));
   setStyle(h('.bar.energy .fill'), 'width', pct(p.energy / s.maxEnergy));
   setText(h('.bar.energy .txt'), barReading(p.energy, s.maxEnergy, 'down'));
   updateFrenzy(p);
@@ -618,7 +622,14 @@ export function updateHud(): void {
   // the status row over the health bar: his effects in a fight alone (ui/statusRow.ts)
   updateStatusRow(p, !!r);
 
-  if (!r) return;
+  // (the Trial is fought outside a run, from the village: its boss's bar shown at the top as a run's is, from play:
+  // "only the small bar over the head"; hidden again as it ends)
+  if (!r) {
+    if (guardianTrial.on) updateTarget();
+    else if (trialFramed) showTarget(null, false);
+    trialFramed = guardianTrial.on;
+    return;
+  }
   // objectives
   const ol = h('.obj-line');
   const trial = trialOf();
@@ -651,6 +662,13 @@ function limitLeft(wave: number, waveTime: number): string {
 }
 
 const _targetNear: Enemy[] = [];
+/** whether the target frame was last shown for the Trial (to hide it once as the fight ends) */
+let trialFramed = false;
+
+// Keep the plinth reveal clear until the guardian can engage.
+function risingGuardian(e: Enemy): boolean {
+  return e.brain.trial === 1 && (e.brain.dormant === 1 || e.action?.name === 'wake');
+}
 
 function updateTarget() {
   // (an encounter's main boss, never one of its guards: from play, the bar named a guard "The Bell-Warden" at the
@@ -659,7 +677,7 @@ function updateTarget() {
   const list = G.enemies;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
-    if (x.boss && !x.guard && x.alive && (!x.inMist || x.revealedShooter)) { e = x; break; }
+    if (x.boss && !x.guard && x.alive && !risingGuardian(x) && (!x.inMist || x.revealedShooter)) { e = x; break; }
   }
   if (!e) {
     let best = 2.2;
@@ -669,7 +687,7 @@ function updateTarget() {
       const x = _targetNear[i];
       // (a partner's stand-in is no foe: framed, he showed as one with a foe's bar, from play: "in coop sometimes
       // another player appears as enemy with its enemy health bar")
-      if (!x.alive || x.spawning || x.ally || x.concealed) continue;
+      if (!x.alive || x.spawning || x.ally || x.concealed || risingGuardian(x)) continue;
       const d = Math.hypot(x.pos.x - gx, x.pos.z - gz) - x.radius;
       if (d < best) { best = d; e = x; }
     }

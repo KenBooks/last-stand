@@ -1,0 +1,57 @@
+// PR 1286's test skills (the Trials, part 2), from Victor's reviews of #1307 and #1322 ("Because this is a trials
+// skill, lets keep it on trials PR. Seed test data with skills unlocked."): on that PR's preview every hero has his
+// class's Trial skill (data/trialRewards.ts: Hollow Star, Crimson Flight, Colossus Form) already earned, so each
+// can be tried at once without winning the Trial first; everywhere else they stay locked till it's won
+// (loot/earnedSkills.ts). `?skills=all` restores all three even after a lock test, before the Waking Stone reads
+// the other heroes' profiles. The earning stays testable: `?skills=locked` forgets it on every load that asks (the
+// skill out of his book and off his keys again), and `?go=win` (game/pr1286Go.ts) forgets it and wins the Trial.
+// Only on that PR's host, or in a dev build with `?pr1286Skills`. Bound by the lines marked "PR 1286's test skills"
+// in `profile.ts`: to remove it, unbind those, as with PR 423's (`pr423Gear.ts`).
+import { TRIAL_REWARDS } from '../data/trialRewards';
+import { earnedSkills } from './earnedSkills';
+import { pr1286ResetAsked } from './pr1286Reset';
+import type { Profile } from '../types';
+
+/** the Trials' part 2 preview */
+const HOST = 'pr-1286.ls.wellscoped.dev';
+
+/** The page's address's options (none outside a browser). */
+function asked(): URLSearchParams | null {
+  return typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+}
+
+/** Whether this page is PR 1286's preview (or a dev build asked to act as it). */
+function onPr1286(): boolean {
+  const options = asked();
+  if (!options) return false;
+  if (location.hostname === HOST) return true;
+  return import.meta.env.DEV && options.has('pr1286Skills');
+}
+
+/** Only the save open when the link is followed. A class switch must not replay the seed. */
+let prepared = false;
+export function takePr1286Roster(): string[] {
+  if (prepared) return [];
+  const grant = onPr1286() && asked()?.get('skills') !== 'locked';
+  // Reset every source of the shared journey before any class can read an old key.
+  if (!grant && !pr1286ResetAsked()) return [];
+  prepared = true;
+  return Object.keys(TRIAL_REWARDS);
+}
+
+/** Check the reward itself. A lock test or restored save can remove it while leaving
+ *  the preview's old one-time marker behind. Don't rewrite an unchanged profile. */
+export function seedPr1286Skills(p: Profile): boolean {
+  if (!onPr1286()) return false;
+  const impl = TRIAL_REWARDS[p.classId];
+  if (!impl) return false;
+  const earned = earnedSkills(p);
+  if (asked()?.get('skills') === 'locked') {
+    if (!earned.includes(impl)) return false;
+    earned.splice(earned.indexOf(impl), 1);
+    return true;
+  }
+  if (earned.includes(impl)) return false;
+  earned.push(impl);
+  return true;
+}

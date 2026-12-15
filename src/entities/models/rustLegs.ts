@@ -50,8 +50,12 @@ function sendGround(): void {
   if (!calls) return;
   const relief = reliefNow();
   const heights = relief?.heights ?? new Float32Array(0);
-  calls.legs_ground(Float64Array.from(GROUND_LEVELS), Float64Array.from(GROUND_EDGES), heights, relief?.half ?? 0,
-    relief?.cell ?? 0, relief?.n ?? 0, relief?.dais !== false);
+  // The engine's no-dais path floors the relief at zero. Empty tiers let the feet follow
+  // the village relief below the square as well, all the way down the Sunken Stair.
+  const levels = Float64Array.from(GROUND_LEVELS);
+  if (relief?.dais === false) levels.fill(-Infinity);
+  calls.legs_ground(levels, Float64Array.from(GROUND_EDGES), heights, relief?.half ?? 0,
+    relief?.cell ?? 0, relief?.n ?? 0, true);
   groundSent = stamp;
 }
 

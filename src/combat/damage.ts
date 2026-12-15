@@ -7,6 +7,7 @@ import { floatText } from '../ui/floaters';
 import { dealsDamage } from '../net/role';
 import { countDealt } from '../game/stats';
 import { landed, struck } from './frenzy';
+import { missesAloft } from './aloft';
 import { rand } from '../util';
 import { yardBinds, yardHarmAt } from '../game/yardBounds';
 import type { Enemy } from '../entities/enemy';
@@ -92,7 +93,7 @@ export interface DealtHit {
   /** rooted by vines for this long (s), which deals nothing itself (`rootEnemy`) */
   root?: number;
   /** a charge's carry: how long (s) and its way (`carryEnemy`) */
-  carry?: { seconds: number; way: XZ };
+  carry?: { seconds: number; way: XZ; move?: 'grip' | 'quake' };
   /** a kill's throw */
   fling?: Fling;
   /** it got out of the hero's attack (entities/evade.ts): how (`EVADE_HOW`), and where to for a blink */
@@ -148,7 +149,8 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   const amount = (enemy.marks.length ? rolled * (1 + Math.max(...enemy.marks)) : rolled) * damageTaken(enemy)
     * spotTaken(enemy, opts.at, opts.from) * (enemy.rooted > 0 ? 1 + ROOTED.taken : 1) * insightShare(by, enemy);
   // (a class whose blows knock back the small foes alone leaves the bigger standing: the warrior's, `knocksUpTo`)
-  const knock = (enemy.def.heft ?? 1) > (by.cls.knocksUpTo ?? Infinity) ? undefined : opts.knock;
+  const shove = opts.skill.impl === 'colossusGrip' && !enemy.boss && !enemy.def.dummy;
+  const knock = !shove && (enemy.def.heft ?? 1) > (by.cls.knocksUpTo ?? Infinity) ? undefined : opts.knock;
   const dealt = enemy.takeDamage(amount, { type, crit, knock, from: opts.from, flight: opts.flight, chill: opts.chill, freeze: opts.freeze, by, blow: opts.blow });
   const fling = enemy.alive ? undefined : enemy.fling ?? undefined;
   // (a duel's rival is no foe of the host's: its hits go to the hero it stands for, entities/rival.ts)
@@ -190,11 +192,11 @@ export function rootEnemy(enemy: Enemy, seconds: number, by: Player): boolean {
 /** Carry a foe before a player's charge along `way` for `seconds` (`Enemy.carry`), judged as hits are: only by its
  *  own game, which on a co-op guest carries the copy at once and tells the host, whose reports show it on every other
  *  game. */
-export function carryEnemy(enemy: Enemy, by: Player, way: XZ, seconds: number): void {
+export function carryEnemy(enemy: Enemy, by: Player, way: XZ, seconds: number, move?: 'grip' | 'quake'): void {
   if (!enemy.alive || !dealsDamage(by)) return;
   if (yardBinds() && !yardHarmAt(enemy.pos.x, enemy.pos.z)) return;
-  enemy.carry(by, way, seconds);
-  if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'physical', carry: { seconds, way } });
+  enemy.carry(by, way, seconds, move);
+  if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'physical', carry: { seconds, way, move } });
 }
 
 /** Whether the training shades fight back (the ghost's card says so, on): their blows land, and their bosses'
@@ -209,6 +211,8 @@ export function hurtPlayer(
   if (!p.active || !p.local) return 0;
   // (thrown through the air: nothing lands on him till he's down, his landing hurt by what threw him once he is)
   if (p.flying) return 0;
+  // (aloft on a leap of his own, what is aimed at the ground he left misses him: combat/aloft.ts)
+  if (missesAloft(p, by?.attack)) return 0;
   // training shades are harmless unless the ghost's card says they fight back (on): a training attacker
   // outside a live round (the tutorial's sparring shade) never lands
   if ((G.run?.training || by?.foe?.training) && !trainingFoesLive()) {

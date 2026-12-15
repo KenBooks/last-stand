@@ -12,7 +12,7 @@ import {
 } from '../core/seeThrough';
 import { G } from '../state';
 import { RUN } from '../data/balance';
-import { CAMPFIRE, VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
+import { CAMPFIRE, VILLAGE_OBJECTS, YARD, worldToYard, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
@@ -45,6 +45,7 @@ import { flash, release, type LightSlot } from '../fx/lights';
 import { glowDoors } from './doorGlow';
 import { lampReachBy, lampsOut, lightLamp, placeLamps, type LampPlace } from '../core/lamps';
 import { bakeLampShadows } from '../world/lampAtlas';
+import { TRIAL } from './trialState';
 
 export interface VillageHooks {
   /** `object` used: its panel, its card or its screen opened */
@@ -367,6 +368,7 @@ function objectAt(x: number, y: number): VillageObject | null {
 
 /** `o` used now if the hero is near it, else walked to and used as he gets there. */
 export function goUse(o: VillageObject): void {
+  if (G.player.inScene || G.player.seized) return;
   if (distanceTo(o) < o.reach) { useNow(o); return; }
   going = o;
   const [x, z] = spotToUse(o);
@@ -453,8 +455,14 @@ export const villageObject = (id: string): VillageObject | undefined => OBJECTS.
 
 export { armedEverywhere } from './yardBounds';
 
-/** (`inYard` is the yard's data's: the foes ask it, with nothing of the village's to load) */
-export { inYard };
+/** Whether a point is in the training yard, and the hero out of doors: a room is shown in the village's place, and the
+ *  stone chamber's cavern spreads over the yard's ground, where its dummies' names showed and every skill could be
+ *  cast (Kenneth's round 9 of #1130). (The yard's own test is its data's: the foes ask it, with nothing of the
+ *  village's to load.) */
+export function inYard(x: number, z: number): boolean {
+  // (and in the stone chamber while its trial is fought: game/trialFight.ts)
+  return TRIAL.on || inVillageYard(x, z);
+}
 
 /** The hand and labels already on screen when a menu takes the pointer.
  *  A solo pause skips the next update of the world and its labels. */
@@ -579,8 +587,9 @@ export function updateVillage(dt = 0): void {
   const eyeZ = sightEyeZ(G.player.pos.x, G.player.pos.z);
   seeFrom(G.player.pos.x, eyeZ, lobby && viewMode() === 'top', Math.min(1, dt * SIGHT_EASES), dt);
   hallInside(dt);
-  const on = hooks.active();
   const p = G.player;
+  // The scene owns E and touch until the handoff, including a hold begun beside the altar.
+  const on = !p.inScene && !p.seized && hooks.active();
   for (const hero of G.players) hero.shine = on ? VILLAGE_SHINE : 0;
   wakeByHero(on);
   glowDoors(DOORS.filter(here), on, dt);
@@ -669,7 +678,9 @@ export function updateVillage(dt = 0): void {
 function holdAt(o: VillageObject, dt: number): void {
   const byPointer = clickedDoor === o;
   const down = isDown('e') || touchHeld || byPointer;
-  if (!down) {
+  // (no door is held through a cutscene, which holds him: E held to skip the ruins' waking went on as the stair's
+  // hold, and took him down the moment it ended, round 27)
+  if (!down || G.player.seized) {
     heldOn = null;
     held = 0;
     return;
@@ -1454,7 +1465,7 @@ function syncLabels(): void {
   for (const o of OBJECTS) {
     const l = labels.get(o.id)!;
     // (a house's door says which house: from play, "the prompt should say the house's name")
-    const verb = o.use === 'enter' ? `${o.verb}: ${o.name}` : o.verb;
+    const verb = o.use === 'enter' && !o.verbOnly ? `${o.verb}: ${o.name}` : o.verb;
     const holds = o === near && usedByHolding(o);
     const fill = holds ? Math.round((heldOn === o ? holdShare() : 0) * HOLD_STEPS) / HOLD_STEPS : -1;
     const says = o === near ? `${verb}|${fill}` : o.name;

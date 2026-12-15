@@ -1,6 +1,9 @@
 // Warrior: armoured blade and shield, fighting up close.
 // Same shape as mage.ts: base stats, a skill loadout, a model id and starter gear.
 import type { ClassDef } from '../../types';
+import { COLOSSUS as C } from '../colossusForm.ts';
+
+const pct = (k: number): number => Math.round(k * 100);
 
 const warrior: ClassDef = {
   id: 'warrior',
@@ -115,6 +118,17 @@ const warrior: ClassDef = {
       duration: 8,
       needs: 'bare',
       icon: { glyph: '⛓', color: '#5ab8ff' },
+    },
+    // (Colossus Form: an added skill, on 4 in the loadout editor beside Iron Bellow and Unchained, never in their place:
+    // listed before Iron Bellow, which stays the key's default. Any weapon style, empty hands too. Its numbers are
+    // Kenneth's to tune in play: data/colossusForm.ts, docs/agents/colossus-form.md)
+    {
+      key: '4', impl: 'colossusForm', name: 'Colossus Form',
+      desc: `Grow for 8 seconds. Gain ${pct(C.extraHealth)}% of max Health as temporary Health. Take ${pct(1 - C.taken)}% less damage and move at ${pct(C.pace)}% speed. Throw small foes or punch heavy ones with Primary. Slam and stun small foes with Secondary. Both are free with no cooldown. In the yard, press again or leave to shrink.`,
+      tags: ['buff'], cost: 40, cooldown: 50, castTime: 0.5, fireAt: 0.2, onPress: true,
+      duration: 8,
+      color: 0xff7a2a,
+      icon: { glyph: '⛰', color: '#ff9a4a' },
     },
     {
       key: 'mouse0', impl: 'cleave', name: 'Rending Cleave',

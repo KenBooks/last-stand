@@ -7,6 +7,7 @@ import {
   blowCounts, cooldownFor, cooldownLeftFor, costFor, frenzyAfterBlow, frenzyFull, regenAt,
 } from '../../../src/combat/frenzyRules.ts';
 import { FRENZY, RAMPAGE } from '../../../src/data/balance.ts';
+import mage from '../../../src/data/classes/mage.ts';
 import warrior from '../../../src/data/classes/warrior.ts';
 
 /** The warrior's skill of `impl`, as his data has it. */
@@ -17,6 +18,15 @@ function skillOf(impl) {
 }
 
 const NO_CDR = 0;
+
+test('Hollow Star always takes a minute across waves, while gear still shortens Maelstrom', () => {
+  const star = mage.skills.find(s => s.impl === 'hollowStar');
+  const storm = mage.skills.find(s => s.impl === 'maelstrom');
+  assert.ok(star && storm);
+  assert.equal(star.keepsCooldown, true);
+  for (const cdr of [0, 25, 50]) assert.equal(cooldownFor(star, 0, cdr), 60);
+  assert.equal(cooldownFor(storm, 0, 25), storm.cooldown * 0.75);
+});
 
 test('Wrath has no cooldown, at any Frenzy', () => {
   const wrath = skillOf('wrath');

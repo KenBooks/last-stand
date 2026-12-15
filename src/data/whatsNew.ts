@@ -101,6 +101,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1426 Turn and zoom in on curios and see the price before talking to Odo',
   '2026-12-13 1432 Scenery and shadows no longer show through portals',
   '2026-12-13 1434 The Warrior’s eyes, nose and stubble look smoother up close',
+  '2026-12-14 1286 Find the Sunken Key and beat the Trials to earn new hero skills',
   '2026-12-14 1342 First solo visits get a flyover. Runs start closer to your hero',
   '2026-12-14 1346 Click or tap glowing gear on the ground to pick it up',
   '2026-12-14 1447 Odo sports a curled moustache, brocade waistcoat and plumed hat',

@@ -18,6 +18,8 @@ const ranger: ClassDef = {
   aura: { light: 0xc9d993, intensity: 0.45, drawn: true },
   // (an arrow nocked between shots, back in the quiver after 3 s without one; the next shot takes one out first)
   quiver: { fetch: 0.8, idle: 3 },
+  // (his tunic's hem flares with his stride: at ease in a cutscene his hands hang wider, or its edge met his knuckles)
+  restArmsOut: 0.14,
   base: { life: 1050, energy: 360, lifeRegen: 5, energyRegen: 20, moveSpeed: 7, crit: 8, critDmg: 60, armor: 6, resist: 0 },
   skills: [
     {
@@ -60,6 +62,14 @@ const ranger: ClassDef = {
       icon: { glyph: '⇊', color: '#6f9bff' },
     },
     {
+      key: '3', impl: 'crimsonFlight', name: 'Crimson Flight',
+      desc: 'Tap to hunt automatically. Hold until half drawn and release to choose the first target near your aim. The arrow hunts within 22 metres for 5 seconds, striking up to 8 times. It circles back on a lone foe.',
+      // The last skill listed on 3 remains the default until the Trial is won.
+      tags: ['physical'], cost: 40, cooldown: 25, castTime: 0.45, draw: 1.5, minDraw: 0.23, onPress: true, freeMove: true,
+      range: 22, damage: 175, speed: 32, duration: 5,
+      icon: { glyph: '➶', color: '#ff514c' },
+    },
+    {
       key: '3', impl: 'snarebloom', name: 'Snarebloom Arrow',
       desc: 'Hold to draw an arrow with a seed for a head, release to loose it. Where it ends, on a foe or on the ground, it bursts into vines that root every foe within 3.5 m: rooted, a foe cannot walk but still strikes what it can reach, and takes 25% more damage from every hit. Drawn to full, they hold 2.5 seconds, drawn short 1.5; elites and big foes half as long, bosses half a second. In co-op they catch partners too, for the share of friendly fire.', tags: ['physical'],
       // (#1056, chosen with the owner over Hedgeward's wall, which players found boring: an aimed root that sets up
@@ -95,7 +105,7 @@ const ranger: ClassDef = {
   // and his coat is light)
   gearLife: 1.45,
   // (from the owner: "players who have hedgeward bound on 3... need to autorebind to new skill")
-  replaced: { hedgeward: 'snarebloom' },
+  replaced: { hedgeward: 'snarebloom', moonleap: 'crimsonFlight' },
   starterGear: [{ slot: 'weapon', rarity: 'common', ilvl: 1 }, { slot: 'chest', rarity: 'common', ilvl: 1 }],
 };
 

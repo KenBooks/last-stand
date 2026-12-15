@@ -327,8 +327,8 @@ const CORE_FX = {
   cast() { sfx.witchCast(); },
   /** foe `id` thrown off a charge as it stops (`Enemy.toss`): it flies as thrown where it's simulated, and a co-op
    *  guest's copy rises and falls as the host's reports carry it on */
-  toss(id: number, vx: number, vz: number, vy: number) {
-    G.enemies.find((e) => e.id === id)?.toss(vx, vz, vy);
+  toss(id: number, vx: number, vz: number, vy: number, height = 0) {
+    G.enemies.find((e) => e.id === id)?.toss(vx, vz, vy, height);
   },
   /** a chunk of lava thrown by foe `id` (of kind ENEMY_IDS[`kind`]) from (ox, oy, oz) to land at (tx, tz) in `flight` s
    *  (entities/throws.ts) */

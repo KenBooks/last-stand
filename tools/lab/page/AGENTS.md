@@ -31,9 +31,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md), the lab'
 
 ## Notes by module
 
-What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
-backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
-end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+See [Trials and skill notes](../../../docs/agents/trials-modules.md#lab-checks) and [Trials measurements](TRIALS.md) before editing lab checks for the Trials.
 
 <!-- sorted -->
 - `autoBack.ts`: `lab auto`'s way back up (#1351): each device of `autoJump.ts` settled on the level it holds, its

@@ -304,7 +304,12 @@ export function onGuestHits(p: Player, hits: HitReport[]): void {
     if (daze) { e.daze(daze); continue; }
     if (burn) { e.burning = Math.max(e.burning, burn); continue; }
     if (root) { e.root(root); continue; }
-    if (carry) { e.carry(p, { x: wayX, z: wayZ }, carry); continue; }
+    if (carry) {
+      // A carry has no kill impulse. Its optional tail identifies a giant's throw.
+      const move = thrown[0] === 1 ? 'grip' : thrown[0] === 2 ? 'quake' : undefined;
+      e.carry(p, { x: wayX, z: wayZ }, carry, move);
+      continue;
+    }
     // (where it blinks to kept clear of the props here too: the guest's copies stand a little off the foes)
     if (evade) { if (evade === EVADE_HOW.duck || !inObstacle({ x: ex, z: ez }, e.radius)) fx('evade', e.id, evade, ex, ez); continue; }
     if (e.invulnerable) continue;
@@ -335,7 +340,7 @@ function onDealt(e: Enemy, hit: DealtHit): void {
     r2(hit.knock ?? 0), r2(from.x), r2(from.z), r2(hit.chill ?? 0), r2(hit.freeze ?? 0), r2(hit.daze ?? 0),
     r2(hit.carry?.seconds ?? 0), r2(hit.carry?.way.x ?? 0), r2(hit.carry?.way.z ?? 0),
     hit.evade?.how ?? 0, r2(hit.evade?.x ?? 0), r2(hit.evade?.z ?? 0), r2(hit.burn ?? 0), r2(hit.root ?? 0),
-    ...(hit.fling ? flingRow(hit.fling) : []),
+    ...(hit.fling ? flingRow(hit.fling) : hit.carry?.move ? [hit.carry.move === 'grip' ? 1 : 2] : []),
   ]);
 }
 
