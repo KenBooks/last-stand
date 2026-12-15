@@ -20,8 +20,10 @@ export async function wordwatch(pair, lines, pictures) {
   }
   for (let n = 0; n < 6 && !(await read()).every(s => s.score.includes(pair.pages.length + ' / 4')); n++) await pair.run(24);
   lines.push('Table: ' + (await read()).map(s => s.score).join(' / '));
+  for (const i of pair.pages.keys()) await act(i, { role: i });
+  await pair.run(68);
   await act(0, { go: true });
-  await pair.run(70);
+  await pair.run(210);
   for (let n = 0; n < 6 && !(await read()).every(s => s.cards.every(Boolean)); n++) await pair.run(24);
   const dealt = await read();
   for (const [i, page] of dealt.entries()) {
@@ -37,7 +39,7 @@ export async function wordwatch(pair, lines, pictures) {
     const reader = four ? giver + 1 : Math.min(1 + n, pair.pages.length - 1);
     const colour = four && n ? 'Moon' : 'Sun';
     const index = (await act(giver)).cards.findIndex(c => c.endsWith(', ' + colour));
-    await act(giver, { clue: n ? 'Twilight' : 'Warmth', go: true });
+    await act(giver, { clue: n ? 'Moonward' : 'Sunward', go: true });
     await pair.run(45);
     const pages = await read();
     if (!pages.every((s, i) => i === reader ? s.active === 25 - n : !s.active)) problems.push('Wrong active reader on ' + colour);

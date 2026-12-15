@@ -21,7 +21,7 @@ const STATE: Steps = {
   async open(lab) {
     await approach(lab);
     sitDown();
-    await lab.step(60);
+    await lab.step(156);
   },
   async pictures(lab) {
     await lab.click(middleOf(part('rules')));

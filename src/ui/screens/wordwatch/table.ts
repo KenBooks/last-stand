@@ -1,33 +1,57 @@
-// One table per party. The host is always a keeper. A fresh deal is required after any seat change.
+// One table per party. The host arranges seats. Only the Sun keeper holds the master deal.
 import { hostOf, partnersInTavern, selfId, sendPeer, session } from '../../../net/session';
 import { isGuest, isHost } from '../../../net/role';
 import { onMessages } from '../../../net/messages';
 import { actor, deal, keeper, play, view, type Deal, type Move, type Seat, type View } from './rules';
 import { SIDE, SEALS } from '../../../data/wordwatch';
 
-export interface Table { seats: Seat[]; game?: View }
-let sitting = false;
-let owner = '';
-let local = '';
-let seats: Seat[] = [];
+// Physical stools never change when players swap jobs. Only the elected Sun keeper deals.
+export interface Place extends Seat { chair: number; role: number }
+export interface Table { seats: Place[]; game?: View }
+let sitting = false, owner = '', local = '', round = '';
 let master: Deal | undefined;
 let refresh: (t: Table) => void;
 let state: Table = { seats: [] };
 let retry = 0;
-export const mySeat = () => state.seats.findIndex(s => s.id === local);
+export const mySeat = () => (state.game?.seats ?? state.seats).findIndex(s => s.id === local);
+export const myPlace = () => state.seats.find(s => s.id === local);
 export const seated = () => sitting;
+export const locked = () => !!round && !state.game?.result;
+export const host = () => owner === local;
+export const lineup = (seats: Place[]) => [...seats].sort((a, b) => a.role - b.role);
+export const ready = (seats: Place[]) => seats.length >= 2 && lineup(seats).every((s, i) => s.role === i);
+const dealer = () => state.seats.find(s => s.role === 0)?.id;
 
-function publish(): void {
-  for (const { id } of seats) {
-    const game = master && view(master, id);
-    if (id === local) state = { seats, game };
-    else sendPeer({ t: 'watchBoard', seats, game }, id);
+function publish(only?: string): void {
+  if (!master) return;
+  for (const { id } of master.seats) {
+    if (only && id !== only) continue;
+    const game = view(master, id);
+    if (id === local) {
+      state = { seats: state.seats, game };
+      refresh(state);
+    } else sendPeer({ t: 'watchBoard', game }, id);
   }
-  refresh(state);
 }
 
-function request(kind: string, move?: Move): void {
-  if (owner) sendPeer({ t: 'watchPlay', kind, move, round: state.game?.round, revision: state.game?.revision }, owner);
+function receive(seats: Place[], key: string): void {
+  state = { seats };
+  round = key;
+  master = undefined;
+  if (round && dealer() === local) {
+    master = deal(lineup(seats));
+    master.round = key;
+    publish();
+  } else refresh(state);
+}
+
+function roster(seats: Place[], key = ''): void {
+  for (const s of seats) if (s.id !== local) sendPeer({ t: 'watchSeats', seats, key }, s.id);
+  receive(seats, key);
+}
+
+function request(kind: string, role = -1): void {
+  if (owner) sendPeer({ t: 'watchPlay', kind, role, round }, owner);
 }
 
 export function sit(update: typeof refresh): void {
@@ -35,94 +59,122 @@ export function sit(update: typeof refresh): void {
   sitting = true;
   local = selfId() || 'solo';
   owner = isGuest() ? hostOf() : local;
-  seats = isGuest() ? [] : [{ id: local, name: session.tag || 'You' }];
+  const seats = isGuest() ? [] : [{ id: local, name: session.tag || 'You', role: -1, chair: 0 }];
   state = { seats };
-  if (isGuest()) request('sit');
-  else if (!isHost()) master = deal(seats);
   retry = performance.now();
-  if (!isGuest()) publish();
+  if (isGuest()) request('sit');
+  if (!isGuest() && !isHost()) start();
   else refresh(state);
 }
 
 export function leave(): void {
   if (!sitting) return;
-  if (owner !== local) request('leave');
-  else for (const s of seats.slice(1)) sendPeer({ t: 'watchBoard', closed: true }, s.id);
+  if (!host()) request('leave');
+  else for (const s of state.seats.slice(1)) sendPeer({ t: 'watchSeats', closed: true }, s.id);
   sitting = false;
   master = undefined;
-  seats = [];
-  state = { seats };
+  round = '';
+  state = { seats: [] };
+}
+
+function choose(id: string, role: number): void {
+  const seats = state.seats;
+  if (round || !Number.isInteger(role) || role < -1 || role >= seats.length || !seats.some(s => s.id === id)) return;
+  if (role >= 0 && seats.some(s => s.role === role && s.id !== id)) return;
+  roster(seats.map(s => s.id !== id ? s : { ...s, role: s.role === role ? -1 : role }));
+}
+
+export function claim(role: number): void {
+  if (host()) choose(local, role);
+  else request('claim', role);
 }
 
 export function start(): void {
-  if (owner !== local || !sitting || (master && !master.result)) return;
-  if (isHost() && seats.length < 2) return;
-  master = deal(seats);
-  publish();
+  if (!host() || !sitting || locked()) return;
+  if (!isHost()) {
+    master = deal(state.seats);
+    round = master.round;
+    publish();
+  } else if (round) roster(state.seats);
+  else if (ready(state.seats)) roster(state.seats, crypto.randomUUID());
 }
 
 export function move(m: Move): void {
-  if (!state.game || actor(state.game) !== mySeat()) return;
+  const game = state.game;
+  if (!game || actor(game) !== mySeat()) return;
   if (master) {
-    if (play(master, local, state.game.revision, m)) publish();
-  } else request('move', m);
+    if (play(master, local, game.revision, m)) publish();
+  } else sendPeer({ t: 'watchPlay', kind: 'move', move: m, round, revision: game.revision }, game.seats[0].id);
 }
 
 function remove(id: string): void {
-  if (!seats.some(s => s.id === id)) return;
-  seats = seats.filter(s => s.id !== id);
-  master = undefined;
-  publish();
+  if (!state.seats.some(s => s.id === id)) return;
+  roster(state.seats.filter(s => s.id !== id).map(s => ({ ...s, role: -1 })));
 }
 
-/** The guest accepts a view only from the room host. Bound even display-only strings and check the projection. */
-function valid(seats: Seat[], game?: View): boolean {
-  if (!Array.isArray(seats) || seats.length > 4 || seats[0]?.id !== owner ||
-      !seats.every(s => s && typeof s.id === 'string' && typeof s.name === 'string' && s.name.length <= 64)) return false;
+function validSeats(seats: Place[]): boolean {
+  return Array.isArray(seats) && seats.length <= 4 && seats[0]?.id === owner &&
+    seats.every(s => s && typeof s.id === 'string' && typeof s.name === 'string' && s.name.length <= 64 &&
+      Number.isInteger(s.chair) && s.chair >= 0 && s.chair < 4 && Number.isInteger(s.role) && s.role >= -1 && s.role < seats.length) &&
+    seats.some(s => s.id === local) && new Set(seats.map(s => s.id)).size === seats.length;
+}
+
+function valid(seats: Seat[], game: View): boolean {
   const seat = seats.findIndex(s => s.id === local);
-  if (seat < 1) return false;
-  if (!game) return true;
+  if (!game || game.round !== round || seat < 1 || game.revision <= (state.game?.revision ?? -1)) return false;
   if (!Array.isArray(game.cards) || game.cards.length !== SIDE ** 2 || !Array.isArray(game.history)
       || game.history.length > 12 || !game.history.every(line => typeof line === 'string' && line.length <= 48)
       || ![game.round, game.result, game.clue].every(s => typeof s === 'string' && s.length <= 64)
       || ![game.left, game.calls, game.count, game.last, game.revision].every(Number.isSafeInteger)
       || !['sun', 'moon'].includes(game.turn)) return false;
   game.seats = seats;
-  return !!seats[actor(game)] && game.cards.every(c => c && typeof c.word === 'string' && /^[a-z]{1,10}$/.test(c.word)
+  return !!seats[actor(game)] && game.cards.every(c => c && typeof c.word === 'string' && /^[a-z]{2,12}$/.test(c.word)
     && typeof c.shown === 'boolean' && (c.shown || keeper(game, seat) ? !!c.seal && Object.hasOwn(SEALS, c.seal) : c.seal === undefined));
 }
 
-onMessages(['watchPlay', 'watchBoard'], (m, from, player) => {
+onMessages(['watchPlay', 'watchBoard', 'watchSeats'], (m, from, player) => {
   if (!sitting || !player) return;
-  if (m.t === 'watchBoard' && isGuest() && from === owner && from === hostOf()) {
-    const list = m.seats as Seat[], game = m.game as View | undefined;
-    if (m.closed) state = { seats: [] };
-    else if (valid(list, game)) state = { seats: list, game };
-    else return;
-    refresh(state);
+  if (m.t === 'watchSeats' && isGuest() && from === owner && from === hostOf()) {
+    if (m.closed) return receive([], '');
+    const list = m.seats as Place[];
+    if (typeof m.key === 'string' && validSeats(list) && (!m.key || ready(list))) receive(list, m.key);
+    return;
   }
-  if (m.t !== 'watchPlay' || !isHost() || owner !== local) return;
+  if (m.t === 'watchBoard' && round && from === dealer()) {
+    const game = m.game as View;
+    if (valid(lineup(state.seats), game)) {
+      state = { seats: state.seats, game };
+      refresh(state);
+    }
+    return;
+  }
+  if (m.t !== 'watchPlay') return;
+  if (round && master && m.round === round) {
+    if (m.kind === 'sync') return publish(from);
+    if (m.kind === 'move' && play(master, from, m.revision as number, m.move as Move)) publish();
+  }
+  if (!isHost() || !host()) return;
   if (m.kind === 'leave') return remove(from);
   if (!partnersInTavern().some(s => s.id === from)) return;
-  if (m.kind === 'sit') {
-    if (seats.some(s => s.id === from) || seats.length >= 4 || master && !master.result) return;
-    master = undefined;
-    seats = [...seats, { id: from, name: player.tag || player.cls.name }];
-    publish();
-  } else if (m.kind === 'move' && master && m.round === master.round && play(master, from, Number(m.revision), m.move as Move)) {
-    publish();
-  }
+  const seats = state.seats;
+  if (m.kind === 'claim' && m.round === round) choose(from, m.role as number);
+  if (m.kind !== 'sit' || seats.some(s => s.id === from) || seats.length >= 4 || round) return;
+  const chair = [0, 1, 2, 3].find(i => !seats.some(s => s.chair === i))!;
+  // Joining a fourth changes the third job from reader to keeper. Require a new choice.
+  roster([...seats.map(s => s.role === 2 ? { ...s, role: -1 } : s),
+    { id: from, name: player.tag || player.cls.name, role: -1, chair }]);
 });
 
-/** A late host, a player walking out, or a host handover must never strand a live deal. */
 export function connected(): boolean {
   if ((selfId() || 'solo') !== local || (isGuest() ? hostOf() : local) !== owner) return false;
   if (performance.now() - retry < 1000) return true;
   retry = performance.now();
   if (isGuest() && !state.seats.length) request('sit');
+  // The first private view can beat the host's seating notice on another connection.
+  if (round && !state.game && dealer()) sendPeer({ t: 'watchPlay', kind: 'sync', round }, dealer()!);
   if (isHost()) {
     const here = partnersInTavern();
-    for (const s of seats.slice(1)) if (!here.some(p => p.id === s.id)) remove(s.id);
+    for (const s of state.seats.slice(1)) if (!here.some(p => p.id === s.id)) remove(s.id);
   }
   return true;
 }

@@ -1,5 +1,5 @@
 // The tavern's room, the Ember & Oak (data/houses/tavern.ts: its cottage, its size, what's used in it): the hearth, the
-// bar with its shelves of bottles and kegs, the party's round table with the village's map on it and the party board.
+// bar with its shelves of bottles and kegs, the party's round table for Wordwatch and the party board.
 // Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder.
 import { LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
@@ -145,26 +145,20 @@ export function build(group: Node): Room {
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1, BAR_LIGHT);
   lantern(east, M, 0.6, 2.6, 0, 0, 1, BAR_LIGHT);
-  // --- the party's round table by the hearth, a map spread on it, stools round ---
+  // --- Wordwatch, four stools facing the hearth table. Keep the cloth clear of permanent props. ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
   inn(px, pz, 1.5, 1.5, true);
-  const map = writing(M, 512, 384, 0.9, 0.66);
-  map.mesh.rotation.set(-Math.PI / 2, 0, 0.2);
-  map.mesh.position.set(px, 0.765, pz);
-  g.add(map.mesh);
-  map.write((cx, w, h) => drawMap(cx, w, h));
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + 0.4;
-    const [sx, sz] = [px + Math.cos(a) * 1.05, pz + Math.sin(a) * 1.05];
-    b.seats.push(stoolSeatOf(stool(g, T, sx, sz), sx, sz));
+  const hearthTable = obstacles[obstacles.length - 1];
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 - k * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a);
+    const sx = px + dx * 1.09, sz = pz + dz * 1.09;
+    const base = stoolSeatOf(stool(g, T, sx, sz), sx, sz);
+    b.seats.push({ ...base, faces: { x: -dx, z: -dz }, circles: [...base.circles, hearthTable],
+      entry: { x: sx - dz * 0.25, z: sz + dx * 0.25 } });
   }
-  // (off the map, its dish clear of its edge by 4 cm: at 0.45, -0.3 the dish stood 1.6 cm over its edge, half on it)
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
-  tankard(g, M, px - 0.5, 0.76, pz + 0.2);
-  tankard(g, M, px - 0.2, 0.76, pz - 0.5, true);
-  // (what stands on the tables, kept off by a mug a hero puts down: world/tavernTables.ts)
   TOP_THINGS.length = 0;
-  TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM }, { x: px - 0.5, z: pz + 0.2 }, { x: px - 0.2, z: pz - 0.5 });
+  TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM });
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];
   inn(lx, lz, 0.9, 2.2);
@@ -313,30 +307,6 @@ function supper(g: Node, M: Mats, x: number, z: number): void {
     tray.add(apple);
     drum(tray, 0.002, 0.003, 0.016, 0.071, 0.098, dz, M.timber, 5);
   }
-}
-
-/** The map spread on the party's table: the village, its two ways out, the roads, inked on parchment. */
-function drawMap(cx: CanvasRenderingContext2D, w: number, h: number): void {
-  parchment(cx, w, h, 13);
-  cx.strokeStyle = '#4a2a10'; cx.lineWidth = 4; cx.strokeRect(12, 12, w - 24, h - 24);
-  cx.strokeStyle = '#6a3a14'; cx.lineWidth = 3;
-  cx.beginPath(); cx.ellipse(w / 2, h / 2, w * 0.3, h * 0.32, 0.2, 0, Math.PI * 2); cx.stroke();
-  cx.setLineDash([10, 8]);
-  cx.beginPath(); cx.moveTo(w / 2, h / 2); cx.quadraticCurveTo(w * 0.7, h * 0.35, w * 0.86, h * 0.2); cx.stroke();
-  cx.beginPath(); cx.moveTo(w / 2, h / 2); cx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.14, h * 0.8); cx.stroke();
-  cx.setLineDash([]);
-  cx.fillStyle = '#5a1a0a';
-  cx.font = `700 26px ${DISPLAY}`;
-  cx.textAlign = 'center';
-  cx.fillText('Crypt', w * 0.84, h * 0.14);
-  cx.fillText('Thornwood', w * 0.2, h * 0.9);
-  // (the party's marks: a cross on each way out, a ring round the village)
-  cx.lineWidth = 5;
-  for (const [x, y] of [[w * 0.86, h * 0.2], [w * 0.14, h * 0.8]]) {
-    cx.beginPath(); cx.moveTo(x - 12, y - 12); cx.lineTo(x + 12, y + 12); cx.moveTo(x + 12, y - 12); cx.lineTo(x - 12, y + 12); cx.stroke();
-  }
-  cx.fillStyle = '#3a200c';
-  cx.beginPath(); cx.arc(w / 2, h / 2, 9, 0, Math.PI * 2); cx.fill();
 }
 
 /** The party board's notices: a call to arms, and how to raise or join a party. */

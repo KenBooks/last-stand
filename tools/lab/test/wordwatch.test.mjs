@@ -2,10 +2,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FAMILIES } from '../../../src/data/wordwatch.ts';
+import { WORDS } from '../../../src/data/wordwatchWords.ts';
 import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules.ts';
 
 const game = n => deal(['Ash', 'Brook', 'Clay', 'Dawn'].slice(0, n).map(name => ({ id: name, name })));
-const clue = { kind: 'clue', word: 'Autumn', count: 1 };
+const clue = { kind: 'clue', word: 'Sunward', count: 1 };
+test('thousands of distinct, legible words for the hearth table', () => {
+  assert.ok(WORDS.length >= 3000);
+  assert.equal(new Set(WORDS).size, WORDS.length);
+  assert.ok(WORDS.every(w => /^[a-z]{2,11}$/.test(w)));
+  for (const w of ['car', 'truck', 'train', 'radio', 'phone', 'laser', 'computer', 'airplane']) assert.ok(!WORDS.includes(w));
+  for (let n = 1; n <= 4; n++) assert.equal(new Set(game(n).cards.map(c => c.word)).size, 25);
+});
 const pick = (d, seal) => ({ kind: 'pick', index: d.cards.findIndex(c => !c.shown && c.seal === seal) });
 function act(d, action) {
   assert.ok(play(d, d.seats[actor(d)].id, d.revision, action));

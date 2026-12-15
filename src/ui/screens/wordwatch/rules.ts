@@ -1,5 +1,6 @@
 // The keeper deals once. Readers receive only the stamps already turned up.
 import { DAWN, FAMILIES, GOAL, SEALS, SIDE } from '../../../data/wordwatch.ts';
+import { WORDS } from '../../../data/wordwatchWords.ts';
 
 export type Seal = keyof typeof SEALS;
 type Guild = 'sun' | 'moon';
@@ -35,8 +36,9 @@ export function actor(v: View): number {
 }
 
 function shuffle<T>(items: T[]): T[] {
+  const entropy = crypto.getRandomValues(new Uint32Array(items.length));
   for (let i = items.length - 1; i > 0; --i) {
-    const j = Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * (i + 1));
+    const j = Math.floor(entropy[i] / 2 ** 32 * (i + 1));
     [items[j], items[i]] = [items[i], items[j]];
   }
   return items;
@@ -47,7 +49,9 @@ export function deal(seats: Seat[]): Deal {
   const families = shuffle([...FAMILIES]);
   const pairs = seats.length === 1 ? families.splice(0, 4).map(([key, ...words]) => [key, ...shuffle(words).slice(0, 2)]) : [];
   const targets = pairs.flatMap(pair => pair.slice(1));
-  const pool = shuffle(families.flatMap(row => row.slice(1)));
+  const forbidden = new Set(pairs.length ? FAMILIES.filter(row => pairs.some(p => p[0] === row[0]))
+    .flat().map(word => word.toLowerCase()) : []);
+  const pool = shuffle(WORDS.filter(w => !forbidden.has(w)));
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => ({
     word: targets[i] ?? pool.pop()!, shown: false,
     seal: (i < GOAL ? 'sun' : i < GOAL + 2 ? 'crow' : seats.length === 4 && i < GOAL * 2 + 2 ? 'moon' : 'fog') as Seal,

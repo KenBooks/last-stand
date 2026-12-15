@@ -2,16 +2,23 @@
   <div class="ww-top">
     <div class="ww-row">
       <button class="ww-button ww-rules">Rules</button>
+      <button class="ww-button ww-book">Log</button>
       <div class="ww-title">Wordwatch</div>
+      <button class="ww-button ww-look">Look</button>
       <button class="ww-button ww-leave">Leave</button>
     </div>
     <div class="ww-score"></div>
   </div>
   <div class="ww-grid"></div>
+  <div class="ww-seats hidden">
+    <div class="ww-heading">Choose your role</div>
+    <div class="ww-roles"></div>
+    <div class="ww-ready"></div>
+  </div>
   <div class="ww-bottom">
     <div class="ww-turn" aria-live="polite"></div>
     <div class="ww-row">
-      <button class="ww-button ww-book">Log</button>
+      <button class="ww-button ww-drinks">Drinks</button>
       <div class="ww-hint"></div>
       <input class="ww-word" placeholder="One word" aria-label="Clue" maxlength="16" autocomplete="off" spellcheck="false">
       <button class="ww-button ww-number" aria-label="Clue count">× 1</button>
@@ -22,6 +29,8 @@
     <div class="ww-sheet">
       <div class="ww-heading">Wordwatch</div>
       <div class="ww-info"></div>
+      <div class="ww-orders hidden"></div>
+      <button class="ww-button ww-end hidden">End deal and leave</button>
       <button class="ww-button ww-back">Back to the table</button>
     </div>
   </div>

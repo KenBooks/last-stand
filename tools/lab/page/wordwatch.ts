@@ -49,7 +49,7 @@ function checkDeals(canary: boolean, problems: string[]): void {
         if (leaked !== canary) problems.push(canary ? 'Leak canary missed' : 'Key reached reader');
       }
     }
-    const clue = { kind: 'clue', word: 'Warmth', count: 2 } as const;
+    const clue = { kind: 'clue', word: 'Sunward', count: 2 } as const;
     const pick = (index: number) => ({ kind: 'pick', index } as const);
     const fog = d.cards.findIndex(c => c.seal === 'fog');
     if (play(d, 'Oak', 0, clue) || !play(d, 'Ash', 0, clue) || play(d, 'Ash', 1, pick(fog))
@@ -92,7 +92,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
   try {
     await take(16);
     sitDown();
-    await take(44, 'deal');
+    await take(55, 'deal');
     const clue = part('turn').textContent!.split('·')[1]?.split('×')[0].trim().toLowerCase();
     const words = FAMILIES.find(f => f[0].toLowerCase() === clue);
     if (!words) throw Error('No Wisp clue at the table');
