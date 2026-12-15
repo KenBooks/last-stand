@@ -14,10 +14,10 @@ import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured,
 import { SCHOLAR_DESK } from '../../../src/data/houses/library';
 import { G } from '../../../src/state';
 import { cameraYaw, faceCamera } from '../../../src/core/renderer';
-import { villageObject } from '../../../src/game/village';
+import { holdShare, objectNear, villageObject } from '../../../src/game/village';
 import type { VillageObject } from '../../../src/data/village';
 import { scholarTalk } from '../../../src/world/houses/library';
-import { articulation, clips, speechPose, type HollisLine } from '../../../src/audio/hollis';
+import { articulation, clips, speak, speechPose, type HollisLine } from '../../../src/audio/hollis';
 import { portraitIndex, portraitPoses, rest } from '../../../src/audio/hollis/poses';
 import { audioContext } from '../../../src/core/audio';
 import { scholarPhoto, speakingPhoto } from '../../../src/ui/guide/portraits';
@@ -375,7 +375,8 @@ async function bertramVoice(lab: Lab, problems: string[], lines: string[], momen
   replyButtons()[0].click();
   for (let i = 0; i < 70 && !moving(); i++) { await realWait(16); await lab.step(1); }
   if (talkOpen() || !moving()) problems.push('Bertram did not answer the drink order after the card closed');
-  hush('order');
+  leaveRoom();
+  if (speaking() || speechPose('bertram') !== rest) problems.push('Bertram kept answering the order outside');
   await lab.step(1);
   if (greetings.size !== 4 || replies.size !== 12) problems.push('Bertram repeated a greeting, story or invitation');
   lines.push(`Bertram: ${bertramLines.length} clips, ${poses} poses, ${greetings.size} greetings and ${replies.size} different replies`);
@@ -467,6 +468,47 @@ async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[
     await lab.step(10);
   }
   return { lines, problems };
+}
+
+/** Check the actual requests so a leftover browsing line cannot pass for a goodbye. */
+async function shopExit(lab: Lab, problems: string[], lines: string[], canary: boolean): Promise<void> {
+  const door = villageObject('merchantOut')!;
+  const goodbye = new Set(odoLines.filter(id => id.startsWith('leave')).map(id => recording(id).url));
+  const requests: (AbortSignal | null | undefined)[] = [];
+  const fetch = window.fetch;
+  window.fetch = (url, init) => {
+    if (goodbye.has(String(url))) requests.push(init?.signal);
+    return fetch(url, init);
+  };
+  const hold = () => ({ keys: ['e'] });
+  try {
+    hush('shop');
+    await stand(lab, door.stand, 0);
+    if (objectNear() !== door || holdShare() || requests.length !== 1) problems.push('Odo missed the approach without E');
+    await lab.step(6, hold);
+    if (!holdShare() || requests.length !== 1) problems.push('Holding E restarted the goodbye');
+    await stand(lab, villageObject('shopCounter')!.stand, Math.PI);
+    hush('shop');
+
+    // Still within reach, but far enough back that only the hold should prompt him.
+    await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
+    if (objectNear() !== door || requests.length !== 1) problems.push('Odo said goodbye too far from the door');
+    await lab.step(6, hold);
+    for (let i = 0; i < 60 && speechPose('odo').open < 0.1; i++) await realWait(16);
+    if (!holdShare() || G.arena.room !== 'merchant' || requests.length !== 2 || speechPose('odo').open < 0.1) {
+      problems.push('Odo did not speak during the exit hold');
+    }
+    await lab.until(() => !G.arena.room, 65, 'E never took the hero out of the shop', hold);
+    if (speaking() || speechPose('odo') !== rest || !requests[1]?.aborted) problems.push('Odo kept speaking outside');
+    if (canary) await window.fetch(recording('leave1').url);
+    const late = requests.length > 2;
+    if (canary && !late) problems.push('canary: the extra goodbye outside went unseen');
+    if (!canary && late) problems.push('Odo started another goodbye outside');
+    lines.push(`Odo: ${requests.length} goodbye requests on two approaches, voice ${speaking() ? 'playing' : 'off'} outside`);
+    await lab.step(1);
+  } finally {
+    window.fetch = fetch;
+  }
 }
 
 /** `lab talk`. */
@@ -745,6 +787,10 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     lines.push(cost);
     // (each of the folk's portraits looking into the camera: Brother Hollis's, then Odo's once his shop is built)
     const faces = [faceChecked('scholar', 'Brother Hollis')];
+    speak('chess', 'mate', 'again');
+    if (!speaking()) problems.push('Hollis never queued his chess lines');
+    leaveRoom();
+    if (speaking()) problems.push('Hollis kept a pending line outside the library');
     enterRoom('merchant');
     await lab.until(() => G.arena.room === 'merchant', 600, "Odo's shop never opened");
     await odoVoice(lab, problems, lines, moments, options.canary);
@@ -753,10 +799,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     const picked = await odoPicked(lab);
     lines.push(...picked.lines);
     problems.push(...picked.problems);
-    hush('shop');
-    leaveRoom();
-    for (let i = 0; i < 60 && speechPose('odo').open < 0.1; i++) { await realWait(16); await lab.step(1); }
-    if (speechPose('odo').open < 0.1) problems.push('Odo never said goodbye');
+    await shopExit(lab, problems, lines, options.canary);
     enterRoom('tavern');
     await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
     await lab.step(15);

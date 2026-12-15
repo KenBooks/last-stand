@@ -4,8 +4,8 @@ The recorded audio here covers music and Hollis’s medallion performance (`musi
 
 - `bertram.ts` rotates the [tavern lines](bertram/AGENTS.md) per topic in the save's optional `talk.keeper.next`. Keep the next question with the preceding take in `data/talk.ts`. The accepted order speaks after the card closes, and leaving the tavern cancels it. Check the four visits, voice, beard and portrait in `lab talk` and the seated voice in `lab ui --states chessBertramBoard`.
 - `hollis.ts` selects the [library replies](hollis/AGENTS.md). The shared lip shapes and timed accents live in `hollis/poses.ts`.
-- `odo.ts` selects the [shop lines](odo/AGENTS.md). Queue only the last item inspected and let Odo finish talking before an aside. Never take his hands away from work or a chess move.
-- `speech.ts` plays a single local line through Effects and Master. Changing the reply or leaving the encounter cancels pending fetches and fades the old voice. The same decoded samples drive the speaker's model and portrait on the audio clock.
+- `odo.ts` selects the [shop lines](odo/AGENTS.md). Queue only the last item inspected and let Odo finish talking before an aside. Never take his hands away from work or a chess move. Say goodbye once per approach to the inside door, at its stand or as the exit hold starts. Waiting for the village to appear played the whole line outdoors.
+- `speech.ts` plays a single local line through Effects and Master. A line belongs to the room where it began, including while it loads and through a chess follow-up. Changing the reply or leaving the room cancels pending fetches and fades the old voice. The same decoded samples drive the speaker's model and portrait on the audio clock.
 
 The music plays through a volume of its own and the master's (`musicOutput` in `core/audio.ts`, the pause menu's Music and Master sliders, #408), not straight to the speakers.
 

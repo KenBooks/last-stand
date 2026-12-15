@@ -1,4 +1,7 @@
 import { audioContext, effectsOutput } from '../core/audio';
+import type { RoomId } from '../data/houses';
+import { on } from '../events';
+import { G } from '../state';
 import { rest, type performanceOf, type SpeechPose } from './hollis/poses';
 
 // Sample voiced energy every 20 ms. Low-pass first so a hiss doesn't open the jaw like a vowel.
@@ -28,19 +31,25 @@ export function articulate(buffer: AudioBuffer, pose: ReturnType<typeof performa
   };
 }
 
-type Scene = 'talk' | 'chess' | 'shop' | 'farewell' | 'order';
+type Scene = 'talk' | 'chess' | 'shop' | 'order';
 type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;
   pose: (buffer: AudioBuffer) => (seconds: number) => SpeechPose;
 }
 interface Speech {
+  room: RoomId;
   scene: Scene;
   speaker: Speaker;
   abort: AbortController;
   sound?: { source: AudioBufferSourceNode; gain: GainNode; at: number; pose: (seconds: number) => SpeechPose };
 }
 let current: Speech | null = null;
+
+// A new room may already have started its greeting in another listener.
+on('roomShown', room => {
+  if (current && current.room !== room) hush();
+});
 
 export const speaking = (): boolean => !!current;
 export function speechPose(who: Speaker = 'scholar'): SpeechPose {
@@ -62,9 +71,11 @@ export function hush(scene?: Scene): void {
 
 export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null, after?: Recording, delay = 0): void {
   hush();
+  const room = G.arena.room;
+  if (!room) return;
   const ctx = audioContext(), output = effectsOutput('effects');
   if (!ctx || !output || !line) return;
-  const speech: Speech = { scene, speaker, abort: new AbortController() };
+  const speech: Speech = { room, scene, speaker, abort: new AbortController() };
   current = speech;
   const signal = speech.abort.signal;
   void (async () => {

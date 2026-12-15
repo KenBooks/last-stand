@@ -1,6 +1,8 @@
 // Local to the listener, like Hollis. Browsing and idle remarks never interrupt a reply.
 import { offDuty } from '../chess/villagers';
 import { on } from '../events';
+import { holdShare, objectNear } from '../game/village';
+import { G } from '../state';
 import { recording, type OdoLine } from './odo/poses';
 import { hush, playVoice, speaking } from './speech';
 
@@ -29,26 +31,21 @@ function pick(group: Group): OdoLine {
   return line;
 }
 
-let inside = false, idleIn = 0, quiet = 0;
+let inside = false, departing = false, idleIn = 0, quiet = 0;
 let browsing: 'gear' | 'browse' | null = null;
 let dwell = 0;
 
 function remark(group: Group): void {
-  playVoice('odo', group === 'leave' ? 'farewell' : 'shop', recording(pick(group)));
+  playVoice('odo', 'shop', recording(pick(group)));
   idleIn = 19 + Math.random() * 15;
   quiet = 5;
 }
 
 on('roomShown', room => {
-  const leaving = inside;
   inside = room === 'merchant';
+  departing = false;
   browsing = null;
-  hush('farewell');
   if (inside) remark('enter');
-  else if (leaving) {
-    hush('shop');
-    if (!room) remark('leave');
-  }
 });
 
 // A rapid run through the arrows counts as looking at the item where the player stops.
@@ -64,6 +61,20 @@ export function shopStep(dt: number, atCounter: boolean, playing: boolean): void
     browsing = null;
     idleIn = 20;
     return;
+  }
+  // One goodbye per approach. A hold works from the full reach of the door,
+  // but without one he must be right on the threshold (the stand is 0.8 m away).
+  const door = objectNear();
+  if (door?.use !== 'leave' || door.room !== 'merchant') departing = false;
+  else {
+    const { x, z } = G.player.pos;
+    if (departing) return;
+    if (holdShare() > 0 || Math.hypot(x - door.at[0], z - door.at[1]) <= 0.95) {
+      departing = true;
+      browsing = null;
+      remark('leave');
+      return;
+    }
   }
   if (speaking()) return;
   quiet -= dt;
