@@ -196,7 +196,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       'Void Lance pierces everything in its line: line foes up before you channel it.',
       'Maelstrom drags foes in as it rolls: cast it ahead of a pack, not on top of it.',
       'Bosses shake off freezes and are not dazed: save those for the pack around them.',
-      'Hollow Star swallows foes whole but has a minute\'s cooldown that carries on between waves: keep it for the wave that would overrun you.',
+      'Save Hollow Star for a crowd. Its cooldown continues between waves and gear cannot shorten it.',
     ],
     skills: {
       splinterBolt: 'Aim at a foe to guide the bolt toward it. Fire into open space to let it seek a nearby foe. The splinters seek other targets.',
@@ -207,7 +207,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       voidLance: 'Slow to move while channelling: start it from a safe spot.',
       glacialNova: 'Cast it as they reach you, then walk away or hit them while frozen.',
       maelstrom: 'It pulls: cast it so it rolls through the pack.',
-      hollowStar: 'Aim at the middle of a tight pack. The nearest enemies that fit are swallowed first. Large enemies and elites use up more space. Bosses resist the pull but take double damage.',
+      hollowStar: 'Aim at a tight pack. The hole swallows the nearest small, non-elite enemies first. Large enemies and elites are pulled in and take damage over time. Bosses stay put and take double damage.',
       blink: 'Hold to pick the spot. Nothing hits you on the way, so blink through attacks.',
       potion: 'You can move while drinking.',
     },
@@ -219,7 +219,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
     combos: [
       { name: 'Freeze and burn', steps: ['glacialNova', 'cinderburst'], how: 'Freeze the pack round you, step back, and burst them while they cannot move.' },
       { name: 'Into the storm', steps: ['maelstrom', 'starfall'], how: 'Maelstrom drags the pack together; drop Starfall on the knot it makes.' },
-      { name: 'Event horizon', steps: ['glacialNova', 'hollowStar'], how: 'Freeze the pack on you, step back, and open the hole on them: the frozen are drawn in and swallowed.' },
+      { name: 'Event horizon', steps: ['glacialNova', 'hollowStar'], how: 'Freeze the pack around you, step back and open the hole beneath them. The pull keeps them together as the ice breaks.' },
       { name: 'Out and through', steps: ['blink', 'voidLance'], how: 'Veilstep out of the pack, turn, and lance the line that follows you.' },
     ],
   },

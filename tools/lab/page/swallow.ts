@@ -1,5 +1,5 @@
 // Hollow Star's fall in (tools/lab `swallow`; src/entities/swallow.ts, src/combat/skills/hollowStar.ts): the mage's
-// black hole cast at a husk, a Cinder Brute (a large foe) and an elite husk stood in its reach, and each foe followed
+// black hole cast at a husk, then at a mixed pack to check eligibility and capacity. The lone husk is followed
 // frame by frame from the moment it's caught until it's gone into the core: how far its feet are from the core, how
 // long its body is drawn (its root's scale against its own), how far it's tipped from upright, and whether it stays
 // round. Far out (past `FAR` m, a man's, further by its height) none may be drawn out at all; no frame may jump in
@@ -11,6 +11,7 @@ import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { ViewMode } from '../../../src/core/renderer';
 import * as renderer from '../../../src/core/renderer';
+import { BIOMES } from '../../../src/data/biomes';
 import { CAMERA } from '../../../src/data/balance';
 import { G } from '../../../src/state';
 import { STAR_SOUND } from '../../../src/core/sounds/hollowStar';
@@ -32,9 +33,7 @@ const FACING = Math.PI;
 const AIM_AHEAD = 8;
 /** each foe followed: its kind, whether it's an elite, how far from the hole's middle it stands, and how far round */
 const STANDS: { label: string; kind: EnemyId; elite: boolean; off: number; turn: number }[] = [
-  { label: 'husk', kind: 'husk', elite: false, off: 5.4, turn: 2.2 },
-  { label: 'brute', kind: 'brute', elite: false, off: 4.4, turn: -2.3 },
-  { label: 'elite husk', kind: 'husk', elite: true, off: 3.6, turn: 0.9 },
+  { label: 'husk', kind: 'husk', elite: false, off: 4.6, turn: 1.5 },
 ];
 /** a man's height (m): a bigger foe's distances are by its height against it */
 const MAN = 1.8;
@@ -102,11 +101,14 @@ function before(ahead: number): Vec3 {
 async function standFoes(lab: Lab, middle: Vec3, stands = STANDS): Promise<Followed[]> {
   const followed = stands.map((stand) => {
     const spot = middle.clone().add(new Vec3(Math.sin(stand.turn) * stand.off, 0, Math.cos(stand.turn) * stand.off));
-    const foe = lab.spawnFoe(stand.kind, spot, stand.elite ? { hero: true } : {});
+    const foe = lab.spawnFoe(stand.kind, spot, { hero: stand.elite, maxLife: LIVING });
     return { label: stand.label, foe, spot, size: 1, own: 0, poses: [] as Pose[], done: false };
   });
   await lab.until(() => followed.every((one) => one.foe.spawning <= 0), RISE_FRAMES, 'the foes never rose');
-  for (const one of followed) one.size = Math.max(1, one.foe.height / MAN);
+  for (const one of followed) {
+    if (!one.foe.alive) throw new Error('lab: ' + one.label + ' died before Hollow Star was cast');
+    one.size = Math.max(1, one.foe.height / MAN);
+  }
   return followed;
 }
 
@@ -245,6 +247,9 @@ async function intoEyes(lab: Lab, followed: Followed[], canary: boolean): Promis
 
 /** Throws, saying where each fall stands, once the frames a catch and a fall may take are past. */
 function giveUpPast(stepped: number, followed: Followed[]): void {
+  if (followed.some(one => !one.foe.alive && !one.foe.swallowed)) {
+    throw new Error('lab: unexpected death on frame ' + stepped + ': ' + stateOf(followed));
+  }
   if (stepped < CATCH_FRAMES + FALL_FRAMES || followed.every((one) => one.done)) return;
   throw new Error(`lab: swallow: not every foe gone into the core: ${stateOf(followed)}`);
 }
@@ -303,7 +308,54 @@ async function screensOfFall(lab: Lab, options: SwallowOptions): Promise<Picture
   return moments;
 }
 
-/** `lab swallow`: the hole cast at a husk, a brute and an elite husk, each followed into the core. */
+/** A brute, an elite and a boss nearer the hole than any husk. Measure the inward
+ * impulse and damage before resetting their places and life for the next tick. */
+async function checkPack(lab: Lab, options: SwallowOptions, problems: string[]): Promise<string> {
+  const limit = skillNamed('hollowStar').def.swallow!.most;
+  const pack = Array.from({ length: limit + 2 }, (_, i) => ({
+    label: 'husk', kind: 'husk' as const, elite: false, off: 2.35, turn: i * 2 * Math.PI / (limit + 2),
+  }));
+  const { followed, aim } = await castAtFoes(lab, { ...options, view: 'top' }, [
+    { label: 'brute', kind: 'brute', elite: false, off: 2, turn: -2 },
+    { label: 'elite husk', kind: 'husk', elite: true, off: 2, turn: 2 },
+    { label: 'boss', kind: BIOMES[G.arena.biome].bosses[0].id, elite: false, off: 2, turn: 0 },
+    ...pack,
+  ]);
+  if (!followed[1].foe.hero || !followed[2].foe.boss) throw new Error('lab: missing elite or boss in the pack');
+  const protectedFoes = followed.slice(0, 3).map(({ label, foe, spot }) => ({
+    label, foe, inward: aim.clone().sub(spot).setY(0).normalize(), pulled: false, damaged: false,
+  }));
+  await lab.step(CATCH_FRAMES, () => ({ aim }), () => {
+    for (const one of protectedFoes) {
+      one.pulled ||= one.foe.knock.dot(one.inward) > 0.001;
+      one.damaged ||= one.foe.life < LIVING;
+      one.foe.knock.set(0, 0, 0);
+    }
+    hold(followed);
+  });
+  const lines: string[] = [];
+  for (const { label, foe, pulled, damaged } of protectedFoes) {
+    const line = label + ': pulled ' + pulled + ', damaged ' + damaged + ', swallowed ' + !!foe.swallowed;
+    lines.push(line);
+    if (!foe.alive || foe.swallowed || !damaged || pulled === foe.boss) problems.push(line);
+  }
+  const small = followed.slice(protectedFoes.length);
+  const taken = small.filter(({ foe }) => foe.swallowed).length;
+  const alive = small.filter(({ foe }) => foe.alive).length;
+  const cooldown = G.player.cooldownLeft('hollowStar');
+  if (cooldown < 55 || cooldown > 60) problems.push('Unexpected Hollow Star cooldown ' + cooldown);
+  const core = small.find(({ foe }) => foe.swallowed)?.foe.swallowed;
+  if (core) {
+    const farthest = Math.max(...small.map(({ spot }) => Math.hypot(spot.x - core.cx, spot.z - core.cz)));
+    if (farthest > 5.1) problems.push('The pack was not fully inside the catch ring');
+    lines.push('Farthest husk from the actual cast: ' + farthest.toFixed(1) + ' m');
+  }
+  const line = 'Pack of ' + pack.length + ' husks, swallowed ' + taken + ', alive ' + alive;
+  if (taken !== limit || alive !== 2) problems.push(line + ', expected ' + limit + ' swallowed and two alive');
+  return [...lines, line, 'Cooldown remaining after cast: ' + cooldown.toFixed(1) + ' s'].join('\n');
+}
+
+/** `lab swallow`: measure a husk's fall, then check which foes a mixed pack loses. */
 export async function swallow(lab: Lab, options: SwallowOptions): Promise<Report> {
   if (G.player.cls.id !== 'mage') throw new Error('lab: swallow needs --class mage');
   G.arena.restoreProps();
@@ -318,17 +370,7 @@ export async function swallow(lab: Lab, options: SwallowOptions): Promise<Report
   if (casts.length !== 1 || !audio || Math.abs(audio.duration - 4) > 0.05) problems.push('expected one four-second black hole sound');
   if (!options.canary) {
     moments.push(...await screensOfFall(lab, options));
-    // Keep two extra ordinary foes inside catch range through the whole cast.
-    const limit = skillNamed('hollowStar').def.swallow!.most;
-    const pack = Array.from({ length: limit + 2 }, (_, i) => ({
-      label: 'husk', kind: 'husk' as const, elite: false, off: 3, turn: i * 2 * Math.PI / (limit + 2),
-    }));
-    const cast = await castAtFoes(lab, options, pack);
-    await lab.step(CATCH_FRAMES, () => ({ aim: cast.aim }), () => hold(cast.followed));
-    const taken = cast.followed.filter(({ foe }) => foe.swallowed).length;
-    const alive = cast.followed.filter(({ foe }) => foe.alive).length;
-    const line = 'Pack of ' + pack.length + ' husks, swallowed ' + taken + ', alive ' + alive;
-    if (taken !== limit || alive !== 2) problems.push(line + ', expected ' + limit + ' swallowed and two alive');
+    const line = await checkPack(lab, options, problems);
     return { text: text + '\n' + line, problems, moments };
   }
   const caught = problems.some((problem) => problem.includes('while') && problem.includes('from the core'));

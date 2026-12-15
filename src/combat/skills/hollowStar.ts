@@ -1,5 +1,5 @@
 // Hollow Star: the mage hurls a collapsing star at a spot, where it tears open a black hole for a few seconds. It
-// drags in every foe in its reach, swallows whole the nearest until its weight is full (each falls in stretched long
+// drags in every foe in its reach, swallows the nearest small, non-elite foes up to its limit (each falls in stretched long
 // and thin, feet first: entities/swallow.ts) and tears at the rest; bosses are never moved or taken, only harmed the
 // more. Then it collapses, and what it swallowed is gone with it. Its look is `HoleLook` (fx/hollowStar.ts).
 // Held, the reach it pulls from is shown on the floor where it would open (red while letting go would cast nothing).
@@ -45,12 +45,10 @@ const RING = 1.4, IN = 3.5, WHIRL = 4, GRIP = 3, RISE = 0.7;
 
 const _foes: Enemy[] = [];
 
-/** a foe it may take: none of a boss, a guard, a dummy, a partner's or a duel's stand-in, or one still rising */
+/** Small ordinary foes only. Fixed-hit objects such as roots must take their hits. */
 const takeable = (e: Enemy): boolean =>
-  e.alive && !e.boss && !e.guard && !e.standIn && !e.ally && !e.def.dummy && !e.meter && e.spawning <= 0 && !e.buried && !e.swallowed;
-
-/** what `e` weighs against its weight (`SkillDef.swallow`) */
-const weightOf = (e: Enemy, def: Def): number => e.hero ? def.swallow.elite : (e.def.heft ?? 1) > 1 ? def.swallow.large : 1;
+  e.alive && !e.hero && !e.def.hits && (e.def.heft ?? 1) <= 1 && !e.boss && !e.guard && !e.standIn && !e.ally &&
+  !e.def.dummy && !e.meter && e.spawning <= 0 && !e.buried && !e.swallowed;
 
 /** The fallen drawn round the core as it holds, by `strength` (its open share). Each joint of a body is driven nearly
  *  alike (the inward pull capped, no height to reach), so a body drifts in and up keeping its shape: each joint lifted
@@ -97,9 +95,9 @@ function openHole(player: Player, def: Def, at: Vec3): void {
         // (what it takes is decided where the fight is: told to every game, slain there)
         catchIn -= dt;
         if (simulates() && t > CATCH_FROM && left > CATCH_UNTIL && room > 0 && catchIn <= 0) {
-          const e = nextCatch(def, at, room);
+          const e = nextCatch(def, at);
           if (e) {
-            room -= weightOf(e, def);
+            room--;
             catchIn = CATCH_EVERY;
             fx('swallow', e.id, at.x, cy, at.z, spin);
             e.takeDamage(e.life + 1, { by: player, type: 'arcane', from: at });
@@ -156,13 +154,15 @@ function strike(player: Player, def: Def, at: Vec3): void {
   _foes.length = 0;
 }
 
-/** The nearest foe within its catch it has room for, if any. */
-function nextCatch(def: Def, at: Vec3, room: number): Enemy | null {
-  queryFoeRadius(at.x, at.z, def.radius * CATCH, _foes);
-  let best: Enemy | null = null, bestD = Infinity;
+/** The nearest eligible small foe in the catch radius, if any. */
+function nextCatch(def: Def, at: Vec3): Enemy | null {
+  // The grid returns nearby cells. Only catch foes inside the preview's inner ring.
+  const reach = def.radius * CATCH;
+  queryFoeRadius(at.x, at.z, reach, _foes);
+  let best: Enemy | null = null, bestD = reach;
   for (let i = 0; i < _foes.length; i++) {
     const e = _foes[i];
-    if (!takeable(e) || weightOf(e, def) > room) continue;
+    if (!takeable(e)) continue;
     if (yardBinds() && !yardHarmAt(e.pos.x, e.pos.z)) continue;
     const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z);
     if (d < bestD) { bestD = d; best = e; }
@@ -223,7 +223,7 @@ const skill: InstantSkill = {
   hits(rawDef) {
     const def = rawDef as Def;
     return [{ per: 'tick', base: def.damage * TICK, rate: 1 / TICK, type: 'arcane',
-      note: `for ${def.duration} s on what it doesn't swallow, bosses ×${def.swallow.boss}; swallows up to ${def.swallow.most} weight whole` }];
+      note: `for ${def.duration} s, bosses ×${def.swallow.boss}. Swallows up to ${def.swallow.most} small, non-elite foes` }];
   },
   warm: () => {
     sounds.ready();

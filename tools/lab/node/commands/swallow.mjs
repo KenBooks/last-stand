@@ -9,13 +9,9 @@ const GAME_VIEWS = ['top', 'third', 'first'];
 
 /** `lab swallow`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the mage\'s Hollow Star cast at a husk, a Cinder Brute and an elite husk in its reach, each followed '
-    + 'frame by frame into the core (how far from it, how long its body is drawn, how far tipped, how round): none '
-    + 'drawn out while still far from the core, no jump between frames, none flattened, each drawn out at the end; '
-    + 'the husk\'s fall pictured start to finish (`--canary`: far foes drawn out by the clock, which must be caught)',
-  help: 'Hollow Star cast at three foes (--class mage), each followed into the core: how far from it it was drawn '
-    + 'out, its length and tip frame to frame, how round it stayed; the husk pictured at shares of its fall: '
-    + 'tools/lab/out/swallow',
+  summary: 'Hollow Star follows a husk into the core frame by frame (`--canary` stretches it too soon), then checks '
+    + 'the catch limit, pull and damage on a pack with a brute, an elite and a boss.',
+  help: 'Check Hollow Star on a mixed pack and picture a husk falling into the core in tools/lab/out/swallow',
   // (`check --every`'s command line: the mage's black hole)
   audit: ['--class', 'mage'],
   options: {

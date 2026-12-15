@@ -119,7 +119,7 @@ export const TRIALS: Record<string, TrialOf> = {
   mage: {
     title: 'The Trial of the Kindled Mind',
     guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'Pull enemies into a black hole and swallow the closest ones.',
+    says: 'Pull enemies into a black hole. Only small, non-elite foes are swallowed.',
   },
   ranger: {
     title: 'The Trial of the Patient Eye',

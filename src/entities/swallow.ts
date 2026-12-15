@@ -6,7 +6,7 @@
 // in from the `swallow` fx, sent before the kill so a guest's copy has it as its death comes.
 import { Quat, Vec3 } from '../engine/api/index.ts';
 import { foeFx } from './foeKit';
-import { enemyById } from './enemyAI';
+import { G } from '../state';
 import { particles, col } from '../fx/particles';
 import { rand } from '../util';
 import type { Enemy } from './enemy';
@@ -65,7 +65,9 @@ export function swallowFoe(e: Enemy, x: number, y: number, z: number, spin: numb
 
 foeFx({
   swallow(id, x, y, z, spin) {
-    const e = enemyById(id);
+    // A fresh fight can repeat a previous frame's time and enemy count. Resolve
+    // this infrequent effect against the current roster before the kill arrives.
+    const e = G.enemies.find(foe => foe.id === id);
     if (e) swallowFoe(e, x, y, z, spin);
   },
 });
