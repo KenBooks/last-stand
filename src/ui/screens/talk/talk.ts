@@ -49,6 +49,7 @@ let speaker: Speaker | null = null;
 let replay: (() => void) | undefined;
 let welcome: ReturnType<typeof welcomeKeeper> = null;
 export const welcoming = (): boolean => !!welcome;
+export const welcomePrompt = () => welcome?.skip;
 /** the curio of Odo's asked about as his talk opened (its spot and piece), or none */
 let curioAsked: { spot: number; id: DecorId } | null = null;
 let context: TalkContext | null = null;
@@ -77,7 +78,6 @@ function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => voi
     if (b && e.pointerType === 'mouse') setFocus(Number(b.dataset.reply));
   });
   $('#talk .tk-close').onclick = () => { sfx.click(); closeTalk(); };
-  $('#talk .tk-skip').onclick = () => { sfx.click(); finishWelcome(); };
 }
 
 /** Whether a talk is up. */
@@ -154,7 +154,7 @@ function startTalk(): void {
 function showWelcome(on: boolean): void {
   $('#talk').classList.toggle('welcoming', on);
   $('#talk .tk-box').classList.toggle('hidden', on);
-  for (const part of ['.tk-caption', '.tk-shade', '.tk-skip']) $('#talk ' + part).classList.toggle('hidden', !on);
+  for (const part of ['.tk-caption', '.tk-shade']) $('#talk ' + part).classList.toggle('hidden', !on);
 }
 
 function finishWelcome(leaving = false): void {
@@ -196,7 +196,7 @@ export function closeTalk(): void {
 export function talkKeys(): void {
   if (!talkOpen() || !speaker) return;
   const enter = wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space');
-  if (welcome) { if (enter) finishWelcome(); return; }
+  if (welcome) return;
   if (!replies.length) { if (enter) closeTalk(); return; }
   for (let i = 0; i < replies.length && i < 9; i++) if (wasPressed(String(i + 1))) { pick(i); return; }
   if (wasPressed('arrowdown') || wasPressed('arrowright')) setFocus((focus + 1) % replies.length);
@@ -321,7 +321,7 @@ function pick(i: number): void {
 }
 
 // (the keys while it's up, and Escape ending it: ui/dialogs.ts)
-dialog({ open: talkOpen, close: () => welcome ? finishWelcome() : closeTalk(), keys: talkKeys });
+dialog({ open: talkOpen, close: () => { if (!welcome) closeTalk(); }, keys: talkKeys });
 // (a talk opened by using one of the village's folk: game/villageUses.ts)
 villageUse('talk', {
   use(o) { showVillageCard(null); openPanels(null); openTalk(o.id); },

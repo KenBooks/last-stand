@@ -10,10 +10,10 @@ import { BREW_IDS, BREWS, KEEPER_WELCOME } from '../../../src/data/tavern';
 import { cameraStaged, faceCamera } from '../../../src/core/renderer';
 import { enterRoom } from '../../../src/game/rooms';
 import { villageObject } from '../../../src/game/village';
-import { closeTalk, talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { checkPrompt, skipByHold } from './sceneHold';
+import { closeTalk, welcomePrompt as skip, talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 
 const mouth = () => G.arena.rooms?.tavern.keeper?.()?.root.getObjectByName('keeper mouth');
-const skip = () => document.querySelector<HTMLElement>('#talk .tk-skip:not(.hidden)');
 const caption = () => document.querySelector('#talk .tk-caption div')?.textContent;
 
 function checkCard(when: string, problems: string[]): void {
@@ -25,15 +25,10 @@ function checkCard(when: string, problems: string[]): void {
 }
 
 function checkCaption(problems: string[]): void {
-  const button = skip();
-  if (!button) throw new Error('No skip button');
   const text = boxOf(document.querySelector('#talk .tk-caption')!);
-  const hit = boxOf(button);
-  if (text.width <= 0 || text.left < 0 || text.right > innerWidth || text.bottom > innerHeight ||
-      (text.right > hit.left && text.bottom > hit.top && text.top < hit.bottom) ||
-      hit.right > innerWidth || hit.bottom > innerHeight || hit.height < 35) {
-    problems.push(`${innerWidth}×${innerHeight}: caption ends at ${text.right}, skip at ${hit.left}, ${hit.height}px`);
-  }
+  checkPrompt(skip(), text, problems);
+  if (text.width <= 0 || text.left < 0 || text.right > innerWidth || text.bottom > innerHeight)
+    problems.push('Greeting caption outside the window');
 }
 
 /** Full scene, repeat visit and skips. The canary forgets the visit just before reopening the card. */
@@ -128,7 +123,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
   voice.stop();
   await lab.reduceMotion(true);
   await viewAs(lab, 'first');
-  for (const by of ['space', 'touch']) {
+  for (const by of ['E', 'touch']) {
     delete G.profile.talk?.keeper;
     await lab.step(4);
     await useByE(lab, keeper, problems);
@@ -136,15 +131,12 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     const startEye = G.camera.position.clone();
     await lab.step(30);
     if (G.camera.position.distanceTo(startEye) > 0.001) problems.push('Reduced motion moved the opening shot');
-    if (by === 'touch') {
-      await touchMode(lab);
-      const hit = boxOf(skip()!);
-      await lab.tap({ x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 });
-    } else await lab.step(1, () => ({ keys: [by] }));
+    if (by === 'touch') await touchMode(lab);
+    await skipByHold(lab, skip, by === 'touch', problems);
     await lab.step(5);
     checkCard(by, problems);
     closeTalk();
   }
-  lines.push('Checked return, first-person reduced motion, Space and touch');
+  lines.push('Checked return, first-person reduced motion, E and touch holds');
   return { text: lines.join('\n'), problems, moments };
 }

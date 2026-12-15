@@ -11,6 +11,7 @@ import { Vec3 } from '../../../engine/api/index.ts';
 import { G } from '../../../state';
 import { clamp, smooth } from '../../../util';
 import { keeperTalk } from '../../../world/tavernKeeper';
+import { holdToSkip } from '../../holdToSkip';
 
 const { lines, end } = KEEPER_WELCOME;
 const ease = (t: number, from: number, to: number): number => smooth(clamp((t - from) / (to - from), 0, 1));
@@ -28,6 +29,8 @@ export function welcomeKeeper(caption: HTMLElement) {
   const speech = keeper.beginWelcome();
   const voice = bertramVoice();
   const started = G.time;
+  const skip = holdToSkip();
+  let lastHold = started;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = (x: number, y: number, z: number): Vec3 => room.group.localToWorld(new Vec3(x, y, z));
   const atBar = world(KEEPER_SPOT.x, 0, KEEPER_SPOT.z);
@@ -56,9 +59,12 @@ export function welcomeKeeper(caption: HTMLElement) {
   let line = -1, insert = false;
 
   return {
+    skip,
     done(): boolean {
       const t = voice.time(G.time - started);
-      if (t >= end) return true;
+      const dt = Math.min(0.1, Math.max(0, G.time - lastHold));
+      lastHold = G.time;
+      if (t >= end || skip.update(dt)) return true;
       const first = line < 0;
       while (line + 1 < lines.length && t >= lines[line + 1].at) caption.textContent = lines[++line].words;
       sayWelcome(t, speech.pose);
@@ -100,6 +106,7 @@ export function welcomeKeeper(caption: HTMLElement) {
       return false;
     },
     end(): void {
+      skip.close();
       voice.stop();
       speech.stop();
       for (const mug of samples) {

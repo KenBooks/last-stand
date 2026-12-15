@@ -11,6 +11,7 @@ import { finger } from '../../modalSheet';
 import { safeInsets } from '../../kit/safeArea';
 import { columnOf } from '../../savesGrid';
 import { uiScales } from '../../scale';
+import { skipMargin } from '../../holdToSkip';
 import type { Painted, Sheet } from '../../kit/sheet';
 
 /** a phone held upright (`max-width: 560px`) */
@@ -81,13 +82,6 @@ const CARD: Sheet = [
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 2 : 4, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.35, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
-  { at: '.tk-skip', box: () => ({ position: 'absolute',
-    inset: ['auto', finger(safeInsets().right + 16), finger(safeInsets().bottom + 12), 'auto'],
-    padding: [6, 14], minHeight: Math.max(40, 36 / uiScales.ui),
-    minWidth: Math.max(80, 62 / uiScales.ui), border: 1 }),
-    look: { fill: 'rgba(255,231,176,.05)', border: FRAME, radius: 3 },
-    text: () => ({ face: 'display', weight: 700, size: Math.max(15, 12 / uiScales.ui), color: accent() }),
-    hover: { look: { fill: 'rgba(255,231,176,.14)' } } },
 ];
 
 /** The replies: framed rows, each its key; a thing to choose its name over what it gives. */
@@ -123,7 +117,6 @@ const REPLIES: Sheet = [
 ];
 
 // Match the caption and vignette in Brother Hollis’s medallion scene (#1433).
-const skipMargin = () => Math.max(safeInsets().right, safeInsets().left) + 300 * uiScales.hud;
 // Stack the subtitles above the prompt when the screen is too narrow for both.
 const stackCaption = () => innerWidth - 2 * skipMargin() < 320;
 const size = (portion: number, least: number) => finger(Math.max(least, Math.min(innerWidth, innerHeight) * portion));

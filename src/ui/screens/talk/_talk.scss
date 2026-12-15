@@ -47,12 +47,6 @@
     .tk-caption strong { margin-bottom: 2px; }
   }
 }
-.tk-skip { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 16px); padding: 6px 14px; min-height: max(40px, calc(36px / var(--ui, 1)));
-  min-width: max(80px, calc(62px / var(--ui, 1)));
-  font: 700 max(15px, calc(12px / var(--ui, 1))) $font-display; color: var(--accent); background: rgba(255, 231, 176, .05);
-  border: 1px solid var(--frame); border-radius: 3px; cursor: $cursor-hand; }
-.tk-skip:hover { background: rgba(255, 231, 176, .14); }
 
 // --- the replies ---
 .tk-body { display: flex; flex-direction: column; gap: 10px; }
