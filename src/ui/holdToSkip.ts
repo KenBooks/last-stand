@@ -18,7 +18,7 @@ export const skipMargin = () => Math.max(safeInsets().right, safeInsets().left) 
 
 /** Only a press begun in this scene can fill the bar. A held interaction key or
  * the tap that brought the scene up must be released before it can skip. */
-export function holdToSkip(parent = layer(190)) {
+export function holdToSkip(parent = layer(190), passTouch?: (event: PointerEvent) => boolean) {
   const root = new Panel(parent, {
     position: 'absolute', direction: 'row', alignItems: 'center', gap: 10,
     padding: [8, 16, 10, 10], border: 1,
@@ -43,7 +43,7 @@ export function holdToSkip(parent = layer(190)) {
     fill.style({ width: '0%' });
   }
   window.addEventListener('pointerdown', event => {
-    if (!active || event.pointerType !== 'touch') return;
+    if (!active || event.pointerType !== 'touch' || passTouch?.(event)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     finger ??= event.pointerId;
