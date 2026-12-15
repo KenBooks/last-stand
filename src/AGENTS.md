@@ -13,15 +13,19 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 | Directory | Contents |
 | --- | --- |
 | `audio/` | Music and the recorded voices of Bertram, Brother Hollis and Odo |
+| `chess/` | Village chess: its rules, kept free of the engine, the page and the network (`npm run chess:test`) |
 | `combat/` | Damage both ways, projectiles, lures, and the skills' behaviours (`skills/`) |
 | `core/` | The renderer and its post chain, the views, input, sound and music, textures and materials, quality |
 | `data/` | Pure tuning data, typed against `types.ts` |
 | `dev/` | The developer mode (dev builds and PR previews only): the free camera, freezing, the dev panel |
+| `engine/` | Bulwark, the Rust engine that draws the game (WebGPU, a WebGL2 build to fall back to), and its API (`api/`) |
 | `entities/` | The player, the enemies and their AI, first person; their models (`models/`) |
 | `fx/` | Particles, the pooled point lights, transient effects and the skills' looks |
 | `game/` | The run (waves, loot, bank or continue), the warm-up at boot, the lobby floor, the scores |
+| `headless/` | The fight with nothing drawn, built for Node by the dedicated fight server (`server/fight`) |
 | `loot/` | Items, profiles, loadouts, save slots |
 | `net/` | Co-op |
+| `perf/` | Performance traces: the frame recorder, the slow-frame detector, Profile this spot, the upload |
 | `stats/` | Anonymous play stats: a heartbeat a minute for the operations dashboard |
 | `ui/` | The page's UI, its styles (`styles/`), the world's overlays (`overlay/`), the skill icons |
 | `world/` | The biomes' arenas, their props, the wall, navigation |

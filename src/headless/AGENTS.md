@@ -31,11 +31,10 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
   takes it and leaves it. What a host rules of a partner it rules here too: his fall as his game reports it
   (`die`, which tells the run), his going down, bleeding out and being raised. Only what the fight's modules read or
   call of a hero (his class too, for the loot rolled for him).
-- `nodeStandIn.ts`: three's node language and node materials as the server has them, standing in for three's WebGPU
-  build and TSL (`swap/core/webgpu.ts`; its TSL's swap went with three's `shaderPorts.ts`): a node takes any call,
-  chain or field and is held by nothing (a look's graph garbage as it's made), a uniform keeps its value, a node
-  material is three's plain one of its kind. Three's two builds were 0.7 MB of every room's code; a name the
-  builders ask of `gpu` that isn't a material stands in throws, naming itself.
+- `nodeStandIn.ts`: unused, due for removal in a PR of its own (nothing imports it since three went, #973). It stood
+  in for three's WebGPU build and TSL, which were 0.7 MB of every room's code.
+- `swap/core/webgpu.ts`: `core/webgpu.ts` with nothing drawn: no place's point lights handed to an engine, no
+  pipelines made, and `gpuDone` waits for nothing.
 - `page.ts`: the little of a page the fight's modules read as they load (an address, a window's size, storage in
   memory, a blank canvas, an empty stylesheet), imported first. Nothing here draws.
 - `swap/<path>`: a module standing in for `src/<path>` in the server's build alone (the plugin in

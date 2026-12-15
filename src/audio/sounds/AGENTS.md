@@ -22,6 +22,6 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   off the file's loudness by 50 ms and `npm run music -- onsets <mp3> --near <s>`; a file made again needs it read
   again, and its gain set so its peak stays under the cave music's (`lab waysound` holds both).
 - Fetched only while they may be wanted soon (`readyWaySounds` from `game/trialFight.ts`'s `updateTrial`: the
-  teleport once the stair may open, the other two below) and let go after; never precached, as their names begin
-  `cave-` (`OPTIONAL` in `scripts/pwa.ts`).
+  teleport once the stair may open, the other two below) and let go after; never precached, as every `.mp3` is
+  kept out of the install (`MUSIC` in `scripts/pwa.ts`) and cached once fetched.
 - Kept as Kenneth gave them: never edited by hand, nor their source files committed beside them.

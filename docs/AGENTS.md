@@ -6,4 +6,4 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 
 - `agents/`: notes for agents on the heroes' models and legs, too long for an AGENTS.md.
 - `research/`: write-ups of a question researched before a change (skinning, full-body IK, a WebGPU move).
-- `screenshots/`: the README's pictures, the one place pictures may be committed.
+- `screenshots/`: the README's screenshots (where else pictures may be committed: the root's Product rules).

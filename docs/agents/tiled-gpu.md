@@ -4,11 +4,13 @@ A note of `src/engine/AGENTS.md`; its paths are that directory's, Bulwark's name
 
 A phone's GPU (the S25 Edge's Adreno 8xx) draws the frame a tile at a time and pays for what a desktop's doesn't: a target written back to memory, a pass, a pixel shaded and then hidden. These are the engine's ways round that, each a switch Profile this spot times on the device (`perf/sceneParts.ts`), kept on only once a phone has timed it.
 
+**Drawing straight onto the screen is a harness's alone since #1256**: Very low's scene is half the screen's pixels each way, which it doesn't fit, so every level in play is graded through a frame of light, and the particles and effects at a quarter of the pixels, drawn only straight onto the screen, aren't in play either (`src/engine/AGENTS.md`: `levelcost --with sceneShare=1` reaches them). What's below is that making, kept.
+
 ## Straight onto the screen on an HDR display
 
 - **The canvas is in extended range only while HDR shows** (Bulwark 3b49ac8, its `web/canvas.rs`): a canvas made HDR-capable at the start (`initHdr` says so on any display in HDR mode, whatever the level: `core/hdr.ts`) keeps both of its configurations, and is configured in extended range only on frames whose grade shows HDR (the frame look's `hdr`) and aren't drawn straight onto the screen; the passes onto it (the grade, the upscale, the edges, the overlay, the panels, the outline's edge) are made again for its format as it changes (`ScreenPass` in `gpu/layouts.rs`, `retarget_screen`). Configured in extended range for good, the barest level could never be drawn straight onto it (its sRGB view is the SDR canvas's), and a phone with an HDR display was graded through a frame of light at Very low: the grade, the bloom's and the areas' passes and the low-res pass some 2.4 ms of its 19.7 ms frame (B1MY-40R5, NB5J-HF3C), where the lab at the same screen and level drew straight onto it. HDR on or off now needs no reload.
 - **A profile says why a frame isn't drawn straight onto the screen** (`directWhy.ts`, `Levels.directSaid`, Bulwark's `direct_blocks`: no sRGB view, samples, the scene's size, a photo's look, HDR shown, not asked): the report's second line, "the scene drawn straight onto the screen" or "graded through a frame of light: ..." with the canvas's range. The phone's case was guessed at, not seen; its next profile says.
-- `npm run lab -- rust --hdr --boot high --level verylow` (a display played in HDR mode, `?hdr=1`): no grade among the frame's parts. `lab light --hdr` holds High's HDR frame.
+- `npm run lab -- rust --hdr --boot high --level verylow` (a display played in HDR mode, `?hdr=1`): graded through a frame of light since #1256, the scene at half the pixels; no grade among the frame's parts was its reading when Very low was drawn straight onto the screen. `lab light --hdr` holds High's HDR frame.
 
 ## The particles at a quarter of the pixels
 

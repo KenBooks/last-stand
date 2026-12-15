@@ -16,7 +16,7 @@ the servers' [`server/AGENTS.md`](../AGENTS.md).
   (`lab fight --weigh` names what a room holds by them). What's in it is weighed by `lab fight` itself
   (`tools/lab/node/fightCode.mjs`, by source off the maps): 1.0 MB, three's core 0.24 of it, failing past 1.25 or with
   three's WebGPU build or its node language in it (2.5 MB with them and the heroes' models, which the server never
-  builds: `src/headless/swap/entities/models/index.ts`, `src/headless/nodeStandIn.ts`).
+  builds: `src/headless/swap/entities/models/index.ts`; `src/headless/nodeStandIn.ts` stood in for three's, unused now).
 - `vite.contexts.config.ts`: the same build as one script with no imports (`dist/contexts/fight.cjs`, the boss chunks
   inlined), for rooms run as V8 contexts of one worker (`lab fight --pack`). Built after `vite.config.ts`, whose build
   empties `dist/`. Packed four to a worker, rooms held 37 MB of the process each against 43 a worker each (24 against

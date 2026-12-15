@@ -4,8 +4,9 @@ From [`AGENTS.md`](AGENTS.md): how a measure is written and what keeps every com
 
 The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
-A measure starts as a probe module: a TypeScript file whose default export takes the lab and the command's options,
-and returns text, anything JSON can hold, or a `Report` (`{ text, problems }`: its problems fail the command).
+A measure is written as a probe module, to be kept as a command (Every measure is kept, below): a TypeScript file
+whose default export takes the lab and the command's options, and returns text, anything JSON can hold, or a
+`Report` (`{ text, problems }`: its problems fail the command).
 [`examples/handSpeed.ts`](examples/handSpeed.ts) is a short one with every part a measure needs:
 
 ```ts
@@ -22,8 +23,9 @@ export default async function handSpeed(lab: Lab, options: { canary?: boolean })
 ```
 
 It runs on a page booted for it, after the set-up the command's options ask for (the run held in its countdown, the
-hero placed, stopped and settled), and may import the game's modules by relative path. While you work on it, keep it
-in `.tmp`: it is compiled afresh on every run, with the modules beside it it imports. With `--ab` those files are
+hero placed, stopped and settled), and may import the game's modules by relative path. While you work on it, run it
+with `lab probe`, from where it will stay (a command's measure goes in `page/`), never from `.tmp`: it is compiled
+afresh on every run, with the modules beside it it imports. With `--ab` those files are
 copied into the other commit, so the same measure runs on both sides.
 
 What the lab gives a probe (`page/lab.ts`):

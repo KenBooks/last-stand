@@ -1,6 +1,6 @@
 # `docs/screenshots`
 
-The README's pictures: the one place pictures may be committed (the root's Product rules). Each is made by a command, so it can be made again when the game changes:
+The README's screenshots (where else pictures may be committed: the root's Product rules). Each is made by a command, so it can be made again when the game changes:
 
 - **The screenshots** (`village`, `campfire`, `hall`, `stash`, `forest`, `crypt`, `choice`, `party`, `down`) are `npm run lab -- readme --screen 1600x900@1 --class mage`, and `forest` with `--class warrior --shots forest` (`tools/lab/COMMANDS.md`'s `readme`: what each poses). It writes PNGs to `tools/lab/out/readme`; save each here as a JPEG at quality 86 (150 to 460 KB at 1600x900; the PNGs are 2 MB each).
 - **The key diagrams** (`keys-<class>.png`) are `npm run icons -- keys`, read from the classes' data (`tools/icons/README.md`).

@@ -41,13 +41,12 @@ npm run stalls -- --scenario boot --film --blink-exit 2   # the film's canary: t
 npm run stalls -- --scenario boot --film-boot --touch --window 799x384 --scale 3.75 --gpu-memory 64  # a phone's tiles
 npm run stalls -- --scenario boot --resize 1920x1080       # full screen and back 5 times: the exit follows the window
 npm run stalls -- --scenario boot --resize 1920x1080 --stale-wind  # its canary: an exit placed once is caught
-npm run stalls -- --scenario boot --url "this?builds" --read "window.__builds"  # a page's own record
+npm run stalls -- --scenario boot --url "this?frameWaits" --read "window.__frameWaits"  # a page's own record
 npm run stalls -- --scenario lobby --before "window.__G.someMesh.visible = false"  # a change just before the picture
 npm run stalls -- --scenario sweep --stash 60 --seconds 8 --rounds 3 --variants base,iconFilter,stillGlow+noTooltip
                                                  # one page, the variants in turn three times over, by their medians
 npm run stalls -- --scenario sweep --stash 60 --seconds 6 --js   # and the page's JS, a frame's by function
 npm run stalls -- --scenario lobby --js-under _renderObjectDirect  # what one function spends on
-npm run stalls -- --scenario boot --builds  # each step's WebGPU node builds and new shaders
 npm run stalls -- --scenario boot --view third --biome crypt --url "ref:origin/main,this"  # both builds' ends
 npm run stalls -- --scenario boot --view third --cast 3@1500 --url "ref:origin/main,this"  # a skill held for it
 npm run stalls -- --scenario sweep --stash 60 --seconds 2 --passes  # the compositor's render passes a frame, exact
@@ -282,9 +281,10 @@ rounds and the range.
 
 - **A program linked in the stall:** something on the page drew a new kind of thing (a shadow's blur, a gradient, a
   filter). The changes listed before it say what moved. Make it draw nothing new mid-game: put it on a layer of its
-  own, draw it in WebGL (as `ui/overlay` does), or show it once at load.
-- **Long GPU tasks, no program:** the game's own WebGL work, such as a three.js program compiled mid-game, which
-  `core/shaders.ts` and `game/warmup.ts` exist to prevent, or ANGLE translating one.
+  own, hand it to the engine to draw over its frame (as `ui/overlay` does), or show it once at load.
+- **Long GPU tasks, no program:** the game's own GPU work, such as a pipeline the engine makes mid-game, which
+  `core/shaders.ts` and `game/warmup.ts` exist to prevent (`--dawn` names what the GPU process ran through each
+  listed stall), or, on the WebGL2 fallback, ANGLE translating a program.
 - **Neither:** the stall came from outside this browser: another program on the GPU, or the driver.
 - **A phase slower than its run's away phase:** its frame's work says which thread pays and for what. On the page's
   main thread, `UpdateLayoutTree` (style), `Layerize` and `Commit` grow with each layer an animation keeps moving

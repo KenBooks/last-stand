@@ -18,7 +18,7 @@ export const KINDS = {
     optional: [],
     todo: [
       'its stats, guide words and trophy in src/data/foes/{id}.ts, its model in src/entities/bosses/{id}.ts',
-      'the biome it ends: its `boss` in src/data/biomes.ts',
+      'its battleground: a rung of its `bosses` in src/data/biomes.ts (or a `bossWaves` exception)',
       'its phases and moves through enemyAI\'s fx (src/entities/AGENTS.md); loaded at its wave (game/bossReady.ts)',
       'a sound of its own, if any: src/core/sounds/<name>.ts',
     ],

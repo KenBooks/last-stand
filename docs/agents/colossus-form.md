@@ -77,7 +77,7 @@ step, a heavier one each slam, stones crumbling at the end; quiet, under the mus
 
 The cast replays on every game as every skill does, so each shows the form; `StateMsg.cs` carries the seconds left so
 a game that missed the cast (a joiner mid-form) takes it up (`formOfPartner`). Its steps and slams go through
-`hitEnemy`, dealt only where `dealsDamage(by)`. The protocol's part `colossus-form-1`. A guest's hits are held to
+`hitEnemy`, dealt only where `dealsDamage(by)`. The protocol's part `colossus-form-3`. A guest's hits are held to
 `hitMost` with `slamDamage` over his class's biggest base only while his form is on as the host knows it
 (`Player.slamsUntil`, set as his copy steps the form, and `COLOSSUS.heardFor`, 1.5 s, after it: his reports come a
 little late), and on the fight server by his reports' `cs` (`HeroCopy.slamsUntil`, `headless/fightPeer.ts`). Raised
@@ -88,7 +88,7 @@ and deals nothing), the shell crumbling on both (`--canary`: the host's copy dea
 
 ## The preview's seed
 
-Its own seed (`prColossus.ts`) went with its PR: on the Trials' PR (#1286) the preview gives every hero his
+Its own seed (`prColossus.ts`) went with its PR: the Trials' PR (#1286, merged; now a dev build with `?pr1286Skills`) gives every hero his
 class's Trial skill earned (`src/loot/pr1286Skills.ts`; `?skills=locked` locks it again).
 
 ## Not settled

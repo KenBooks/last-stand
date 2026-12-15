@@ -2,15 +2,15 @@
 
 A skill's recorded sound effects, the owner's own audio (Kenneth's, made for the game with ElevenLabs' sound
 effects): the only sound effects that aren't made by `core/audio.ts`'s voices. Each is fetched and decoded the first
-time a hero has its skill (`core/clips.ts`), never at the install (`scripts/pwa.ts` keeps `assets/sfx-` out of the
-offline precache and caches each as it's fetched), and its skill's procedural sound plays till it's in.
+time a hero has its skill (`core/clips.ts`), never at the install (`scripts/pwa.ts` keeps every `.mp3` out of the
+offline precache, `MUSIC`, and caches each as it's fetched), and its skill's procedural sound plays till it's in.
 
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
 - **Never edit a clip by hand.** Each is cut from the owner's file by `npm run music -- sfx` (a loop by `sfxloop`,
   which prints where it loops): the originals aren't committed (no binary asset is but what the game ships), and the
-  cuts below make each again. Name a new one `sfx-<skill>-<sound>.mp3`: the `sfx-` is what keeps it out of the
-  precache.
+  cuts below make each again. Name a new one `sfx-<skill>-<sound>.mp3`; it is out of the precache as an MP3 is, by its
+  extension, whatever its name.
 - **Mono MP3s at 44.1 kHz, LAME's VBR quality 7** (about 60 kbps): Moonleap's six are 45 KB.
 - **Levelled in the game, not in the file** (`GAIN` in the skill's sounds module): each clip's loudest half second
   within 1 dB of the game's own sound of its kind, read by `npm run lab -- sound <module>.<sound>` with the clips and

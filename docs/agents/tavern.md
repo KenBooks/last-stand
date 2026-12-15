@@ -38,7 +38,7 @@ Workflow).
   (`AT_CORNER`): passed 25 cm short of the corner at the aisle's head behind the bar's end, he steered across the
   bar's keep-out and slid along its edge 3.7 s. Every stool keeps his middle 45 cm off its own wherever his steps take
   him (`keepOut`, `STOOL_BODY`), his ways keep stools 5 cm wider than their seats (`STOOL_FEET`), and he stands 36 cm
-  off one at a table (`STOOL_STAND`): set off at a pace as a serve broke his walk, his heading still coming round, he
+  off one at a table (`STOOL_STAND`, 40 cm since: below): set off at a pace as a serve broke his walk, his heading still coming round, he
   curved through a table's stool, his knee 10 cm into its legs (benches keep their 20 cm, his shins at them). Still
   open: his feet 2 to 4 cm crossed and his ankles 5 to 9 cm apart at a slow walk's first steps, the heroes' gait
   (`WALK_TRACK` in models/ik.ts: walked a little wider, the crossing moved to the step after a serve broke his walk,
