@@ -1,6 +1,6 @@
 // Sounds played from a file (`src/audio/sounds/`: Kenneth's own, round 23), where every other sound is made of voices
 // (core/audio.ts). Each is fetched and decoded only once it's wanted soon and let go after, as a cave track is
-// (never precached: the worker's `OPTIONAL`, scripts/pwa.ts), and played through the effects' master, so the Effects
+// (never precached: the worker's `MUSIC`, scripts/pwa.ts), and played through the effects' master, so the Effects
 // slider rules it. A sound is placed by a moment in it (`mark`: its climax, its burst) on the moment it must land on:
 // started early or part way in, so that moment falls where it's asked whatever was missed of its start.
 import { audioContext, effectsOutput } from './audio';

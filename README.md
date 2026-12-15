@@ -23,7 +23,7 @@ Nearly everything is made by code as the game runs: the models, their animation,
 - Pick a hero: the **Mage**, the **Warrior** or the **Ranger**. Each keeps their own gear, stash and records.
 - Pick a battleground, the **Crypt** or the **Thornwood**, each through a portal of its own. Each has its own enemies.
 - Start a run at any wave up to the best one you cleared **and banked** in that battleground; a run you died in doesn't count.
-- Survive each wave inside the arena. Every fifth wave, a boss arrives: the **Hollow Colossus** in the Crypt, the **Elder Thornheart** in the Thornwood.
+- Survive each wave inside the arena. Every fifth wave, a boss arrives, each battleground's in turn: the **Hollow Colossus**, the **Ossuary Cantor** and the **Ossuary Twins** in the Crypt, the **Elder Thornheart**, the **Rootmother** and the **Stag of Ash** in the Thornwood.
 - After every wave, choose:
   - **Bank** — leave the arena and keep the best gear that fits in your inventory and stash, or
   - **Continue** — face a harder wave with better loot (you recover all your health and energy, and every skill is ready again).

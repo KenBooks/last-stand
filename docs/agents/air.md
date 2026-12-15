@@ -33,7 +33,7 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 
 ## The levels
 
-- `airCells` in `data/quality.ts`, the grid's cells across: High 160, Medium 128, Low 96, Very low none. Handed to
+- `airCells` in `data/quality.ts`, the grid's cells across: High 160, Medium and Low 96, Very low none. Handed to
   the engine in the frame's grade (`Grade.airCells`, `core/renderer.ts`). Its cost is the grid's, not the screen's
   pixels: 160 by 90 by 64 cells of 8 bytes is 7.4 MB on the GPU, made as the game first turns it on (at the boot).
 - **Very low goes without it** (from the owner: "Very low goes without"): the one thing a level may be darker than
@@ -47,7 +47,7 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 ## Cost
 
 - Bulwark's lab at 1080p: +0.09 to 0.12 ms at 160 cells, +0.30 at 320.
-- The game at a phone's screen (`lab rust --biome forest --parts --device phone`), High: the light in the air
+- The game at a phone's screen (`lab rust --biome forest --parts --screen 832x384@3.75`), High: the light in the air
   0.23 ms, 17% of that frame on the 4070 Ti. A phone's own cost hasn't been read (estimated 1.5 to 6 ms from the
   desktop's ratio: read it from a profile, Profile this spot, before calling it cheap).
 - The wasm grew some 20 KB.

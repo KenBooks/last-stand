@@ -102,7 +102,7 @@ Paths in each section are relative to the directory named there. See [the scene 
   one box, each its own `.se-step` (the kit draws `.hidden` as none): the skill's icon (painted in a gold ring by the
   sheet's `paint`, its glyph where it has no painting), name, words, its key and what it displaced (still in his
   book), Next; then how to change skills, by the mouse or by touch as the input in hand is, Got it. Escape goes on from
-  the first step, so the second is always seen. `?go=win` on PR 1286's preview wins the Trial at once and forgets
+  the first step, so the second is always seen. `?go=win` on a dev build with `?pr1130Trials` wins the Trial at once and forgets
   the earning first (`game/pr1286Go.ts`). `lab ui
   --states skillEarned,skillEarnedHow,skillEarnedTouch` (the touch one: buttons a finger's height, no mouse words),
   `lab trialreward` (the card after a real win).

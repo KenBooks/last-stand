@@ -116,7 +116,7 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
   ends half a second before the join. Keep six decimals from the beat grid (56.314195 and 92.313832 s before
   adding 2 s). Rounding the printed end to four decimals puts the seam one sample off and fails `seam`.
 - The cave tracks were levelled with ffmpeg before encoding (+0.8 dB for The Shaft of Light and -1.9 dB for
-  Iron Crown Siege, decoded from the supplied MP3 to 44.1 kHz 24-bit PCM). They're named `cave-` so the worker leaves them out of the install (`OPTIONAL` in `scripts/pwa.ts`).
+  Iron Crown Siege, decoded from the supplied MP3 to 44.1 kHz 24-bit PCM). The worker leaves them out of the install as it does every `.mp3` and `.webm` (`MUSIC` in `scripts/pwa.ts`).
 
 `npm run check:music` checks every track's files on each PR, in under a second: what `make` wrote is all there,
 laid out, coded and named as `make` writes it, and matches `TRACKS` and the table above. It reads headers alone, so

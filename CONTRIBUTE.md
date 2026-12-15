@@ -92,7 +92,7 @@ This is what the scripts do, step by step, for a collaborator (a clone of the re
    ```bash
    git switch -c fix/issue-N
    ```
-4. **Work and test.** Run `npm run dev` (http://localhost:5173) and play the change. Check small (1024×700) and large (1920×1080) viewports for UI changes. Before pushing:
+4. **Work and test.** Run `npm run dev` (http://localhost:5173) and play the change. Check UI changes at the sizes `src/ui/AGENTS.md` lists, phones and tablets among them. Before pushing:
    ```bash
    npm run build && npm run check:pages
    ```

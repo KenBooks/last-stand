@@ -1,5 +1,5 @@
 // The owner's recorded sound effects (`src/audio/sfx/`, cut by `npm run music -- sfx`): each is fetched and decoded
-// the first time it's wanted, never at the install (scripts/pwa.ts keeps `assets/sfx-` out of the offline precache
+// the first time it's wanted, never at the install (scripts/pwa.ts keeps every .mp3 out of the offline precache
 // and caches each as it's fetched), so a player who never meets its skill downloads none of it. Until one is in, or
 // where it can't be (offline before it was ever fetched, no WebAudio), its sound's procedural stand-in plays.
 import { decodeClip } from './audio';

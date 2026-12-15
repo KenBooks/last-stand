@@ -74,7 +74,9 @@ skills' slots joined in one frame (the potion's tied to it by a wire), the energ
 iron and gold from end to
 end. Read this before changing how it looks or what it's made of. The UI's rules are
 [`src/ui/AGENTS.md`](../../src/ui/AGENTS.md); the sculpting kit's are
-[`src/ui/sculpt/AGENTS.md`](../../src/ui/sculpt/AGENTS.md).
+[`src/ui/sculpt/AGENTS.md`](../../src/ui/sculpt/AGENTS.md). What follows is the first sculpted bar's design, kept for
+what it measured and how it went wrong: the fern frame above (b6422d809) changed its sizes (`ORB` 120, `FAN_OUT` 52,
+`SLOT_GAP` 16, `KEYS_OVER` 2), so a px count below is that bar's unless a line says otherwise.
 
 ## What the owner asked for
 
@@ -86,8 +88,9 @@ the painted ones ("style reference only, skill images stay as they were"). Decis
   them now.
 - "lets make energy drain to right, left to right": the health fills from the left and the energy from the right,
   each from its orb.
-- "on small screens lets collapse to just orbs, no bars, and current value inside orb, no max": a window that leaves
-  a bar under `NARROW.pill` draws each orb alone with its value in it (no emblem), a short neck to the skills.
+- "on small screens lets collapse to just orbs, no bars, and current value inside orb, no max": answered first by
+  drawing each orb alone with its value in it (a bar under `NARROW.pill`, gone since the fern frame, b6422d809); the
+  whole bar is drawn smaller now, and the orbs go only under a fit of 0.5 (below).
 - "this divider between energy bar ( and health bar on the other side) makes no sense, lets remove it": a bar's
   inner end runs flat under the first skill's frame, nothing standing where they meet.
 - "try procedural, but understand what you're building first... because you spent many hours and built slop": five
@@ -133,10 +136,10 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - **Pieces** (`barPieces.ts`, no DOM): each form lit and shrunk to a picture at the screen's own pixels, and each
   orb's glass in three layers (`sculpt/glass.ts`: the empty glass, the liquid with its emblem sunk in it, what lies
   on the glass), so the game cuts the liquid alone to the value. `SCULPT` is the px of the HUD to a px of the art.
-  The forms were drawn for an orb's box of 104 px of the HUD: every measure of an orb, a rail and a tube goes through
-  `sized()`, so `ORB` alone resizes them, and the slots' frame keeps its own (`SLOT_SCULPT`, `SLOT_FRAME` 76, a slot
-  every
-  `SLOT_PITCH` 69, `SLOT_GAP` 10 between two groups).
+  An orb's box is `ORB`, 120 px of the HUD (room for the glass, its cradle and the tip below it, `FAN_OUT` 52 of fan
+  beside it); the rails' and tubes' measures, drawn for 104, go through `sized()` to the older 90 px scale, and the
+  slots' frame keeps its own (`SLOT_SCULPT`, `SLOT_FRAME` 76, a slot every `SLOT_PITCH` 69, `SLOT_GAP` 16 between two
+  groups).
 - **Made in a worker, once a scale** (`barSculpt.worker.ts`, kept by `barPieceStore.ts`, painted by
   `barSculptArt.ts`): some 130 ms for an orb's
   piece at 2 pixels a px, off the main thread. They're asked for as the game loads on a mouse's screen
@@ -159,9 +162,9 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   set paints from it in the same frame the atlas is emptied.
 - **The bar has a scale of its own** (`uiScales.bar`, `barFitIs` in `scale.ts`; a kit panel's `scaled` `'bar'`): the
   HUD's, times a fit of less than 1 in a row too narrow for its keys and both orbs (`barFit` in `barRoom.ts`: a
-  window under some 450 css px, 621 with the inventory open between waves, 640 for the lobby's key bar beside the
+  narrow window, narrower still with the inventory open between waves or for the lobby's key bar beside the
   bag; from the owner, of the orbs left out there: "just make the skills bar smaller"). The fit goes in steps of
-  0.05, as each scale is a set of pieces, and under 0.5 the orbs go instead (`NARROW.bare`). What is said of the
+  0.05, as each scale is a set of pieces, and under 0.5 the orbs go instead (`FIT.least`). What is said of the
   bar in the HUD's px (`statusRowOver`'s reach, the book's height over it) is turned by the fit. The bag opened
   between waves in such a window changes the bar's scale, so its pieces are drawn stretched for the moment a new
   scale's take (`SETTLE_MS` and their making), then its own. `lab ui --states gearBetween` holds the row narrow at
@@ -173,7 +176,7 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   asked one at a time** (`ask(false)` from `take`, the scale drawn first; whole once it stands, by `want`'s timer):
   asked whole as each piece came, a drag queued a set for every scale it passed, and the worker takes its jobs in
   order and can't cancel one, so the last size's came last (#1236, `docs/agents/ui-resize.md`).
-- **The bag's room is held through a change of the window** (`roomNow` in `bottomBar.ts`): the bar with the bag
+- **The bag's room is held through a change of the window** (`roomNow` in `barRoom.ts`): the bar with the bag
   open stands in the room the bag's panel leaves, read off the panel's box as last laid out, which for the frames
   after the window's size or the bag changes is the window before's. The bar was made for that room, drawn a
   frame 15 px narrower (44% of its pixels elsewhere), and made again: on every change to full screen and back with
@@ -196,7 +199,7 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - **The bars** are a glass tube (`paintTube`: `tubeColumn`, a column of the tube drawn along it), the well an empty
   one of its hue. Each starts a little past its orb's middle under the orb's iron, which hides its first 27 px
   (`BAR_TUCKED`): fills start there, and its words are centred in what shows. Its far end, glass and rails, runs
-  3 px under the first or last skill's frame (`KEYS_OVER`): the row keeps the skills that much less room than they
+  2 px under the first or last skill's frame (`KEYS_OVER`): the row keeps the skills that much less room than they
   take, and they are laid over it.
 
 ## What went wrong, and what holds it now
@@ -207,7 +210,7 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   large as its pixels (`wholeSize`), and a run is laid on its piece's own pixel rows (`wholeRows`: its top from the
   piece's a whole count of pixels). The HUD's scale is a share of the screen, almost never whole (1.28 at 1920 by
   1080): check a join at such a scale, never only at 1.
-- **The skills' row is as tall as the bars'** (`HOTBAR_HEIGHT` throws if it isn't `ORB`): the slots' frame on its
+- **The skills' row is as tall as the bars'** (`HOTBAR_HEIGHT` is `ORB`): the slots' frame on its
   middle, the keys' tabs hung 7 px under it and as much kept over it. Pieces that share a moulding share a row grid:
   the tray's ends, while it had a frame, stood 2 px above the bars' row, and their rail stubs lay a part of a pixel
   off the bars' rails at most scales.
@@ -250,15 +253,15 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 
 ## Its room and its cost
 
-- The row is 90 px of the HUD tall (`ORB`; 80 on main, 104 while the skills stood in a framed tray) and stands 15
-  up, so the status row over the health stands at 114 (`#buffs`, `_hud.scss`), and each orb's room is taken from
-  the bars' width (`ORB_ROOM` in `barWidth`; with the bag open `BAG_BAR.less`, or the health's fan ran off the
-  window and the energy's into the bag's panel: `lab ui --states bagBar` holds both). The fan reaches 22 px past an
-  orb's box and its lowest leaves 14 under it (`FAN_OUT`, `FAN_UNDER`).
-- With the bag open the chevron stands on the energy's rails, which run on under it over a dark plate. An orb alone
-  has that plate between its neck's rails too, from under its ring (`NECK_PLATE`): the neck's piece is rails alone,
-  and the ground showed between them, plain beside the chevron's plate.
-- **Pictures, a desktop's bar at 300 px bars** (px of the HUD, squared): the two orbs' pieces 36 thousand, their
+- The row is `ORB` tall, 120 px of the HUD (it was 90, 80 on main, 104 while the skills stood in a framed tray), and
+  stands 15 up (`BAR_FOOT`), so the status row over the health stands at 114 (`OVER_BAR` in `statusRowAt.ts`), and
+  each orb's room is taken from the row (`ORB_ROOM` in `barMeter.ts`; with the bag open the row is fitted to the room
+  the bag's panel leaves, or the health's fan ran off the window and the energy's into the panel: `lab ui --states
+  bagBar` holds both). The fan reaches `FAN_OUT`, 52 px, past an orb's box and its lowest leaves 14 under it
+  (`FAN_UNDER`).
+- With the bag open the chevron stands on the energy's rails, which run on under it over a dark plate.
+- **Pictures, a desktop's bar at 300 px bars** (of the first sculpted bar, its row 90 px tall: the fern frame's are
+  larger; px of the HUD, squared): the two orbs' pieces 36 thousand, their
   glass's six layers and two tops 25, the tubes' six (a well, a fill and its brighter pulse a side) 75, the rails'
   runs 23, the slots' frame (one picture, 507 by 76) 39: some 198 thousand (217 with the framed tray and the row at
   104; 165 with a frame a slot, one picture of 76 by 76 for them all), in the label atlas (16 MB at the least):
@@ -283,22 +286,19 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - **Showing the bar makes and paints nothing** (from the owner: "our goal is not more than 1ms to show this... I
   dont know how it can be more than that"). It is made ahead of its first show and kept painted while out of sight
   (`Panel.paintedUnshown` on its root, each bar and the chevron: a panel not shown gives its pictures' slots back
-  otherwise, `src/ui/kit/AGENTS.md`), and on a desktop its bars are kept as a pair at each width they stand at, the
-  window's own and beside the open bag (`Pair`, `keepPairs`, `widthsKept` in `bottomBar.ts`: the bag's room is known
-  with the bag shut, its panel laid out stowed in the village, `roomNow` in `barRoom.ts`), each in the sides' rooms of
-  one row, one shown: opening the bag changes which. The other width's pair is made once that width has stood 6
-  frames (`AHEAD_AFTER`: a window dragged to a new size makes the shown bars alone a frame), and a pair's pictures
-  are followed every frame, shown or not, so a piece that comes late is painted before it's needed. Before, the bag's
-  opening removed the bar and made it again at the other width (over 100 changes sent, 16 to 46 pictures painted
-  in that frame); now the bar's tick sends 1 to 9 changes and none of its pictures is painted (`lab barshow`
-  holds both). On the lent 4080, alone, the frame the bar first shows in went from 25.6 ms to 13.4 (painting 7.0
-  to 0.9, sending 5.0 to 1.0) and the frame the bag opens in where it narrows the bars (the yard, full screen) from
-  20.2 to 8.4, and against the same frame with the bar frozen the bar adds 0.5 ms at most (-0.2 to 0.5 over the bag
-  opened and shut on the square, in the yard, and in the yard in full screen, where the bars change width); what is
-  left of that frame is the bag's own panel opening, the page's styles after it and the frame's own draw (4.2 to
-  5.0 ms a frame there with nothing happening). Its
-  cost: a second pair's panels (some 100) and pictures kept (the tubes and runs of the other width, about 100
-  thousand px of the HUD squared more in the atlas), nothing drawn of them.
+  otherwise, `src/ui/kit/AGENTS.md`), and on a desktop it is one pair of bars at every width (`Pair` in
+  `bottomBar.ts`): beside the open bag the whole row is scaled to the room the bag's panel leaves (`barFit` and
+  `roomNow` in `barRoom.ts`, eased by `barSlide.ts`; the room is known with the bag shut, its panel laid out stowed in
+  the village), so opening the bag changes the row's scale and the pieces' at most, never which bars stand. The
+  pair's pictures are followed every frame, shown or not, so a piece that comes late is painted before it's needed.
+  Before, the bag's opening removed the bar and made it again at the other width (over 100 changes sent, 16 to 46
+  pictures painted in that frame); the first fix kept a pair of bars at each width (`keepPairs`, `widthsKept`,
+  `AHEAD_AFTER`: gone with the fern frame, b6422d809), and the bar's tick then sent 1 to 9 changes and none of its
+  pictures was painted (`lab barshow` holds both). On the lent 4080, alone, with those pairs, the frame the bar first
+  shows in went from 25.6 ms to 13.4 (painting 7.0 to 0.9, sending 5.0 to 1.0) and the frame the bag opens in where
+  it narrows the bars from 20.2 to 8.4, and against the same frame with the bar frozen the bar added 0.5 ms at most;
+  what was left of that frame is the bag's own panel opening, the page's styles after it and the frame's own draw
+  (4.2 to 5.0 ms a frame there with nothing happening).
 - **The bar's tick is the first to ask the page whether its bar shows after the bag opens** (`pageShows`,
   `shownOnPage`: the HUD's class changes over it), so it pays for the page's styles after the bag's menu is
   rewritten, 2 to 4 ms of its tick on the shared PC, 2 to 3 on the 4080. That time is the page's, whoever asks: with
@@ -307,10 +307,8 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   to 4.9 ms dearer in the yard for work that isn't its.
 - **A change of the window's size still paints the bar again**, with every other panel: the HUD's scale changes, so
   every picture's pixels do (39 to 49 of the bar's own of the 54 to 64 painted in that frame; 14 to 22 ms the frame
-  on the 4080, painting 4 to 12 and sending 3 to 8), and where the bag-width pair for the new window isn't made yet
-  it is made in that frame (123 changes: full screen entered in the frame the bag opens). Kept ahead it would need
-  the atlas to hold a second painting of each picture at the other window's ratio, and the bars' pairs at the other
-  window's widths: not built. It is one frame under the browser's own change to full screen.
+  on the 4080, painting 4 to 12 and sending 3 to 8). Kept ahead it would need the atlas to hold a second painting of
+  each picture at the other window's ratio: not built. It is one frame under the browser's own change to full screen.
 - The worker's script is 16 kB of the build.
 
 ## Checking it
@@ -319,14 +317,11 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   it anew, each held to the frame it settles on (within 1% of the bar's pixels): the bag opened on the square (the
   bar's first show on the page) and again, the window gone full screen in the frame the bag opens and back and
   forth with it open, the bag opened and shut in the yard, and the window gone full screen and back with it shut,
-  cold and again, and last the bag opened and shut in the yard in full screen: there the bars' two widths differ
-  (300 and 251 px of the HUD) and the bag changes which pair shows, where in the reported window, short and wide
-  (1536 by 730 at 1.25), both are 300 and the yard's events changed no bar, so the first reading of the pair's
-  switch read nothing switched. It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
+  cold and again, and last the bag opened and shut in the yard in full screen (where the bag narrows the
+  row). It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
   whole from its first frame. `--canary` plants each old way over its own events: a few paints a frame (the first
   show 73% apart, whole after 5 frames), the bar made only as it shows (shut and opened again on the square: 215
-  changes sent; the first show finds it made before the plant) and kept at one width alone (the bag shut in full
-  screen makes the wide bars again: 97 changes), the bag's room read stale (44% for a frame), one set
+  changes sent; the first show finds it made before the plant), the bag's room read stale (44% for a frame), one set
   kept and none made ahead (10% for 12 to 15 frames, every time), a canvas read back each frame. The bar's own work
   in each event's frame is counted apart (`barWork.ts`: the changes its tick sent, which of its pictures were
   painted): where the window keeps its size none may be painted and at most 30 changes sent. Last it says what the

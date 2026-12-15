@@ -113,16 +113,16 @@ differences in `out/ab/`, and the other side of an A/B kept in `out/ab-cache/` s
 
 ## Writing a measure
 
-A measure starts as a probe: a TypeScript module whose default export takes the lab and the command's options and
-returns a report. [`examples/handSpeed.ts`](examples/handSpeed.ts) is a short one:
+A measure is a TypeScript module whose default export takes the lab and the command's options and returns a
+report, run by `lab probe` while it's written. [`examples/handSpeed.ts`](examples/handSpeed.ts) is a short one:
 
 ```bash
 npm run lab -- probe tools/lab/examples/handSpeed.ts --canary
 ```
 
 A good measure checks that the state it measures happened (a walk that never walked reads as clean), and carries a
-canary: a fault it plants and must catch. A measure worth keeping becomes a command of its own. `AGENTS.md` says how,
-and lists everything the lab gives a measure.
+canary: a fault it plants and must catch. Every measure is a command of its own from its first use, never a probe
+left in `.tmp`. `AGENTS.md` says how, and lists everything the lab gives a measure.
 
 ## Tests
 

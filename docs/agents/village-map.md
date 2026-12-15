@@ -94,7 +94,8 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   with its leaf (`Hold.turn`) and leant back with it (`Hold.tip`): palm to the leaf's back, fingers in over it
   (`layFlat`), the side edge in the web of the hand, the thumb round it and flat on the paper's face
   (`holdSheet`), the heel of the hand and the wrist out beside the sheet: the thumb's root 9% of a leaf out past
-  the sheet's end closed (`HOLD.in` -0.09, about 10 mm) and 22% open (-0.22), and the thumb laid 0.3 across
+  the sheet's end closed (about 10 mm) and 22% open (`HOLD.in` -0.09 and -0.22 at first, slid in to 0 and -0.04
+  since: below), and the thumb laid 0.3 across
   towards the fingers (`HOLD.splay` -0.3). Open at 9% every knuckle stood 2 cm or more behind the paper, and
   through the eyes each hand was a thumb on a stub (from the owner: "mage's hands dont look like hands at all");
   at 22% the index's side rises up the sheet's edge beside the thumb's web. Folded, the palms are turned in towards
