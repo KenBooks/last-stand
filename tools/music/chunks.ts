@@ -25,7 +25,7 @@ const LINE_UP = 4;
 const LINE_UP_WINDOW = 2400;
 
 /** A span of `from` to `to` cut into as few equal parts as keep each under `CHUNK_SECONDS`. */
-function spans(from: number, to: number, rate: number): [number, number][] {
+export function spans(from: number, to: number, rate: number): [number, number][] {
   if (to <= from) return [];
   const count = Math.ceil((to - from) / (CHUNK_SECONDS * rate));
   const cut = (part: number) => from + Math.round(((to - from) * part) / count);

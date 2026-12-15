@@ -53,6 +53,9 @@ jobs:
       - name: Check the page's UI is the kit's and every screen has its state of lab ui
         run: npm run check:kit
 
+      - name: Check every music track is packaged as the music tool packages it
+        run: npm run check:music
+
       - name: Test the checks' own rules
         run: npm run checks:test
 
@@ -64,6 +67,9 @@ jobs:
 
       - name: Test the scaffold
         run: npm run new:test
+
+      - name: Test the music tool and its gate
+        run: npm run music:test
 
       - name: Install the traces page's build
         run: npm ci --prefix server/traces/web
