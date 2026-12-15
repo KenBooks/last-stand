@@ -1,4 +1,5 @@
 // Reach each game through the speaker's replies. Check a legal worker reply and the return to work, too.
+import { drawnFor } from '../../../src/ui/kit/press';
 import { chessPrize } from '../../../src/chess/prize';
 import { PLAYERS, offDuty, type Villager } from '../../../src/chess/villagers';
 import { fromFen, squareAt, START_FEN } from '../../../src/chess/rules';
@@ -117,7 +118,33 @@ async function checkCaptures(lab: Lab) {
 
 const owned = () => [...G.profile.inventory, ...G.profile.stash, ...Object.values(G.profile.equipped)];
 
-async function winPrize(lab: Lab, id: Villager) {
+/** Check the engine's text pictures during the opening fade, before lab.screen settles the UI. */
+export async function openingText(lab: Lab, name: string, selectors: string, problems: string[]): Promise<Pictured> {
+  const seen = new Set<string>();
+  const fields = selectors.split(',');
+  let opening!: Pictured;
+  for (let frame = 1; frame <= 20; frame++) {
+    await lab.step(1);
+    for (const field of fields) {
+      const element = document.querySelector('#chess ' + field);
+      const panel = element && drawnFor(element);
+      if (!panel?.seen) continue;
+      for (const line of panel.childSet) {
+        const box = line.rect(), width = line.wordsWidth();
+        if (!line.seen || !box?.w || !width) continue;
+        seen.add(field);
+        if (Math.abs(box.w - width) > 1) {
+          problems.push(`${name} ${field} frame ${frame} stretched ${width.toFixed(1)} to ${box.w.toFixed(1)} px`);
+        }
+      }
+    }
+    if (frame === 6) opening = await lab.screenNow(name + 'Opening');
+  }
+  for (const field of fields) if (!seen.has(field)) problems.push(name + ' never drew ' + field);
+  return opening;
+}
+
+async function winPrize(lab: Lab, id: Villager, opening?: () => Promise<void>) {
   const p = PLAYERS[id], before = owned();
   const tier = { bertram: 'epic', odo: 'legendary', hollis: 'ascendant' } as const;
   if (p.prize !== tier[id]) throw new Error('Wrong prize tier for ' + p.name);
@@ -128,7 +155,8 @@ async function winPrize(lab: Lab, id: Villager) {
   }
   await lab.step(1);
   if (!moveMatch(squareAt('h5'), squareAt('f7'))) throw new Error('Refused mate');
-  await lab.step(3);
+  if (opening) await opening();
+  else await lab.step(3);
   const added = owned().filter(it => !before.some(old => old.id === it.id));
   if (added.length !== 1 || added[0].rarity !== p.prize ||
       before.some(it => it.rarity === p.prize && itemPower(it) > itemPower(added[0])) ||
@@ -211,7 +239,7 @@ async function sleeveViews(lab: Lab, board: Villager | 'home', problems: string[
 }
 
 export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' = 'talk'): Omit<Steps, 'order'> {
-  let reaches: Pictured[] = [];
+  let shots: Pictured[] = [];
   const problems: string[] = [];
   const direct = scene === 'board', victory = scene === 'victory';
   const p = PLAYERS[id];
@@ -225,7 +253,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
   return {
     async open(lab) {
       start = [G.player.pos.x, G.player.pos.z, G.player.facing];
-      if (id === 'bertram' && !direct) await lab.reduceMotion(false);
+      if (victory || (id === 'bertram' && !direct)) await lab.reduceMotion(false);
       await goInto(lab, p.home);
       const board = villageObject(p.home === 'tavern' ? 'chessTable' : p.home + 'Chess')!;
       if (!board || !pieceOn(squareAt('e2')) || (chessSkin()?.owner ?? 'bertram') !== id) throw new Error('Board missing before game');
@@ -303,7 +331,11 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       if (victory) {
         document.querySelector<HTMLElement>('#chess [data-view="room"]')!.click();
         await lab.step(SETTLE * 6);
-        await winPrize(lab, id);
+        await winPrize(lab, id, async () => {
+          problems.length = 0;
+          shots = [await openingText(lab, 'chess' + id + 'Prize',
+            '.ch-won-title,.ch-won-said,.ch-won-name,.ch-won-what,.ch-won-hint', problems)];
+        });
         await lab.step(45);
         const box = boxOf(document.querySelector('#chess .ch-won')!);
         const panel = boxOf(document.querySelector('#chess .ch-box')!);
@@ -326,7 +358,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         if (!mouth?.visible) throw new Error(p.name + ' never spoke from his chess chair');
       }
       if (side === 'w') {
-        if (!direct) reaches = await sleeveViews(lab, id, problems);
+        if (!direct) shots = await sleeveViews(lab, id, problems);
         const view = direct ? (id === 'odo' ? 'opponent' : 'seat') : 'room';
         document.querySelector<HTMLElement>(`#chess [data-view="${view}"]`)!.click();
         await lab.step(SETTLE * 6);
@@ -370,6 +402,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
     },
     async close(lab) {
       if (victory) {
+        await lab.reduceMotion(true);
         document.querySelector<HTMLElement>('#chess .ch-won-ok')!.click();
         await lab.madeWhole();
         if (!boxOf(document.querySelector('#chess .ch-box')!).width) throw new Error('Game Over missing after Done');
@@ -442,7 +475,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       await goOut(lab);
       await standAt(lab, ...start);
     },
-    pictures: async () => reaches,
+    pictures: async () => shots,
     closed: () => ({ lines: [], problems }),
     check: (canary, lab) => screenShown('chess', victory ? {
       named: p.name + ' prize', root: '#chess', box: '#chess .ch-won',
