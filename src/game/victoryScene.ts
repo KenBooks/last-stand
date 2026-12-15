@@ -1,5 +1,5 @@
 // The gift of the Deep. The camera cuts to the hero on the altar as the music starts.
-// Use the model offset during the shot so the gameplay body stays clear of the solid altar.
+import { skillGift } from './skillGift';
 import { Vec3, Mesh, UnlitMaterial, Color } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
@@ -51,8 +51,8 @@ const POSES: readonly (readonly [number, PoseName, number])[] = [
 /** a scene under way */
 interface Playing {
   began: number; still: boolean; cam: SceneCamera; held: number | null; done: Set<string>; lights: LightSlot[];
-  beam: Mesh; beamLight: UnlitMaterial; seal: Mesh; sealLight: UnlitMaterial; gem: Mesh; orbit: Mesh; glow: UnlitMaterial;
-  origin: Vec3; along: Vec3; across: Vec3; captions: Caption[]; ring: Mesh; ringMaterial: UnlitMaterial; finished: () => void;
+  beam: Mesh; beamLight: UnlitMaterial; seal: Mesh; sealLight: UnlitMaterial; gift: ReturnType<typeof skillGift>;
+  origin: Vec3; along: Vec3; across: Vec3; captions: Caption[]; ring: Mesh; finished: () => void;
   staged: { pos: Vec3; look: Vec3; fov: number }; look: Vec3; color: number;
 }
 let playing: Playing | null = null;
@@ -101,14 +101,7 @@ export function playVictory(finished: () => void): void {
   const skill = TRIAL_REWARDS[hero.cls.id];
   const color = skill === 'crimsonFlight' ? 0xff2445 : skill === 'colossusForm' ? 0xff881b
     : skill === 'hollowStar' ? 0xb169ff : new Color(hero.cls.accent).getHex();
-  const ringMaterial = coldGlow(haloPicture(), color);
-  const ring = new Mesh(shapes.plane(0.79, 0.79), ringMaterial);
-  const glow = coldGlow(undefined, color);
-  const gem = new Mesh(shapes.octahedron(0.063).scale(0.8, 1.72, 0.8), glow);
-  const orbit = new Mesh(shapes.torus(0.142, 0.003, 5, 44), glow);
-  ring.add(gem, orbit);
-  ring.userData.noBake = ring.userData.noMerge = true;
-  ring.visible = false;
+  const gift = skillGift(skill, color), ring = gift.root;
   G.scene.add(ring);
   const captions = [{ at: GRANT[0], until: GRANT[1], text: grantLine() }];
   const beamLight = coldGlow(fadePicture(true), 0xffefca);
@@ -118,8 +111,8 @@ export function playVictory(finished: () => void): void {
   seal.position.copy(origin).y += 0.028;
   G.scene.add(beam, seal);
   playing = {
-    began: G.time, still: lessMotion(), cam: new SceneCamera(), held: null, done: new Set(), lights: [], captions, ring, ringMaterial, finished, color,
-    beam, beamLight, seal, sealLight, gem, orbit, glow, origin, along, across, staged: { pos: new Vec3(), look: new Vec3(), fov: 48 }, look: new Vec3(),
+    began: G.time, still: lessMotion(), cam: new SceneCamera(), held: null, done: new Set(), lights: [], captions, ring, finished, color,
+    beam, beamLight, seal, sealLight, gift, origin, along, across, staged: { pos: new Vec3(), look: new Vec3(), fov: 48 }, look: new Vec3(),
   };
   // Keep the actor and the bounds of the merged hero together for the close shots.
   hero.place(origin, 0);
@@ -201,18 +194,12 @@ export function updateVictory(dt: number): void {
   const [from0, to, over] = POSES[i], from = i > 0 ? POSES[i - 1][1] : to, m = Math.max(0, Math.min(1, (t - from0) / over));
   const pose: PoseNow = { from, to, mix: m * m * (3 - 2 * m), weight: 1, look: p.look, dt };
   G.player.scenePose = pose;
-  // The halo faces the lens while the crystal and its narrow orbit turn independently.
   p.ring.visible = show > 0.001;
-  p.ringMaterial.opacity = 0.62 * show;
-  p.glow.opacity = 0.84 * show;
   if (p.ring.visible) {
     const eye = G.camera?.position;
     p.ring.position.copy(_ring);
     if (eye) p.ring.lookAt(eye);
-    const spin = p.still ? 0 : t;
-    p.gem.rotation.set(0.16, spin * 2.3, -0.16);
-    p.orbit.rotation.set(1.24, 0.24, spin * 1.7, 'ZXY');
-    p.ring.scale.setScalar(1.45 * show);
+    p.gift.update(t, show, p.still);
     p.ring.updateMatrix();
     if (!p.still) spiral(p, t, dt, show);
   }
@@ -222,13 +209,13 @@ export function updateVictory(dt: number): void {
 
 /** Fine sparks converge on the gift, leaving the face clear. */
 function spiral(p: Playing, t: number, dt: number, show: number): void {
-  const n = Math.min(4, Math.floor(32 * dt * show + Math.random()));
+  const n = Math.min(6, Math.floor(72 * dt * show + Math.random()));
   for (let i = 0; i < n; i++) {
     const a = t * 6 + Math.random() * Math.PI, r = 0.28 + Math.random() * 0.19;
     const x = Math.cos(a) * r, y = (Math.random() - 0.65) * 0.68, z = Math.sin(a) * r;
     particles.glow.spawn({
       x: _ring.x + x, y: _ring.y + y, z: _ring.z + z,
-      vx: -2.5 * x, vy: -2.5 * y, vz: -2.5 * z, life: 0.4, size: 0.013, sizeEnd: 0.032,
+      vx: -2.5 * x, vy: -2.5 * y, vz: -2.5 * z, life: 0.4, size: 0.016, sizeEnd: 0.048,
       color: col(p.color, 1.3), colorEnd: col(0xffe7b0, 2), gravity: 0, drag: 0,
     });
   }
@@ -240,7 +227,7 @@ function moments(p: Playing, t: number): void {
     if (t >= from && !p.done.has(name)) { p.done.add(name); act(); }
   };
   once('fill', 0, () => {
-    p.lights.push(flash({ color: 0xa9c4e8, intensity: 4.5, distance: 12, life: 1, hold: VICTORY.for,
+    p.lights.push(flash({ color: 0xbdd6ff, intensity: 7.5, distance: 12, life: 1, hold: VICTORY.for,
       follow: () => _fill.copy(p.staged.pos).lerp(p.staged.look, 0.5).setY(p.staged.pos.y + 1.4) }));
   });
   once('swell', 1.13, () => {
@@ -268,10 +255,7 @@ function putAway(p: Playing): void {
     mat.map?.dispose();
     mat.dispose();
   }
-  for (const mesh of [p.gem, p.orbit, p.ring]) mesh.geometry.dispose();
-  p.glow.dispose();
-  p.ringMaterial.map?.dispose();
-  p.ringMaterial.dispose();
+  p.gift.dispose();
 }
 
 /** The scene's end, played out or skipped: the ring and lights put away, the hero let go, the views glide back. */

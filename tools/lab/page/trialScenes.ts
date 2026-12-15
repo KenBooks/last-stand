@@ -15,9 +15,10 @@ import { backInChamber, begun, hiddenNow, intoChamber, kept, standBefore, type S
 import { toVillage } from './village';
 import { G } from '../../../src/state';
 import { drawnCanvas } from './pixels';
-import { frameRect } from '../../../src/core/renderer';
+import { frameRect, lookBy, settleCamera, viewPitch } from '../../../src/core/renderer';
 import { Vec3 } from '../../../src/engine/api';
 import { libraryHearths, scholarTalk } from '../../../src/world/houses/library';
+import { CAMERA } from '../../../src/data/balance';
 import { TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { villageObject } from '../../../src/game/village';
 import { intoRoomNow, leaveRoom } from '../../../src/game/rooms';
@@ -25,7 +26,10 @@ import { acceptTrials, trialsOf } from '../../../src/game/trialsQuest';
 import { discovered, forgetDiscovered } from '../../../src/game/discovered';
 import { KEY_SCENE, holdKeyScene, keyScenePlaying, keyShown, CAPTIONS as KEY_CAPTIONS } from '../../../src/game/keyScene';
 import { VICTORY, holdVictory, victoryCaptions, victoryPlaying } from '../../../src/game/victoryScene';
-import { winTrialNow, trialUnderway } from '../../../src/game/trialFight';
+import { SCALING } from '../../../src/data/enemies';
+import { makeItem } from '../../../src/loot/items';
+import type { Enemy } from '../../../src/entities/enemy';
+import { winTrialNow, trialUnderway, trialWave } from '../../../src/game/trialFight';
 import { captionSaid } from '../../../src/ui/sceneCaption';
 import { openTalk, closeTalk, talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { trialsOpen } from '../../../src/ui/screens/trials/trials';
@@ -398,6 +402,41 @@ async function film(lab: Lab, seen: Seen): Promise<void> {
   await filmHighlight(lab, 'victory', seen);
 }
 
+/** Capture the actual death and the full ceremony on the game's 60 Hz timeline.
+ * The labels let the muxer find the exact frame that called cueMusic. */
+async function filmGift(lab: Lab, seen: Seen, boss: Enemy): Promise<void> {
+  await document.fonts.ready;
+  const canvas = document.createElement('canvas');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const drawing = lab.drawing;
+  let started = false, said = false, tail = 0;
+  try {
+    for (let i = 0; i < 375; i++) {
+      if (i === 18) boss.takeDamage(boss.maxLife * 4);
+      lab.drawing = true;
+      await lab.step(1, kept);
+      const playing = victoryPlaying();
+      started ||= playing;
+      if (playing && captionSaid()) said = true;
+      const { left, top, width, height } = frameRect();
+      ctx.drawImage(drawnCanvas(), left, top, width, height, 0, 0, canvas.width, canvas.height);
+      const png = canvas.toDataURL('image/jpeg', 0.94);
+      seen.moments.push({ label: (playing ? 'gift-' : 'deep-') + i, notes: [],
+        tiles: [{ view: 'screen', png, width: canvas.width, height: canvas.height }] });
+      if (started && !playing && ++tail >= 10) break;
+      lab.drawing = false;
+      await lab.step(1, kept);
+      if (i % 30 === 0) {
+        await window.__labClock.realFrame();
+        await window.__labProgress?.('Guardian and gift frame ' + i);
+      }
+    }
+    if (!started || !tail || !said || boss.alive || boss.corpse) seen.problems.push('missing collapse, caption or end of skill scene');
+  } finally { lab.drawing = drawing; }
+}
+
 /** Both scenes read. */
 export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promise<Report> {
   await toVillage(lab);
@@ -406,16 +445,36 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
   const seen: Seen = { lines: [], problems: [], moments: [] as Pictured[] };
   cameraCanary.unmarked = options.canary;
   try {
-    if (options.film) {
+    if (options.film && !options.gift) {
       if (options.key) await filmKey(lab, seen);
       else await film(lab, seen);
       return { text: `filmed ${seen.moments.length} frames`, problems: seen.problems, moments: seen.moments };
     }
     if (options.gift) {
       await intoChamber(lab);
+      // Film with the ordinary loadout. Check the same encounters with high gear in the picture run.
+      if (!options.film) {
+        const hero = G.player;
+        const gear = { ...hero.equipped };
+        for (const slot of ['weapon', 'chest', 'hands', 'head', 'amulet', 'ring'] as const) {
+          gear[slot] = makeItem({ cls: hero.cls, slot, ilvl: 35 });
+        }
+        delete gear.offhand;
+        hero.recomputeStats(gear);
+      }
+      if (trialWave([]) !== 15 || trialWave([{ ilvl: 15 }]) !== 15 ||
+        trialWave([{ ilvl: 15 }, { ilvl: 35 }]) !== 20 || trialWave([{ ilvl: 100 }]) !== 30) {
+        seen.problems.push('trial gear baseline, mixed equipment or cap changed');
+      }
       if (await begun(lab, seen)) {
         // Use the normal kill and win path here. The preview shortcut clears all the bodies.
         const foes = G.enemies.filter(e => e.brain.trial === 1);
+        const expected = options.film ? trialWave(Object.values(G.player.equipped)) : 25;
+        if (foes.length !== 5 || foes.some(e => Math.abs(e.maxLife - e.def.life * SCALING.life(expected)) > 0.01 ||
+          Math.abs(e.damage - e.def.damage * SCALING.damage(expected)) > 0.01)) {
+          seen.problems.push('incorrect guardian stats at trial wave ' + expected);
+        }
+        seen.lines.push('Trial wave ' + expected + ', ' + foes.length + ' guardians');
         const boss = foes.find(e => e.boss);
         if (!boss) throw new Error('No Guardian in the Deep');
         for (const e of foes) if (e !== boss) {
@@ -423,8 +482,15 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
           e.takeDamage(e.maxLife * 4);
         }
         await lab.until(() => boss.action?.name === 'wake', 90, 'Guardian never rose', kept);
+        boss.cd = 99; // Keep a new attack out of the shot as the Guardian finishes rising.
         await lab.until(() => !boss.invulnerable, 240, 'Guardian stayed invulnerable', kept);
-        await standBefore(lab, boss.pos, 8, 'third');
+        await standBefore(lab, boss.pos, 10.5, 'third', 0.22);
+        lookBy(0, (-0.085 - viewPitch()) / CAMERA.lookSpeed);
+        settleCamera(G.player.pos);
+        if (options.film) {
+          await filmGift(lab, seen, boss);
+          return { text: seen.lines.join('\n'), problems: seen.problems, moments: seen.moments };
+        }
         boss.takeDamage(boss.maxLife * 4);
         await lab.step(47, kept);
         seen.moments.push(await lab.screen('guardian-impact'));

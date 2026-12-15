@@ -8,18 +8,29 @@ import { join } from 'node:path';
 
 /** The game and audio lab share time zero. Pipe JPEGs straight to ffmpeg so
  * a full scene doesn't leave hundreds of stills in the output directory. */
-function keyMovie(results, dir) {
+function sceneMovie(results, dir, gift) {
   const folder = join(dir, 'film'), lines = [];
   mkdirSync(folder, { recursive: true });
   for (const [side, result] of results) {
-    const base = join(folder, side.filePrefix + 'hollis');
+    const base = join(folder, side.filePrefix + (gift ? 'guardian-gift' : 'hollis'));
     const frames = result.moments.map(({ tiles }) => Buffer.from(tiles[0].png.split(',')[1], 'base64'));
     writeFileSync(base + '.wav', Buffer.from(result.audio, 'base64'));
+    const extra = [];
+    if (gift) {
+      const at = result.moments.findIndex(frame => frame.label.startsWith('gift-'));
+      if (at < 0 || result.problems.length) throw new Error('Incomplete gift recording: ' + result.problems.join(', '));
+      // The crumble plays at 0.67 s into the fall, after the 18-frame lead-in.
+      const delay = Math.round(at * 1000 / 30);
+      extra.push('-i', 'src/audio/music/gift-from-above.mp3', '-filter_complex',
+        '[1:a]adelay=1270:all=1[impact];[2:a]adelay=' + delay + ':all=1[score];' +
+        `[impact][score]amix=inputs=2:normalize=0,apad=whole_dur=${frames.length / 30}[mix]`, '-map', '0:v', '-map', '[mix]');
+      lines.push(result.text + ', music begins at frame ' + at);
+    }
     execFileSync('ffmpeg', [
-      '-y', '-loglevel', 'error', '-framerate', '30', '-f', 'mjpeg', '-i', 'pipe:0', '-i', base + '.wav',
+      '-y', '-loglevel', 'error', '-framerate', '30', '-f', 'mjpeg', '-i', 'pipe:0', '-i', base + '.wav', ...extra,
       '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709', '-colorspace', 'bt709',
       '-c:v', 'libx264', '-threads', '4', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-crf', '17',
-      '-maxrate', '3000k', '-bufsize', '4000k', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', base + '.mp4',
+      '-maxrate', gift ? '5200k' : '3000k', '-bufsize', gift ? '6500k' : '4000k', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', base + '.mp4',
     ], { input: Buffer.concat(frames), timeout: 60000 });
     lines.push(`${frames.length} frames at 30 fps with audio in ${base}.mp4`);
   }
@@ -37,7 +48,7 @@ export default {
     + '`--film` films each scene\'s highlight',
   help: 'the Hollis key scene and the Trial\'s victory scene',
   options: {
-    gift: { kind: 'switch', help: 'the skill ceremony and the landing only' },
+    gift: { kind: 'switch', help: 'test high gear and the skill ceremony, or film the fall and ceremony with music using --film' },
     key: { kind: 'switch', help: 'check just the Sunken Key handoff and Hollis’s speech poses' },
     canary: { kind: 'switch', help: 'cuts left unmarked: both scenes\' cameras must be caught' },
     stall: { kind: 'switch', help: 'a 150 ms stall put into one frame of each scene: the frame check must see it' },
@@ -45,15 +56,16 @@ export default {
     ...COMMON_OPTIONS,
   },
   async each(side, options) {
-    if (options.key && options.film) {
-      const scene = await side.picturedCommand('trialScenes', { key: true, film: true, canary: false, stall: false });
-      const audio = await side.command('sound', { sounds: ['hollis'], clips: false, canary: false });
+    if ((options.key || options.gift) && options.film) {
+      const gift = Boolean(options.gift);
+      const scene = await side.picturedCommand('trialScenes', { key: !gift, gift, film: true, canary: false, stall: false });
+      const audio = await side.command('sound', { sounds: [gift ? 'crumble' : 'hollis'], clips: false, canary: false });
       return { ...scene, audio: audio.wavs[0].base64, problems: [...scene.problems, ...audio.problems] };
     }
     return side.command('trialScenes', { gift: Boolean(options.gift), key: Boolean(options.key), canary: Boolean(options.canary), stall: Boolean(options.stall), film: Boolean(options.film) });
   },
   finish(results, options, session) {
-    if (options.key && options.film) return keyMovie(results, session.outFor('trialscenes'));
+    if ((options.key || options.gift) && options.film) return sceneMovie(results, session.outFor('trialscenes'), options.gift);
     if (options.film) return filmWritten(results, session.outFor('trialscenes'));
     return textWithMoments(results, session.outFor('trialscenes'), session.browser);
   },

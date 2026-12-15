@@ -590,8 +590,12 @@ export function buildIsland(group: Node, o: IslandOpts): Room {
   updaters.push((dt, t) => {
     const veins = sleeps ? 0.04 + 0.96 * STONE_WAKE.veins : 1, beam = sleeps ? STONE_WAKE.beam : 1;
     const pulse = stone.pulse();
-    glow.intensity = (GLOW_LIGHT.rest + GLOW_LIGHT.swell * pulse) * veins;
-    if (foot) foot.intensity = (9 + 10 * pulse) * veins;
+    // The altar lights sit inside the hero's legs during the gift. Let the shaft,
+    // palm light and luminous seal light the ceremony instead.
+    const occupied = foot && G.player?.inScene && G.arena.room === id &&
+      Math.hypot(G.player.pos.x - STONE.x, G.player.pos.z - STONE.z) < PEDESTAL.round;
+    glow.intensity = occupied ? 0 : (GLOW_LIGHT.rest + GLOW_LIGHT.swell * pulse) * veins;
+    if (foot) foot.intensity = occupied ? 0 : (9 + 10 * pulse) * veins;
     shaft.intensity = SHAFT_LIGHT * beam;
     const slow = 0.5 + 0.5 * Math.sin(t * TAU * CHAMBER.pulse * 0.6 + 2);
     // (the crystals and the rim's lantern lit as the chamber wakes: round 22, in place of the kerb's settle)

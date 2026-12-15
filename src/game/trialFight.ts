@@ -65,7 +65,15 @@ const COMES = 'The lantern wakes. The Deepstone Guardian takes its post';
 /** Where the trial stands: readying its foes, on its way to the Deep, the sentinels up, the Guardian come, won or lost,
  *  on its way back. */
 type Stage = 'readying' | 'going' | 'intro' | 'sentinels' | 'deepstone' | 'over' | 'back';
-interface Fight { stage: Stage; began: number; foes: Enemy[]; deepstone: Enemy | null; fell: number; stirred: boolean; won?: boolean; scened?: boolean }
+/** Half a wave per equipped level above entry, capped so rare gear still gives an edge.
+ * Snapshot once at Begin, before any room loading or changes to the loadout. */
+export function trialWave(equipment: ReadonlyArray<{ ilvl: number }>): number {
+  const levels = equipment.map(item => item.ilvl).filter(level => Number.isFinite(level) && level > 0);
+  const mean = levels.reduce((sum, level) => sum + level, 0) / (levels.length || 1);
+  return TRIALS_WAVE + Math.min(15, Math.max(0, mean - TRIALS_WAVE) * 0.5);
+}
+
+interface Fight { stage: Stage; wave: number; began: number; foes: Enemy[]; deepstone: Enemy | null; fell: number; stirred: boolean; won?: boolean; scened?: boolean }
 let fight: Fight | null = null;
 
 /** Whether a trial is under way (from Begin till it's won, lost and settled, or called off). */
@@ -76,9 +84,9 @@ const round = (a: number, reach: number): Vec3 =>
   new Vec3(STONE.x + Math.sin(a) * reach, 0, STONE.z + Math.cos(a) * reach);
 
 /** One of the trial's foes put in the chamber at `at`, facing the stone, kept to the trial. */
-function trialFoe(id: EnemyId, at: Vec3): Enemy {
+function trialFoe(id: EnemyId, at: Vec3, wave: number): Enemy {
   const facing = Math.atan2(STONE.x - at.x, STONE.z - at.z);
-  const e = spawnEnemy(id, at, { wave: TRIALS_WAVE, facing, training: false, staged: true });
+  const e = spawnEnemy(id, at, { wave, facing, training: false, staged: true });
   e.brain.trial = 1;
   e.brain.dormant = 1;
   e.invulnerable = true;
@@ -90,7 +98,8 @@ function trialFoe(id: EnemyId, at: Vec3): Enemy {
 /** Begin pressed on the stone's card: the trial readied and begun (once at a time, in the chamber alone). */
 export async function beginTrial(): Promise<void> {
   if (fight || G.arena.room !== 'trials' || !G.player.alive) return;
-  const started: Fight = { stage: 'readying', began: G.time, foes: [], deepstone: null, fell: -1, stirred: false };
+  const wave = trialWave(Object.values(G.player.equipped));
+  const started: Fight = { stage: 'readying', wave, began: G.time, foes: [], deepstone: null, fell: -1, stirred: false };
   fight = started;
   const ready = (): Promise<void> => readyingWhile(READYING.boss(ENEMIES.deepstone.name), async (progress) => {
     // (the Deep built the first time, a share of the bar; its pipelines handed over and waited for, as a house's folk)
@@ -124,14 +133,14 @@ function fightOn(started: Fight): void {
   started.began = G.time;
   started.stage = 'intro';
   TRIAL_ARENA.sentinels.forEach((a, i) => {
-    const e = trialFoe('sentinel', round(a, TRIAL_ARENA.sentinelReach));
+    const e = trialFoe('sentinel', round(a, TRIAL_ARENA.sentinelReach), started.wave);
     // (asleep till the intro's over; the canary's old clock wakes them through it)
     e.brain.wakeAt = INTRO_HOLD.oldClock ? G.time + TRIAL_FIGHT.firstWake + i * TRIAL_FIGHT.wakeEvery : Infinity;
     started.foes.push(e);
   });
   // (the Guardian kneeling behind the stone from the start, struck-proof, till the trial calls it)
   const at = round(TRIAL_ARENA.deepstone, TRIAL_ARENA.deepstoneReach);
-  const deepstone = trialFoe('deepstone', at);
+  const deepstone = trialFoe('deepstone', at, started.wave);
   // (struck-proof through the intro alone: from the fight's start a blow wakes it, `wakesBy`; asleep, its AI holds
   // it kneeling, `brain.dormant`, whatever cancels its action, a daze or a freeze)
   deepstone.deathMotion = collapseGuardian(deepstone);
@@ -171,7 +180,7 @@ export const INTRO_HOLD = { oldClock: false, lateCut: false };
 function deepstoneComes(f: Fight): void {
   const at = round(TRIAL_ARENA.deepstone, TRIAL_ARENA.deepstoneReach);
   // (the one kneeling there since the intro, or one stood afresh)
-  const e = f.deepstone ?? trialFoe('deepstone', at);
+  const e = f.deepstone ?? trialFoe('deepstone', at, f.wave);
   e.invulnerable = true;
   e.brain.dormant = 0;
   e.cancelAction();
