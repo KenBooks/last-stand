@@ -29,7 +29,12 @@ export interface Wiped { lines: string[]; problems: string[]; moments: Pictured[
 
 /** The bar wiped, seen from its front. */
 export async function wipeLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Promise<Wiped> {
-  const room = keeper.root.parent!, watch = new BarWipeWatch();
+  return withHeroAtBar(keeper, () => wipedAtTheBar(lab, tv, keeper, keeper.root.parent!, new BarWipeWatch()));
+}
+
+/** Keep him attending the hero for the whole strip or film, then free him for other tasks. */
+export async function withHeroAtBar<T>(keeper: Keeper, work: () => Promise<T>): Promise<T> {
+  const room = keeper.root.parent!;
   // (the hero at the bar before his stand, facing him, as Kenneth stood, talking with him: he comes and wipes the bar as
   // he waits; a hero already served stood there alone keeps him at it for `COME_TO_BAR.linger` s, too short a strip)
   const facing = Math.PI / 2;
@@ -37,7 +42,7 @@ export async function wipeLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Pro
   G.player.place(room.localToWorld(new Vec3(BAR.x - BAR.half - OFF_BAR, 0, PLACES.tap.z)), facing);
   keeperTalk.talking = true;
   try {
-    return await wipedAtTheBar(lab, tv, keeper, room, watch);
+    return await work();
   } finally {
     keeperTalk.talking = false;
     // (the hero away from the bar after: stood there unserved, he calls him back to the tap from whatever he's set to)

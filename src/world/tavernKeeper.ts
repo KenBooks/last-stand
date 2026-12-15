@@ -34,6 +34,7 @@ import { readyHead } from '../entities/models/head';
 import { heroDetail } from '../entities/models/armor';
 import { readyFace } from '../core/textures';
 import { buildMug, setMugBrew, setMugFill, MUG } from '../entities/models/flask';
+import { fistAxisLocal } from '../entities/models/hands';
 import {
   ALE_BEATS, BACK, BAR, BAR_STOOL_HIGH, BAR_STOOL_X, BAR_STOOLS, BROOM_AT, COME_TO_BAR, PLACES, POKER_AT, SET_DOWN_WITHIN, SHELF_SLOTS,
   STEER, SWEEP, TABLES, TASK, TUB, TURN_ON_SPOT, WALK, WASH, type Spot, type BrewId, BREW_IDS, } from '../data/tavern';
@@ -188,7 +189,7 @@ const BRACE_FROM_MUG = 0.45;
 const BRACE_BEND = { from: 0.4, to: 0.9, least: 0.65, most: 1.5 };
 /** Over a bench the feet must stay well back. Transfer weight onto the planted palm before lifting
  *  the mug, then rock back over the feet before walking away. Distances in metres, time in seconds. */
-const BENCH_REACH = { easy: 0.7, shift: 0.31, duration: 2 };
+const BENCH_REACH = { easy: 0.7, shift: 0.34, duration: 2 };
 /** his lower hand on the broom's handle: the least it's down from his top hand (m), and the most its grip is from his
  *  right shoulder (m: his arm a little bent short of its whole length, 0.66 to the fist's axis), and how fast its place along
  *  the handle follows (per s). Sent `SWEEP_HOLD.apart` down the handle wherever that was, the handle crossing to his
@@ -2243,7 +2244,12 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (what happens at its middle waits for his hand to be there: he leans in, and past a moment steps in towards it)
     if (s.reachFor && stepT >= s.dur / 2 && !fired.has(0) && keeper) {
       const target = s.reachFor(), hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
-      keeper.hands(hands);
+      if (s.name === 'collect') {
+        // Compare to the same axis mugGrip closes around. The back of his fist stays
+        // outside HAND_AT even on contact, holding the pose until REACH_LONGEST.
+        const left = keeper.handBones[0];
+        left.vis.localToWorld(fistAxisLocal(left, MUG.gripR, hands[0]));
+      } else keeper.hands(hands);
       if (hands[0].distanceTo(target) > HAND_AT && reaching < REACH_LONGEST) {
         reaching += dt;
         stepT = s.dur / 2 - 1e-3;

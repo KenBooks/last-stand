@@ -73,6 +73,7 @@ import { boostThroughRun } from './keeperBoostRun';
 
 /** `--canary`: the ale made a cast he may walk through; `--looks`: him pictured from Kenneth's angles alone. */
 export interface TavernOptions {
+  film?: 'barWipe' | 'carry';
   canary: boolean;
   looks?: boolean;
   parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups' | 'broomback')[];
@@ -404,6 +405,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
   const room = G.arena.rooms!.tavern, tv = room.tavern?.(), keeper = tv?.keeper();
   if (!tv || !keeper) return { text: 'no keeper', problems: ['the tavern has no keeper seated'], moments };
+  if (options.film) return (await import('./keeperFilm')).keeperFilm(lab, tv, keeper, options.film);
   if (options.looks && options.moments?.length) {
     const seen = await momentsSeen(lab, tv, keeper, options.moments, !!options.canary);
     return { text: [`looks (${options.moments.join(', ')}): ${seen.moments.length} pictured`, ...seen.lines].join('\n'),

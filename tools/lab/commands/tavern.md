@@ -8,6 +8,12 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
+Run `npm run lab -- tavern --film barWipe --screen 1120x800@1` or replace `barWipe` with `carry` to
+record a review clip in `tools/lab/out/tavern/<action>.mp4` (requires ffmpeg on PATH). The fixed
+camera sees him wipe in place from one rest to the next or collect the long table's mug and walk
+away with it. The lab captures every other 60 Hz game frame for normal playback at 30 fps.
+Run the matching `--looks --moments barWipe,carry` separately for the contact and clearance checks.
+
 Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to run a subset without the full tavern sequence:
 
 - `broomback` (`page/keeperBroomBack.ts`, about 1 min) sends him to sweep four times running (a sweep he begins
