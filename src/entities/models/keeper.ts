@@ -998,7 +998,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     },
     pose,
     dressSeated() {
-      bellyTwist.lay();
+      for (const layer of layers) layer.lay();
       j.root.updateMatrixWorld(true);
       apronCloth.lay();
     },
