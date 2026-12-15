@@ -5,12 +5,12 @@ import { bertramVoice } from '../../../audio/bertramVoice';
 import { sayWelcome } from '../../../audio/bertramSpeech';
 import { createKit } from '../../../core/materials';
 import { buildMug, MUG, setMugBrew, setMugFill } from '../../../entities/models/flask';
+import { eyesOf } from '../../../entities/models/readPose';
 import { disposeGeometries } from '../../../entities/models/rig';
 import { BAR, BREW_IDS, KEEPER_SPOT, KEEPER_WELCOME } from '../../../data/tavern';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { G } from '../../../state';
 import { clamp, smooth } from '../../../util';
-import { keeperTalk } from '../../../world/tavernKeeper';
 import { holdToSkip } from '../../holdToSkip';
 
 const { lines, end } = KEEPER_WELCOME;
@@ -22,11 +22,18 @@ export function welcomeKeeper(caption: HTMLElement) {
   const keeper = room?.keeper?.();
   if (!room || !keeper || G.arena.room !== 'tavern') return null;
   const hero = G.player, idle = hero.idle, shown = hero.obj.visible;
+  // The guest stays planted through the shot. Take their eyeline before hiding the model.
+  const eyes = hero.model.joints ? eyesOf(hero.model.joints.head) : [];
+  const guest = new Vec3();
+  for (const eye of eyes) guest.add(eye.getWorldPosition(new Vec3()));
+  if (eyes.length) guest.divideScalar(eyes.length);
+  else guest.copy(hero.pos).setY(hero.pos.y + hero.model.height * 0.9);
   hero.show(false);
   hero.idle = true;
   hero.vel.set(0, 0, 0);
   hero.walkTo = null;
-  const speech = keeper.beginWelcome();
+  const gaze = { at: guest.clone(), nod: 0 };
+  const speech = keeper.beginWelcome(gaze);
   const voice = bertramVoice();
   const started = G.time;
   const skip = holdToSkip();
@@ -49,13 +56,14 @@ export function welcomeKeeper(caption: HTMLElement) {
   const brews = samples.map(mug => room.group.localToWorld(mug.position.clone()));
   const slide = new Vec3();
   const lens = new Vec3(-0.48, 0.21, 0.042);
-  const wide = world(2.54, 1.53, -0.06);
-  const close = world(3.46, 1.65, -0.83);
-  const across = world(3.04, 1.58, -1.31);
+  // Keep the lens beside the guest, clear of the line between their faces even on the push in.
+  const side = hero.pos.z > atBar.z ? -1 : 1;
+  const wide = world(2.54, 1.53, KEEPER_SPOT.z + side * 0.86);
+  const close = world(3.46, 1.65, KEEPER_SPOT.z + side * 0.46);
+  const across = world(3.04, 1.58, KEEPER_SPOT.z + side * 0.78);
   const middle = world(0, 1.85, 0.7);
   const here = new Vec3();
   const shot: Shot = { pos: new Vec3(), look: new Vec3(), fov: 42 };
-  const gaze = new Vec3();
   let line = -1, insert = false;
 
   return {
@@ -99,10 +107,9 @@ export function welcomeKeeper(caption: HTMLElement) {
       // His eyes come up from the bar, drop to the drinks, then find the guest again after “bad business”.
       const down = 1 - ease(t, 0.03, 0.54) + ease(t, 7.27, 8.2) - ease(t, 15.22, 15.87)
         + 0.6 * (ease(t, 16.45, 17.27) - ease(t, 17.46, 18.03));
-      keeperTalk.welcome = gaze.lerpVectors(shot.pos, counter, down);
-      gaze.y += 0.4 * (1 - down);
-      gaze.y -= 0.42 * (ease(t, 1.02, 1.34) - ease(t, 1.34, 1.85));
-      gaze.y -= 0.35 * (ease(t, 19.38, 19.72) - ease(t, 19.72, 20.39));
+      gaze.at.lerpVectors(guest, counter, down);
+      gaze.nod = 0.11 * (ease(t, 1.02, 1.34) - ease(t, 1.34, 1.85))
+        + 0.09 * (ease(t, 19.38, 19.72) - ease(t, 19.72, 20.39));
       return false;
     },
     end(): void {
@@ -114,7 +121,6 @@ export function welcomeKeeper(caption: HTMLElement) {
         disposeGeometries(mug);
       }
       kit.dispose();
-      keeperTalk.welcome = null;
       stageCamera(null, true);
       hero.show(shown);
       hero.idle = idle;

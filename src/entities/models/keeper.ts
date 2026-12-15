@@ -212,9 +212,11 @@ export interface KeeperPose {
 /** A foot's place on the floor and the way it points (his room's metres; rad, as his facing). */
 export interface FootSpot { x: number; z: number; yaw: number }
 
+interface WelcomeGaze { at: Vec3; nod: number }
+
 export interface Keeper {
   say(pose: SpeechPose): void;
-  beginWelcome(): ReturnType<typeof beginKeeperSpeech>;
+  beginWelcome(gaze: WelcomeGaze): ReturnType<typeof beginKeeperSpeech>;
   /** his root: the brain stands it on the floor and turns it */
   root: Node;
   /** his body posed for the frame */
@@ -452,6 +454,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   const wristWant = new Quat(), wristBy = new Quat();
   const swing = { qs: new Quat(), qe: new Quat() };
   const lookYaw = { v: 0 }, lookPitch = { v: 0 };
+  let welcome: WelcomeGaze | null = null;
   const tmp = new Vec3(), at = new Vec3(), headAt = new Vec3(), wrist = new Vec3();
   // (his elbows out to his sides and a little back, as a man's reaching over a counter: down and back, an arm reaching
   // to the bar's top took its elbow under it, `lab tavern`)
@@ -739,10 +742,11 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // Pick up a pivot's heading early, while the feet are still stepping round.
     // Keep the slower glance when looking at a customer or down at his work.
     const pivoting = p.pivotRate !== undefined;
-    gaze = damp(gaze, p.look ? 1 : 0, pivoting ? 11 : 4, dt);
-    if (p.look) {
+    const look = welcome?.at ?? p.look;
+    gaze = damp(gaze, look ? 1 : 0, pivoting ? 11 : 4, dt);
+    if (look) {
       j.neck.getWorldPosition(headAt);
-      tmp.copy(p.look);
+      tmp.copy(look);
       j.root.worldToLocal(tmp);
       j.root.worldToLocal(headAt);
       tmp.sub(headAt);
@@ -754,7 +758,17 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // (his eyes do some of the looking down: his neck and head bend a little of it, never folded to his chest)
     j.neck.rotation.set(-lookPitch.v * 0.18 * gaze, lookYaw.v * 0.15 * gaze, 0);
     j.head.rotation.set(-lookPitch.v * 0.4 * gaze, lookYaw.v * 0.6 * gaze, 0);
-    for (const e of head.eyes) e.rotation.set(0.05 - Math.min(0, lookPitch.v) * 0.25 * gaze, 0, 0);
+    if (welcome) {
+      // Let his eyes finish the turn while his head follows, and hold contact as he nods.
+      j.head.rotation.x += welcome.nod;
+      head.group.worldToLocal(at.copy(welcome.at));
+      for (const eye of head.eyes) {
+        tmp.subVectors(at, eye.position);
+        const pitch = -Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z));
+        const yaw = Math.atan2(tmp.x, tmp.z);
+        eye.rotation.set(clamp(pitch, -0.35, 0.4), clamp(yaw, -0.45, 0.45), 0, 'YXZ');
+      }
+    } else for (const e of head.eyes) e.rotation.set(0.05 - Math.min(0, lookPitch.v) * 0.25 * gaze, 0, 0);
     // (his shirt's belly turned with his chest's twist from his waist up, so its stripes meet the chest's: shirt twist)
     for (const layer of layers) layer.lay();
     j.root.updateMatrixWorld(true);
@@ -996,7 +1010,11 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       jaw.position.y = -0.004 * speech.open;
       jaw.rotation.x = 0.02 * speech.open;
     },
-    beginWelcome: () => beginKeeperSpeech(head),
+    beginWelcome(target) {
+      const speech = beginKeeperSpeech(head);
+      welcome = target;
+      return { pose: speech.pose, stop() { welcome = null; speech.stop(); } };
+    },
     pose,
     dressSeated() {
       for (const layer of layers) layer.lay();

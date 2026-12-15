@@ -6,6 +6,8 @@ import { stand, useByE, viewAs } from './houses';
 import { toVillage } from './village';
 import { touchMode } from './uiTouch';
 import { G } from '../../../src/state';
+import { Vec3 } from '../../../src/engine/api/index.ts';
+import { eyesOf } from '../../../src/entities/models/readPose';
 import { BREW_IDS, BREWS, KEEPER_WELCOME } from '../../../src/data/tavern';
 import { cameraStaged, faceCamera } from '../../../src/core/renderer';
 import { enterRoom } from '../../../src/game/rooms';
@@ -15,6 +17,35 @@ import { closeTalk, welcomePrompt as skip, talkAnswerable, talkOpen } from '../.
 
 const mouth = () => G.arena.rooms?.tavern.keeper?.()?.root.getObjectByName('keeper mouth');
 const caption = () => document.querySelector('#talk .tk-caption div')?.textContent;
+
+// Read the drawn eyes, independent of the target passed to the pose. The guest is hidden during the shot.
+function guestEyes(): Vec3 {
+  const eyes = eyesOf(G.player.model.joints!.head);
+  if (eyes.length !== 2) throw new Error('Missing hero eyes');
+  return eyes[0].getWorldPosition(new Vec3()).lerp(eyes[1].getWorldPosition(new Vec3()), 0.5);
+}
+
+function keeperEyes() {
+  const keeper = G.arena.rooms?.tavern.keeper?.();
+  if (!keeper) throw new Error('Missing keeper');
+  const eyes = eyesOf(keeper.joints.head);
+  if (eyes.length !== 2) throw new Error('Missing keeper eyes');
+  return eyes;
+}
+
+function checkGaze(guest: Vec3, when: string, problems: string[], lines: string[]): void {
+  const errors = keeperEyes().map(eye => {
+    const from = eye.getWorldPosition(new Vec3());
+    const aim = eye.getWorldDirection(new Vec3());
+    const degrees = (point: Vec3) => aim.angleTo(point.clone().sub(from)) * 180 / Math.PI;
+    return { guest: degrees(guest), lens: degrees(G.camera.position) };
+  });
+  const miss = Math.max(...errors.map(error => error.guest));
+  const lens = Math.min(...errors.map(error => error.lens));
+  const report = `${when}: gaze ${miss.toFixed(1)}° off guest, ${lens.toFixed(1)}° from lens`;
+  lines.push(report);
+  if (!(miss < 3 && lens > 8)) problems.push(report);
+}
 
 function checkCard(when: string, problems: string[]): void {
   const drinks = document.querySelector('#talk .tk-replies')?.textContent ?? '';
@@ -61,6 +92,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
   delete G.profile.talk?.keeper;
   await lab.step(8);
   const place = G.player.pos.clone();
+  const guest = guestEyes();
   welcomeLab.fixed = true;
   await useByE(lab, keeper, problems);
   const start = G.time;
@@ -80,6 +112,17 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     if (cue && G.time - start >= cue.at + 0.65) {
       if (caption() !== cue.words || !cameraStaged() || talkAnswerable()) problems.push(`Bad cue ${seen}`);
       checkCaption(problems);
+      if (seen === 1 || seen === 2 || seen === 8) checkGaze(guest, `cue ${seen}`, problems, lines);
+      if (options.canary && seen === 2) {
+        const eyes = keeperEyes();
+        const turns = eyes.map(eye => eye.quaternion.clone());
+        const faults: string[] = [];
+        for (const eye of eyes) eye.lookAt(G.camera.position);
+        checkGaze(guest, 'looking at the lens', faults, []);
+        eyes.forEach((eye, index) => eye.quaternion.copy(turns[index]));
+        if (!faults.length) problems.push('Looking at the camera went undetected');
+        else lines.push('Caught the look at the camera');
+      }
       lines.push(`${(G.time - start).toFixed(2)} s  ${caption()}`);
       if (!send) moments.push(await lab.screen(`cue-${seen}`));
       seen++;
@@ -121,15 +164,24 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
   if (voice.time(0) < 0.08) problems.push('Voice failed to decode or play');
   else lines.push('Voice playback advanced independently of the game clock');
   voice.stop();
+  welcomeLab.fixed = true;
   await lab.reduceMotion(true);
   await viewAs(lab, 'first');
   for (const by of ['E', 'touch']) {
+    const offset = by === 'E' ? -0.62 : 0.62;
+    const facing = Math.atan2(1.7, -offset);
+    faceCamera(facing);
+    await stand(lab, [keeper.stand[0], keeper.stand[1] + offset], facing);
     delete G.profile.talk?.keeper;
     await lab.step(4);
+    const visitor = guestEyes();
+    if (Math.abs(visitor.z - guest.z - offset) > 0.2) problems.push(`Missed side stand for ${by}`);
     await useByE(lab, keeper, problems);
     if (!skip() || !cameraStaged()) throw new Error(`No greeting for ${by}`);
     const startEye = G.camera.position.clone();
-    await lab.step(30);
+    await lab.step(80);
+    checkGaze(visitor, `side ${offset} m`, problems, lines);
+    if (!send) moments.push(await lab.screen(offset < 0 ? 'left' : 'right'));
     if (G.camera.position.distanceTo(startEye) > 0.001) problems.push('Reduced motion moved the opening shot');
     if (by === 'touch') await touchMode(lab);
     await skipByHold(lab, skip, by === 'touch', problems);
@@ -137,6 +189,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     checkCard(by, problems);
     closeTalk();
   }
+  welcomeLab.fixed = false;
   lines.push('Checked return, first-person reduced motion, E and touch holds');
   return { text: lines.join('\n'), problems, moments };
 }
