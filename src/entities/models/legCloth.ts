@@ -10,12 +10,6 @@ export interface LegPart { from: Node; to: Node; r: number }
 
 /** How many times the push is spread over each point's neighbours, and how much of a neighbour's it takes each time. */
 const SPREAD = { passes: 6, share: 0.7 };
-/** how many times each point is pushed off each leg in turn before the push is spread (a tilted leg takes a few
- *  pushes forward to leave: pushed once, out along the room's way and not the leg's, a point was still inside a thigh
- *  swung forward walking, Victor's review of #1062, "his legs clip through apron") */
-const PUSH_PASSES = 4;
-/** and how many times again once spread (a pass alone left the skirt 0.8 cm inside a shin, `lab tavern`) */
-const SPREAD_PUSHES = 2;
 
 /** One mesh carried by the cloth: each of its points moved as the mean of its nearest cloth points' moves. */
 interface Rider { mesh: Mesh; rest: Float32Array; near: Int32Array; weight: Float32Array }
@@ -30,8 +24,6 @@ export class LegCloth {
   private readonly riders: Rider[] = [];
   private readonly a = new Vec3();
   private readonly b = new Vec3();
-  private readonly p = new Vec3();
-  private readonly c = new Vec3();
 
   /** `cloth` a grid of `rows` by `cols` points (merchant.ts `rowsSurface`'s order), on `hips` */
   constructor(private readonly cloth: Mesh, private readonly cols: number, private readonly hips: Node,
@@ -68,32 +60,25 @@ export class LegCloth {
   lay(): void {
     const rest = this.rest, moved = this.moved, points = rest.length / 3;
     moved.fill(0);
-    this.push(PUSH_PASSES);
+    for (const leg of this.legs) this.drape(leg);
     // --- the push spread over each point's neighbours on the grid, never less than its own ---
     const cols = this.cols, rows = points / cols, spread = this.spread;
     for (let pass = 0; pass < SPREAD.passes; pass++) {
       for (let r = 0; r < rows; r++) {
         for (let q = 0; q < cols; q++) {
-          const i = r * cols + q;
-          for (let axis = 0; axis < 3; axis++) {
-            let sum = 0, count = 0;
-            for (const [dr, dq] of NEIGHBOURS) {
-              const rr = r + dr, qq = q + dq;
-              if (rr < 0 || rr >= rows || qq < 0 || qq >= cols) continue;
-              sum += moved[(rr * cols + qq) * 3 + axis];
-              count++;
-            }
-            const own = moved[i * 3 + axis], mean = count ? sum / count : own;
-            spread[i * 3 + axis] = Math.abs(own) >= Math.abs(mean * SPREAD.share) ? own : mean * SPREAD.share;
+          const z = (r * cols + q) * 3 + 2;
+          let sum = 0, count = 0;
+          for (const [dr, dq] of NEIGHBOURS) {
+            const rr = r + dr, qq = q + dq;
+            if (rr < 0 || rr >= rows || qq < 0 || qq >= cols) continue;
+            sum += moved[(rr * cols + qq) * 3 + 2];
+            count++;
           }
+          spread[z] = Math.max(moved[z], count ? sum / count * SPREAD.share : 0);
         }
       }
       moved.set(spread);
     }
-    // (and pushed off the legs again once spread: spread forward with its neighbours, a point on the skirt's edge beside a
-    // thigh swung forward was carried into that thigh's side, 4.1 cm, as his knee came up walking, Victor's review of
-    // #1062, `lab tavern`)
-    this.push(SPREAD_PUSHES);
     write(this.cloth, rest, moved);
     // --- the pieces sewn on it carried with it ---
     for (const rider of this.riders) {
@@ -110,26 +95,23 @@ export class LegCloth {
     }
   }
 
-  /** Each point pushed straight forward off each leg's capsule it's inside, in the hips' frame, `passes` times over
-   *  (a tilted leg takes a few pushes forward to leave). */
-  private push(passes: number): void {
-    const rest = this.rest, moved = this.moved, points = rest.length / 3;
-    for (let pass = 0; pass < passes; pass++) for (const leg of this.legs) {
-      this.hips.worldToLocal(leg.from.getWorldPosition(this.a));
-      this.hips.worldToLocal(leg.to.getWorldPosition(this.b));
-      for (let i = 0; i < points; i++) {
-        this.p.set(rest[i * 3] + moved[i * 3], rest[i * 3 + 1] + moved[i * 3 + 1], rest[i * 3 + 2] + moved[i * 3 + 2]);
-        nearestOnSegment(this.p, this.a, this.b, this.c);
-        const off = this.p.sub(this.c), d = off.length();
-        if (d >= leg.r) continue;
-        // (moved straight forward, off the front of the leg: the leather hangs before the legs, and pushed out all
-        // round them it wrapped each thigh in a tube with a hollow round it)
-        const side = Math.hypot(off.x, off.y);
-        if (side >= leg.r) continue;
-        const ahead = Math.sqrt(leg.r * leg.r - side * side);
-        if (off.z >= ahead) continue;
-        moved[i * 3 + 2] += ahead - off.z;
-      }
+  /** Lay the leather in front of the whole leg, even where a long stride has
+   *  taken the shin completely past a point's rest position. At each centre
+   *  along the bone, r - distance²/(2r) rounds over the front of the sphere
+   *  and falls away smoothly at the sides. Maximise that depth along the bone
+   *  in the hips' frame. Spreading only adds to the resulting clearance. */
+  private drape({ from, to, r }: LegPart): void {
+    const a = this.hips.worldToLocal(from.getWorldPosition(this.a));
+    const b = this.hips.worldToLocal(to.getWorldPosition(this.b));
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const lengthXY2 = Math.max(1e-12, dx * dx + dy * dy);
+    const { rest, moved } = this;
+    for (let i = 0; i < rest.length; i += 3) {
+      const x = rest[i] - a.x, y = rest[i + 1] - a.y;
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy + r * dz) / lengthXY2));
+      const distance2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+      const front = a.z + t * dz + r - distance2 / (2 * r);
+      moved[i + 2] = Math.max(moved[i + 2], front - rest[i + 2]);
     }
   }
 }
@@ -144,11 +126,4 @@ function write(mesh: Mesh, rest: Float32Array, moved: Float32Array): void {
   pos.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
   mesh.geometry.computeBoundingSphere();
-}
-
-/** the point of the segment a to b nearest `p`, into `out` */
-function nearestOnSegment(p: Vec3, a: Vec3, b: Vec3, out: Vec3): Vec3 {
-  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, len2 = abx * abx + aby * aby + abz * abz;
-  const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2));
-  return out.set(a.x + abx * t, a.y + aby * t, a.z + abz * t);
 }

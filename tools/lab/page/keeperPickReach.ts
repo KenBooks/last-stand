@@ -32,7 +32,8 @@ export class PickReachWatch {
     for (const m of tv.mugs.mugs) if (m.place.at === 'table') this.onTable.set(m.id, { x: m.place.x, z: m.place.z });
     if (!took) return;
     const room = keeper.root.parent!;
-    const me = room.worldToLocal(keeper.root.getWorldPosition(this.v));
+    // His stance stays outside the bench as he transfers weight onto his hand.
+    const me = room.worldToLocal(keeper.joints.hips.getWorldPosition(this.v));
     this.picks++;
     const reach = Math.hypot(took.x - me.x, took.z - me.z);
     this.reach.see(reach, () => `the mug ${(reach * 100).toFixed(0)} cm from his body across the floor as he took it, ${doing}`);

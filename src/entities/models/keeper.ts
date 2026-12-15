@@ -17,7 +17,7 @@
 // hair taken off and cards stuck on a bare shell, claws for hands, a fist through his mug.)
 import {
   Attribute, CanvasTexture, CatmullRom3, DoubleSide, Geometry, LitMaterial, Mat4, Material, Mesh, Node, Quat,
-  RepeatWrapping, SRGBColorSpace, Vec2, Vec3,
+  RepeatWrapping, SRGBColorSpace, Vec2, Vec3, mergeGeometries,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
@@ -121,7 +121,7 @@ const FLOOR_PASSES = 6;
  *  the apron over it), how far off them his arms keep, and the elbow's turns about the shoulder-to-wrist line tried
  *  for an arm clear of him (rad, nearest first) */
 /** where the shirt's chest piece ends below the chest joint (its lowest row, `chestRows`) */
-const CHEST_HEM = -0.1;
+const CHEST_HEM = -0.1, SHIRT_FOOT = -0.12;
 export const BODY_GROWN = { chest: [0.005, 0, 0.03], belly: [0.03, 0, 0.06] } as const;
 /** whether his head and face are made (by their workers, as his room is first built: world/tavernKeeper.ts), so
  *  another of him can be built in slices with nothing to wait for (his talk card's portrait, ui/guide/folkPortraits.ts) */
@@ -188,6 +188,12 @@ export interface KeeperPose {
   speed: number;
   /** how far he leans over (0 upright, 1 bent over a table), and how far he crouches (0 standing, 1 down on his heels) */
   bend: number; crouch: number;
+  /** How far the pelvis comes forward over planted feet while bracing at a bench (m). */
+  weightForward?: number;
+  /** Rest the free arm beside his hip as he wipes in place. */
+  wipingInPlace?: boolean;
+  /** Signed speed of an in-place turn (rad/s). */
+  pivotRate?: number;
   /** what he looks at (world), or ahead */
   look: Vec3 | null;
   /** the velocity the brain is taking him to (m/s, his room's x and z: 0 standing), told to his legs before they
@@ -281,15 +287,15 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   // (his palette is a tavern's: cream and bottle green, oiled brown leather, a red scarf; Hollis wears brown and
   // oxblood, Odo saffron and teal)
   // (laid once a repeat a unit of u: each part's UVs are set by his body, `STRIPES`)
-  const shirtMap = stripes('#ece0c4', '#2c5236', [[0, 10], [17, 3]], 1);
+  const shirtMap = stripes('#dfd1b0', '#46634b', [[1, 2], [7, 6], [17, 2]], 1);
   const shirt = kit.rim({ color: 0xffffff, roughness: 1, ...tex(clothMaps(), 0.9), map: shirtMap, side: DoubleSide }, 0xfff0d0, 0.3);
-  const apron = kit.std({ color: 0x74503a, roughness: 0.78, ...tex(oiledMaps(), 0.45), side: DoubleSide });
-  const strap = kit.std({ color: 0x3a2414, roughness: 0.5, ...tex(leatherMaps(), 0.7) });
+  const apron = kit.std({ color: 0x885537, roughness: 0.78, ...tex(oiledMaps(), 0.45), side: DoubleSide });
+  const strap = kit.std({ color: 0x53301e, roughness: 0.68, ...tex(leatherMaps(), 0.45), side: DoubleSide });
   const thread = kit.std({ color: 0xc8b088, roughness: 0.9 });
-  const scarf = kit.rim({ color: 0x9a2018, roughness: 0.95, ...tex(clothMaps(), 0.8), side: DoubleSide }, 0xd04030, 0.3);
+  const scarf = kit.rim({ color: 0xad3222, roughness: 0.95, ...tex(clothMaps(), 0.8), side: DoubleSide }, 0xd04030, 0.3);
   const towelMap = stripes('#e8decb', '#9a3a2a', [[6, 3], [11, 2]], 1);
   const towel = kit.rim({ color: 0xffffff, roughness: 1, ...tex(clothMaps(), 1.2), map: towelMap, side: DoubleSide }, 0xfff4e0, 0.25);
-  const brass = kit.std({ color: 0xc89a48, metalness: 0.9, roughness: 0.35 });
+  const brass = kit.std({ color: 0xd7a658, metalness: 0.68, roughness: 0.42 });
   const bone = kit.std({ color: 0xe6dcc6, roughness: 0.5 });
   const trousers = kit.std({ color: 0x343c4a, roughness: 1, ...tex(woolMaps(), 1) });
   // (its leather's grain three times finer: a tile across the whole foot read as a coarse hide)
@@ -309,6 +315,9 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   // --- the head: his own face, short crop and full beard, all the head's own (face.ts, head.ts) ---
   yield;
   const head: Head = yield* headSteps(j.head, kit, KEEPER_HEAD.who, KEEPER_HEAD);
+  // His whiskers catch the light over a ginger base. At the scalp's shade they read as
+  // scattered black patches against the lighter paint on his jaw.
+  for (const tuft of head.beards.slice(1)) (tuft.material as LitMaterial).color.multiplyScalar(2.1);
   buildNeck(j.neck, kit, 'keeper', P.neckL, j.head);
 
   // --- the hands: the heroes' own, bare, his forearms in his own skin ---
@@ -337,7 +346,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   ]);
   for (const piece of apronSkirt.sewn) apronCloth.carry(piece);
   // (the chest's whole turn reached where the chest's piece of the shirt ends over the belly's, its lowest row)
-  const bellyTwist = new ShirtTwist(apronSkirt.belly, j.chest, j.chest.position.y + CHEST_HEM);
+  const layers = apronSkirt.layers.map(mesh => new ShirtTwist(mesh, j.chest, j.chest.position.y + CHEST_HEM));
   // (his body as the heroes' solids (anatomy.ts), grown by his clothes: what his arms keep out of)
   const body = bodyShape(j);
   for (const solid of body.solids) {
@@ -358,8 +367,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   const gait = new FolkGait(j);
   const legs = gait.legs;
   const legsOf = [
-    { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, s: 1 },
-    { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, s: -1 },
+    { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, s: 1, at: new Vec3() },
+    { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, s: -1, at: new Vec3() },
   ] as const;
   let ragTucked = false;
 
@@ -368,7 +377,38 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   /** each arm's swing as last eased (`easeSwing`) */
   const swingWas = [0, 1].map(() => ({ qs: new Quat(), qe: new Quat(), seen: false }));
   const footAt = new Vec3(), legPole = new Vec3(), roomQ = new Quat();
-  const footQ = new Quat(), kneeQ = new Quat(), X_AXIS = V(1, 0, 0);
+  const footQ = new Quat(), kneeQ = new Quat();
+
+  /** Rock over both ankles with the knees nearly straight. Feeding the travel into the gait made
+   *  it raise his heels and fold a knee through the bench. Keep the foot placements and turns it
+   *  solved at rest, and limit hip height by the leg that has further to reach. */
+  function braceOverFeet(forward: number): void {
+    const straighten = smooth(clamp(forward / 0.15, 0, 1));
+    j.root.getWorldQuaternion(roomQ).invert();
+    for (const { ankle, at } of legsOf) ankle.getWorldPosition(at);
+    function roomToRise({ thigh, at }: typeof legsOf[number]): number {
+      const delta = thigh.getWorldPosition(footAt).sub(at).applyQuaternion(roomQ);
+      const length = lerp(delta.length(), P.thighL + P.shinL - 0.002, straighten);
+      const height = Math.sqrt(Math.max(0, length ** 2 - delta.x ** 2 - (delta.z + forward) ** 2));
+      return height - delta.y;
+    }
+    // When one foot stopped a little ahead of the other, let that hip rise. Holding the
+    // pelvis level would push the bent knee of the nearer leg through the seat.
+    const across = j.thighL.position.x - j.thighR.position.x;
+    const roll = clamp((roomToRise(legsOf[0]) - roomToRise(legsOf[1])) / across, -0.24, 0.24);
+    j.hips.rotation.z += roll;
+    j.spine.rotation.z -= roll;
+    const rise = Math.min(roomToRise(legsOf[0]), roomToRise(legsOf[1]));
+    j.body.position.z += forward;
+    j.body.position.y += rise;
+    for (const { thigh, knee, ankle, s, at } of legsOf) {
+      ankle.getWorldQuaternion(footQ);
+      // Open the knees as he braces, leaving room for the forward knee of a staggered stance.
+      legPole.set((0.12 + 0.86 * straighten) * s, 0, 1);
+      reachArm(thigh, knee, P.thighL, P.shinL, j.hips.worldToLocal(at), legPole, -1);
+      ankle.quaternion.copy(knee.getWorldQuaternion(kneeQ).invert().multiply(footQ));
+    }
+  }
   /** each hand's goal eased towards where it's sent (a step's goal changes at once: the hand doesn't), and how far
    *  the arm is its goal's rather than his walk's swing */
   const eased = [new Vec3(), new Vec3()], easedSet = [false, false], weight = [0, 0], blendOf = [0, 0];
@@ -630,6 +670,22 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // still did, his hand reaching for the broom from that swing)
     j.shoulderL.rotation.z += ARMS_PAST_BELLY;
     j.shoulderR.rotation.z -= ARMS_PAST_BELLY;
+    // His shoulders turn first. The loose arm on the advancing side trails, the
+    // opposite forearm swings forward. The usual swing easing carries them to rest.
+    const turning = clamp((p.pivotRate ?? 0) / 9, -1, 1);
+    if (!p.left) {
+      j.shoulderL.rotation.x -= 0.17 * turning;
+      j.elbowL.rotation.x -= 0.20 * Math.max(0, turning);
+    }
+    if (!p.right) {
+      j.shoulderR.rotation.x += 0.17 * turning;
+      j.elbowR.rotation.x -= 0.20 * Math.max(0, -turning);
+    }
+    if (p.wipingInPlace && !p.left) {
+      // Let the arm hang down against his slight forward lean, with a soft elbow.
+      j.shoulderL.rotation.x -= 0.105;
+      j.elbowL.rotation.x -= 0.14;
+    }
     // (his arms' swing eased from the last frame's: the heroes' walk swings an arm by its thigh as the leg IK last placed
     // it, and his thighs held still for a few frames then caught up, a hair either way frame to frame, so his free hand
     // stood still, then stuttered back and forth, Victor's review of #1062: "His left arm is shaking", `lab tavern`)
@@ -661,6 +717,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       }
     } else gait.standOrWalk(standing);
     gait.plant(dt, p.goal ?? null);
+    if (p.weightForward) braceOverFeet(p.weightForward);
     // (the canary's straight legs: his knees locked after the gait has placed them)
     if (KEEPER_GAIT.flat && speed > 0.3) { j.kneeL.quaternion.identity(); j.kneeR.quaternion.identity(); }
     j.root.updateMatrixWorld(true);
@@ -669,7 +726,10 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     j.spine.rotation.x += 0.03 + (bend + lean) * 0.42 + (crouch + knees) * 0.2;
     j.chest.rotation.x += (bend + lean) * 0.18;
     j.root.updateMatrixWorld(true);
-    gaze = damp(gaze, p.look ? 1 : 0, 4, dt);
+    // Pick up a pivot's heading early, while the feet are still stepping round.
+    // Keep the slower glance when looking at a customer or down at his work.
+    const pivoting = p.pivotRate !== undefined;
+    gaze = damp(gaze, p.look ? 1 : 0, pivoting ? 11 : 4, dt);
     if (p.look) {
       j.neck.getWorldPosition(headAt);
       tmp.copy(p.look);
@@ -677,7 +737,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       j.root.worldToLocal(headAt);
       tmp.sub(headAt);
       const yaw = clamp(Math.atan2(tmp.x, tmp.z), -1.1, 1.1), pitch = clamp(Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)) + (bend + lean) * 0.5, -0.6, 0.5);
-      lookYaw.v = damp(lookYaw.v, yaw, 6, dt);
+      lookYaw.v = damp(lookYaw.v, yaw, pivoting ? 12 : 6, dt);
       lookPitch.v = damp(lookPitch.v, pitch, 6, dt);
     }
     j.chest.rotation.y += lookYaw.v * 0.2 * gaze;
@@ -686,7 +746,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     j.head.rotation.set(-lookPitch.v * 0.4 * gaze, lookYaw.v * 0.6 * gaze, 0);
     for (const e of head.eyes) e.rotation.set(0.05 - Math.min(0, lookPitch.v) * 0.25 * gaze, 0, 0);
     // (his shirt's belly turned with his chest's twist from his waist up, so its stripes meet the chest's: shirt twist)
-    bellyTwist.lay();
+    for (const layer of layers) layer.lay();
     j.root.updateMatrixWorld(true);
     // --- the arms: each to its goal, eased there, or swinging with his walk; between the two blended ---
     for (const left of [true, false]) {
@@ -996,10 +1056,12 @@ function upperArmGeometry(): Geometry {
 /** A bare forearm on its elbow (hanging along -y to the wrist at `fore`): fuller below the elbow where its muscles
  *  are, narrowing to the wrist, and flatter than round, wider across than deep, more so at the wrist; a little uneven.
  *  A round lathe tapered straight to the wrist read as "a featureless cone". */
-function forearmGeometry(fore: number, seed: number): Geometry {
-  const ph = mulberry(seed)() * 6;
+function forearmGeometry(fore: number, side: number): Geometry {
+  const ph = mulberry(13 + side)() * 6;
   const g = shapes.lathe([
-    [0.026, fore - 0.012], [0.029, fore + 0.02], [0.032, fore * 0.78], [0.04, fore * 0.55], [0.049, fore * 0.3], [0.053, -0.04],
+    [0.018, fore - 0.022], [0.028, fore - 0.009], [0.029, fore + 0.012], [0.028, fore + 0.028],
+    [0.031, fore * 0.78], [0.039, fore * 0.56], [0.047, fore * 0.4], [0.051, fore * 0.29], [0.05, -0.04],
+    [0.047, -0.012],
     // (closed over the elbow in a dome inside a 6 cm round of its joint: open there, a bent arm showed the cone's hollow
     // end inside the cuff's ring, "Elbow has a hole when doing animations/tasks", Kenneth's round 4; reaching 12 cm up
     // past the joint, the dome swung out through the side of the rolled cuff as the elbow bent, skin through the cloth)
@@ -1009,8 +1071,10 @@ function forearmGeometry(fore: number, seed: number): Geometry {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.atan2(x, z), t = clamp((y - fore) / -fore, 0, 1);
     // (the muscles' belly a third down from the elbow, on its outer side; the wrist flat)
-    const belly = 1 + 0.08 * Math.exp(-(((t - 0.72) / 0.16) ** 2)) * Math.max(0, Math.sin(a)) + 0.012 * Math.sin(3 * a + ph);
-    pos.setXYZ(i, x * belly * lerp(1.12, 1.02, t), y, z * belly * lerp(0.74, 0.95, t));
+    const swell = Math.exp(-(((t - 0.72) / 0.2) ** 2));
+    const belly = 1 + 0.1 * swell * Math.max(0, side * Math.sin(a)) + 0.012 * Math.sin(3 * a + ph);
+    const point = Math.exp(-((y / 0.026) ** 2)) * Math.max(0, -z / 0.05) ** 2;
+    pos.setXYZ(i, x * belly * lerp(1.12, 1.02, t) - side * swell * 0.004, y, z * belly * lerp(0.74, 0.95, t) - 0.008 * point);
   }
   g.computeVertexNormals();
   return g;
@@ -1020,9 +1084,9 @@ function forearmGeometry(fore: number, seed: number): Geometry {
  *  neckerchief knotted at the throat; the long oiled-leather apron, a bib on his chest on straps over his shoulders
  *  and a skirt from his waist to below his knees, stitched round its edges, a pocket on its front; a striped linen
  *  towel over his left shoulder; sleeves rolled in a thick cuff above the elbow, bare forearms; trousers and boots. */
-function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; sewn: Mesh[]; belly: Mesh } {
-  let skirt: Mesh | undefined, belly: Mesh | undefined;
-  const sewn: Mesh[] = [];
+function dressBody(j: Joints, add: Add, M: Mats) {
+  const sewn: Mesh[] = [], layers: Mesh[] = [];
+  let skirt: Mesh;
   const N = 40;
   const ring = (y: number, w: number, d: number, fold: number, belly: number, seed: number) => {
     const row: Vec3[] = [];
@@ -1043,7 +1107,7 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
   ];
   // (gathered where it's tucked in at the waist: deeper folds low)
   const waistRows: Row[] = [
-    [-0.12, 0.2, 0.17, 0.022, 0.03], [-0.06, 0.2, 0.172, 0.018, 0.05], [0.02, 0.198, 0.17, 0.014, 0.06],
+    [SHIRT_FOOT, 0.2, 0.17, 0.022, 0.03], [-0.06, 0.2, 0.172, 0.018, 0.05], [0.02, 0.198, 0.17, 0.014, 0.06],
     [0.1, 0.196, 0.165, 0.012, 0.05], [0.2, 0.196, 0.16, 0.01, 0.04],
   ];
   // (the chest's hem laid on the belly's own cloth where it overlaps it, its width, depth and folds the belly's there:
@@ -1055,8 +1119,12 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
   const [, hemW, hemD, hemF, hemB] = hemLo.map((v, k) => lerp(v, hemHi[k], hemT));
   const chestRings = chestRows.map(([y, w, d, f, b], k) => (k === 0 ? ring(y, hemW, hemD, hemF, hemB, 2.4) : ring(y, w, d, f, b, 1.1)));
   stripesRound(add(rowsSurface(chestRings, 1.2), M.shirt, j.chest, 'shirt chest'), N + 1);
-  belly = add(rowsSurface(waistRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 2.4)), 1.2), M.shirt, j.spine, 'shirt belly');
+  const waist = waistRows.map(([y, w, d, f, b]) => ring(y, w, d, f, b, 2.4));
+  // Tuck the hem into the trousers so the back stays inside them as his spine bends.
+  for (const p of waist[0]) { p.x *= 0.89; p.z *= 0.65; }
+  const belly = add(rowsSurface(waist, 1.2), M.shirt, j.spine, 'shirt belly');
   stripesRound(belly, N + 1);
+  layers.push(belly);
   const front = (rows: Row[], y: number) => {
     const at = rows.findIndex((r) => r[0] >= y), hi = rows[Math.max(0, at)], lo = rows[Math.max(0, at - 1)];
     const t = hi === lo ? 0 : (y - lo[0]) / (hi[0] - lo[0]);
@@ -1064,7 +1132,8 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
   };
   /** a point on the body's front at (x, y), `lift` off it */
   const onFront = (rows: Row[], x: number, y: number, lift: number) => {
-    const { w, d, b } = front(rows, y), a = Math.asin(clamp(x / (w + 0.01), -1, 1)), [, z] = oval(a, w, d);
+    // Invert oval's x = w * sin(a)^(2/2.4), including at the outer edges of the bib.
+    const { w, d, b } = front(rows, y), a = Math.asin(clamp(Math.abs(x) / w, 0, 1) ** 1.2), [, z] = oval(a, w, d);
     return new Vec3(x, y, z + b * Math.cos(a) ** 2 + lift);
   };
   // --- the shirt's placket down his chest above the bib, two bone buttons on it ---
@@ -1101,53 +1170,94 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
     }
     stripesRound(add(rowsSurface(rows, 2), M.shirt, j.chest, 'shirt collar'), 25);
   }
-  // --- the neckerchief: a red band round his neck, a knot at his throat, its two ends falling as flat cloth ---
+  // The neckerchief wraps over the collar and dips towards the knot. Both tails lie on the shirt's
+  // actual curve, clear of the bib at their tips. A cord round the neck disappeared inside the collar.
   {
-    const band: Vec3[] = [];
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2, [x, z] = oval(a, 0.07, 0.07, 2);
-      band.push(new Vec3(x, 0.275 - 0.012 * Math.cos(a), z));
-    }
-    add(cord(band, 0.013, true, 36), M.scarf, j.chest, 'neckerchief');
-    const knot = add(shapes.torusKnot(0.011, 0.006, 36, 6, 2, 3), M.scarf, j.chest, 'neckerchief knot', false);
-    knot.position.set(0, 0.252, 0.082);
-    knot.rotation.set(0.3, 0, 0);
-    // (each end a narrowing strip of the cloth, falling down his chest and a little out)
-    for (const s of [1, -1]) {
-      const rows: Vec3[][] = [];
-      for (let k = 0; k <= 6; k++) {
-        const q = k / 6, x = s * (0.006 + 0.03 * q), y = 0.248 - 0.085 * q, z = 0.09 + 0.022 * q - 0.012 * q * q;
-        const w = lerp(0.016, 0.004, q);
-        rows.push([new Vec3(x - w, y, z), new Vec3(x + w, y, z + 0.004 * Math.sin(q * 6))]);
+    const folds: Vec3[][] = [];
+    for (const [height, radius] of [[0.248, 0.101], [0.253, 0.113], [0.267, 0.106], [0.271, 0.096],
+      [0.279, 0.102], [0.291, 0.095], [0.294, 0.077]]) {
+      const row: Vec3[] = [];
+      for (let i = 0; i <= N; i++) {
+        const a = i / N * Math.PI * 2, dip = Math.max(0, Math.cos(a)) ** 4;
+        const r = radius + 0.002 * Math.sin(a * 9 + height * 130);
+        row.push(V(r * Math.sin(a), height + 0.012 - 0.033 * dip + 0.004 * Math.sin(a * 3), r * Math.cos(a)));
       }
-      add(rowsSurface(rows, 6), M.scarf, j.chest, 'neckerchief end', false);
+      folds.push(row);
     }
+    const cloth = [rowsSurface(folds, 3)];
+    for (const s of [-1, 1]) {
+      const tail: Vec3[][] = [];
+      for (let k = 0; k <= 10; k++) {
+        const t = k / 10, row: Vec3[] = [];
+        for (let i = -4; i <= 4; i++) {
+          const u = i / 4, x = s * (0.012 + t * 0.043) + u * (0.012 + 0.012 * Math.sin(2.6 * t));
+          const y = 0.241 - t * (s > 0 ? 0.066 : 0.09) + s * u * 0.015 * t;
+          row.push(onFront(chestRows, x, y, 0.023 + 0.004 * Math.cos(5 * u + 2 * t)));
+        }
+        tail.push(row);
+      }
+      cloth.push(rowsSurface(tail.reverse(), 3));
+    }
+    cloth.push(shapes.sphere(1, 16, 10).scale(0.03, 0.022, 0.022).rotateZ(-0.28).translate(0, 0.239, 0.115));
+    add(mergeGeometries(cloth), M.scarf, j.chest, 'neckerchief');
   }
-  // --- the apron's bib: a panel on his chest, stitched round, on straps over his shoulders crossing his back ---
-  const BIB = { from: -0.1, to: 0.19, half: [0.165, 0.11] as const };
+  // Cut the bib in one piece from the waist to the buckles. Below the chest it follows the shirt's
+  // twist, so leaning across the bar can't open a stripe of shirt between the two pieces of leather.
   {
-    const rows: Vec3[][] = [];
-    for (let k = 0; k <= 8; k++) {
-      const y = lerp(BIB.from, BIB.to, k / 8), half = lerp(BIB.half[0], BIB.half[1], k / 8), row: Vec3[] = [];
-      for (let i = 0; i <= 8; i++) row.push(onFront(chestRows, lerp(-half, half, i / 8), y, 0.012));
-      rows.push(row);
-    }
-    add(rowsSurface(rows, 2), M.apron, j.chest, 'apron bib');
-    // (its stitching: a line of pale thread a centimetre in from its edges)
-    const edge: Vec3[] = [];
-    for (let k = 0; k <= 8; k++) edge.push(onFront(chestRows, -lerp(BIB.half[0], BIB.half[1], k / 8) + 0.01, lerp(BIB.from, BIB.to, k / 8) - 0.01, 0.0145));
-    for (let i = 0; i <= 6; i++) edge.push(onFront(chestRows, lerp(-BIB.half[1] + 0.01, BIB.half[1] - 0.01, i / 6), BIB.to - 0.01, 0.0145));
-    for (let k = 8; k >= 0; k--) edge.push(onFront(chestRows, lerp(BIB.half[0], BIB.half[1], k / 8) - 0.01, lerp(BIB.from, BIB.to, k / 8) - 0.01, 0.0145));
-    add(cord(edge, 0.0012, false, 160), M.thread, j.chest, 'apron stitching', false);
-    for (const s of [1, -1]) {
-      const pts = [
-        onFront(chestRows, s * 0.095, 0.185, 0.014), new Vec3(s * 0.11, 0.245, 0.06), new Vec3(s * 0.12, 0.258, -0.02),
-        new Vec3(s * 0.1, 0.22, -0.11), new Vec3(-s * 0.04, 0.06, -0.17), new Vec3(-s * 0.13, -0.08, -0.165),
+    const pivot = j.chest.position.y, seam = pivot + CHEST_HEM, top = pivot + 0.19;
+    const heights = [-0.027, 0, 0.03, 0.065, 0.1, seam, pivot - 0.05, pivot, pivot + 0.04,
+      pivot + 0.08, pivot + 0.11, pivot + 0.14, top - 0.016, top];
+    const bib = (y: number, u: number, inset = 0, lift = 0) => {
+      const half = lerp(0.193, 0.115, smooth(clamp(y / top, 0, 1))) - inset;
+      const off = 0.013 + lift + 0.002 * Math.cos(u * 7 + y * 27);
+      return y <= seam ? onFront(waistRows, half * u, y, off)
+        : onFront(chestRows, half * u, y - pivot, off).add(j.chest.position);
+    };
+    const panel = heights.map(y => Array.from({ length: 17 }, (_, i) => bib(y, i / 8 - 1)));
+    layers.push(add(rowsSurface(panel, 2), M.apron, j.spine, 'apron bib'));
+    const stitches = [-1, 1].map(s => cord(heights.map(y => bib(y, s, 0.009, 0.002)), 0.0012, false, 40));
+    stitches.push(cord(panel[0].map((_, i) => bib(top - 0.009, i / 8 - 1, 0.009, 0.002)), 0.0012, false, 20));
+    layers.push(add(mergeGeometries(stitches), M.thread, j.spine, 'apron stitching', false));
+
+    // Wide straps cross at his shoulder blades and turn through brass rings at the bib.
+    const straps: Geometry[] = [], fittings: Geometry[] = [];
+    for (const s of [-1, 1]) {
+      const path = [
+        V(s * 0.094, 0.148, 0.162), V(s * 0.094, 0.19, 0.147), V(s * 0.101, 0.223, 0.115),
+        V(s * 0.109, 0.256, 0.073), V(s * 0.112, 0.266, 0.018), V(s * 0.111, 0.26, -0.052),
+        V(s * 0.106, 0.23, -0.091), V(s * 0.084, 0.18, -0.136), V(s * 0.045, 0.12, -0.156),
+        V(0, 0.065, -0.168 - 0.003 * s), V(-s * 0.055, 0, -0.169), V(-s * 0.096, -0.06, -0.157),
+        V(-s * 0.141, -0.14, -0.144), V(-s * 0.164, -0.213, -0.124),
       ];
-      add(cord(pts, 0.007, false, 30), M.strap, j.chest, 'apron strap');
-      const ring = add(shapes.torus(0.011, 0.0028, 6, 14), M.brass, j.chest, 'apron buckle', false);
-      ring.position.copy(onFront(chestRows, s * 0.095, 0.175, 0.016));
+      const curve = new CatmullRom3(path), rows: Vec3[][] = [];
+      for (let i = 0; i <= 38; i++) {
+        const p = curve.getPointAt(i / 38), sign = Math.sign(p.z);
+        rows.push([-1, -0.85, 0, 0.85, 1].map(u => {
+          const x = p.x + u * 0.016, y = p.y + pivot, crown = 0.003 * (1 - u * u);
+          let z = p.z + sign * (crown - p.x * u * 0.032);
+          if (sign < 0 && p.y < 0.22) {
+            const { w, d } = y < seam ? front(waistRows, y) : front(chestRows, p.y);
+            const back = -d * Math.max(0, 1 - (Math.abs(x) / w) ** 2.4) ** (1 / 2.4);
+            z = lerp(z, back - 0.009 - s * 0.003 - crown, smooth(clamp((0.22 - p.y) / 0.05, 0, 1)));
+          }
+          return V(x, y, z);
+        }));
+      }
+      straps.push(rowsSurface(rows, 3));
+      fittings.push(shapes.torus(0.017, 0.0032, 6, 18).rotateX(-0.36).translate(s * 0.094, 0.184, 0.151),
+        shapes.sphere(1, 10, 6).scale(0.006, 0.006, 0.003).translate(s * 0.094, 0.156, 0.164));
     }
+    layers.push(add(mergeGeometries(straps), M.strap, j.spine, 'apron straps'));
+
+    // A small beaten oak leaf for the Ember & Oak. Fold it down the midrib so the two halves catch
+    // different light and set the stem and lobes on the curve of the leather.
+    const widths = [0, 10, 13, 9, 19, 21, 14, 22, 21, 12, 14, 9, 1];
+    const leaf = widths.map((w, i) => [-1, 0, 1].map(s => {
+      const x = (i - 6) * 0.002 + s * w * 0.001, y = 0.058 + i * 0.006 - s * w * 0.00028;
+      return onFront(chestRows, x, y, s ? 0.018 : 0.024);
+    }));
+    fittings.push(rowsSurface(leaf), cord([onFront(chestRows, -0.019, 0.041, 0.022), leaf[0][1], leaf[10][1]], 0.002, false, 10));
+    add(mergeGeometries(fittings), M.brass, j.chest, 'apron rings, rivets and oak leaf', false);
   }
   // --- the apron's skirt: from his waist to below his knees round his front and sides, stitched at its hem, a pocket
   // on its front, a tie at the back ---
@@ -1175,28 +1285,37 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
       pocket.push(row);
     }
     sewn.push(add(rowsSurface(pocket, 2), M.apron, j.hips, 'apron pocket', false));
-    const seam = [at(0.66, 3.1), at(0.45, 3.1), at(0.45, 6.9), at(0.66, 6.9)].map((p) => p.add(new Vec3(0, 0, 0.008)));
+    const seam = [at(0.66, 3.1), at(0.455, 3.1), at(0.455, 4), at(0.455, 5), at(0.455, 6),
+      at(0.455, 6.9), at(0.66, 6.9)].map(p => p.add(V(0, 0, 0.009)));
     sewn.push(add(cord(seam, 0.0012, false, 40), M.thread, j.hips, 'apron pocket stitching', false));
-    add(rowsSurface([ring(-0.005, 0.212, 0.182, 0, 0.05, 0), ring(0.03, 0.21, 0.18, 0, 0.05, 0)], 2), M.strap, j.spine, 'apron tie');
+    const belt = [-0.033, -0.029, 0.014, 0.018].map((y, i) =>
+      ring(y, 0.216, i === 0 || i === 3 ? 0.18 : 0.185, 0, 0.072, 0));
+    add(rowsSurface(belt, 2), M.strap, j.spine, 'apron tie');
   }
   // --- the towel over his left shoulder: down his chest a hand's length, over the shoulder and down his back, its
   // cloth folded in long creases along it ---
   {
     const path = [
-      new Vec3(0.15, 0.0, 0.17), new Vec3(0.155, 0.12, 0.155), new Vec3(0.16, 0.215, 0.105),
-      new Vec3(0.16, 0.25, 0.0), new Vec3(0.16, 0.215, -0.105), new Vec3(0.155, 0.1, -0.145),
-      new Vec3(0.15, -0.02, -0.15),
+      V(0.149, -0.028, 0.18), V(0.148, 0.08, 0.16), V(0.142, 0.188, 0.127),
+      V(0.145, 0.253, 0.077), V(0.151, 0.275, 0), V(0.149, 0.248, -0.077),
+      V(0.152, 0.17, -0.122), V(0.145, 0.08, -0.143), V(0.14, -0.055, -0.154),
     ];
     const curve = new CatmullRom3(path), rows: Vec3[][] = [];
-    for (let k = 0; k <= 20; k++) {
-      const p = curve.getPointAt(k / 20), out = p.z > 0 ? 1 : -1, row: Vec3[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const x = lerp(-0.05, 0.05, i / 8), crease = 0.006 * Math.sin(i * Math.PI * 0.9 + k * 0.4);
-        row.push(new Vec3(p.x + x, p.y, p.z + out * (0.012 + crease)));
+    for (let k = 0; k <= 32; k++) {
+      const t = k / 32, p = curve.getPointAt(t), row: Vec3[] = [];
+      const turn = Math.PI * smooth(clamp((t - 0.31) / 0.38, 0, 1));
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 8 - 1, x = 0.051 * u;
+        const fold = 0.008 * Math.sin(10 * u + 2 * t) + 0.003 * Math.sin(17 * u - 3 * t);
+        const rise = 0.013 + fold - x * 0.42;
+        row.push(V(p.x + x, p.y + Math.sin(turn) * rise + x * 0.13, p.z + Math.cos(turn) * rise));
       }
       rows.push(row);
     }
-    add(rowsSurface(rows, 4), M.towel, j.chest, 'towel');
+    // The selvage follows the long folds at a constant distance from the edge.
+    const towel = rowsSurface(rows, 4), uv = towel.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (i % 17) / 16);
+    add(towel, M.towel, j.chest, 'towel');
   }
   // --- trousers from the hips to the boots ---
   add(rowsSurface([0, 1, 2, 3, 4].map((k) => ring(lerp(-0.1, 0.08, k / 4), lerp(0.215, 0.2, k / 4), 0.175, 0.012, lerp(0.02, 0.03, k / 4), 5.1)), 1.2),
@@ -1221,18 +1340,39 @@ function dressBody(j: Joints, add: Add, M: Mats): { skirt: Mesh; cols: number; s
   for (const [shoulder, elbow, s] of [[j.shoulderL, j.elbowL, 1], [j.shoulderR, j.elbowR, -1]] as const) {
     // (closed at its top over the shoulder joint: open, the shirt's inside showed there as a hole, "small holes from
     // the top of his shoulder")
-    stripesAlong(add(sleeve([[0.066, -0.26], [0.074, -0.2], [0.08, -0.1], [0.086, -0.03], [0.084, 0.03], [0.058, 0.075], [0.024, 0.09], [0.0005, 0.094]], 0.08, 5 + s),
-      M.shirt, shoulder, 'sleeve'), STRIPES.sleeve);
-    // (the cuff: two turns of the shirt rolled up, the lower one fatter)
-    stripesAlong(add(sleeve([[0.064, -0.3], [0.076, -0.292], [0.079, -0.276], [0.074, -0.264], [0.07, -0.262]], 0.03, 7 + s), M.shirt, shoulder, 'sleeve cuff'), STRIPES.sleeve);
-    stripesAlong(add(sleeve([[0.07, -0.265], [0.078, -0.258], [0.08, -0.247], [0.075, -0.238], [0.066, -0.235]], 0.03, 9 + s), M.shirt, shoulder, 'sleeve cuff'), STRIPES.sleeve);
-    const fore = -j.P.foreL;
-    add(forearmGeometry(fore, 13 + s), M.arm, elbow, 'forearm');
+    const linen = sleeve([[0.062, -0.253], [0.07, -0.232], [0.079, -0.222], [0.081, -0.207],
+      [0.074, -0.193], [0.078, -0.186], [0.083, -0.171], [0.081, -0.155], [0.076, -0.143],
+      [0.081, -0.126], [0.085, -0.085], [0.086, -0.035], [0.083, 0.009], [0.075, 0.04],
+      [0.059, 0.06], [0.034, 0.074], [0.0005, 0.08]], 0.074, 5 + s);
+    // Cut the stripes across the rounded shoulder like a flat sleeve pattern. Angular UVs
+    // drew a six-pointed star where all the stripes came together on top of the shoulder.
+    const pos = linen.attributes.position, uv = linen.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i), x = pos.getX(i), z = pos.getZ(i);
+      const gathered = Math.exp(-(((y + 0.18) / 0.063) ** 2));
+      pos.setY(i, y + (s * x * 0.16 + z * 0.07) * gathered);
+      uv.setX(i, 0.64 + x * 11 + gathered * 0.06 * Math.sin(45 * y));
+    }
+    linen.computeVertexNormals();
+    add(linen, M.shirt, shoulder, 'sleeve');
+    // The rolled end shows the weft across the sleeve, with a narrow border on the outer turn.
+    const cuff = sleeve([[0.05, -0.279], [0.064, -0.285], [0.072, -0.281], [0.076, -0.27],
+      [0.076, -0.257], [0.071, -0.252], [0.078, -0.247], [0.079, -0.237], [0.077, -0.226],
+      [0.07, -0.219]], 0.035, 7 + s);
+    const roll = cuff.attributes.position;
+    for (let i = 0; i < roll.count; i++) {
+      const y = roll.getY(i);
+      cuff.attributes.uv.setX(i, (y + 0.28) * 13);
+      roll.setY(i, y + 0.075 * s * roll.getX(i));
+    }
+    cuff.computeVertexNormals();
+    add(cuff, M.shirt, shoulder, 'sleeve cuff');
+    add(forearmGeometry(-j.P.foreL, s), M.arm, elbow, 'forearm');
     // (his bare upper arm inside the rolled sleeve, closed at its foot: looking up into the cuff from below or behind,
     // the shirt's inside and the dark past it showed through, Kenneth's round 4)
     add(upperArmGeometry(), M.arm, shoulder, 'upper arm');
   }
-  return { skirt: skirt!, cols: 11, sewn, belly: belly! };
+  return { skirt, cols: 11, sewn, layers };
 }
 
 const _solidInv = new Mat4(), _inSolid = new Vec3();
@@ -1251,10 +1391,10 @@ function outOfSolid(point: Vec3, solid: Solid, r: number): void {
 /** His shirt as one cloth (from Victor's review: "why stripes not matching /aligned"): its stripes laid by his body,
  *  never by each part's own UVs. Round his trunk a part's stripes are placed by the angle round him from his front, a
  *  whole number of repeats round, so they meet across every seam between the parts (the chest's, the belly's, the
- *  collar's, the placket's) and close on themselves at his spine; along each sleeve they run its length, as many round
- *  it as its girth holds at the trunk's spacing (about 9 cm a repeat). Laid by each part's own UVs, the stripes broke
+ *  collar's, the placket's) and close on themselves at his spine. The sleeves use the same spacing across a flat
+ *  pattern (about 9 cm a repeat). Laid by each part's own UVs, the stripes broke
  *  at every seam, met in a V down his back and ran at their own spacing on the sleeves. */
-const STRIPES = { round: 14, sleeve: 6 };
+const STRIPES = { round: 14 };
 
 /** a ring-made part (merchant.ts `rowsSurface`, rows of `n` points from his front round, closing on itself): each
  *  point's u by its true angle round him, unwrapped along its ring (by its place in the ring, the rings being ovals of
@@ -1288,13 +1428,6 @@ function stripesByAngle(mesh: Mesh): void {
   uv.needsUpdate = true;
 }
 
-/** a lathed sleeve's piece: its u round it (0 to 1) made `repeats` round, so its stripes run along it */
-function stripesAlong(mesh: Mesh, repeats: number): void {
-  const uv = mesh.geometry.attributes.uv as Attribute;
-  for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * repeats);
-  uv.needsUpdate = true;
-}
-
 /** The shirt's belly (on his spine) turned with his chest's twist on it, by none of it at the belly's foot and all of
  *  it at its top, under the chest's piece: the two pieces hang on two joints, and as his chest turned against his hips
  *  (his walk's swing, his looking round) their stripes stepped a stripe apart at the seam between them (Victor: "why
@@ -1305,15 +1438,12 @@ class ShirtTwist {
   private readonly high: number;
   private readonly qWas = new Quat(0, 0, 0, 0);
 
-  /** `seam`: where on the spine the chest's piece ends (its whole turn reached there; at the belly's top it was 87% of it,
-   *  and the stripes stepped half a stripe at the seam) */
+  /** Every layer takes exactly the same turn at the same height on the spine, even a strap
+   *  starting halfway up the shirt. Above the seam each follows the chest rigidly. */
   constructor(private readonly mesh: Mesh, private readonly chest: Node, seam: number) {
-    const pos = mesh.geometry.attributes.position as Attribute;
-    this.rest = Float32Array.from(pos.array as Float32Array);
-    let low = Infinity, high = -Infinity;
-    for (let i = 1; i < this.rest.length; i += 3) { low = Math.min(low, this.rest[i]); high = Math.max(high, this.rest[i]); }
-    this.low = low;
-    this.high = Math.min(high, seam);
+    this.rest = Float32Array.from(mesh.geometry.attributes.position.array as Float32Array);
+    this.low = SHIRT_FOOT;
+    this.high = seam;
   }
 
   /** laid for the frame, the chest's turn on the spine as the pose left it, about the chest joint: its twist and its

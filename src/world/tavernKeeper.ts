@@ -34,6 +34,7 @@ import { readyHead } from '../entities/models/head';
 import { heroDetail } from '../entities/models/armor';
 import { readyFace } from '../core/textures';
 import { buildMug, setMugBrew, setMugFill, MUG } from '../entities/models/flask';
+import { fistAxisLocal } from '../entities/models/hands';
 import {
   ALE_BEATS, BACK, BAR, BAR_STOOL_HIGH, BAR_STOOL_X, BAR_STOOLS, BROOM_AT, COME_TO_BAR, PLACES, POKER_AT, SET_DOWN_WITHIN, SHELF_SLOTS,
   STEER, SWEEP, TABLES, TASK, TUB, TURN_ON_SPOT, WALK, WASH, type Spot, type BrewId, BREW_IDS, } from '../data/tavern';
@@ -93,7 +94,7 @@ export const KEEPER_BAR_WIPE = { paper: false, fist: false, small: false, edge: 
 /** his turns: `settleFirst`, his feet settled under him before he turns at a walk's end (he stood a second or two
  *  first); `arcBack`, his way turned back behind him walked round in an arc; `shortTurn`, a half turn on the spot always
  *  the shorter way round */
-export const KEEPER_TURNS = { settleFirst: false, arcBack: false, shortTurn: false };
+export const KEEPER_TURNS = { settleFirst: false, arcBack: false, shortTurn: false, pause: false };
 /** his ways: `shelfAtKegs`, the plates' shelf looked at from beside the kegs; `sweepByStools`, his sweep along the
  *  stools; `cutCorners`, a point of his way passed before the next is in sight; `oneWay`, every walk the shortest way,
  *  the floor swept down and back past the small table's stool and walked straight home after */
@@ -186,6 +187,9 @@ const BRACE_FROM_MUG = 0.45;
  *  0.6 of his bend and lean together, so 1.5 with his lean's most is some 70 degrees, as a man leans across a bench;
  *  at 0.85 his planted hand hung 6 to 8 cm over the table at the long table's sides) */
 const BRACE_BEND = { from: 0.4, to: 0.9, least: 0.65, most: 1.5 };
+/** Over a bench the feet must stay well back. Transfer weight onto the planted palm before lifting
+ *  the mug, then rock back over the feet before walking away. Distances in metres, time in seconds. */
+const BENCH_REACH = { easy: 0.7, shift: 0.34, duration: 2 };
 /** his lower hand on the broom's handle: the least it's down from his top hand (m), and the most its grip is from his
  *  right shoulder (m: his arm a little bent short of its whole length, 0.66 to the fist's axis), and how fast its place along
  *  the handle follows (per s). Sent `SWEEP_HOLD.apart` down the handle wherever that was, the handle crossing to his
@@ -407,7 +411,7 @@ const _hipsAhead = new Vec3(), _hipsQ = new Quat(), _roomQ = new Quat();
 // (never held to a near stop: at 0.05 of its pace his hips hardly moved, so his legs never stepped round under them,
 // and a pivot of 1.66 rad took 3.18 s, "sluggish", Kenneth's round 6, `lab tavern --looks --moments turn`)
 const PIVOT_FEET = { free: 0.08, held: 0.04, square: 0.14 }, PIVOT_HELD = 0.6;
-/** a settle whose feet stood still, neither lifted, this long (s) is done */
+/** a settle with both feet continuously planted and comfortably apart this long (s) is done */
 const SETTLED_STILL = 0.15;
 /** how fast his turn gathers speed (rad/s²), and how near his heading it eases off (per s: its speed this times the
  *  angle left) */
@@ -442,8 +446,9 @@ const BENCH_WALK = 0.25;
  *  his right knee touched the bench, 0.9 cm in, as he turned to walk off from the long table's east side: at 0.285,
  *  0.9 cm clear through every pickup, his palm 7.7 cm short; after round 10, his day run on from the touch part,
  *  his left ankle went 0.8 cm into the long table's bench at its east side's middle as he leaned in for the mug, his
- *  palm 5.9 cm short there: at 0.295) */
-const BENCH_STAND = 0.295;
+ *  palm 5.9 cm short there. At 0.295 his last step or turn into place still caught the bench by 1.1 cm.
+ *  With the weight transfer onto his bracing hand he can stand the full knee swing and its margin away.) */
+const BENCH_STAND = KNEE_SWING + KNEE_ROOM;
 /** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
@@ -1156,10 +1161,13 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (on the bar, stood a hand's width along it so the mug is at his left hand: square behind it, his left forearm
     // crossed his belly to take it, `lab tavern`)
     const spot: Spot = onBar ? behindBar(p0.z - MUG_ASIDE, REACH_X) : KEEPER_PICKUP.intoTable ? { ...PLACES.longTable, x: p0.x, z: p0.z } : tableStand(p0.x, p0.z);
-    const live = () => ledger.get(id).place as { at: string; x: number; z: number; y?: number };
+    // Keep the actual pickup point (including a mug drawn in along the bar). Once in his hand
+    // the ledger only says 'keeper', so it no longer supplies coordinates for the lift.
+    let pickup = p0;
     const where = () => {
-      const p = live();
-      return V(p.x, (onBar ? BAR.top : p.y ?? 0.76) + MUG.foot, p.z);
+      const p = ledger.get(id).place;
+      if (p.at === 'bar' || p.at === 'table') pickup = p;
+      return V(pickup.x, (onBar ? BAR.top : pickup.y ?? 0.76) + MUG.foot, pickup.z);
     };
     // (from a table, bent as far as the mug's reach asks and no further, his free hand braced on the table's edge where he
     // leans in: bent 0.6 whatever the reach, his free arm hung out limp with its palm turned out, from Victor's review)
@@ -1188,6 +1196,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // stood beyond a bench's middle, the edge 0.9 m off, his trunk goes over some 70 degrees, as a man leans across one.
     // Laid on the bench's seat there instead, his hand hung 28 cm over it, a crouch he never makes)
     const leanOn = braceAt && !KEEPER_PICKUP.braceFist ? Math.hypot(braceAt.x - spot.x, braceAt.z - spot.z) : 0;
+    const shift = top?.hx && leanOn ? clamp(reach - BENCH_REACH.easy, 0, BENCH_REACH.shift) : 0;
     const bend = onBar || KEEPER_PICKUP.pickBentOver ? (onBar ? 0.2 : 0.6)
       : Math.max(lerp(PICK_BEND.least, PICK_BEND.most, smooth(clamp((reach - PICK_BEND.from) / (PICK_BEND.to - PICK_BEND.from), 0, 1))),
         leanOn ? lerp(BRACE_BEND.least, BRACE_BEND.most, smooth(clamp((leanOn - BRACE_BEND.from) / (BRACE_BEND.to - BRACE_BEND.from), 0, 1))) : 0);
@@ -1199,8 +1208,19 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       return { at: palm, flat: W(x - nx, y + BRACE_PALM, z - nz).sub(palm) };
     };
     return [...(onBar ? [] : walkOut(spot)), walkTo(spot), ...(onBar ? drawIn(id, spot) : []), {
-      name: 'collect', spot, dur: TASK.collect,
-      pose: (k) => ({ bend, look: W(...where().toArray()), left: inHand === id ? mugHold(W(...where().toArray()).add(V(0, 0.15 * smooth(k * 2 - 1), 0))) : mugGrip(W(...where().toArray())), right: brace() }),
+      name: 'collect', spot, dur: shift ? BENCH_REACH.duration : TASK.collect,
+      pose: (k) => {
+        const back = smooth(clamp((k - 0.55) / 0.45, 0, 1));
+        // Finish the shift before take-up so both hands can settle as his chest comes to rest.
+        const weightForward = shift * smooth(clamp((k - 0.04) / 0.3, 0, 1)) * (1 - back);
+        const at = W(...where().toArray());
+        const lift = at.clone().add(V(0, 0.15 * smooth(clamp(k * 2 - 1, 0, 1)), 0));
+        if (shift && back > 0) lift.lerp(ahead(0.34, 1.16, 0.17), back);
+        const left = inHand === id ? mugHold(lift) : mugGrip(at);
+        // Keep enough bend to lay the palm flat even when both legs straighten together.
+        const leaning = shift ? (bend - weightForward * 1.1) * (1 - back) : bend;
+        return { bend: leaning, weightForward, look: at, left, right: shift && k > 0.72 ? null : brace() };
+      },
       at: [[0.5, () => takeUp(id, ['bar', 'table'])]],
       reachFor: () => W(...where().toArray()),
     }, ...(onBar ? [] : walkBack())];
@@ -1781,7 +1801,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
         // the top, nothing was seen in it, "cant see the thing he is wiping with", Kenneth's round 5)
         // (his other hand at his side as he waits: pressed flat on the bar beside the cask it read stiff, Kenneth's round 6)
         const left = KEEPER_FREE_HAND.leftOnBar ? { at: ahead(0.4, BAR.top + 0.04, 0.24) } : null;
-        return { bend: 0.1 + 0.05 * amp, look, right: KEEPER_RAG.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left };
+        return { bend: 0.1 + 0.05 * amp, look, right: KEEPER_RAG.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left, wipingInPlace: true };
       },
     };
   }
@@ -1879,7 +1899,10 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       // settled after: settled first, he stood up to 0.7 s, and squared again before his pivot as long, "he stands for a
       // second or two doing nothing before he turns", Kenneth's round 8)
       askedFacing = s.name === 'way' ? me.facing : s.spot.facing;
-      const turnFirst = !KEEPER_TURNS.settleFirst && s.name !== 'way' && Math.abs(angleTo(s.spot.facing)) > KEEPER_STEPS.small;
+      // The angle threshold starts a pivot. Once under way, finish it before settling:
+      // squaring his feet with the last few degrees left froze his turn for five frames.
+      const turnFirst = !KEEPER_TURNS.settleFirst && s.name !== 'way'
+        && ((!!pivot && !KEEPER_TURNS.pause) || Math.abs(angleTo(s.spot.facing)) > KEEPER_STEPS.small);
       // (turning as his body eases the last of the way: waited for, a half turn stood 0.42 s first, `lab tavern`)
       if (!turnFirst && (!settleFeet(dt) || easing)) return false;
       if (s.name === 'way') return true;
@@ -1892,10 +1915,8 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       settledFor = null;
       return settleFeet(dt);
     }
-    // (his facing: along his way, and coming in over its last steps, round to the place's)
     // (facing his way all the way in, turned to the place's facing on the spot as he's there: turned to it coming in,
     // his last steps were sideways and the heroes' gait crossed his feet over, 31 cm, `lab tavern`)
-    const arriving = 0;
     // (his heading held over the last steps in: there his way's point is the end itself, which swings round him as he
     // passes beside it, and he turned left and right as he came in, `lab tavern`)
     // (stepped round on the spot only setting off, his way's end well ahead: over his last steps in, come a little past
@@ -1903,7 +1924,16 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (and only before he's set off on a walk long enough to set off on: on a short way round the bar's end, its way
     // turned a little each time he'd stepped round, and he stepped round again for good)
     const settingOff = KEEPER_STEPS.setOff && Math.hypot(me.x - walkFrom.x, me.z - walkFrom.z) < 0.05 && left > SET_OFF_LEAST;
-    if (toEnd > HOLD_HEADING) turnTo(way + Math.atan2(Math.sin(s.spot.facing - way), Math.cos(s.spot.facing - way)) * arriving, dt, pace > 0.3, settingOff);
+    // On a reversal finish braking along the old stride. Steering while coasting
+    // put the trailing foot under the other ankle as he stopped to serve a guest.
+    const turnBack = !KEEPER_TURNS.arcBack && off > STEER.back && left > STEER.arrive;
+    const braking = turnBack && (pace >= 0.15 || Math.hypot(vel.x, vel.z) >= 0.1);
+    if (braking) {
+      askedFacing = way;
+      // Ease out the old bend with the stride rather than locking his hips mid-step.
+      turnV += clamp(-turnV, -TURN_ACCEL * dt, TURN_ACCEL * dt);
+      me.facing += turnV * dt;
+    } else if (toEnd > HOLD_HEADING) turnTo(way, dt, pace > 0.3, settingOff || turnBack);
     // (the last steps in sidestepped, turning to the place as he comes: turned to his way there first, he turned
     // away from the place and back for good)
     // (and set off only once a turn begun on the spot is done: his feet under him, the way he goes)
@@ -1919,8 +1949,9 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // slow `startTurn` turns him on the spot, as a man turns back. Walked round at his slowest bend's pace, he looped
     // out 0.3 m and more: his ankle into a stool, the broom he carried into his thigh, his hand jumping 6 cm a frame
     // as his turn caught up, Kenneth's round 9, `lab tavern`'s turn back)
-    const turnBack = !KEEPER_TURNS.arcBack && off > STEER.back && left > STEER.arrive;
-    const aim = startTurn || turnBack ? 0 : Math.min(WALK.speed * bendSlow, Math.sqrt(2 * WALK.accel * left) + 0.12);
+    // Give the gait a fifth of a second to plan the last landing. Carrying a
+    // walking goal into the last few cm left him braking from 0.82 m/s in one frame.
+    const aim = startTurn || turnBack ? 0 : Math.min(WALK.speed * bendSlow, left / 0.2);
     pace = aim > pace ? Math.min(aim, pace + WALK.accel * dt) : Math.max(aim, pace - WALK.accel * 1.5 * dt);
     const ahead = left < STEER.look ? Math.atan2(end[0] - me.x, end[1] - me.z) : way;
     // (never more than a little off the way he faces: in a tight bend his facing turned slower than his way, he walked
@@ -1931,6 +1962,9 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     goalV.z = Math.cos(toward) * aim;
     // (moved as a hero's body moves itself, his feet pushing and braking it: the heroes' gait plans its strides by it)
     stepVelocity(vel, goalV, dt);
+    // Tell his legs he's stopping once the last heading is fixed. Even a slow
+    // walking goal plans another stride instead of bringing the foot to rest.
+    if (left < HOLD_HEADING) goalV.x = goalV.z = 0;
     let go = Math.hypot(vel.x, vel.z) * dt;
     if (go > toEnd) { vel.x *= toEnd / go; vel.z *= toEnd / go; go = toEnd; }
     me.x += vel.x * dt;
@@ -1938,6 +1972,9 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (and never into a counter's keep, whatever his way: walking from where he leaned over the bar, he went along it
     // inside its keep and his swinging elbow met its top)
     keepOut(me);
+    // Give the braking step the same stance as the upcoming pivot. Without
+    // it the legs aim under a walking hip, too close to the other boot.
+    if (keeper && (braking || left < HOLD_HEADING)) footSpots = [stanceAt(0, me.facing), stanceAt(1, me.facing)];
     me.speed = go / Math.max(dt, 1e-4);
     return false;
   }
@@ -2224,7 +2261,12 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (what happens at its middle waits for his hand to be there: he leans in, and past a moment steps in towards it)
     if (s.reachFor && stepT >= s.dur / 2 && !fired.has(0) && keeper) {
       const target = s.reachFor(), hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
-      keeper.hands(hands);
+      if (s.name === 'collect') {
+        // Compare to the same axis mugGrip closes around. The back of his fist stays
+        // outside HAND_AT even on contact, holding the pose until REACH_LONGEST.
+        const left = keeper.handBones[0];
+        left.vis.localToWorld(fistAxisLocal(left, MUG.gripR, hands[0]));
+      } else keeper.hands(hands);
       if (hands[0].distanceTo(target) > HAND_AT && reaching < REACH_LONGEST) {
         reaching += dt;
         stepT = s.dur / 2 - 1e-3;
@@ -2278,7 +2320,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
   /** His footwork on the spot now (`KEEPER_STEPS`): his feet settling under him, or a step of a turn (its phase: the
    *  lead foot set down where it will stand, his hips round after it, the other foot following), and where each foot
    *  is to stand meanwhile (handed to his legs, `KeeperPose.feet`). */
-  let footwork: { kind: 'settle'; t: number; stepped: boolean } | null = null;
+  let footwork: { kind: 'settle'; t: number; planted: number } | null = null;
   let footSpots: [FootSpot | null, FootSpot | null] | null = null;
   /** his footwork's last few changes, said (the lab reads them where he stands still too long) */
   let footSaid = '';
@@ -2315,8 +2357,18 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
   };
   /** foot `i`'s place stood square under him facing `facing` (room m) */
   const stanceAt = (i: 0 | 1, facing: number): FootSpot => {
-    const across = i === 0 ? KEEPER_STANCE_HALF : -KEEPER_STANCE_HALF;
-    return { x: me.x + across * Math.cos(facing), z: me.z - across * Math.sin(facing), yaw: facing };
+    const side = i === 0 ? 1 : -1, cx = side * Math.cos(facing), cz = -side * Math.sin(facing);
+    let width = KEEPER_STANCE_HALF;
+    // Turning over a planted boot can leave it on the landing side of his
+    // centreline. Give that boot room on this step, then square up as it lifts.
+    const feet = keeper!.legs.feet, other = feet[1 - i];
+    if (feet[i].state !== 'plant' && other.state === 'plant') {
+      const planted = room(other.P), dx = planted.x - me.x, dz = planted.z - me.z;
+      const along = dx * cz - dz * cx;
+      const gap = Math.sqrt(Math.max(0, PIVOT_FEET.square ** 2 - along ** 2));
+      if (gap > 0) width = clamp(dx * cx + dz * cz + gap, width, 2 * width);
+    }
+    return { x: me.x + width * cx, z: me.z + width * cz, yaw: facing };
   };
   /** whether foot `i` is down on `spot` */
   const downOn = (i: 0 | 1, spot: FootSpot): boolean => {
@@ -2334,18 +2386,21 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
   /** His feet stepped to his stance under him as he faces now: true once both are down there, or after
    *  `KEEPER_STEPS.settle` s. */
   function squareFeet(dt: number, most = KEEPER_STEPS.settle): boolean {
-    if (footwork?.kind !== 'settle') footwork = { kind: 'settle', t: 0, stepped: false };
+    if (footwork?.kind !== 'settle') footwork = { kind: 'settle', t: 0, planted: 0 };
     footwork.t += dt;
     const spots: [FootSpot, FootSpot] = [stanceAt(0, me.facing), stanceAt(1, me.facing)];
     footSpots = spots;
     const { down } = feetNow();
-    if (!down[0] || !down[1]) footwork.stepped = true;
+    // A final step can land just outside 'near' but inside the gait's standing slack.
+    // Count the still time since landing. Remembering any earlier step for the whole
+    // settle left him waiting for the timeout even after both feet were planted.
+    footwork.planted = down[0] && down[1] && !feetBunched() ? footwork.planted + dt : 0;
     // (or both down and neither lifted a moment on, and not bunched: near enough their places that his legs step neither,
     // his feet are under him; bunched, 7 cm off their places each, his legs stepped neither and a pivot began on them,
     // his ankles 8.3 cm apart, `lab tavern`. Waited for on the places alone, a turn from rest stood 0.68 s before it began, "sluggish", Kenneth's
     // round 6)
     const done = footwork.t > 0.1 && ((downOn(0, spots[0]) && downOn(1, spots[1]))
-      || (!footwork.stepped && footwork.t > SETTLED_STILL && down[0] && down[1] && !feetBunched()));
+      || footwork.planted >= SETTLED_STILL);
     if (!done && footwork.t < most) return false;
     footTold(`settled${done ? '' : ' (waited out)'}`);
     footwork = null;
@@ -2439,7 +2494,9 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (his feet's places turned a little ahead of his hips, so his legs step round as his hips go: given his hips' own
     // stance, they stepped only once his hips had left them behind, and the pivot waited on them, a half turn 0.95 s
     // where Kenneth asked 0.6 to 0.7, round 6)
-    const ahead = clamp(angleTo(pivot.to), -KEEPER_PIVOT.feetAhead, KEEPER_PIVOT.feetAhead);
+    // roomierWay may choose more than half a turn. Keep that signed arc for both
+    // the lead foot and his gaze. Wrapping it to ±π sent them the wrong way first.
+    const ahead = clamp(pivot.to - me.facing, -KEEPER_PIVOT.feetAhead, KEEPER_PIVOT.feetAhead);
     if (KEEPER_PIVOT.feetAhead > 0) footSpots = [stanceAt(0, me.facing + ahead), stanceAt(1, me.facing + ahead)];
     pivot.took += dt;
     if (u < 1) return false;
@@ -2496,7 +2553,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
   /** where his head looks as he pivots: ahead of his hips by a share of the turn left, at his eyes' height (world) */
   function pivotLook(): Vec3 | null {
     if (!pivot) return null;
-    const ahead = me.facing + angleTo(pivot.to) * KEEPER_PIVOT.lead;
+    const ahead = me.facing + (pivot.to - me.facing) * KEEPER_PIVOT.lead;
     return W(me.x + Math.sin(ahead) * 2, 1.6, me.z + Math.cos(ahead) * 2);
   }
   /** standing, how fast he may turn as a share of his turn's pace: slower while a planted foot is left turned well
@@ -2957,7 +3014,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     keepRag(Math.min(unposed, 0.1));
     // (his head ahead of his hips as he pivots, unless he's looking at something)
     const ahead = body.look ? null : pivotLook();
-    const posed = ahead ? { ...body, look: ahead } : body;
+    const posed = pivot ? { ...body, look: ahead ?? body.look, pivotRate: turnV } : body;
     keeper.pose(Math.min(unposed, 0.1), footSpots ? { ...posed, feet: footSpots } : posed);
     posedAt.set(me.x, 0, me.z);
     unposed = 0;

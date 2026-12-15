@@ -9,7 +9,7 @@ import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import { FEET_ACROSS_LEAST, FEET_LEAST, GaitWatch } from './keeperGait';
 
 /** where each case starts on the open floor before the bar (room m), facing along the room (+z) */
-const START: Spot = { x: 1.8, z: 1.2, facing: 0 };
+export const START: Spot = { x: 1.8, z: 1.2, facing: 0 };
 /** a case: its name and where it takes him from the start (m ahead and to his left, and the turn, rad) */
 interface Hop { name: string; ahead: number; left: number; turn: number }
 /** the cases: hops straight on of three lengths, a quarter and a half turn on the spot, a hop with a quarter turn */
@@ -49,10 +49,31 @@ export async function keeperHops(tv: TavernKeeper, frames: (most: number, done?:
       facing: START.facing + hop.turn,
     });
     const gait = new GaitWatch();
+    const inPlace = !hop.ahead && !hop.left;
+    let last = tv.doing().facing, paused = 0, longest = 0, planted = 0, waiting = 0;
+    const start = last;
     let begun = false;
     const done = await frames(HOP_IN, () => {
       const d = tv.doing();
       if (d.job === 'hop' && d.step === 'walk') begun = true;
+      if (inPlace && begun) {
+        // Ignore the gentle start and finish. The old pivot froze a few degrees short
+        // of its goal while waiting for both feet, then started turning again.
+        const remaining = d.facing - (START.facing + hop.turn);
+        const mid = Math.abs(Math.sin((d.facing - start) / 2)) > 0.04 && Math.abs(Math.sin(remaining / 2)) > 0.025;
+        paused = mid && Math.abs(last - d.facing) < 1e-5 ? paused + 1 : 0;
+        longest = Math.max(longest, paused);
+        last = d.facing;
+      }
+      // Once a stride ends, count only uninterrupted double support with room between
+      // the feet. A foot still catching up or a narrow stance needs time to square up.
+      const [a, b] = keeper.legs.feet;
+      const room = keeper.root.parent!;
+      const delta = room.worldToLocal(a.P.clone()).sub(room.worldToLocal(b.P.clone()));
+      const across = delta.x * Math.cos(d.facing) - delta.z * Math.sin(d.facing);
+      const settled = d.foot === 'settling his feet' && a.state === 'plant' && b.state === 'plant' && across >= 0.14;
+      planted = settled ? planted + 1 : 0;
+      waiting = Math.max(waiting, planted);
       gait.read(tv, keeper, seats, `${hop.name}: ${d.step}, ${d.foot}`);
       return begun && d.step === 'hop wait';
     });
@@ -60,6 +81,12 @@ export async function keeperHops(tv: TavernKeeper, frames: (most: number, done?:
     const across = -gait.across.value, near = -gait.near.value;
     // (and how long his last pivot took: Kenneth's round 6 asked a quarter turn in about 0.35 to 0.45 s, a half 0.6 to 0.7)
     const turned = hop.turn ? ` (his pivot ${tv.doing().pivoted})` : '';
+    lines.push(`hops: ${hop.name} waited with both feet down for ${waiting} frame${waiting === 1 ? '' : 's'}`);
+    if (waiting > 12) problems.push(`hops: waited ${waiting} frames on planted feet after ${hop.name}`);
+    if (inPlace) {
+      lines.push(`hops: ${hop.name} stopped mid-turn for ${longest} frames`);
+      if (longest > 2) problems.push(`hops: paused mid-turn for ${longest} frames during ${hop.name}`);
+    }
     lines.push(`hops: ${hop.name}: ${done < 0 ? 'NOT done' : `done in ${(done / 60).toFixed(1)} s`}${turned}, his feet at least `
       + `${Number.isFinite(across) ? (across * 100).toFixed(1) : '-'} cm apart across him (${gait.across.at || '-'}) and `
       + `${Number.isFinite(near) ? (near * 100).toFixed(1) : '-'} cm apart at all (${gait.near.at || '-'})`);

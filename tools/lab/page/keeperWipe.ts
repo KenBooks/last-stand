@@ -29,7 +29,12 @@ export interface Wiped { lines: string[]; problems: string[]; moments: Pictured[
 
 /** The bar wiped, seen from its front. */
 export async function wipeLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Promise<Wiped> {
-  const room = keeper.root.parent!, watch = new BarWipeWatch();
+  return withHeroAtBar(keeper, () => wipedAtTheBar(lab, tv, keeper, keeper.root.parent!, new BarWipeWatch()));
+}
+
+/** Keep him attending the hero for the whole strip or film, then free him for other tasks. */
+export async function withHeroAtBar<T>(keeper: Keeper, work: () => Promise<T>): Promise<T> {
+  const room = keeper.root.parent!;
   // (the hero at the bar before his stand, facing him, as Kenneth stood, talking with him: he comes and wipes the bar as
   // he waits; a hero already served stood there alone keeps him at it for `COME_TO_BAR.linger` s, too short a strip)
   const facing = Math.PI / 2;
@@ -37,7 +42,7 @@ export async function wipeLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Pro
   G.player.place(room.localToWorld(new Vec3(BAR.x - BAR.half - OFF_BAR, 0, PLACES.tap.z)), facing);
   keeperTalk.talking = true;
   try {
-    return await wipedAtTheBar(lab, tv, keeper, room, watch);
+    return await work();
   } finally {
     keeperTalk.talking = false;
     // (the hero away from the bar after: stood there unserved, he calls him back to the tap from whatever he's set to)
@@ -109,23 +114,30 @@ function frameOf(lab: Lab, keeper: Keeper, when: string, view: 'front' | 'plan')
   return fromBefore(lab, keeper, hands[1], CLOSE, view).map((tile) => ({ ...tile, view: when }));
 }
 
-/** him whole from before him across the bar, framed between his chest and the bar's top */
+/** Keep his face in the frame above his working hand. From high on his left the towel and wiping arm
+ *  are both in view, as they are when looking down the bar. */
 function wholeOf(lab: Lab, keeper: Keeper): Tile[] {
   const chest = keeper.joints.chest.getWorldPosition(new Vec3());
-  return fromBefore(lab, keeper, chest.setY(chest.y - 0.25), WHOLE);
+  const front = fromBefore(lab, keeper, chest, WHOLE);
+  const hand = keeper.joints.handR.getWorldPosition(new Vec3());
+  const high = fromBefore(lab, keeper, chest.lerp(hand, 0.32), 1.7, 'leftHigh');
+  return [...front, ...high];
 }
 
 /** a close-up from before him (the lab's `front`, turned by the hero's facing: turned his way meanwhile), the hero
  *  hidden */
 function fromBefore(lab: Lab, keeper: Keeper, at: Vec3, distance: number,
-  view: 'front' | 'plan' = 'front'): Tile[] {
+  view: 'front' | 'plan' | 'leftHigh' = 'front'): Tile[] {
   const facing = G.player.facing;
-  G.player.facing = keeper.root.rotation.y;
+  const visible = lab.model.root.visible;
+  G.player.facing = keeper.root.rotation.y - (view === 'leftHigh' ? 0.55 : 0);
   lab.model.root.visible = false;
-  const tiles = lab.capture([view], { at, distance });
-  lab.model.root.visible = true;
-  G.player.facing = facing;
-  return tiles;
+  try {
+    return lab.capture([view], { at, distance });
+  } finally {
+    lab.model.root.visible = visible;
+    G.player.facing = facing;
+  }
 }
 
 /** the standing wipe's frames: one every `WIPE_EVERY` frames (a circle is about 2.7 s), `WIPE_MOST` of them */
