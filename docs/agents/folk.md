@@ -28,9 +28,7 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
     `FightStats.damageMore` in `combat/damage.ts`, so the tooltips say it). One holds him at a time: another replaces
     it ("cant stack beers"). A mug carries its brew (`Mug.brew`, `BREW_LOOKS`: the ale's bare, the cider's green
     band, the bitter's purple), and a guest's `tv?` names the beer asked. `lab ales` measures each in a run
-    (`--canary`). The serving mugs share the oak maps and turned parts in `models/mugDetail.ts`.
-    Their signs face -X at the bar. Keep the grip, foot and rim fixed for the drinking pose. Check
-    `lab keeperwelcome` for the close-ups. The handled tankards are separate props in `world/rooms.ts`.
+    (`--canary`).
   - **The bar stools are seats** (round 3, note 11): 0.66 m with a rung (at 0.72 his legs hung near straight); the
     ale drunk there keeps him sat (`Player.freeToSit` lets the ale's cast).
   - **His hands at work** (round 3): the rag tucked in his apron's tie at his right hip whenever his hand isn't

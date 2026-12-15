@@ -6,6 +6,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 ## Notes by module
 
+The serving mugs share the oak maps and turned parts in `src/entities/models/mugDetail.ts`.
+Their signs face -X at the bar. Keep the grip, foot and rim fixed for the drinking pose. Check
+`lab keeperwelcome` for the close-ups. The handled tankards are separate props in `world/rooms.ts`.
+
 What's learned about one of the tavern's modules goes in this list, one bullet a note, led by the module's name in
 backticks, in its alphabetical place, never at the end (`npm run check:sorted` holds the order; the root's
 Workflow).
