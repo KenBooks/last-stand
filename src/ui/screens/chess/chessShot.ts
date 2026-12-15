@@ -26,7 +26,7 @@ export const VIEW_NAMES: Record<ChessView, string> = { seat: 'Seat', top: 'Top',
  * angle", Kenneth's). At 1.9 m the edge's lean is 6 degrees, and the camera stays under the chandelier (3.0 m up,
  * 0.7 m off the table's middle) and the tavern's beams.
  */
-const SHOT = { back: 0.6, over: 0.65, keep: 0.47, high: 1.9, nudge: 0.004, out: 0.74, sideOver: 0.36, fov: 45 } as const;
+const SHOT = { back: 0.56, over: 0.61, keep: 0.47, high: 1.9, nudge: 0.004, out: 0.74, sideOver: 0.36, fov: 45 } as const;
 
 /** The room's shot (m, rad, degrees): how far out from the board's middle, how high over the point looked at, which is
  *  `lift` over the board (the player stood or sat behind it wholly in view: from 1.7 m off, looking at the board, a
