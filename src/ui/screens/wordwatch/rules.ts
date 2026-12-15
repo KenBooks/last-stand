@@ -46,11 +46,11 @@ function shuffle<T>(items: T[]): T[] {
 
 export function deal(seats: Seat[]): Deal {
   if (!seats.length || seats.length > 4 || new Set(seats.map(s => s.id)).size !== seats.length) throw Error('Invalid seats');
-  const families = shuffle([...FAMILIES]);
-  const pairs = seats.length === 1 ? families.splice(0, 4).map(([key, ...words]) => [key, ...shuffle(words).slice(0, 2)]) : [];
+  const families = seats.length === 1 ? shuffle([...FAMILIES]).slice(0, 4) : [];
+  const clues = new Set(families.map(row => row[0].toLowerCase()));
+  const pairs = families.map(([key, ...words]) => [key, ...shuffle(words.filter(w => !clues.has(w))).slice(0, 2)]);
   const targets = pairs.flatMap(pair => pair.slice(1));
-  const forbidden = new Set(pairs.length ? FAMILIES.filter(row => pairs.some(p => p[0] === row[0]))
-    .flat().map(word => word.toLowerCase()) : []);
+  const forbidden = new Set(families.flat().map(word => word.toLowerCase()));
   const pool = shuffle(WORDS.filter(w => !forbidden.has(w)));
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => ({
     word: targets[i] ?? pool.pop()!, shown: false,

@@ -184,10 +184,11 @@ function update(t: Table): void {
   } else {
     el('turn').classList.toggle('moon', v.turn === 'moon');
     el('turn').classList.toggle('sun', v.turn === 'sun');
-    const who = myTurn(v) ? 'You' : short(t.seats[actor(v)].name);
+    const who = myTurn(v) ? 'You' : short(v.seats[actor(v)].name);
     const sun = 'Sun ' + score(v, 'sun') + '/' + GOAL;
     const other = rivals(v) ? 'Moon ' + score(v, 'moon') + '/' + GOAL : 'Clue ' + v.calls + '/' + DAWN;
-    label('score', sun + '     ·     ' + other + '     ·     Crows ' + score(v, 'crow') + '/2');
+    const role = t.seats.length > 1 ? jobs(t.seats.length)[mySeat()] : 'Wisp';
+    label('score', role + '    ·    ' + sun + '    ·    ' + other + '    ·    Crows ' + score(v, 'crow') + '/2');
     label('turn', v.result || (v.left ? SEALS[v.turn] + '    ·    ' + v.clue.toUpperCase() + '  ×  ' + v.count :
       SEALS[v.turn] + '    ·    ' + (clue ? 'Give a clue' : who + ' is thinking')));
     label('hint', v.result ? 'Watch ended' : v.left ? (myTurn(v) ? 'Pick a word' : who + ' to read') + '  ·  ' + v.left + ' left' :

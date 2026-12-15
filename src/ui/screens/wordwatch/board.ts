@@ -14,7 +14,7 @@ import type { Card, View } from './rules';
 const W = 0.91, H = 0.54, high = 1.34;
 const pitch = W / SIDE, depth = H / SIDE;
 const x = (i: number) => (i % SIDE - 2) * pitch, z = (i: number) => (Math.floor(i / SIDE) - 2) * depth;
-const tones = { sun: '#ac4a1f', moon: '#165e88', fog: '#655e50', crow: '#4e2357' };
+const tones = { sun: '#a53c13', moon: '#0c527e', fog: '#484039', crow: '#50205e' };
 
 /** Room to breathe on the long edges of a phone, and on either side of a wide monitor. */
 export function grid() {
@@ -87,13 +87,17 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
     c.fillStyle = shown ? '#21171c' : color;
     c.beginPath(); c.roundRect(88, 132, 144, 41, 9); c.fill();
     c.fillStyle = '#fff0ca';
-    c.font = 'bold 30px Georgia';
+    c.font = 'bold 31px Arial';
     c.fillText(SEALS[seal].toUpperCase(), 160, 154);
   } else {
     c.beginPath(); c.moveTo(143, 153); c.lineTo(160, 146); c.lineTo(177, 153); c.lineTo(160, 160); c.fill();
   }
   c.fillStyle = shown ? '#fff9de' : '#2b1a13';
-  c.font = 'bold 57px Georgia';
+  c.font = 'bold 58px Georgia';
+  c.strokeStyle = c.fillStyle;
+  c.lineWidth = 1.9;
+  c.lineJoin = 'round';
+  c.strokeText(word.toUpperCase(), 160, 97, 276);
   c.fillText(word.toUpperCase(), 160, 97, 276);
 }
 
@@ -140,7 +144,9 @@ function makeReach() {
   const hero = G.player.model.hands?.R;
   if (!hero) return;
   const hand = handLike(hero, wrist);
-  poseHand(hand, 0.28, 0.19, 0.65);
+  poseHand(hand, 0.39, 0.15, 0.72);
+  // Relax the middle finger beside the ring finger. Only the index touches the card.
+  hand.f[1].j.forEach((joint, i) => { joint.rotation.x = [0.59, 1.07, 0.76][i]; });
   root.rotation.y = Math.PI;
   wrist.rotation.x = -Math.PI / 2 + 0.16;
   wrist.scale.setScalar(0.8 / hand.vis.scale.x);
@@ -236,8 +242,8 @@ export function animateCards(): void {
     const u = Math.min(1, Math.max(0, (elapsed - 230 - i * 70) / 450));
     const k = u * u * (3 - 2 * u), lift = Math.sin(Math.PI * u);
     const raised = i === over && !hit && !current.cards[i].shown ? 0.012 : 0;
-    c.paper.position.set(-0.356 * (1 - k) + x(i) * k, 0.004 + (24 - i) * 0.0033 * (1 - k)
-      + lift * 0.105 + bend * 0.04 + raised, 0.36 * (1 - k) + z(i) * k);
+    c.paper.position.set(0.31 * (1 - k) + x(i) * k, 0.004 + (24 - i) * 0.0033 * (1 - k)
+      + lift * 0.105 + bend * 0.04 + raised, 0.169 * (1 - k) + z(i) * k);
     c.paper.rotation.set(-0.22 * lift + bend * 0.53, (1 - k) * 0.24 + Math.sin(i) * lift * 0.25, 0.09 * lift);
   }
   if (t >= 1) tapping = -1;

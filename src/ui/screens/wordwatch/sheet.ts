@@ -24,7 +24,7 @@ export const WORDWATCH: Sheet = [
   { at: '.ww-title, .ww-hint, .ww-word', box: { basis: 0, grow: 1, minWidth: 0 } },
   { at: '.ww-title, .ww-heading', text: () => ({ face: 'display', size: Math.max(26, 15 / uiScales.ui), color: ACCENT, weight: 700 }) },
   { at: '.ww-ready', text: () => ({ ...text(), size: font() - 1, whole: false }) },
-  { at: '.ww-score', text: () => ({ ...text(), size: font(), color: '#ebc489' }) },
+  { at: '.ww-score', text: () => ({ ...text(), size: Math.min(font(), innerWidth / (26 * uiScales.ui)), color: '#ffdb9f' }) },
   { at: '.ww-turn', text: () => ({ ...text(), color: '#ffda94', size: font() + 2 }) },
   { at: '.ww-button, .ww-word', box: () => ({ border: 1, padding: [2, tight() ? 6 : 18], shrink: 0,
     height: Math.max(42, (innerHeight < 480 ? 30 : 37) / uiScales.ui), alignItems: 'center', justify: 'center' }),
