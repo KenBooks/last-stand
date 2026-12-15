@@ -18,6 +18,7 @@ import { memorial, trimCryptGate } from './cryptCourt';
 import { buildRootGate, rootGateMats } from './forest';
 import { fernClumpGeo, fernTexture } from './foliage';
 import { asClutter } from './culling';
+import { dressRootArch } from './rootArch';
 import { PODIUM, TOMB, WAY } from './villagePlan';
 import type { Wall } from './wall';
 
@@ -263,7 +264,8 @@ export function buildForestWay(scene: Node, wall: Wall, updaters: Updater[]): Po
   const radius = 1.65;
   const outcrop = new InstancedMesh(boulderGeo(31, radius), rockMat, bank.length);
   bank.forEach(([x, out, w, h, d, turn], i) => {
-    setInstance(outcrop, i, x, 0.12, -out, 0, turn, 0, w / radius, h / radius, d / radius);
+    // Keep the long edges overlapping, with the tops low enough to see the trees behind them.
+    setInstance(outcrop, i, x, 0.06, -out, 0, turn, 0, 0.9 * w / radius, 0.8 * h / radius, 0.94 * d / radius);
   });
   outcrop.castShadow = outcrop.receiveShadow = true;
   g.add(outcrop);
@@ -291,6 +293,7 @@ export function buildForestWay(scene: Node, wall: Wall, updaters: Updater[]): Po
   g.add(ferns);
   // (the floor's plants: none at Very low, all of them at every other level)
   asClutter(ferns, true);
+  dressRootArch(g, ENTRANCES.forest.portalOut);
   scene.add(g);
   // Break up the flat green strips under the arch with the same cut-out leaves as its crown.
   const gate = rootGateMats();
