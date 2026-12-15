@@ -1,0 +1,132 @@
+// `npm run check:standards`: the rules the AGENTS.md files state that a script can hold, run on every PR in a few
+// seconds. What's new (`standards/whatsNew.mjs`), shaders' `smoothstep` (`shaders.mjs`), the notes' size
+// (`notesSize.mjs`) and the binary assets (`assets.mjs`). Each finding names the file and the rule broken.
+//
+// Against a base (`--base`, origin/main by default where there is one) a note over the limit may only shrink. With
+// a PR (`--pr <number>`, `--labels a,b`: the PR checks pass them), What's new's lines are held to the PR's changes.
+import { execFileSync } from 'node:child_process';
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { assetProblem, isBinary } from './standards/assets.mjs';
+import { isNote, sizeProblem } from './standards/notesSize.mjs';
+import { readsShaders, reversedSmoothsteps } from './standards/shaders.mjs';
+import { entriesOf, lineProblems, prProblems, WHATS_NEW } from './standards/whatsNew.mjs';
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
+
+function gitOr(fallback, ...args) {
+  try {
+    return git(...args);
+  } catch {
+    return fallback;
+  }
+}
+
+function readOptions() {
+  const { values } = parseArgs({
+    options: { base: { type: 'string' }, pr: { type: 'string' }, labels: { type: 'string' } },
+  });
+  const base = values.base ?? (gitOr('', 'rev-parse', '--verify', '--quiet', 'origin/main') ? 'origin/main' : null);
+  const labels = (values.labels ?? '').split(',').map((label) => label.trim()).filter(Boolean);
+  return { base, pr: values.pr ? Number(values.pr) : null, labels };
+}
+
+/** The first bytes of a file (where git judges it binary). */
+function headOf(file) {
+  const descriptor = openSync(file, 'r');
+  const head = Buffer.alloc(8000);
+  const read = readSync(descriptor, head, 0, head.length, 0);
+  closeSync(descriptor);
+  return head.subarray(0, read);
+}
+
+/** Where the branch left `base`. */
+function forkPoint(base) {
+  return git('merge-base', base, 'HEAD').trim();
+}
+
+function whatsNewFindings(options) {
+  const findings = lineProblems(entriesOf(readFileSync(WHATS_NEW, 'utf8')))
+    .map((problem) => ({ rule: 'whats-new', file: `${WHATS_NEW}:${problem.line}`, message: problem.message }));
+  if (options.pr === null || options.base === null) return findings;
+  const from = forkPoint(options.base);
+  const changed = git('diff', '--name-only', from, 'HEAD').split('\n').filter(Boolean);
+  const diff = git('diff', '--unified=0', from, 'HEAD', '--', WHATS_NEW);
+  const added = diff.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+    .map((line) => line.slice(1)).flatMap((line) => entriesOf(line).map((entry) => entry.text));
+  for (const message of prProblems({ pr: options.pr, labels: options.labels, changed, added })) {
+    findings.push({ rule: 'whats-new', file: WHATS_NEW, message });
+  }
+  return findings;
+}
+
+function shaderFindings(files) {
+  return files.filter(readsShaders).flatMap((file) => reversedSmoothsteps(file, readFileSync(file, 'utf8'))
+    .map((problem) => ({ rule: 'shaders', file: `${file}:${problem.line}`, message: problem.message })));
+}
+
+/** Each of `files` as it stood at `commit` (null where it wasn't), read by one `git cat-file`. */
+function textsAt(commit, files) {
+  const input = files.map((file) => `${commit}:${file}`).join('\n') + '\n';
+  const out = execFileSync('git', ['cat-file', '--batch'], { input, maxBuffer: 2 ** 28 });
+  const texts = new Map();
+  let at = 0;
+  for (const file of files) {
+    const headerEnd = out.indexOf(10, at);
+    const header = out.subarray(at, headerEnd).toString('utf8');
+    at = headerEnd + 1;
+    if (header.endsWith(' missing')) {
+      texts.set(file, null);
+      continue;
+    }
+    const size = Number(header.split(' ')[2]);
+    texts.set(file, out.subarray(at, at + size).toString('utf8'));
+    at += size + 1;
+  }
+  return texts;
+}
+
+function noteFindings(files, base) {
+  const notes = files.filter(isNote);
+  const before = base === null ? new Map() : textsAt(forkPoint(base), notes);
+  const findings = [];
+  for (const file of notes) {
+    const old = before.get(file) ?? null;
+    const message = sizeProblem(readFileSync(file, 'utf8').length, old === null ? null : old.length);
+    if (message) findings.push({ rule: 'notes-size', file, message });
+  }
+  return findings;
+}
+
+function assetFindings(files) {
+  const findings = [];
+  for (const file of files) {
+    if (!isBinary(headOf(file))) continue;
+    const message = assetProblem(file, statSync(file).size);
+    if (message) findings.push({ rule: 'assets', file, message });
+  }
+  return findings;
+}
+
+const options = readOptions();
+const started = performance.now();
+const files = git('ls-files', '-z').split('\0').filter(Boolean).filter((file) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+});
+const findings = [
+  ...whatsNewFindings(options), ...shaderFindings(files), ...noteFindings(files, options.base), ...assetFindings(files),
+];
+for (const found of findings) console.log(`${found.file}: [${found.rule}] ${found.message}`);
+const took = `${((performance.now() - started) / 1000).toFixed(1)} s`;
+const baseSaid = options.base ? `against ${options.base}` : 'with no base';
+const against = `${baseSaid}${options.pr ? `, PR #${options.pr}` : ''}`;
+if (findings.length) {
+  console.log(`${findings.length} standards broken (${against}, ${took}): scripts/AGENTS.md says each rule`);
+  process.exitCode = 1;
+} else {
+  console.log(`every standard kept (${against}, ${took})`);
+}

@@ -15,6 +15,7 @@
     "check:music": "node tools/music/check.mjs",
     "check:pages": "node scripts/check-pages-build.mjs",
     "check:sorted": "node scripts/sorted.mjs",
+    "check:standards": "node scripts/standards.mjs",
     "checks:test": "node --test \"scripts/test/*.test.mjs\"",
     "preview": "vite preview",
     "facelab": "node tools/facelab/facelab.mjs",
