@@ -27,6 +27,6 @@ quality 90, each with 5 px wrapped round it. A ground's albedo is scaled to the 
 
 | Photo | Source | Used by |
 | --- | --- | --- |
-| `oak-bark.webp` | sdf-harness's `viewer/textures/oak-bark.png` at ac504b2 (the owner's: generated for it; MIT), WebP at quality 82: 350 KB from a 2.4 MB PNG | `bark` in `pbr.ts`: the forest's trees, stumps, logs, roots and gates, the crypt's dead trees, the thornlings, treants and sporecallers |
+| `oak-bark.webp` | sdf-harness's `oak-bark.png` (its viewer's textures) at ac504b2 (the owner's: generated for it; MIT), WebP at quality 82: 350 KB from a 2.4 MB PNG | `bark` in `pbr.ts`: the forest's trees, stumps, logs, roots and gates, the crypt's dead trees, the thornlings, treants and sporecallers |
 | `forest-leaves.webp`, `forest-leaves-height.webp` | Poly Haven's [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) (Dimitrios Savva, Dario Barresi; CC0), 1.26 m: 323 KB and 169 KB | `forestFloor` in `pbr.ts`: the forest's ground, laid at 3 m |
 | `cobblestone.webp`, `cobblestone-height.webp` | Poly Haven's [Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) (Rob Tuytel; CC0), 1.5 m: 185 KB and 70 KB | `cobblestone` in `pbr.ts`: the crypt's ground, laid at 3.5 m |
