@@ -40,7 +40,7 @@ export const RULES = {
   mp3: 'the MP3 is MPEG-1 Layer III at 44.1 kHz, stereo, VBR (a Xing tag) with the encoder\'s delay and padding',
   'mp3-rate': `the MP3 averages ${MP3_KBPS.least} to ${MP3_KBPS.most} kbps (LAME's VBR quality 5 is about 110 ` +
     'on this music)',
-  'mp3-length': `the MP3 plays its loop's end and ${TAIL_PAST_LOOP} s more (make's tail), within 2 ms: ` +
+  'mp3-length': `the MP3 ends within 2 ms of the cue end or ${TAIL_PAST_LOOP} s past the loop: ` +
     'it was made with the loop TRACKS says',
   docs: 'tools/music/README.md\'s table has a row for every track, its loop as TRACKS says, and no other',
   lab: 'lab musicstream\'s --tracks choices name every track, so the browser\'s decoder checks it too',
@@ -195,6 +195,9 @@ function checkLoop(track: TrackDef, id: string, manifest: ChunkManifest): Findin
   const start = Math.round(track.loop[0] * CHUNK_RATE);
   const end = Math.round(track.loop[1] * CHUNK_RATE);
   const [laidStart, laidEnd] = manifest.loop;
+  if (!!track.once !== (laidStart === laidEnd)) {
+    return [finding('loop', id + '/chunks.json', 'only a one-shot must have an empty terminal loop')];
+  }
   if (laidStart === start && Math.abs(laidEnd - end) <= LINE_UP) return [];
   return [finding('loop', `${id}/chunks.json`, `its loop is ${laidStart} to ${laidEnd}, where TRACKS' ` +
     `${track.loop[0]} to ${track.loop[1]} s is ${start} to ${end}: make the track again and copy the loop it prints`)];
@@ -203,7 +206,8 @@ function checkLoop(track: TrackDef, id: string, manifest: ChunkManifest): Findin
 /** `opus`, `opus-rate`: each chunk's header and its bytes for the music it holds. */
 function checkChunks(root: string, id: string, manifest: ChunkManifest): Finding[] {
   const findings: Finding[] = [];
-  const length = manifest.loop[1] + manifest.pad;
+  const [start, end] = manifest.loop;
+  const length = start === end ? end : end + manifest.pad;
   let bytes = 0;
   let frames = 0;
   manifest.chunks.forEach((span, index) => {
@@ -272,12 +276,14 @@ function checkMp3(tree: MusicTree, id: string, manifest: ChunkManifest | null): 
     findings.push(finding('mp3-rate', file, `${kbps.toFixed(1)} kbps, not ${MP3_KBPS.least} to ${MP3_KBPS.most}`));
   }
   const loopEnd = tree.tracks[id].loop[1];
-  const wanted = loopEnd + TAIL_PAST_LOOP;
+  const once = tree.tracks[id].once;
+  const wanted = once ? loopEnd : loopEnd + TAIL_PAST_LOOP;
   if (Math.abs(seconds - wanted) > LENGTH_SLACK) {
     findings.push(finding('mp3-length', file, `plays ${seconds.toFixed(4)} s, where its loop's end at ${loopEnd} s ` +
       `and make's tail make ${wanted.toFixed(4)}: TRACKS' loop isn't the one this MP3 was made with`));
   }
-  if (manifest && Array.isArray(manifest.loop) && (manifest.loop[1] + manifest.pad) / CHUNK_RATE > seconds) {
+  if (manifest && Array.isArray(manifest.loop) && !once &&
+    (manifest.loop[1] + manifest.pad) / CHUNK_RATE > seconds) {
     findings.push(finding('mp3-length', file, 'ends before the loop\'s last chunk and its pad: the chunks aren\'t ' +
       'this MP3\'s'));
   }

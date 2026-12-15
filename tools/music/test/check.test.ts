@@ -73,6 +73,23 @@ test('a shipped track as it is breaks no rule', () => {
   assert.deepEqual(checkFiles(tree), []);
 });
 
+test('a cue requires an empty loop and the full duration of its MP3', () => {
+  const id = 'ruins-awakening';
+  tree.tracks[id] = { ...TRACKS[id], loop: [...TRACKS[id].loop] };
+  for (const name of [id, id + '.mp3']) {
+    cpSync(join(REPO, 'src/audio/music', name), join(MUSIC, name), { recursive: true });
+  }
+  const end = TRACKS[id].loop[1];
+  appendFileSync(README, '| \`ruins-awakening.mp3\` | scene | ' + end + ' to ' + end + ' |\n');
+  writeFileSync(LAB, "choices: ['shadowed-dusk', 'ruins-awakening']");
+  assert.deepEqual(checkFiles(tree), []);
+  delete tree.tracks[id].once;
+  assert.match(broken('loop').join(), /empty terminal loop/);
+  tree.tracks[id].once = true;
+  tree.tracks[id].loop[1] += 0.01;
+  assert.match(broken('mp3-length').join(), /ruins-awakening/);
+});
+
 test('tracks: a missing MP3 or chunks.json is named', () => {
   rmSync(join(MUSIC, `${ID}.mp3`));
   rmSync(join(TRACK, 'chunks.json'));

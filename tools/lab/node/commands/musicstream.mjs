@@ -15,8 +15,12 @@ export default {
     tracks: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['crypt-motif', 'merchants-cozy-satchel', 'quiet-beginnings', 'shadowed-dusk', 'sunlit-battle'],
-      default: 'quiet-beginnings,sunlit-battle,shadowed-dusk,crypt-motif,merchants-cozy-satchel',
+      choices: [
+        'cave-iron-crown-siege', 'cave-shaft-of-light', 'chamber-awakening', 'crypt-motif', 'merchants-cozy-satchel',
+        'quiet-beginnings', 'ruins-awakening', 'ruins-waiting', 'shadowed-dusk', 'sunlit-battle',
+      ],
+      default: 'quiet-beginnings,sunlit-battle,shadowed-dusk,crypt-motif,merchants-cozy-satchel,'
+        + 'cave-iron-crown-siege,cave-shaft-of-light,chamber-awakening,ruins-awakening,ruins-waiting',
       help: 'the tracks, in turn',
     },
     canary: {

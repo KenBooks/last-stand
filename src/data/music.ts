@@ -13,7 +13,7 @@ export interface TrackDef {
    *  (`npm run music -- make` says both), so both sides of the seam are the same samples of the piece, whatever
    *  delay a browser's decoder leaves at the file's start (up to half a second) */
   loop: [number, number];
-  /** played once from its top, never looped (a cutscene's: its loop is the whole piece), and from its top again each
+  /** played once from its top, never looped (a cutscene's: an empty loop marks its end), and from its top again each
    *  time it's cued (`cueMusic`) */
   once?: true;
   /** its level against the others' (1 by default: the composers' pieces are mastered alike, `npm run music -- levels`) */
@@ -36,9 +36,9 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // (Iron Crown Siege: the opening plays once, then 96 beats loop. Keep six decimals to align the samples.)
   'cave-iron-crown-siege': { loop: [58.314195, 94.313832] },
   // (The First Light Below: the ruins' waking, a cutscene cut to it, played once: game/ruinsWake.ts)
-  'ruins-awakening': { loop: [0, 39.85], once: true },
+  'ruins-awakening': { loop: [39.8535, 39.8535], once: true },
   // (Awakening of the Stone: the stone chamber's waking, a cutscene cut to it, played once)
-  'chamber-awakening': { loop: [0, 55.49], once: true },
+  'chamber-awakening': { loop: [55.4935, 55.4935], once: true },
   // (Glass-Bedded Ruins, Kenneth's own (round 24): the ruins open, while he waits by them, its 2.9 s of silence cut;
   // its steady middle looped (`make --from 9.1 --to 23.6`, the seam 47 dB under it), and played 5.2 dB under its own
   // level, some 6.7 under the village's tunes as `levels` reads them, a quiet bed by the ruins)

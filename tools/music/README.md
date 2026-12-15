@@ -80,6 +80,8 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 | `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.711882 to 106.693741 |
 | `cave-shaft-of-light.mp3` | The Shaft of Light | the Trials' stone chamber | `--from 52.004 --to 109.5169` | 54.504 to 112.0169 |
 | `cave-iron-crown-siege.mp3` | Iron Crown Siege | the Trial's fight in the Deep | `--from 56.314 --to 92.3138 --crossfade 1.5` | 58.314195 to 94.313832 |
+| `chamber-awakening.mp3` | Awakening of the Stone | the chamber waking | `--once` | 55.4935 to 55.4935 |
+| `ruins-awakening.mp3` | The First Light Below | the ruins waking | `--once` | 39.8535 to 39.8535 |
 | `ruins-waiting.mp3` | Glass-Bedded Ruins | by the open ruins, before he goes down | `--from 9.1 --to 23.6` | 11.4629 to 21.8393 |
 
 - **Merchant's Cozy Satchel** uses the supplied MP3 decoded to 44.1 kHz stereo PCM16. The opening strings
@@ -94,6 +96,12 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 - **Crypt Motif:** nothing in it comes back. Its best match held for about 4 s, so the track loops the whole piece,
   from its first downbeat to its last downbeat before the fade.
 
+- Use `npm run music -- make <original> <mp3> --once` for the two waking scenes. Both cuts keep their
+  original timing. The identical loop endpoints mark the final sample. There is no repeat or extra tail.
+  The source takes are in commit `d35a8dc0d` under the same names.
+- The two cave loops and Glass-Bedded Ruins predate streaming. Rebuild their Opus chunks from the existing
+  MP3 with `npm run music -- chunks <mp3>`. For Iron Crown Siege add `--kbps 40`. At 32 kbps the join at
+  34.989 s had a step ratio of 1.62. At 40 it stays under the same 1.5 limit.
 - **The Shaft of Light:** its harmony comes back 57.5 s on from 52 s (alike 0.69; its onsets don't line up there,
   so the seam is a 2 s equal-power crossfade, -37 dB under the music). Its last 38 s are cut.
 - **Iron Crown Siege** plays its build once and loops 96 beats of the orchestral section. The 1.5 s crossfade

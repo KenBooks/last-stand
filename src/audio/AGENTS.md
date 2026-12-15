@@ -1,6 +1,6 @@
 # `src/audio`
 
-The audio the game doesn't make as it plays: the music (`music/`), and the Trials' travel sounds and the mage's Hollow Star from Kenneth's own files (`sounds/`, round 23). Every other sound effect is synthesized with WebAudio (`core/audio.ts`), and no other audio file may be added unasked.
+The recorded audio here covers music (`music/`), Trials travel sounds, Hollis’s scene and Hollow Star (`sounds/`), and Moonleap (`sfx/`). Keep other effects synthesized with WebAudio (`core/audio.ts`).
 
 The music plays through a volume of its own and the master's (`musicOutput` in `core/audio.ts`, the pause menu's Music and Master sliders, #408), not straight to the speakers.
 
