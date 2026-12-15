@@ -11,14 +11,19 @@ import type { SkillDef } from '../types';
 /** the keeper's name, and what he is (the talk card's, the guide's and the village object's) */
 export const KEEPER = { name: 'Bertram Tunwell', title: 'Keeper of the Ember & Oak' } as const;
 
-/** The Usual. Seconds from the first cut to Bertram behind the bar. */
+/** The first welcome. Seconds in the final MP3, including the pause between the two takes. */
 export const KEEPER_WELCOME = {
   lines: [
-    { at: 0, words: 'What’ll it be?' },
-    { at: 2.25, words: 'No, don’t tell me.' },
-    { at: 3.85, words: 'Give me three visits and I’ll know before you sit down.' },
+    { at: 0, words: 'Welcome, my friend.' },
+    { at: 2.2, words: 'Lovely to see a new face in here.' },
+    { at: 4.78, words: 'Before you go through those gates, let me get you something.' },
+    { at: 8.52, words: 'Ale to keep you standing.' },
+    { at: 10.32, words: 'Cider to keep you moving.' },
+    { at: 12.28, words: 'Bitter if you mean to hit hard.' },
+    { at: 15.3, words: 'My father called it bad business.' },
+    { at: 17.97, words: 'I call it looking after my regulars.' },
   ],
-  end: 7.65,
+  end: 21.1,
 } as const;
 
 /** His face on his talk card, drawn from his model looking at the camera (Kenneth's round 3; the village folk's

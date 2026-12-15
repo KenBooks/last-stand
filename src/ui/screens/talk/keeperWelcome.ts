@@ -1,7 +1,12 @@
-// The Usual. A single move from the counter to Bertram's face as he sizes up the new regular.
+// Bertram introduces himself and the three brews. The cutaways show the actual serving models.
 // His rounds continue even when another player has called him away from the bar.
 import { stageCamera, type Shot } from '../../../core/renderer';
-import { BAR, KEEPER_SPOT, KEEPER_WELCOME } from '../../../data/tavern';
+import { bertramVoice } from '../../../audio/bertramVoice';
+import { sayWelcome } from '../../../audio/bertramSpeech';
+import { createKit } from '../../../core/materials';
+import { buildMug, MUG, setMugBrew, setMugFill } from '../../../entities/models/flask';
+import { disposeGeometries } from '../../../entities/models/rig';
+import { BAR, BREW_IDS, KEEPER_SPOT, KEEPER_WELCOME } from '../../../data/tavern';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { G } from '../../../state';
 import { clamp, smooth } from '../../../util';
@@ -20,48 +25,88 @@ export function welcomeKeeper(caption: HTMLElement) {
   hero.idle = true;
   hero.vel.set(0, 0, 0);
   hero.walkTo = null;
+  const speech = keeper.beginWelcome();
+  const voice = bertramVoice();
   const started = G.time;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = (x: number, y: number, z: number): Vec3 => room.group.localToWorld(new Vec3(x, y, z));
   const atBar = world(KEEPER_SPOT.x, 0, KEEPER_SPOT.z);
-  const counter = world(BAR.x, BAR.top, KEEPER_SPOT.z);
+  // Only on screen for the insert. These never join the ledger or take a customer's order.
+  const kit = createKit(0xffc27a);
+  const samples = BREW_IDS.map((brew, index) => {
+    const mug = buildMug(kit);
+    setMugBrew(mug, brew);
+    setMugFill(mug, 1);
+    mug.position.set(BAR.x - 0.24, BAR.top + MUG.foot, -1.2 + index * 0.2);
+    mug.visible = false;
+    room.group.add(mug);
+    return mug;
+  });
+  const counter = world(BAR.x, BAR.top, -1);
+  const brews = samples.map(mug => room.group.localToWorld(mug.position.clone()));
+  const slide = new Vec3();
+  const lens = new Vec3(-0.48, 0.21, 0.042);
   const wide = world(2.54, 1.53, -0.06);
-  const close = world(3.42, 1.63, -0.79);
+  const close = world(3.46, 1.65, -0.83);
+  const across = world(3.04, 1.58, -1.31);
   const middle = world(0, 1.85, 0.7);
   const here = new Vec3();
   const shot: Shot = { pos: new Vec3(), look: new Vec3(), fov: 42 };
   const gaze = new Vec3();
-  let line = -1;
-  const words = document.createElement('p');
-  caption.replaceChildren(words);
+  let line = -1, insert = false;
 
   return {
     done(): boolean {
-      const t = G.time - started;
+      const t = voice.time(G.time - started);
       if (t >= end) return true;
       const first = line < 0;
-      if (line + 1 < lines.length && t >= lines[line + 1].at) words.textContent = lines[++line].words;
+      while (line + 1 < lines.length && t >= lines[line + 1].at) caption.textContent = lines[++line].words;
+      sayWelcome(t, speech.pose);
 
-      // When he's on his way back, frame him from the room's centre, never through the back wall.
       keeper.root.getWorldPosition(here);
       const near = 1 - ease(here.distanceTo(atBar), 0.15, 2.3);
-      const push = still ? 0.55 : ease(t, 0.25, lines[2].at + 0.7);
-      shot.pos.lerpVectors(wide, close, push);
-      shot.pos.lerp(middle, 1 - near);
-      shot.look.copy(here);
-      shot.look.y += 1.4 + push * 0.18;
-      shot.fov = 42 - near * push * 12;
-      if (first) stageCamera(shot, true);
+      const drinks = t >= 8.35 && t < 14.84;
+      const cut = drinks !== insert;
+      if (cut) for (const mug of samples) mug.visible = drinks;
+      insert = drinks;
+      shot.glide = drinks ? 9 : 3;
+      if (drinks) {
+        // Move along the three samples in order. A wider still shows all three with reduced motion.
+        slide.lerpVectors(brews[0], brews[1], still ? 1 : ease(t, 9.84, 10.86));
+        if (!still) slide.lerp(brews[2], ease(t, 11.82, 12.88));
+        shot.look.copy(slide);
+        shot.look.y -= 0.024;
+        shot.pos.copy(slide).add(lens);
+        const aspect = innerWidth / innerHeight;
+        shot.fov = still ? Math.max(45, 360 / Math.PI * Math.atan(0.55 / aspect)) : Math.max(29, 16 / aspect);
+      } else {
+        const last = t >= 14.84;
+        const push = still ? 0.55 : last ? ease(t, 15.75, 19.88) : ease(t, 0.1, 5.9);
+        shot.pos.lerpVectors(last ? across : wide, close, push);
+        shot.pos.lerp(middle, 1 - near);
+        shot.look.copy(here);
+        shot.look.y += (last ? 1.5 : 1.4) + push * (last ? 0.075 : 0.175);
+        shot.fov = 42 - near * (last ? 7 + push * 5 : push * 10);
+      }
+      if (first || cut) stageCamera(shot, true);
 
-      // Lift his gaze from the cloth, look the guest up and down, then nod on “three visits”.
-      keeperTalk.welcome = gaze.lerpVectors(counter, shot.pos, ease(t, 0, 0.75));
-      gaze.y += 0.19 * ease(t, 0, 0.8);
-      gaze.z += 0.36 * (ease(t, 1.1, 1.65) - ease(t, 1.7, 2.45));
-      gaze.y -= 0.95 * (ease(t, 1.05, 1.62) - ease(t, 1.72, 2.25));
-      gaze.y -= 0.48 * (ease(t, 4.15, 4.43) - ease(t, 4.43, 4.9));
+      // His eyes come up from the bar, drop to the drinks, then find the guest again after “bad business”.
+      const down = 1 - ease(t, 0.03, 0.54) + ease(t, 7.27, 8.2) - ease(t, 15.22, 15.87)
+        + 0.6 * (ease(t, 16.45, 17.27) - ease(t, 17.46, 18.03));
+      keeperTalk.welcome = gaze.lerpVectors(shot.pos, counter, down);
+      gaze.y += 0.4 * (1 - down);
+      gaze.y -= 0.42 * (ease(t, 1.02, 1.34) - ease(t, 1.34, 1.85));
+      gaze.y -= 0.35 * (ease(t, 19.38, 19.72) - ease(t, 19.72, 20.39));
       return false;
     },
     end(): void {
+      voice.stop();
+      speech.stop();
+      for (const mug of samples) {
+        room.group.remove(mug);
+        disposeGeometries(mug);
+      }
+      kit.dispose();
       keeperTalk.welcome = null;
       stageCamera(null, true);
       hero.show(shown);

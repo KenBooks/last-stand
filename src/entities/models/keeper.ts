@@ -27,6 +27,7 @@ import { type LegIK } from './ik';
 import { FolkGait, FOLK_STANCE_HALF } from './folkGait';
 import { speakingMouth } from './speakingMouth';
 import type { SpeechPose } from '../../audio/hollis/poses';
+import { beginKeeperSpeech } from './keeperSpeech';
 import { stripRig } from './shapes';
 import { buildNeck, handSkin, headSteps, type Head, type HeadSpec } from './head';
 import { built } from './steps';
@@ -213,6 +214,7 @@ export interface FootSpot { x: number; z: number; yaw: number }
 
 export interface Keeper {
   say(pose: SpeechPose): void;
+  beginWelcome(): ReturnType<typeof beginKeeperSpeech>;
   /** his root: the brain stands it on the floor and turns it */
   root: Node;
   /** his body posed for the frame */
@@ -994,6 +996,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       jaw.position.y = -0.004 * speech.open;
       jaw.rotation.x = 0.02 * speech.open;
     },
+    beginWelcome: () => beginKeeperSpeech(head),
     pose,
     dressSeated() {
       for (const layer of layers) layer.lay();

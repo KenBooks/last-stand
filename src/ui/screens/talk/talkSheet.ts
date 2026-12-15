@@ -7,6 +7,7 @@ import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
 import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
+import { finger } from '../../modalSheet';
 import { safeInsets } from '../../kit/safeArea';
 import { columnOf } from '../../savesGrid';
 import { uiScales } from '../../scale';
@@ -80,9 +81,9 @@ const CARD: Sheet = [
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 2 : 4, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.35, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
-  { at: '.tk-says.welcome', box: { padding: 0 } },
-  { at: '.tk-says.welcome p', text: () => ({ size: Math.max(22, 15 / uiScales.ui), line: 1.25, color: INK }) },
-  { at: '.tk-skip', box: () => ({ shrink: 0, padding: [6, 14], minHeight: Math.max(40, 36 / uiScales.ui),
+  { at: '.tk-skip', box: () => ({ position: 'absolute',
+    inset: ['auto', finger(safeInsets().right + 16), finger(safeInsets().bottom + 12), 'auto'],
+    padding: [6, 14], minHeight: Math.max(40, 36 / uiScales.ui),
     minWidth: Math.max(80, 62 / uiScales.ui), border: 1 }),
     look: { fill: 'rgba(255,231,176,.05)', border: FRAME, radius: 3 },
     text: () => ({ face: 'display', weight: 700, size: Math.max(15, 12 / uiScales.ui), color: accent() }),
@@ -121,4 +122,43 @@ const REPLIES: Sheet = [
   { at: '.tk-reply.focus .k', look: () => ({ fill: accent() }), text: { color: KEY_LIT } },
 ];
 
-export const TALK: Sheet = [...CARD, ...REPLIES];
+// Match the caption and vignette in Brother Hollis’s medallion scene (#1433).
+const skipMargin = () => Math.max(safeInsets().right, safeInsets().left) + 300 * uiScales.hud;
+// Stack the subtitles above the prompt when the screen is too narrow for both.
+const stackCaption = () => innerWidth - 2 * skipMargin() < 320;
+const size = (portion: number, least: number) => finger(Math.max(least, Math.min(innerWidth, innerHeight) * portion));
+const FILM: Sheet = [
+  { at: '#talk.welcoming', box: () => ({
+    width: finger(innerWidth), height: finger(innerHeight), justify: 'end',
+    padding: [0, 0, finger(safeInsets().bottom + (stackCaption() ? 82 * uiScales.hud : innerHeight * (SHORT() ? 0.02 : 0.04))), 0],
+  }), look: { fill: 'rgba(0,0,0,0)' } },
+  // Extend only the shade past the frame. Filtering a stretched picture at its bounds
+  // samples the empty atlas beside it and lets a strip of the scene show through.
+  { at: '.tk-shade', hits: false, box: { position: 'absolute', inset: '-10%' },
+    paint: () => ({
+      key: 'cutscene shade', size: [32, 144], paint: (c) => {
+        const fade = c.createLinearGradient(0, 12, 0, 132);
+        fade.addColorStop(0.015, '#000');
+        fade.addColorStop(0.045, '#000e');
+        fade.addColorStop(0.095, '#0007');
+        fade.addColorStop(0.15, '#0001');
+        fade.addColorStop(0.19, 'transparent');
+        fade.addColorStop(0.65, 'transparent');
+        fade.addColorStop(0.71, '#0001');
+        fade.addColorStop(0.81, '#0008');
+        fade.addColorStop(0.90, '#000e');
+        fade.addColorStop(0.975, '#000');
+        c.fillStyle = fade;
+        c.fillRect(0, 0, 32, 144);
+      },
+    }) },
+  { at: '.tk-caption', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 2 : 6,
+    width: finger(stackCaption() ? innerWidth - 2 * Math.max(12, safeInsets().left, safeInsets().right) : innerWidth - 2 * skipMargin()),
+    maxWidth: 43 * size(0.027, 15) }), text: { align: 'center' } },
+  { at: '.tk-caption strong', text: () => ({ face: 'display', size: size(0.0165, 11), weight: 700,
+    line: 1.2, upper: true, color: '#ffd28a', spacing: 1.8, align: 'center' }) },
+  { at: '.tk-caption div', text: () => ({ size: size(0.027, 15), line: 1.25, weight: 500,
+    color: '#fff2d1', align: 'center' }) },
+];
+
+export const TALK: Sheet = [...CARD, ...REPLIES, ...FILM];

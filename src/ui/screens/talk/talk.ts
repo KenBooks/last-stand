@@ -137,7 +137,7 @@ export function openTalk(id: string, replayGift?: () => void): void {
   face().show(speaker.portrait ?? null);
   card.classList.remove('hidden');
   changed(true, speaker.id);
-  if (id === 'keeper' && context.first) welcome = welcomeKeeper($('.tk-says', card));
+  if (id === 'keeper' && context.first) welcome = welcomeKeeper($('.tk-caption div', card));
   if (welcome) {
     node = 'welcome';
     replies = [];
@@ -152,9 +152,9 @@ function startTalk(): void {
 }
 
 function showWelcome(on: boolean): void {
-  for (const part of ['.tk-portrait', '.tk-title', '.tk-body', '.tk-close']) $('#talk ' + part).classList.toggle('hidden', on);
-  $('#talk .tk-says').classList.toggle('welcome', on);
-  $('#talk .tk-skip').classList.toggle('hidden', !on);
+  $('#talk').classList.toggle('welcoming', on);
+  $('#talk .tk-box').classList.toggle('hidden', on);
+  for (const part of ['.tk-caption', '.tk-shade', '.tk-skip']) $('#talk ' + part).classList.toggle('hidden', !on);
 }
 
 function finishWelcome(leaving = false): void {

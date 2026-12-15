@@ -1,5 +1,6 @@
 // Meet Bertram by E. Watch the real talk card and the staged camera, including both ways of skipping.
-import { boxOf, type Lab, type Pictured, type Report } from './lab';
+import { boxOf, realWait, type Lab, type Pictured, type Report } from './lab';
+import { bertramVoice, welcomeLab } from '../../../src/audio/bertramVoice';
 import { canvasOf, readOpaque } from './pixels';
 import { stand, useByE, viewAs } from './houses';
 import { toVillage } from './village';
@@ -11,13 +12,13 @@ import { enterRoom } from '../../../src/game/rooms';
 import { villageObject } from '../../../src/game/village';
 import { closeTalk, talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 
-const FPS = 60;
+const mouth = () => G.arena.rooms?.tavern.keeper?.()?.root.getObjectByName('keeper mouth');
 const skip = () => document.querySelector<HTMLElement>('#talk .tk-skip:not(.hidden)');
-const caption = () => document.querySelector('#talk .tk-says')?.textContent;
+const caption = () => document.querySelector('#talk .tk-caption div')?.textContent;
 
 function checkCard(when: string, problems: string[]): void {
   const drinks = document.querySelector('#talk .tk-replies')?.textContent ?? '';
-  if (!talkAnswerable() || skip() || cameraStaged() || G.player.idle || !G.player.obj.visible
+  if (!talkAnswerable() || skip() || mouth() || cameraStaged() || G.player.idle || !G.player.obj.visible
     || !BREW_IDS.every(id => drinks.includes(BREWS[id].def.name))) {
     problems.push(`${when}: missing drinks or camera or hero still staged`);
   }
@@ -26,9 +27,10 @@ function checkCard(when: string, problems: string[]): void {
 function checkCaption(problems: string[]): void {
   const button = skip();
   if (!button) throw new Error('No skip button');
-  const text = boxOf(document.querySelector('#talk .tk-says p')!);
+  const text = boxOf(document.querySelector('#talk .tk-caption')!);
   const hit = boxOf(button);
-  if (text.width <= 0 || text.left < 0 || text.right > hit.left || text.bottom > innerHeight ||
+  if (text.width <= 0 || text.left < 0 || text.right > innerWidth || text.bottom > innerHeight ||
+      (text.right > hit.left && text.bottom > hit.top && text.top < hit.bottom) ||
       hit.right > innerWidth || hit.bottom > innerHeight || hit.height < 35) {
     problems.push(`${innerWidth}×${innerHeight}: caption ends at ${text.right}, skip at ${hit.left}, ${hit.height}px`);
   }
@@ -51,6 +53,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     await send(index++, jpeg.slice(jpeg.indexOf(',') + 1));
   }
   await toVillage(lab);
+  if (send) document.getElementById('dev-tab')?.classList.add('hidden');
   await viewAs(lab, 'third');
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'tavern never opened');
@@ -63,14 +66,21 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
   delete G.profile.talk?.keeper;
   await lab.step(8);
   const place = G.player.pos.clone();
+  welcomeLab.fixed = true;
   await useByE(lab, keeper, problems);
   const start = G.time;
   if (!talkOpen() || !cameraStaged() || !skip()) throw new Error('First conversation missed the welcome');
   const eye = G.camera.position.clone();
   const screen = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
   let seen = 0;
+  const poses = [[0.56, true], [1.85, false], [3.5, true], [4.4, false], [16.68, true], [20.4, false]] as const;
+  let pose = 0;
   while (G.time - start < KEEPER_WELCOME.end + 1.4) {
     await record();
+    if (pose < poses.length && G.time - start >= poses[pose][0]) {
+      const [at, speaking] = poses[pose++];
+      if (mouth()?.visible !== speaking) problems.push(`Wrong mouth pose at ${at}s`);
+    }
     const cue = KEEPER_WELCOME.lines[seen];
     if (cue && G.time - start >= cue.at + 0.65) {
       if (caption() !== cue.words || !cameraStaged() || talkAnswerable()) problems.push(`Bad cue ${seen}`);
@@ -109,6 +119,13 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     else lines.push('Caught the repeated greeting');
   } else checkCard('return', problems);
   closeTalk();
+  welcomeLab.fixed = false;
+  await lab.press('KeyJ');
+  const voice = bertramVoice();
+  for (let i = 0; i < 60 && voice.time(0) < 0.08; i++) await realWait(20);
+  if (voice.time(0) < 0.08) problems.push('Voice failed to decode or play');
+  else lines.push('Voice playback advanced independently of the game clock');
+  voice.stop();
   await lab.reduceMotion(true);
   await viewAs(lab, 'first');
   for (const by of ['space', 'touch']) {
