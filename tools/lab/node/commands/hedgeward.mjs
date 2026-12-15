@@ -4,7 +4,7 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab hedgeward`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the ranger\'s wall (`--class ranger`), an ordinary breakable prop: broken in the training yard, a few thin '
+  summary: 'the ranger\'s wall, retired and kept (`data/retired.ts`; `--class ranger`), an ordinary breakable prop: broken in the training yard, a few thin '
     + 'sticks no bigger than its stakes, gone soon after, the renderer heard as they fall (`debris`); placed where aimed, square across his '
     + 'line to it; a boss\'s bolts flying over it or wearing it; a melee foe going round it with a way open, and '
     + 'breaking through only when walled in; his arrows breaking it, every arrow wearing it as the cursor finds it '

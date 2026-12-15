@@ -31,8 +31,6 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
   takes it and leaves it. What a host rules of a partner it rules here too: his fall as his game reports it
   (`die`, which tells the run), his going down, bleeding out and being raised. Only what the fight's modules read or
   call of a hero (his class too, for the loot rolled for him).
-- `nodeStandIn.ts`: unused, due for removal in a PR of its own (nothing imports it since three went, #973). It stood
-  in for three's WebGPU build and TSL, which were 0.7 MB of every room's code.
 - `swap/core/webgpu.ts`: `core/webgpu.ts` with nothing drawn: no place's point lights handed to an engine, no
   pipelines made, and `gpuDone` waits for nothing.
 - `page.ts`: the little of a page the fight's modules read as they load (an address, a window's size, storage in
@@ -50,7 +48,7 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
 - **What a room keeps is weighed** (`lab fight`'s parts line; what a part holds, by kind and by who holds its buffers,
   `lab fight --weigh <part>`; its code by source, `lab fight`'s first lines): a swap that cuts it says what it cut.
   The code was 2.5 MB of minified source, every room's heap holding its text and what of it ran compiled: three's WebGPU
-  build and node language (`nodeStandIn.ts`) and the heroes' models, hands and heads (`swap/entities/models/index.ts`:
+  build and node language (a stand-in for them, gone with three) and the heroes' models, hands and heads (`swap/entities/models/index.ts`:
   the server builds no hero) took it to 1.0 MB, a room's code 11.5 MB to 4.0. `swap/fx/vine.ts` draws no vine (the
   throws' pool kept 16, 6.5 MB of a Hulk run's buffers), and `swap/game/bossReady.ts` loads the wave's bosses alone, as
   the game readies them (every boss's code was loaded at the first boss wave, 3.6 MB compiled, the Twins'

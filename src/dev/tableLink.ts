@@ -1,10 +1,9 @@
-// PR 1377's preview seed (#995: the war table's Known Lands). To look at the table at once, the preview opened with
-// `?at=table` puts the hero at the war table in the Homestead as soon as the lobby is open, as leaving a run begun
-// there does (`backToWarTable`), and `window.__pr1377.stand(x, z, facing)` stands him anywhere in the room (its
-// metres; facing as `G.player.facing`) to see it from another side, and `look(...)` flies the free camera close. Only
-// on that PR's host, or in a dev build with `?pr1377`; it lives in the developer mode, so it is in no production
-// build. Bound by the one line marked "PR 1377" in `index.ts`: to remove it, unbind that line and delete this file,
-// as with `pr1341.ts`.
+// The war table's link (#995, first PR 1377's preview seed): `?at=table` puts the hero at the war table in the
+// Homestead as soon as the lobby is open, as leaving a run begun there does (`backToWarTable`), its boards given three
+// clears where they have none, and `window.__table.stand(x, z, facing)` stands him anywhere in the room (its metres;
+// facing as `G.player.facing`) to see it from another side, and `look(...)` flies the free camera close. It lives in
+// the developer mode (a PR's preview, a dev build), so it is in no production build. `lab training --preview` and
+// the war table's pictures use it.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { heroSelectOpen } from '../ui/heroSelect';
@@ -21,17 +20,12 @@ import { saveProfile } from '../loot/profile';
 import { placeFreeCam, setFreeCam } from './freeCam';
 import { time } from './index';
 
-const HOST = 'pr-1377.ls.wellscoped.dev';
-
-/** The original preview, the map PR's explicit table link, or a dev build asked to act as one. */
-function onPr1377(): boolean {
-  if (typeof location === 'undefined') return false;
-  if (location.hostname === HOST) return true;
-  if (location.hostname === 'pr-1417.ls.wellscoped.dev' && new URLSearchParams(location.search).get('at') === 'table') return true;
-  return import.meta.env.DEV && new URLSearchParams(location.search).has('pr1377');
+/** Whether the address asks for the war table (`?at=table`). */
+function atTable(): boolean {
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('at') === 'table';
 }
 
-/** Give the preview three distinct clears. A board is shared across heroes, so only fill empty ones.
+/** Give the boards three distinct clears. A board is shared across heroes, so only fill empty ones.
  *  Leave Hollis's handover alone and keep any times the player has set. */
 export function seedTableRecords(): boolean {
   const trials = { ...G.profile.records.trials };
@@ -53,12 +47,12 @@ export function seedTableRecords(): boolean {
 }
 
 /** Stand the hero at the war table once the lobby is open, when the link asks (`?at=table`); and offer `stand`. */
-export function startPr1377(): void {
-  if (!onPr1377()) return;
+export function startTableLink(): void {
+  if (!atTable()) return;
   if (seedTableRecords()) saveProfile(G.profile);
   setWarMode('challenge');
   Object.assign(window, {
-    __pr1377: {
+    __table: {
       stand(x: number, z: number, facing: number): void {
         G.player.place(new Vec3(x, groundHeight(x, z), z), facing);
         faceCamera(facing);
@@ -84,7 +78,6 @@ export function startPr1377(): void {
       state: () => ({ mode: G.mode, here: roomHere(), room: G.arena.room, hall: G.arena.hallShown, at: [G.player.pos.x, G.player.pos.z] }),
     },
   });
-  if (new URLSearchParams(location.search).get('at') !== 'table') return;
   // The menu exists before openAtOneOfTheStarts places the hero outdoors. Entering a room
   // earlier left that outdoor position in the Homestead, beyond its walls in the dark.
   const enter = (): void => {

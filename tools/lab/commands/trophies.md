@@ -1,6 +1,6 @@
 # `lab trophies`
 
-`npm run lab -- trophies --preview` reloads an unbeaten hero with PR 1424's display seed. It checks arrival
+`npm run lab -- trophies --preview` reloads an unbeaten hero with every trophy shown (`?trophies=all`, `src/dev/trophiesLink.ts`). It checks arrival
 in the Homestead, every trophy and plaque after the ledger refresh, and zero kills in memory and on reload.
 `--canary` hides the Cantor's plaque. The preview itself accepts `?trophies=earned` for normal progression.
 

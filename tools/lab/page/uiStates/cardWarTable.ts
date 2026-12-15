@@ -4,7 +4,7 @@ import { CHALLENGES, CHALLENGE_IDS } from '../../../../src/data/challenges';
 import { trialKey, type TrialRecords } from '../../../../src/data/trials';
 import { backToWarTable, leaveRoom } from '../../../../src/game/rooms';
 import { G } from '../../../../src/state';
-import { seedTableRecords } from '../../../../src/dev/pr1377';
+import { seedTableRecords } from '../../../../src/dev/tableLink';
 import { resetBadges } from '../../../../src/ui/warTableBadges';
 import { drawnFor } from '../../../../src/ui/kit/press';
 import { elementAt } from '../../../../src/ui/kit/forward';

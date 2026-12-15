@@ -9,12 +9,11 @@ import { applyFreeCam, freeCamOn, freeCamToHero, setFreeCam } from './freeCam';
 import { initPanel, refreshPanel, stepSpawns, toggleFly, togglePanel } from './panel';
 import { agentDraws, agentFrame, initAgent } from './agent';
 import { drawDev } from './devSheet';
+import { startHollisLink } from './hollisLink';
+import { startTableLink } from './tableLink';
+import { startTrophiesLink } from './trophiesLink';
 import type { BiomeId } from '../data/biomes';
 import { offerStartsUpTo } from '../ui/menus';
-import { startPr1341 } from './pr1341';
-import { startPr1377 } from './pr1377';
-import { startPr1424 } from './pr1424';
-import { startPr1433 } from './pr1433';
 
 /** the last starting wave the village's cards offer in the developer mode */
 const DEV_STARTS = 50;
@@ -92,10 +91,10 @@ export function initDev(hooks: DevHooks): DevApi {
   // (any starting wave up to the 50th on a portal's card or the ghost's, banked or not: from the owner, "allow
   // selecting any wave of enemies up to 20", then "increase max wave in PR previews to 50")
   offerStartsUpTo(DEV_STARTS);
-  startPr1341(hooks, cheats); // PR 1341's preview seed: to remove, unbind this line and delete pr1341.ts
-  startPr1377(); // PR 1377's preview seed: to remove, unbind this line and delete pr1377.ts
-  startPr1424();
-  startPr1433();
+  // (links that open a place at once: `?at=table`, `?at=hollis`, `?trophies=all`)
+  startTableLink();
+  startHollisLink();
+  startTrophiesLink();
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
     if (e.code === 'F8') { e.preventDefault(); togglePanel(); }
