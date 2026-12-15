@@ -111,4 +111,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1453 Invisible Threat foes are harder to spot between attacks',
   '2026-12-14 1455 Limited Vision fog stays in place as you switch views',
   '2026-12-14 1458 Candles mark the Crypt gate and lanterns light the Thornwood arch',
+  '2026-12-14 1459 Brighter daylight makes shaded village paths easier to see',
 ];
