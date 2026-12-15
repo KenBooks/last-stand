@@ -16,6 +16,7 @@ import { HOME_CASES, HOME_SHELF } from '../../data/decor';
 import { takeStashChest } from '../village';
 import { preloadBust } from '../decor/bust';
 import { dressHomeDecor } from '../homeDecor';
+import { furnishOrders } from '../joinery';
 import { cabinet, movable } from '../furniture';
 import { dressDesk } from '../homeDesk';
 import { dressHomeFurniture } from '../homeFurniture';
@@ -173,8 +174,13 @@ export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined
   // (the loft, its stair and the nook under it; the room's floor its relief)
   gamesTable(b, 'home');
   const { relief, camera, flight } = buildLoft(b, high);
-  // (every curio built with it, hidden: set on its spot in the finished room on the page, from the save, by its
-  // life's `finishing`)
-  yield* buildCurios(g, M);
-  return built(id, b, { relief, camera, flight }, { updatersAt });
+  yield;
+  yield* furnishOrders(b);
+  const room = finish(id, b, { relief, camera, flight });
+  yield;
+  yield bust;
+  yield;
+  yield* dressHomeDecor(room, M);
+  yield;
+  return room;
 }

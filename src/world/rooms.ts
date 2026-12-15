@@ -1012,6 +1012,7 @@ export const isOutside = (outside: Outside, eye: Vec3): boolean =>
 
 export function begin(id: RoomId, group: Node, seed: number): Build {
   const M = makeMats(), wall = new Wall('village');
+  if (id === 'home' || id === 'records') M.floor.name = 'Home floor';
   if (id === 'library') M.floor.color.setHex(0x918374);
   if (id === 'tavern') M.floor.color.setHex(0x9c7c61);
   if (id === 'merchant') M.floor.color.setHex(0x9c7460);
