@@ -57,6 +57,7 @@ Between runs you are in the lobby: Wardenhollow, a village you walk around.
 ### Chess
 
 Knights face straight toward the opponent on all four boards, including the glass swans in the library.
+The shop, library and Homestead have upholstered chess chairs with inset trim.
 
 Bertram, Brother Hollis and Odo speak in their own rooms and react to captures, checks and the end of a game. Ask Bertram about his first shift or the Ember & Oak. His follow-up questions pick up where you left off on that save. His 44 lines include drink orders and chess banter. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
 

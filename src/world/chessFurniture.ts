@@ -1,7 +1,7 @@
 // The chairs and board are permanent room furniture. The black chair slides in its own frame
 // so Hollis can take it by the rail exactly as he does at his desk.
 import { LitMaterial, Node } from '../engine/api/index.ts';
-import { ring } from '../engine/api/shapes/index.ts';
+import { ring, roundedBox } from '../engine/api/shapes/index.ts';
 import { pbrMaterialMaps, wood as grain } from '../core/textures';
 import { part } from './decorKit';
 import { TABLES } from '../chess/villagers';
@@ -52,32 +52,35 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
     base.add(slide);
     keepApart(base);
     slide.name = 'chess chair';
-    const cushion = box(slide, 0.47, 0.045, 0.445, 0, 0.415, -0.01, velvet);
-    box(slide, 0.49, 0.052, 0.46, 0, 0.365, -0.01, wood);
+    // The uprights end at z=-.199. Keep the upholstery in front of them. Each
+    // course has its own height, especially the brass welt on the shop chairs.
+    const cushion = part(slide, roundedBox(0.464, 0.045, 0.406, 2, 0.014), velvet, [0, 0.4375, 0.01]);
+    part(slide, roundedBox(0.49, 0.04, 0.42, 1, 0.006), wood, [0, 0.385, 0.01]);
+    part(slide, roundedBox(0.482, 0.01, 0.414, 1, 0.003), merchant ? trim : frame, [0, 0.41, 0.01]);
+    box(slide, 0.364, 0.104, 0.038, 0, 0.365, -0.218, frame);
     for (const s of [-1, 1]) {
       for (const far of [-0.222, 0.18]) {
-        box(slide, 0.046, far < 0 ? (merchant ? 0.96 : 1.11) : 0.37, 0.046, s * 0.204, 0, far, frame);
-        drum(slide, 0.033, 0.035, 0.027, s * 0.204, 0, far, trim);
+        box(slide, 0.046, (far < 0 ? (merchant ? 0.96 : 1.11) : 0.365) - 0.027, 0.046, s * 0.204, 0.027, far, frame);
+        part(slide, roundedBox(0.052, 0.027, 0.052, 1, 0.003), trim, [s * 0.204, 0.0135, far]);
       }
-      box(slide, 0.034, 0.065, 0.4, s * 0.205, 0.31, -0.02, frame);
-      box(slide, 0.028, 0.032, 0.4, s * 0.205, 0.135, -0.02, wood);
-      box(slide, 0.42, 0.06, 0.04, 0, 0.314, s * 0.2 - 0.02, frame);
+      box(slide, 0.034, 0.055, 0.36, s * 0.204, 0.31, -0.021, frame);
+      box(slide, 0.028, 0.032, 0.36, s * 0.204, 0.135, -0.021, wood);
+      box(slide, 0.366, 0.055, 0.038, 0, 0.31, s * 0.201 - 0.021, frame);
       if (!merchant) drum(slide, 0.012, 0.038, 0.045, s * 0.204, 1.136, -0.22, trim);
     }
     if (merchant) {
       // A padded back with brass beading and a peaked crest, detailed on the aisle side too.
-      box(slide, 0.42, 0.39, 0.047, 0, 0.56, -0.222, frame);
-      box(slide, 0.49, 0.012, 0.465, 0, 0.403, -0.01, trim);
+      box(slide, 0.366, 0.39, 0.04, 0, 0.56, -0.222, frame);
       for (const s of [-1, 1]) {
-        const z = -0.222 + s * 0.028;
+        const z = -0.222 + s * 0.026;
         box(slide, 0.36, 0.346, 0.014, 0, 0.584, z, trim);
-        box(slide, 0.342, 0.328, 0.026, 0, 0.593, z, velvet);
+        part(slide, roundedBox(0.342, 0.328, 0.026, 2, 0.011), velvet, [0, 0.757, z]);
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
           const size = i || j ? 0.017 : 0.043;
           box(slide, size, size, 0.009, i * 0.109, 0.757 + j * 0.105 - size / 2, z + s * 0.015, trim).rotation.z = Math.PI / 4;
         }
-        box(slide, 0.26, 0.057, 0.066, s * 0.114, 0.954, -0.222, wood).rotation.z = -s * 0.32;
-        box(slide, 0.26, 0.008, 0.068, s * 0.114, 0.994, -0.222, trim).rotation.z = -s * 0.32;
+        box(slide, 0.24, 0.057, 0.066, s * 0.12, 0.954, -0.222, wood).rotation.z = -s * 0.32;
+        box(slide, 0.24, 0.008, 0.068, s * 0.12, 0.985, -0.222, trim).rotation.z = -s * 0.32;
       }
       box(slide, 0.079, 0.079, 0.073, 0, 0.978, -0.222, trim).rotation.z = Math.PI / 4;
       box(slide, 0.054, 0.054, 0.076, 0, 0.99, -0.222, velvet).rotation.z = Math.PI / 4;
