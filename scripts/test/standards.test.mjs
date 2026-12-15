@@ -126,6 +126,12 @@ test('assets: Trials recordings are limited to the named effects and dialogue', 
   assert.match(assetProblem('src/audio/sounds/other.mp3', 1000), /where none may be/);
 });
 
+test('assets: villager recordings are individual MP3 lines of at most 100 KB', () => {
+  assert.equal(assetProblem('src/audio/hollis/check.mp3', 100 * 1024), null);
+  assert.match(assetProblem('src/audio/odo/self.mp3', 100 * 1024 + 1), /over 100 KB/);
+  assert.match(assetProblem('src/audio/bertram/self.wav', 1000), /where none may be/);
+});
+
 test('assets: a binary file outside the allowed folders, or over its folder\'s size, is named', () => {
   assert.ok(isBinary(Buffer.from([0x52, 0x49, 0x00, 0x46])));
   assert.ok(!isBinary(Buffer.from('<svg></svg>')));
