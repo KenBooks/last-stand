@@ -2,7 +2,7 @@
 import { Node, Vec3, type Material } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { part, turned } from './decorKit';
-import { carving, mountKnight } from './chessKnight';
+import { carving } from './chessKnight';
 import type { Kind } from '../chess/rules';
 
 export function glassPiece(at: Node, kind: Kind, clear: Material, stain: Material): void {
@@ -110,7 +110,6 @@ export function glassPiece(at: Node, kind: Kind, clear: Material, stain: Materia
 // back, narrowing at the nape and drawing the head down into the bill.
 function swan(at: Node, h: number, clear: Material, stain: Material): void {
   const bird = new Node();
-  bird.position.y = h / 1000;
   part(bird, carving([
     [0, 18, -18, 0, 0], [0, 15, -14, 2.7, 2.2], [0, 12, -9, 6.2, 4.4],
     [0, 11.5, -3, 8.5, 6], [0, 12, 3, 8.3, 6.6], [0, 13, 8, 6.5, 6],
@@ -149,5 +148,9 @@ function swan(at: Node, h: number, clear: Material, stain: Material): void {
       part(bird, shapes.tube(curve, 12, 0.00051, 6), stain);
     }
   }
-  mountKnight(at, bird, 0.56);
+  // Lift the swan onto its stem without turning the bill away from the opposing rank.
+  for (const part of [...bird.children]) {
+    part.position.y += h / 1000;
+    at.add(part);
+  }
 }

@@ -1,5 +1,5 @@
 // A carved horse facing +Z. Sections and fittings in mm above the board.
-import { floats, Geometry, Node, Vec3, type Material } from '../engine/api/index.ts';
+import { floats, Geometry, Vec3, type Material, type Node } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { part } from './decorKit';
 
@@ -31,19 +31,8 @@ export function carving(rows: Section[], sides: number, tilt = 0): Geometry {
   return geo;
 }
 
-// Turn the head just enough to see the muzzle past the crest from the
-// player's seat. Bake before batching and mapping the reflections.
-export function mountKnight(base: Node, head: Node, yaw: number): void {
-  head.rotation.y = yaw;
-  for (const child of [...head.children]) {
-    child.position.applyQuaternion(head.quaternion).add(head.position);
-    child.quaternion.premultiply(head.quaternion);
-    base.add(child);
-  }
-}
-
-export function knightHead(base: Node, body: Material, shade: Material, inlay: Material, eye: Material): void {
-  const horse = new Node();
+// Build straight onto the foot. standAt turns the entire piece toward the opponent.
+export function knightHead(horse: Node, body: Material, shade: Material, inlay: Material, eye: Material): void {
   const oval = (mat: Material, x: number, y: number, z: number, w: number, h: number, d: number) =>
     part(horse, shapes.sphere(0.001, 10, 7).scale(w, h, d), mat, [x / 1000, y / 1000, z / 1000]);
   const line = (mat: Material, radius: number, points: Point[]) => {
@@ -105,5 +94,4 @@ export function knightHead(base: Node, body: Material, shade: Material, inlay: M
   line(shade, 0.83, [[-4.4, 36, 11], [-4.4, 35.5, 13.4], [-3.1, 37.3, 15.6], [0, 38.1, 16.5],
     [3.1, 37.3, 15.6], [4.4, 35.5, 13.4], [4.4, 36, 11]]);
   line(shade, 0.40, [[-3.7, 30, 17.5], [-2.5, 31.1, 19.3], [0, 31.6, 20], [2.5, 31.1, 19.3], [3.7, 30, 17.5]]);
-  mountKnight(base, horse, 0.52);
 }

@@ -11,8 +11,10 @@ Paths here are relative to `src/world/`. The rules and matches are covered in
 - `chessFinish.ts` supplies the window reflections absent under the Homestead stair. The black pieces used
   to lose their contours against the dark squares. `polishPiece` maps the pane by the assembled normals
   after `mergeChildren`. Only the ebony uses those UVs at home, including the horse's crest and mane.
-- `chessKnight.ts` turns the carved horse and glass swan slightly within the foot to show their profiles
-  from the seat. Keep all parts direct children for the merge and Odo's reflection UVs. Each section's
+- `chessKnight.ts` and `chessGlass.ts` point the muzzle and bill along local +Z. Only `standAt` turns
+  the piece by colour. A turn baked into the head passed a check of the base rotation. Run
+  `lab ui --states chessKnights` to check the actual geometry on all four boards.
+  Keep all parts direct children for the merge and Odo's reflection UVs. Each section's
   optional angle is the tilt of its normal from +Y toward +Z, in radians, for the swan's curved neck.
 - `chessPieces.ts` builds Staunton pieces with 25 to 31 mm feet for 46 mm squares. The bishops show the cut
   from both seats. `chessWood` multiplies the bow grain's roughness. The near candle in `houses/tavern.ts`
