@@ -118,5 +118,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1460 Both fountain benches now sit along the edge of the square',
   '2026-12-14 1461 Bertram wears a brass oak leaf on his new leather apron',
   '2026-12-15 1365 Unarmed Warriors can deflect bolts while facing the caster',
+  '2026-12-15 1469 All five Mage staffs are longer and clear his boots as he walks',
   '2026-12-15 1471 Chess chairs have rounded cushions and steadier brass trim',
 ];
