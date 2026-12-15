@@ -109,4 +109,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1452 Odo’s shop now has its own music',
   '2026-12-14 1453 Invisible Threat foes are harder to spot between attacks',
   '2026-12-14 1455 Limited Vision fog stays in place as you switch views',
+  '2026-12-14 1458 Candles mark the Crypt gate and mossy rocks line the Thornwood path',
 ];
