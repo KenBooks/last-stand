@@ -79,11 +79,6 @@ function walkedTo(t: number): number {
 }
 /** where the crystals' shot looks along the rim (rad round the island, the west) */
 const KERB_AT = 0.9;
-/** A point on the island's way `a` round (rad), `over` m past its guard, `y` m up. */
-const rimPoint = (a: number, over: number, y: number): [number, number, number] => {
-  const r = guardReach(a) + over;
-  return [Math.sin(a) * r, y, Math.cos(a) * r];
-};
 
 /** the song's last swell (s: its onset as `npm run music -- onsets` finds it), where the high shot over the floor
  *  cuts in and the floor answers the stone (round 23, Kenneth: "needs an event synced to the song") */
@@ -133,9 +128,9 @@ export const SHOTS: readonly ShotDef[] = [
     sees: 'hero', song: 'the first swell', what: 'over his shoulder out over the drop: the towers rising out of the water' },
   { at: 14.5, from: [11, 3, -30], to: [11.4, 3.6, -31], look: [15, 5, -42], lookTo: [15, 13, -42], fov: 52,
     song: 'the build', what: 'from the rim: a Warden rising out of the water, his hood first' },
-  { at: 18.5, from: rimPoint(KERB_AT, -6, 3), to: rimPoint(KERB_AT - 0.1, -5.2, 2.4),
-    look: rimPoint(RIM_CRYSTALS[RIM_ORDER[0]], -0.8, 0.72), fov: 46,
-    song: 'the build', what: 'low by the rim: the crystals catching light one cluster after another, the lantern lit' },
+  { at: 18.5, from: [8.4, -7.8, -30], to: [14, -8.1, -31], look: [13, -9.5, -39.5],
+    lookTo: [16.2, -9.5, -39.5], fov: 40,
+    song: 'the build', what: 'the five carved signs on the Warden’s plinth kindle in sequence' },
   { at: 22, from: [-22, 3, -11], to: [-23.5, 4, -12], look: [-38, 6, -24], lookTo: [-38, 2, -24], fov: 48,
     song: 'the build', what: 'the fall beginning down its chute in the west wall' },
   { at: 25.5, from: [-34, 2.5, 5], to: [-35, 5.5, 4.5], look: [-44, 3, 3], lookTo: [-44, 10, 3], fov: 52,
@@ -175,7 +170,7 @@ const POSE_EASE = 1.0;
 /** where his head turns through it (s, a point of the chamber, or 'shards': where the dance's shards are), eased onto
  *  each as it comes (`LOOK_EASE` a second) */
 const LOOK_AT: readonly (readonly [number, readonly [number, number, number] | 'shards'])[] = [
-  [0, [0, 1.6, -2]], [9.8, [-34, 0, 4]], [14.5, [15, 10, -42]], [18.5, rimPoint(1.4, -0.8, 1)], [22, [-38, 6, -24]],
+  [0, [0, 1.6, -2]], [9.8, [-34, 0, 4]], [14.5, [15, 10, -42]], [18.5, [15, -9.5, -39.5]], [22, [-38, 6, -24]],
   [25.5, [-44, 6, 3]], [29, [0, 14, -2]], [33, [0, 20, -2]], [34.4, [0, 2.4, -2]], [38.6, 'shards'], [44.3, 'shards'],
   [45.5, [0, 2.6, -2]],
 ];
@@ -333,12 +328,12 @@ function poseAt(t: number, look: Vec3 | null, dt: number): PoseNow {
   while (k + 1 < POSE_KEYS.length && POSE_KEYS[k + 1][0] <= t) k++;
   const [at, to] = POSE_KEYS[k], from = k > 0 ? POSE_KEYS[k - 1][1] : to;
   const walking = Math.min(ease(t, WALKED.at - 0.4, WALKED.at), 1 - ease(t, WALKED.end, WALKED.end + 0.5));
-  const arms = Math.min(ease(t, 0, 0.8), 1 - ease(t, CHAMBER_WAKING.for - 1.2, CHAMBER_WAKING.for));
+  const arms = ease(t, 0, 0.8);
   const weight = Math.min(arms, 1 - walking);
   // (his legs his own through the walk, his arms still at ease: round 24, let go they took the weapon's carry)
   // Follow the tower with a small turn from the chest. Ease back before looking across to the Warden.
   const shoulderTurn = 0.21 * ease(t, 10, 11.8) * (1 - ease(t, 13.6, 15.4));
-  return { from, to, mix: ease(t, at, at + POSE_EASE), weight, arms, look, dt, shoulderTurn };
+  return { from, to, mix: ease(t, at, at + POSE_EASE), weight, arms, look, dt, shoulderTurn, gazeWeight: arms };
 }
 
 const _target = new Vec3();
@@ -506,6 +501,7 @@ function tick(dt: number): void {
   const t = stepClock(w, dt);
   if (t >= CHAMBER_WAKING.for && w.held === null) {
     finish();
+    p.readyAfterScene(CHAMBER_WAKING.back);
     return;
   }
   stage(w, shotAt(t, w.still), t, dt);

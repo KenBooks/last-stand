@@ -59,12 +59,12 @@ function plinth(): Geometry[] {
 }
 
 /** The runes carved along the plinth's die, facing +z (a rune is carved facing -z: carved behind and turned round). */
-function plinthRunes(seed: number): Geometry[] {
+export function plinthRunes(seed: number, lit = false): Geometry[] {
   const [, , die] = PLINTH, front = 0.3 + die[2] / 2 + 0.004, middle = PLINTH[0][1] + PLINTH[1][1] + die[1] / 2;
   const runes: Geometry[] = [];
   for (let k = 0; k < RUNES.count; k++) {
     const x = (k - (RUNES.count - 1) / 2) * RUNES.apart;
-    runes.push(carvedRune(seed + k * 3, RUNES.size, -x, middle, -front, 0, 0.55).cut.rotateY(Math.PI));
+    runes.push(carvedRune(seed + k * 3, RUNES.size, -x, middle, -front, 0, 0.55)[lit ? 'glow' : 'cut'].rotateY(Math.PI));
   }
   return runes;
 }

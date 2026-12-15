@@ -17,8 +17,9 @@ const LANDED: Partial<Record<keyof Joints, { x: number; z?: number }>> = {
   chest: { x: 0.25 },
   neck: { x: -0.3 },
   head: { x: -0.32 },
-  shoulderR: { x: 0.85, z: -0.12 },
-  elbowR: { x: -0.15 },
+  // Counter the forward bend of his torso so the hand braces in front of the knee.
+  shoulderR: { x: -1.02, z: -0.24 },
+  elbowR: { x: -0.31 },
   handR: { x: 0.1 },
   shoulderL: { x: -0.65, z: 0.75 },
   elbowL: { x: -0.35 },
@@ -37,7 +38,8 @@ export function landLimbs(j: Joints, weight: number): void {
   for (const name of Object.keys(LANDED) as (keyof Joints)[]) {
     const bend = LANDED[name]!, r = (j[name] as Node).rotation;
     r.x += (bend.x - r.x) * weight;
-    r.y -= r.y * weight;
+    const palm = name === 'handR' ? -0.48 : name === 'handL' ? 0.6 : 0;
+    r.y += (palm - r.y) * weight;
     r.z += ((bend.z ?? 0) - r.z) * weight;
   }
 }

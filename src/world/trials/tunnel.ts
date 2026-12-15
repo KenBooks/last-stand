@@ -516,10 +516,13 @@ function upStair(rng: () => number): { geometry: Geometry; walls: LaidWall[] } {
       for (let j = 0; j + 1 < joints.length; j++) {
         const hi = joints[j], lo = joints[j + 1];
         // (its top and foot along it, 8 points: the slope's cut may meet the course's top part way)
-        const xs = Array.from({ length: 8 }, (_, i) => lo + half + ((hi - lo - 2 * half) * i) / 7);
-        const top: FacePoint[] = xs.map((x) => [x, topAt(x, y1)]), foot2: FacePoint[] = xs.map((x) => [x, y0 + half]);
-        if (top.every(([, y]) => y < y0 + half + 0.03)) continue;
-        const sides: Sides = { a: top.map(([x, y]) => [x, Math.max(y, y0 + half + 0.005)]), b: foot2 };
+        // Stop the block where the coping crosses this course. Extending a flattened
+        // wedge to the next joint left its top and mortar sticking out of the rail.
+        const bottom = y0 + half;
+        const end = Math.min(hi - half, lo + (line(lo) - 0.01 - bottom - 0.018) / slope);
+        if (end - lo - half < 0.035) continue;
+        const xs = Array.from({ length: 8 }, (_, i) => lo + half + ((end - lo - half) * i) / 7);
+        const sides: Sides = { a: xs.map((x) => [x, topAt(x, y1)]), b: xs.map((x) => [x, bottom]) };
         parts.push(laidStone(sides, { seed: seed++, deep: UP.thick, wear: UP_LAID.wear, tint: 0.82 + rng() * 0.18,
           round: UP_LAID.round }, face, back));
         parts.push(mortarSheet(sides, face, back, UP_MORTAR));

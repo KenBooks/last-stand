@@ -1,19 +1,21 @@
-// The Trials' three sounds from Kenneth's own files (round 23: "no procedural versions"), played by core/samples.ts:
+// The stone's touch and three travel sounds from Kenneth's own files (round 23: "no procedural versions"), played by core/samples.ts:
 // drawn into the stone, its climax on the frame going dark (game/trialRise.ts); thrown out of it, its burst on the
 // stone's burst (or his landing where there's none); and the way down the sunken stair and back up, its onset on the
 // cut (game/trialsQuest.ts), where the heap's stones moving aside were heard before (rubble.ts's `down`, gone).
 // Fetched while they may be wanted soon, let go after, never precached (their names begin `cave-`: scripts/pwa.ts).
+import touchUrl from '../../audio/sounds/cave-touch.mp3?url';
 import suckInUrl from '../../audio/sounds/cave-suck-in.mp3?url';
 import comeOutUrl from '../../audio/sounds/cave-come-out.mp3?url';
 import teleportUrl from '../../audio/sounds/cave-teleport.mp3?url';
 import { G } from '../../state';
 import { cutSample, playSample, readySample, releaseSample, type SampleDef, type SamplePlaying } from '../samples';
 
-/** The three: each one's gain (its peak at the effects' master some 4 dB under the cave music's at the music's:
+/** The travel sounds: each one's gain (its peak at the effects' master some 4 dB under the cave music's at the music's:
  *  their peaks -3.1, -6.0 and -24.5 dBFS as made, the teleport's brought up to the others') and the moment in it
  *  that's placed (s: the suck's climax, the burst's onset, the teleport's onset; read off each file's loudness by
  *  50 ms and `npm run music -- onsets`). */
 export const WAY_SOUNDS = {
+  touch: { id: 'cave-touch', url: touchUrl, gain: 0.51, mark: 0 },
   suckIn: { id: 'cave-suck-in', url: suckInUrl, gain: 0.5, mark: 2.075 },
   comeOut: { id: 'cave-come-out', url: comeOutUrl, gain: 0.7, mark: 2.26 },
   teleport: { id: 'cave-teleport', url: teleportUrl, gain: 6, mark: 0.075 },

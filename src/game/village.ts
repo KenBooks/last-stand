@@ -368,6 +368,7 @@ function objectAt(x: number, y: number): VillageObject | null {
 
 /** `o` used now if the hero is near it, else walked to and used as he gets there. */
 export function goUse(o: VillageObject): void {
+  if (G.player.inScene || G.player.seized) return;
   if (distanceTo(o) < o.reach) { useNow(o); return; }
   going = o;
   const [x, z] = spotToUse(o);
@@ -586,8 +587,9 @@ export function updateVillage(dt = 0): void {
   const eyeZ = sightEyeZ(G.player.pos.x, G.player.pos.z);
   seeFrom(G.player.pos.x, eyeZ, lobby && viewMode() === 'top', Math.min(1, dt * SIGHT_EASES), dt);
   hallInside(dt);
-  const on = hooks.active();
   const p = G.player;
+  // The scene owns E and touch until the handoff, including a hold begun beside the altar.
+  const on = !p.inScene && !p.seized && hooks.active();
   for (const hero of G.players) hero.shine = on ? VILLAGE_SHINE : 0;
   wakeByHero(on);
   glowDoors(DOORS.filter(here), on, dt);

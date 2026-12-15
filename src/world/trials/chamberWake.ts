@@ -69,8 +69,11 @@ function topOver(mesh: Mesh, y: number): number {
 /** The chamber's waking parts found in its built room `group`, each kept out of its merge; call before the merge. */
 export function readyWake(group: Node): void {
   const risers: WakeParts['risers'] = [];
-  for (const mesh of named(group, ['warden'])) {
-    risers.push({ node: mesh, sunk: topOver(mesh, -DROP) + SUNK.statues, kind: 'statues' });
+  // Every inlay and both eyes must travel exactly as far as their statue.
+  for (const side of [0, 1]) {
+    const pieces = named(group, [`warden ${side}`]);
+    const sunk = Math.max(0, ...pieces.map((mesh) => topOver(mesh, -DROP))) + SUNK.statues;
+    for (const node of pieces) risers.push({ node, sunk, kind: 'statues' });
   }
   // Their tops differ by metres. Move both batches by the same distance to keep every shaft rooted.
   const towers = named(group, ['towers', 'tower crystals']);
@@ -108,6 +111,13 @@ export function lookChamber(look: ChamberLook): void {
     // (never hidden: drawn under the water asleep, so its pipeline is the room's from the start)
     riser.node.position.y = (riser.node.userData.restY as number) - riser.sunk * (1 - k);
     riser.node.updateMatrix();
+    const index = riser.node.userData.glyph;
+    if (typeof index === 'number') {
+      const phase = look.crystals * 6 - index;
+      const lit = smooth(Math.min(1, Math.max(0, phase)));
+      const settle = smooth(Math.min(1, Math.max(0, phase - 1)));
+      ((riser.node as Mesh).material as UnlitMaterial).opacity = 0.01 + lit * (0.99 - 0.58 * settle);
+    }
   }
   for (const fader of parts.faders) {
     const k = smooth(look[fader.kind]);

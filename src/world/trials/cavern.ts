@@ -151,6 +151,15 @@ function cavernAt(a: number, v: number, out: RockPoint): RockPoint {
     const strata = ease(0.72, 1, layer - Math.floor(layer));
     const cave = Math.max(0, valueNoise3(x * 0.05, y * 0.06, z * 0.05, 184) - 0.6) / 0.4;
     const scree = ease(-DROP + 18, -DROP - 2, y) * (0.7 + 0.6 * valueNoise3(x * 0.1, 0.4, z * 0.1, 185));
+    // In the Deep, long fins of basalt project from the cliff in staggered ranks.
+    if (CAVERN.far > 70) {
+      const fold = a + 0.037 * Math.sin(4 * a + y * 0.045);
+      const bank = 0.5 + 0.5 * Math.cos(9 * fold + 1.8 * Math.sin(3 * a));
+      const fin = 0.5 + 0.5 * Math.cos(37 * fold + 0.75 * Math.sin(11 * a));
+      const edge = ease(0.12, 0.86, fin);
+      const crown = 11 + 14 * bank + 5 * Math.sin(18 * a);
+      push -= wall * ease(crown + 3, crown - 1, y) * (4 + 10 * bank) * (0.32 + 0.68 * edge);
+    }
     push += wall * (-WALL.buttress * buttress + WALL.fissure * fissure - WALL.overhang * strata
       + WALL.cave * cave * cave - WALL.scree * scree);
   }
@@ -300,8 +309,15 @@ export function faceted(g: Geometry): Geometry {
 function shaleFaces(grid: Geometry, tile: number): Geometry {
   const g = faceted(grid);
   boxUVs(g);
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile);
+  const { uv, position } = g.attributes;
+  // Vary the bedding in world space so it stays continuous across the sector cuts.
+  for (let i = 0; i < uv.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const u = uv.getX(i) / tile, v = uv.getY(i) / tile;
+    const fold = valueNoise3(x * 0.046, y * 0.038, z * 0.046, 1207);
+    const tilt = valueNoise3(z * 0.065, x * 0.05, y * 0.054, 1208);
+    uv.setXY(i, u + 0.94 * fold + v * 0.09, v + 0.85 * tilt - 0.06 * u);
+  }
   return g;
 }
 
@@ -645,7 +661,7 @@ export function buildCavern(group: Node, updaters: Updater[],
       cavernAt(a0 + u * TAU / SLICES, v * wallShare, at);
       p.copy(at.p);
       return at.pushed;
-    }, cavernShade), 7), (y) => 1 - ease(WALLS_TO - 12, WALLS_TO, y)));
+    }, cavernShade), CAVERN.far > 70 ? 12 : 9.2), (y) => 1 - ease(WALLS_TO - 12, WALLS_TO, y)));
     const mesh = new Mesh(g, M.rock);
     mesh.receiveShadow = true;
     slice.add(mesh);
@@ -674,7 +690,7 @@ export function buildCavern(group: Node, updaters: Updater[],
     cavernAt(u * TAU - Math.PI, wallShare + v * (1 - wallShare), at);
     p.copy(at.p);
     return at.pushed;
-  }, cavernShade), 6), M.rock);
+  }, cavernShade), 10.8), M.rock);
   roof.name = 'roof';
   ceiling.add(roof);
   /** the roof's height over (x, z) (m): its rock where it's that far out the way it lies */
@@ -881,6 +897,22 @@ export function buildCavern(group: Node, updaters: Updater[],
     }
   }
   // (and along the west wall's seam, out of it: a stream of their own, so nothing placed after moves)
+  if (CAVERN.far > 70) {
+    // Separate stream so the extra mineral pockets never move floor or tower dressing.
+    const seam = mulberry(6103);
+    for (let k = 0; k < 12; k++) {
+      const a = (k + 0.2 + 0.46 * seam()) * TAU / 12, h = 3 + seam() * 13;
+      if (carved(a, h)) continue;
+      for (let i = 0; i < 3; i++) {
+        const turn = a + 0.034 * i, y = h + (i - 1) * 3.2;
+        const inward = new Vec3(-Math.sin(turn), 0.6, -Math.cos(turn)).normalize();
+        const p = wallFace(turn, y).addScaledVector(inward, -0.8);
+        growsOn('wall crystals', { geometries: sliceRock, shell: true });
+        crystalCluster(8100 + k * 3 + i, i === 1 ? 6.2 : 3.1, seam, wallCrystals[sliceOf(turn)],
+          growingFrom(p, inward, seam() * TAU), 1, wallGround);
+      }
+    }
+  }
   const seamRng = mulberry(7601);
   for (let k = 0; k < SEAM.clusters; k++) {
     const [turn, y] = seamCluster(k);

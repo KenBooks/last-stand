@@ -343,6 +343,8 @@ export class Enemy {
   /** how its kill threw it, and its body from then (entities/corpse.ts) */
   fling: Fling | null = null;
   corpse: Corpse | null = null;
+  /** A scripted boss collapse can take over the body after the normal kill bookkeeping. */
+  deathMotion?: (dt: number, elapsed: number) => boolean;
   /** caught by a Hollow Star: its death is its fall into the hole, no body left (entities/swallow.ts) */
   swallowed: Swallowed | null = null;
   /** a boss with a fight in phases (`EnemyDef.bossKit`, entities/bossKit.ts): its phase (0 the first), and the
@@ -1430,6 +1432,12 @@ export class Enemy {
     this.barComposed = null;
     const c = this.auraColor ?? 0x7dffd0;
     const center = new Vec3(this.pos.x, this.height * 0.5, this.pos.z);
+    if (this.deathMotion) {
+      this.leavePoseCrowd();
+      if (this.aura) this.aura.visible = false;
+      emit('enemyKilled', this);
+      return;
+    }
     if (this.boss || G.enemies.length < 100 || deathBurstsThisFrame < 8) {
       deathBurstsThisFrame++;
       burst(center, { count: this.boss ? 120 : 26, color: c, speed: this.boss ? 9 : 5, up: 3, life: 0.9, size: 0.3 });
@@ -1491,6 +1499,7 @@ export class Enemy {
   /** Its body falling, lying and dissolving (entities/corpse.ts); false once it's gone. */
   updateDeath(dt: number): boolean {
     this.deadT += dt;
+    if (this.deathMotion && !this.swallowed) return this.deathMotion(dt, this.deadT);
     if (this.unseen && this.revealProgress < 1) this.applyProjection(dt);
     if (this.swallowed) {
       const shown = swallowStep(this, dt, this.hasRig ? this.obj : null);

@@ -237,7 +237,9 @@ on('roomEntered', (id, from) => {
 // (the stone used, by E, the touch Use button, or a click or a tap on it: the trial of the class played)
 villageUse('trialStone', {
   use() {
-    wakeStone();
+    if (G.player.inScene || G.player.seized) return;
+    wakeStone(true);
+    playWaySound('touch', 0);
     openTrials(G.profile.classId);
     const q = trialsOf();
     if (q.started && !q.touched) {

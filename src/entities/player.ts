@@ -406,6 +406,15 @@ export class Player {
   land = 0;
   /** a cutscene's pose laid over his own (entities/scenePose.ts: the ruins' waking, game/ruinsWake.ts), none: his own */
   scenePose: PoseNow | null = null;
+  returningFromStone = false;
+  private readyAt = -1;
+  private drawFor = 0;
+
+  /** Let the returning camera clear the hero before easing into the class's own carry. */
+  readyAfterScene(back: number): void {
+    this.readyAt = G.time + back * 0.68;
+    this.drawFor = 1.12;
+  }
   /** a cutscene walking him while he's seized (m/s, the world's: game/chamberWake.ts walks him out of the tunnel on
    *  his own legs), none: he stands */
   sceneStep: Vec3 | null = null;
@@ -815,6 +824,8 @@ export class Player {
     this.tilt = 0;
     this.land = 0;
     this.scenePose = null;
+    this.returningFromStone = false;
+    this.readyAt = -1;
     this.sceneStep = null;
     this.shrink = 0;
     this.drift.x = this.drift.z = 0;
@@ -1828,7 +1839,7 @@ export class Player {
     // (a cutscene walking him walks him: game/chamberWake.ts; one posing him (`scenePose`) holds him without a
     // stagger: round 23, the seized hero stood in the stagger's pose under it, whole as each cutscene began, the pose
     // coming in from none)
-    const held = !this.sceneStep && !this.scenePose;
+    const held = !this.sceneStep && !this.scenePose && !this.inScene;
     if (this.seized && held) action = { name: 'stagger', t: 0.35 };
     else if (this.staggered && held) action = { name: 'stagger', t: this.staggerShare() };
     // (an open dash shows a skill cast as it runs, its own legs under it, and the action of a dash riding on it)
@@ -1930,6 +1941,17 @@ export class Player {
   }
 
   pose(dt: number, t: number, move: number, dir: number, lean: number, action: ActionState | null): void {
+    let scenePose = this.scenePose;
+    if (this.readyAt >= 0) {
+      // A new action owns the hands immediately. The legs stay under player control.
+      const u = Math.max(0, (G.time - this.readyAt) / this.drawFor);
+      if (u >= 1 || scenePose || this.inScene || this.float || action || this.dash || this.aiming || this.downed) {
+        this.readyAt = -1;
+      } else {
+        const arms = 1 - u * u * (3 - 2 * u);
+        scenePose = { from: 'stand', to: 'stand', mix: 1, arms, weight: 0, dt };
+      }
+    }
     // (he rises to the floor faster than he settles onto it: Homestead's loft stair, 40 degrees, left him 0.41 m sunk
     // into its treads at 14 as he climbed, world/homeLoft.ts)
     const floor = groundHeight(this.pos.x, this.pos.z), y = this.obj.position.y;
@@ -1943,7 +1965,7 @@ export class Player {
     const d = this.dash, k = d ? Math.min(1, d.t / d.dur) : 0;
     // (and something holding him up lifts him: `seize`)
     this.model.root.position.set(this.drift.x, (d ? d.lift * 4 * k * (1 - k) : 0) + this.lift - LAND.drop * this.land
-      - (this.scenePose ? poseDrop(this.scenePose) : 0),
+      - (scenePose ? poseDrop(scenePose) : 0),
       this.drift.z);
     this.model.root.scale.setScalar(Math.max(0.001, 1 - this.shrink));
     if (this.tilt) {
@@ -1976,7 +1998,7 @@ export class Player {
       }
       this.model.animate({
         giantHands: this.giantHands,
-        t, dt: owed * aloftSlow(this), phase: this.phase, move, moveDir: dir, lean, action, calm: this.scenePose ? poseCalm(this.scenePose) : 0,
+        t, dt: owed * aloftSlow(this), phase: this.phase, move, moveDir: dir, lean, action, calm: scenePose ? poseCalm(scenePose) : 0,
         hit: this.hitT, blockHit: Math.max(0, 1 - (G.time - this.lastBlock) / 0.25), dead,
         guard: this.guarding,
         charge: this.channel ? 1 : this.casting ? this.casting.t / this.casting.dur : 0,
@@ -1990,16 +2012,19 @@ export class Player {
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
       // (floating: his limbs hung loose over the pose, what he carries put away, his hands open)
-      if (this.float > 0 && this.model.joints) floatLimbs(this.model.joints, this.float, t);
+      if (this.returningFromStone && this.model.joints) {
+        poseLimbs(this.model.joints, { from: 'stand', to: 'stand', weight: 0, arms: 1, mix: 1 }, this.cls.restArmsOut);
+      }
+      if (this.float > 0 && this.model.joints) floatLimbs(this.model.joints, this.float, t, this.returningFromStone);
       // (landing out of the stone: crouched on a knee and a fist, over the pose and the float)
       if (this.land > 0 && this.model.joints) landLimbs(this.model.joints, this.land);
       // (a cutscene's pose, over all of it)
-      if (this.scenePose && this.model.joints) poseLimbs(this.model.joints, this.scenePose, this.cls.restArmsOut);
+      if (scenePose && this.model.joints) poseLimbs(this.model.joints, scenePose, this.cls.restArmsOut);
       // (floating or posed by a cutscene, what he carries is put away and his hands open: the key rises off his palm)
-      const stowed = this.inScene && SCENE_STOW.whole ? 1 : Math.max(this.float, this.scenePose ? poseCalm(this.scenePose) : 0);
+      const stowed = this.inScene && SCENE_STOW.whole ? 1 : Math.max(this.float, scenePose ? poseCalm(scenePose) : 0);
       if (stowed > 0) {
         this.putAway.hide(this.model.carried ?? [], stowed);
-        openHands(this.model.hands, stowed, t, this.scenePose ? poseCurl(this.scenePose) : undefined);
+        openHands(this.model.hands, stowed, t, scenePose ? poseCurl(scenePose) : undefined);
       }
     }
     // viewArms anchors the model at the eyes using its current scale. Growing it

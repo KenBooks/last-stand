@@ -32,6 +32,7 @@ import { playVictory, updateVictory, endVictory } from './victoryScene';
 import { backFrom } from './rooms';
 import { backToChamber, cutShort, onTheWay, riseToDeep, updateRise } from './trialRise';
 import { endIntro, introOn, playIntro, updateIntro } from './trialIntro';
+import { collapseGuardian } from './trialBreak';
 import { hushDeepstone } from '../core/sounds/deepstone';
 import { readyWaySounds } from '../core/sounds/trialWay';
 import { hasRuinsKey, ruinsOpen } from './trialsQuest';
@@ -133,6 +134,7 @@ function fightOn(started: Fight): void {
   const deepstone = trialFoe('deepstone', at);
   // (struck-proof through the intro alone: from the fight's start a blow wakes it, `wakesBy`; asleep, its AI holds
   // it kneeling, `brain.dormant`, whatever cancels its action, a daze or a freeze)
+  deepstone.deathMotion = collapseGuardian(deepstone);
   started.deepstone = deepstone;
   started.foes.push(deepstone);
   const sentinels = started.foes.slice(0, TRIAL_ARENA.sentinels.length);
@@ -226,6 +228,12 @@ async function comeBack(f: Fight): Promise<void> {
   // (a fallen hero stays down till it's dark, raised under it: raised as the way back began, he stood up in the Deep
   // before the veil came, Kenneth's round 17: "When you die you must stay down")
   await backToChamber(() => {
+    if (f.scened) {
+      G.player.scenePose = null;
+      G.player.inScene = false;
+      G.player.lift = 0;
+      G.player.seizedUntil = -1;
+    }
     clearFoes(f);
     if (!G.player.alive) G.player.raise(1);
   });
@@ -249,7 +257,7 @@ export function winTrialNow(): boolean {
   f.won = true;
   clearFoes(f);
   wonTrial();
-  banner('The Trial won', 'The lantern dims. The stone is yours to wake');
+  hushDeepstone();
   return true;
 }
 
@@ -310,6 +318,6 @@ export function updateTrial(dt: number): void {
     f.fell = G.time;
     f.won = true;
     wonTrial();
-    banner('The Trial won', 'The lantern dims. The stone is yours to wake');
+    hushDeepstone();
   }
 }

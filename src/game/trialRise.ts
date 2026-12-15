@@ -181,6 +181,7 @@ const smooth = (u: number): number => {
  *  black hole its own again. */
 function letDown(glide = false): void {
   const p = G.player;
+  p.returningFromStone = false;
   p.lift = 0;
   p.tilt = 0;
   p.float = 0;
@@ -497,6 +498,7 @@ function placeAt(p: typeof G.player, stand: NonNullable<Way['stand']>): void {
 /** He's put in the stone's black hole, about to be thrown out of it (the way back, the screen still dark). */
 function inTheStone(w: Way): void {
   const p = G.player;
+  p.returningFromStone = true;
   p.seize(VEIL.light + EMERGE.cracks + THROWN.for + EMERGE.hold + EMERGE.rise + 1);
   p.inScene = true;
   // (the stone whole as the screen lights, he unseen in it: it cracks and bursts before it throws him)
@@ -519,6 +521,7 @@ function finish(w: Way): void {
   crackStone(0);
   // (coming back, the views take the camera back from the shot by a glide: from his own view he'd jump)
   letDown(w.thrown && !oldShots);
+  if (w.thrown) G.player.readyAfterScene(THROWN_SHOT.back);
   showUi(true);
   way = null;
   w.done();

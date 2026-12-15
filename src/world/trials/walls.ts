@@ -12,12 +12,14 @@ import {
 } from '../../engine/api/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { valueNoise3 } from '../../core/patterns';
+import * as shapes from '../../engine/api/shapes/index.ts';
+import { haloPicture } from './stairWake';
 import { nearGlow } from '../../core/materials';
 import { canvasOf, ctx2d, limestone, pbrMaterialMaps, textureFromCanvas } from '../../core/textures';
 import { TAU } from '../../util';
 import type { Updater } from '../props';
 import { cavernReach, DROP, ease, WALLS_TO, wrap } from './shape';
-import { trianglesOfParts, WARDEN_POSES, wardenParts } from './wardenStatue';
+import { plinthRunes, trianglesOfParts, WARDEN_POSES, wardenParts } from './wardenStatue';
 
 /** the chamber's reach to its far wall (m), which the walls' features are sized by: the Deep's is larger */
 const BASE_REACH = 47;
@@ -196,7 +198,8 @@ function fallPicture(): ReturnType<typeof textureFromCanvas> {
       const streak = valueNoise3(cu * 4 + 9, su * 4 + 9, 0.3, 611) * 0.7 + valueNoise3(cu * 9, su * 9, cv * 0.6, 612) * 0.3;
       const broken = 0.55 + 0.45 * valueNoise3(cu * 2, su * 2 + cv * 3, sv * 3, 613);
       const side = Math.sin(Math.PI * u) ** 0.6;
-      const a = Math.min(1, Math.max(0, streak - 0.28) * 2.4 * broken * side), k = (j * w + i) * 4;
+      const lace = valueNoise3(cu * 14, su * 14, cv + sv, 614);
+      const a = Math.min(1, Math.max(0, streak - 0.21) * 2.2 * broken * side * (0.45 + lace)), k = (j * w + i) * 4;
       image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(255 * a);
       image.data[k + 3] = 255;
     }
@@ -325,18 +328,23 @@ export function buildWalls(slices: readonly Node[], faceAt: FaceAt, kit: WallsKi
     lit.name = `warden ${k} eyes`;
     lit.userData.noBake = true;
     slices[sliceOf(at)].add(statue, lit);
+    // Fill only the bottoms of the existing grooves. Both Wardens answer together.
+    for (const [i, glyph] of plinthRunes(7301 + k * 11, true).entries()) {
+      const ink = nearGlow(new UnlitMaterial({
+        color: new Color(0x65dcff).multiplyScalar(2.4), transparent: true, opacity: 0.42,
+        blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
+      }));
+      const rune = new Mesh(place(glyph), ink);
+      rune.name = `warden ${k} glyph ${i}`;
+      rune.userData.noBake = true;
+      rune.userData.glyph = i;
+      slices[sliceOf(at)].add(rune);
+    }
   }
   // --- the fall, down its chute from the walls' top to the water ---
   const s = scaleAt(FALL.at), top = WALLS_TO - FALL.from * s, r = cavernReach(FALL.at) + FALL.back * s - 1.4 * s;
   const lip = faceAt(FALL.at, top);
-  const path: Vec3[] = [];
-  for (let k = 0; k <= 40; k++) {
-    const y = top - (top + DROP) * (k / 40);
-    // (over its lip, then falling clear of the chute's back)
-    const out = k ? r : Math.min(r, Math.hypot(lip.x, lip.z));
-    path.push(new Vec3(Math.sin(FALL.at) * out, y, Math.cos(FALL.at) * out));
-  }
-  const water = fallPicture();
+  const water = fallPicture(), mist = haloPicture();
   const layers: UnlitMaterial[] = [];
   for (let n = 0; n < FALL.layers; n++) {
     const look = nearGlow(new UnlitMaterial({
@@ -345,11 +353,36 @@ export function buildWalls(slices: readonly Node[], faceAt: FaceAt, kit: WallsKi
       depthWrite: false, side: DoubleSide,
     }));
     layers.push(look);
-    const sheet = new Mesh(ribbon(path.map((p) => p.clone().multiplyScalar(1 - n * 0.004)),
-      (t) => FALL.wide * s * (0.8 + 0.5 * t + n * 0.25), 0.05 + n * 0.02), look);
+    // A broad veil and two narrower streams leap different distances from the lip.
+    const lane = [0, -0.31, 0.28][n], path: Vec3[] = [];
+    for (let j = 0; j <= 64; j++) {
+      const t = (j / 64) ** 1.5, drop = (top + DROP + 0.8) * t;
+      const out = Math.min(r, Math.hypot(lip.x, lip.z)) + s * (0.5 - (2.5 + n * 0.5) * (1 - Math.exp(-drop / (2.4 * s))));
+      const drift = lane * (1 + t) + 0.048 * Math.sin(t * 16 + n) * t;
+      const a = FALL.at + drift * FALL.wide * s / out;
+      path.push(new Vec3(Math.sin(a) * out, top + 0.4 * s - drop, Math.cos(a) * out));
+    }
+    const sheet = new Mesh(ribbon(path, t => FALL.wide * s * (n ? 0.44 : 1.05) *
+      (0.81 + 0.41 * t + 0.065 * Math.sin(t * 17 + n) + 0.63 * ease(0.82, 1, t)), 0.075 + n * 0.031), look);
     sheet.name = `fall ${n}`;
     sheet.userData.noBake = true;
     slices[sliceOf(FALL.at)].add(sheet);
+    // Each jet lands in its own plume of fine spray. Keep the foam below the
+    // foot of the ribbon, even in the larger chamber in the Deep.
+    const base = path[path.length - 1];
+    const spray = nearGlow(new UnlitMaterial({
+      map: mist, color: 0xa4d6f7, transparent: true, opacity: 0.37,
+      blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
+    }));
+    const bank = new Mesh(shapes.plane(9 * s, 6 * s).rotateY(FALL.at), spray);
+    bank.name = `fall mist ${n}`;
+    bank.position.copy(base).y = -DROP + 0.7 * s;
+    bank.userData.noBake = true;
+    const foam = new Mesh(shapes.plane(8 * s, 6 * s).rotateX(-Math.PI / 2), spray);
+    foam.name = `fall foam ${n}`;
+    foam.position.copy(base).y = -DROP + 0.08;
+    foam.userData.noBake = true;
+    slices[sliceOf(FALL.at)].add(bank, foam);
   }
   // (its water running down, each layer at its own pace by its picture's length on it: a flow, never a flicker; the
   // picture's placement is read as its materials are sent, so they're sent again. Its v grows down the ribbon and a

@@ -16,8 +16,8 @@ interface Bend { x?: number; z?: number; sway: number; lag: number }
 /** his pose floating, as the references hold it (`+x` leans a joint forward, a knee's bends it; a shoulder's `+z`
  *  takes the left arm out, the right's `-z`): his body lain back, the arms hang behind it toward the ground */
 const FLOAT: Partial<Record<keyof Joints, Bend>> = {
-  spine: { x: -0.32, sway: 0.04, lag: 0 },
-  chest: { x: -0.4, sway: 0.05, lag: 1 },
+  spine: { x: -0.19, sway: 0.04, lag: 0 },
+  chest: { x: -0.23, sway: 0.05, lag: 1 },
   neck: { x: -0.3, sway: 0.06, lag: 2 },
   head: { x: -0.32, sway: 0.07, lag: 3 },
   shoulderL: { x: 0.95, z: 0.22, sway: 0.14, lag: 2 },
@@ -35,15 +35,17 @@ const FLOAT: Partial<Record<keyof Joints, Bend>> = {
 };
 
 /** Blends `j` toward the floating pose at `weight` (0 to 1) at time `t` (s). */
-export function floatLimbs(j: Joints, weight: number, t: number): void {
+export function floatLimbs(j: Joints, weight: number, t: number, landing = false): void {
   if (weight <= 0) return;
   for (const name of Object.keys(FLOAT) as (keyof Joints)[]) {
     const bend = FLOAT[name]!, node = j[name] as Node;
     const sway = Math.sin(t * SWAY.rate - bend.lag * SWAY.lag) * bend.sway;
     // (blended toward it, not added: the pose under it, a stagger's raised staff arm, would show through)
     const r = node.rotation;
-    r.x += ((bend.x ?? 0) + sway - r.x) * weight;
-    r.y -= r.y * weight;
+    const pitch = landing && name === 'shoulderR' ? -0.24 : landing && name === 'elbowR' ? -0.44 : bend.x ?? 0;
+    r.x += (pitch + sway - r.x) * weight;
+    const palm = name === 'handR' ? -0.58 : name === 'handL' ? 0.58 : 0;
+    r.y += (palm - r.y) * weight;
     r.z += ((bend.z ?? 0) + (bend.z ? sway * 0.5 * Math.sign(bend.z) : 0) - r.z) * weight;
   }
 }

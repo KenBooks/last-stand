@@ -16,7 +16,8 @@ export default {
       kind: 'list',
       usage: 'a,b',
       choices: [
-        'cave-iron-crown-siege', 'cave-shaft-of-light', 'chamber-awakening', 'crypt-motif', 'merchants-cozy-satchel',
+        'cave-iron-crown-siege', 'cave-shaft-of-light', 'chamber-awakening', 'crypt-motif',
+        'gift-from-above', 'merchants-cozy-satchel',
         'quiet-beginnings', 'ruins-awakening', 'ruins-waiting', 'shadowed-dusk', 'sunlit-battle',
       ],
       get default() { return this.choices.join(', '); },

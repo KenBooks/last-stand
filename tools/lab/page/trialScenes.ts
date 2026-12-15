@@ -11,7 +11,7 @@
 import type { Lab, Pictured, Report } from './lab';
 import { cameraCanary, cameraFrames, cameraMotion, cameraSaid, cameraWrong, type CameraMotion } from './cutsceneCamera';
 import { holdToSkip } from './sceneSkip';
-import { backInChamber, begun, hiddenNow, intoChamber, kept, type Seen } from './trialFight';
+import { backInChamber, begun, hiddenNow, intoChamber, kept, standBefore, type Seen } from './trialFight';
 import { toVillage } from './village';
 import { G } from '../../../src/state';
 import { drawnCanvas } from './pixels';
@@ -28,6 +28,7 @@ import { VICTORY, holdVictory, victoryCaptions, victoryPlaying } from '../../../
 import { winTrialNow, trialUnderway } from '../../../src/game/trialFight';
 import { captionSaid } from '../../../src/ui/sceneCaption';
 import { openTalk, closeTalk, talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { trialsOpen } from '../../../src/ui/screens/trials/trials';
 import { wayStep } from '../../../src/game/trialRise';
 import { viewSettled } from '../../../src/core/renderer';
 import { goAsLoadedWith } from '../../../src/game/pr1286Go';
@@ -35,7 +36,7 @@ import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { nextSkillEarned, skillEarnedOpen } from '../../../src/ui/screens/skillEarned/skillEarned';
 
 /** `lab trialscenes`' options */
-export interface TrialScenesOptions { key?: boolean; canary: boolean; stall: boolean; film: boolean }
+export interface TrialScenesOptions { gift?: boolean; key?: boolean; canary: boolean; stall: boolean; film: boolean }
 
 /** the longest a frame may take at a cut or anywhere in a scene (ms), by the browser's own clock */
 const FRAME_MOST = 100;
@@ -45,7 +46,7 @@ const realNow = (): number => window.__labClock.realNow();
 
 const MOST = 1700, SETTLE = 30;
 /** the key scene's shots pictured (s) and the victory's */
-const KEY_PICTURES = [1.5, 1.9, 2.4, 4.2, 4.4, 6.3, 7.4, 8.0, 8.7, 11.4, 13.9, 16.0, 18.3, 21.0], VICTORY_PICTURES = [1.8, 5, 8.6, 12];
+const KEY_PICTURES = [1.5, 1.9, 2.4, 4.2, 4.4, 6.3, 7.4, 8.0, 8.7, 11.4, 13.9, 16.0, 18.3, 21.0], VICTORY_PICTURES = [1.95, 3.6, 4.84, 5.88, 7.3];
 
 /** Hollis's card opened, and the reply that takes the Trials clicked, as a player clicks it. */
 function takeTheKey(): void {
@@ -253,6 +254,7 @@ async function victory(lab: Lab, seen: Seen, canary: boolean, stall: boolean): P
   await lab.step(SETTLE * 4, kept);
   const out = villageObject('trialsDeepOut');
   const started = victoryPlaying();
+  const grant = victoryCaptions()[0]?.text;
   const verbWas = out?.verb;
   if (!started) { problems.push('victory: no scene followed the win'); return; }
   stalling = stall;
@@ -267,13 +269,12 @@ async function victory(lab: Lab, seen: Seen, canary: boolean, stall: boolean): P
   lines.push(frameLine('victory', play, problems));
   if (verbWas !== 'Ascend') problems.push(`victory: the Deep's way out reads "${verbWas}", not Ascend`);
   if (!play.hidden) problems.push('victory: the page\'s panels stayed in view');
-  const lacking = [...play.said].length < 3 ? ['fewer than three captions seen'] : [];
+  const lacking = !grant || !play.said.has(grant) ? ['the skill caption was never shown'] : [];
   problems.push(...lacking.map((m) => `victory: ${m}`));
   lines.push(`  captions seen: ${[...play.said].join(' | ')}`);
   await lab.until(() => G.arena.room === 'trials' && !wayStep(), 900, 'victory: the way back never finished', kept);
   await backInChamber(lab, seen, 'victory, the way back');
-  void VICTORY;
-  void victoryCaptions;
+
   // (pictured at its shots, then skipped by E held in a trial of its own)
   for (const t of VICTORY_PICTURES) {
     await putAwayEarned(lab);
@@ -328,7 +329,7 @@ async function seeds(lab: Lab, seen: Seen): Promise<void> {
 }
 
 /** a film's highlight of each scene (s into it), its frames a quarter of the clock's sixty a second apart */
-const FILM = { key: [10.2, 14.2], victory: [6.6, 10.6], every: 4 };
+const FILM = { key: [10.2, 14.2], victory: [0, VICTORY.for], every: 4 };
 
 /** One scene's highlight filmed as it plays, a screen every `FILM.every` frames from `from` to `to` s. */
 async function filmHighlight(lab: Lab, name: 'key' | 'victory', seen: Seen): Promise<void> {
@@ -409,6 +410,55 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
       if (options.key) await filmKey(lab, seen);
       else await film(lab, seen);
       return { text: `filmed ${seen.moments.length} frames`, problems: seen.problems, moments: seen.moments };
+    }
+    if (options.gift) {
+      await intoChamber(lab);
+      if (await begun(lab, seen)) {
+        // Use the normal kill and win path here. The preview shortcut clears all the bodies.
+        const foes = G.enemies.filter(e => e.brain.trial === 1);
+        const boss = foes.find(e => e.boss);
+        if (!boss) throw new Error('No Guardian in the Deep');
+        for (const e of foes) if (e !== boss) {
+          e.invulnerable = false;
+          e.takeDamage(e.maxLife * 4);
+        }
+        await lab.until(() => boss.action?.name === 'wake', 90, 'Guardian never rose', kept);
+        await lab.until(() => !boss.invulnerable, 240, 'Guardian stayed invulnerable', kept);
+        await standBefore(lab, boss.pos, 8, 'third');
+        boss.takeDamage(boss.maxLife * 4);
+        await lab.step(47, kept);
+        seen.moments.push(await lab.screen('guardian-impact'));
+        await lab.step(15, kept);
+        if (boss.alive || boss.corpse || !boss.deathMotion || boss.model.root.position.y >= 0) {
+          seen.problems.push('the Guardian did not collapse into the broken floor');
+        }
+        seen.moments.push(await lab.screen('guardian-collapse'));
+        await lab.until(victoryPlaying, 400, 'gift never began', kept);
+        const grant = victoryCaptions()[0]?.text;
+        for (const t of VICTORY_PICTURES) {
+          holdVictory(t);
+          await lab.step(7, kept);
+          const hero = G.player;
+          if (Math.hypot(hero.pos.x + hero.drift.x, hero.pos.z + hero.drift.z + 2) > 0.1 || !hero.inScene) {
+            seen.problems.push('the hero left the altar');
+          }
+          seen.moments.push(await lab.screen(`gift-${hero.cls.id}-${t}`));
+        }
+        seen.lines.push(`${G.player.cls.id}: ${grant}`);
+        if (!grant || !captionSaid().includes(grant)) seen.problems.push('missing skill caption');
+        holdVictory(null);
+        await holdToSkip(lab, victoryPlaying, kept);
+        await lab.until(() => wayStep()?.kind === 'thrown', 700, 'no flight from the stone', kept);
+        for (let i = 0; i < 9 && wayStep(); i++) {
+          await lab.step(10, kept);
+          if (trialsOpen()) seen.problems.push('the trial menu opened during the return');
+          if (i % 2) seen.moments.push(await lab.screen(`landing-${i}`));
+        }
+        const back = await holdToSkip(lab, () => !!wayStep(), kept);
+        if (!back.ended || !back.promptShown || trialsOpen()) seen.problems.push('holding E failed to skip the return cleanly');
+        seen.lines.push(`return skip: ${back.frames} frames, menu ${trialsOpen() ? 'open' : 'closed'}`);
+      } else seen.problems.push('the Trial did not reach the gift');
+      return { text: seen.lines.join('\n'), problems: seen.problems, moments: seen.moments };
     }
     await keyScene(lab, seen, options.canary, options.stall);
     if (!options.key) {

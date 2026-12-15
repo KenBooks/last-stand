@@ -117,6 +117,9 @@ type Point = readonly [number, number, number];
 interface View { name: string; eye: Point; at: Point }
 const VIEWS = [
   { name: 'island', eye: [8, 5, 12], at: [0, 1, -2] },
+  { name: 'stairs', eye: [-6.72, 3.22, 22.75], at: [-8.8, 3.0, 20.8] },
+  { name: 'stone', eye: [1.8, 2.18, 3.4], at: [0, 3.08, -2] },
+  { name: 'cascade', eye: [-25, 6, -13], at: [-41, 7, -25] },
   { name: 'far wall', eye: [0, 8, 12], at: [0, -6, -40] },
 ] as const satisfies readonly View[];
 
@@ -498,6 +501,12 @@ export async function chamberWake(lab: Lab, options: ChamberWakeOptions): Promis
       holdChamberWake(t);
       await lab.step(SHOT_SETTLE);
       const gaze = lookRead(chamberWakeShown()?.lookAt ?? null);
+      const glyphs = meshes('warden 0 glyph').map(m => (m.material as { opacity: number }).opacity);
+      const lit = glyphs.filter(k => k > 0.1).length;
+      lines.push(`${t} s, ${lit} of ${glyphs.length} glyphs lit`);
+      if (glyphs.length !== 5 || (t <= 18.7 && lit) || (t === 19.7 && (!lit || lit === 5)) || (t === 21.4 && lit !== 5)) {
+        problems.push(`the inscription lit out of sequence at ${t} s`);
+      }
       const crystal = meshes('floor crystals').find((m) => m.name === 'floor crystals');
       const glow = (crystal?.material as { emissiveIntensity?: number })?.emissiveIntensity;
       lines.push(`${t} s, crystal emission ${glow?.toFixed(2)}, ${lookSaid(gaze)}`);
@@ -507,7 +516,25 @@ export async function chamberWake(lab: Lab, options: ChamberWakeOptions): Promis
       }
       moments.push(await lab.screen(`rim-${t}`, [lines[lines.length - 1]]));
     }
-    holdChamberWake(null);
+    wakeChamber();
+    const hero = G.player;
+    const ready = () => hero.model.carried?.some(node => node.visible) ?? false;
+    holdChamberWake(CHAMBER_WAKING.for - 0.08);
+    await lab.step(6);
+    if (ready() || hero.scenePose?.arms !== 1) problems.push('the hero readied equipment during the final shot');
+    feedChamberWake(() => CHAMBER_WAKING.for);
+    await lab.step(2);
+    if (chamberWakingNow() || hero.inScene || hero.seized) problems.push('the camera handoff kept control of the hero');
+    const began = G.time;
+    let raised = -1;
+    for (let frame = 0; frame <= 155; frame++) {
+      await lab.step(1);
+      if (ready() && raised < 0) raised = G.time - began;
+      if (frame === 45 || frame === 150) moments.push(await lab.screen(`return-${hero.cls.id}-${frame}`, []));
+    }
+    lines.push(`${hero.cls.id} equipment returned ${raised.toFixed(2)} s after the last shot`);
+    if (hero.cls.id === 'warrior') moments.push(...await pictured(lab, 'awake'));
+    if (raised < CHAMBER_WAKING.back || raised > 2.5) problems.push('equipment failed to return after the camera settled');
     return { text: lines.join('\n'), problems, moments };
   }
   if (MOTION.some((canary) => canary === options.canary)) return motionCanary(lab, options.canary as MotionCanary);

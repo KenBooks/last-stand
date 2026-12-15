@@ -1,14 +1,5 @@
-// The Trial won (Kenneth: "The Trials victory scene ... do it"): as the last guardian of the Deep falls, a scene where
-// the fight's ending used to just stop: the camera draws wide over the fallen Guardian, comes low before the hero as
-// the Deep goes quiet, then moves closer as the stone grants the skill the Trial earns (a crystal and motes
-// swelling over his raised hand in the skill's colour, its name said: `trialReward.ts`'s `REWARD.last`), and draws away.
-// About 13 s, E held skips it (the one Hold to skip label, `sceneSkip.ts`), captions in the village tour's lettering
-// (`sceneCaptions.ts`), the camera by the Trials' one follower (`sceneCamera.ts`), the Deep's music playing on under
-// it, its sounds air and weight (`core/sounds/trialScenes.ts`), nothing flashing. Then the way back begins by itself
-// (`trialFight.ts`'s `comeBack`) and the skill's card is shown once he stands before the stone (`screens/skillEarned`);
-// the Deep's way out reads Ascend from the win on. With less motion its shots are still. The scene is each win's, not
-// once for the player. Framed round the hero, so wherever he stood as it fell it reads the same; the camera is kept
-// inside the Deep's ring. `lab trialscenes` reads it frame by frame.
+// The gift of the Deep. The camera cuts to the hero on the altar as the music starts.
+// Use the model offset during the shot so the gameplay body stays clear of the solid altar.
 import { Vec3, Mesh, UnlitMaterial, Color } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
@@ -24,13 +15,15 @@ import { darkenFrame } from '../core/renderer';
 import { TRIAL_REWARDS } from '../data/trialRewards';
 import { REWARD } from './trialReward';
 import { coldGlow, haloPicture } from '../world/trials/stairWake';
-import { trialSceneSounds } from '../core/sounds/trialScenes';
+import { cueMusic } from '../core/music';
+import { PEDESTAL, fadePicture, shaftGeometry } from '../world/trials/stone';
+import { SUNK } from '../world/trials/altar';
 import { burst, col, particles } from '../fx/particles';
 import { flash, release, type LightSlot } from '../fx/lights';
 import type { PoseName, PoseNow } from '../entities/scenePose';
 
 /** how long it plays (s) and how long the views take to glide back (s) */
-export const VICTORY = { for: 13.4, back: 1.6, ring: 0.5 };
+export const VICTORY = { for: 9.04, back: 1.6, ring: 0.5 };
 
 /** a point in the scene's frame: along (m, from the hero toward the stone), across (m), up (m) */
 type Local = readonly [along: number, side: number, up: number];
@@ -38,28 +31,27 @@ interface VictoryShot { at: number; from: Local; to: Local; look: Local; lookTo?
 
 /** The four shots (each a slow drift). */
 export const SHOTS: readonly VictoryShot[] = [
-  { at: 0, from: [-4.6, 3.8, 4.2], to: [-5.0, 3.4, 4.5], look: [3.5, 0, 1.2], fov: 48, what: 'wide and high: the Guardian fallen before the stone, the hero small' },
-  { at: 3.4, from: [3.4, -1.7, 1.05], to: [3.1, -1.5, 1.25], look: [0, 0, 1.45], fov: 40, what: 'low before him: the Deep goes quiet, his head rising' },
-  { at: 6.8, from: [2.2, 1.4, 1.37], to: [1.55, 1.46, 1.58], look: [0.22, -0.12, 1.4], lookTo: [0.12, -0.04, 1.43], fov: 37, what: 'the gift gathers above his palm and he draws it to his heart' },
-  { at: 10.4, from: [-3.4, -3.2, 3.6], to: [-4.2, -3.8, 4.2], look: [0.6, 0, 1.6], fov: 48, what: 'drawing away: the hero in the Deep\'s hush' },
+  { at: 0, from: [5.8, -3.3, 4.8], to: [4, -2.3, 2.4], look: [0, 0, 1.1], lookTo: [0, 0, 1.9], fov: 48, what: 'light finds the hero on the altar' },
+  { at: 2.6, from: [3.1, 1.3, 0.85], to: [2.4, 1.2, 1.1], look: [0, 0, 2.3], lookTo: [0.14, 0, 1.45], fov: 48, what: 'a star descends into the open palm' },
+  { at: 4.95, from: [2.25, 1.2, 1.56], to: [1.82, 0.68, 1.51], look: [0.2, -0.1, 1.4], fov: 37, what: 'the gift passes from palm to heart' },
+  { at: 6.85, from: [3.7, 1.4, 1.42], to: [5.6, 3, 2.7], look: [0, 0, 1.15], fov: 43, what: 'the circle releases its light' },
 ];
-/** the shots with less motion asked for: three, still */
-export const STILL_SHOTS = [0, 1, 2] as const;
+/** the shots with less motion asked for, held still */
+export const STILL_SHOTS = [0, 1, 2, 3] as const;
 
 /** The captions: the skill's own line is made as the scene begins (`captions`). */
-const FIXED: readonly [number, number, string][] = [[0.5, 3.2, 'The Guardian falls still.'], [3.8, 6.6, 'The Deep goes quiet.'], [10.8, 13.0, 'The way up is open.']];
 /** The line said while the skill is granted, from when to when (s) */
-const GRANT: readonly [number, number] = [7.2, 10.4];
+const GRANT: readonly [number, number] = [5.55, 8.32];
 
 /** the poses (from when, which, eased in over how long) */
 const POSES: readonly (readonly [number, PoseName, number])[] = [
-  [0, 'recover', 0.8], [5.5, 'receive', 2.24], [8.62, 'claim', 1.14], [10.94, 'stand', 1.55],
+  [0, 'recover', 0.42], [1.05, 'receive', 1.85], [5.12, 'claim', 1.05], [7.08, 'stand', 1.32],
 ];
 
 /** a scene under way */
 interface Playing {
   began: number; still: boolean; cam: SceneCamera; held: number | null; done: Set<string>; lights: LightSlot[];
-  facing: number; turn: number; gem: Mesh; orbit: Mesh; glow: UnlitMaterial;
+  beam: Mesh; beamLight: UnlitMaterial; seal: Mesh; sealLight: UnlitMaterial; gem: Mesh; orbit: Mesh; glow: UnlitMaterial;
   origin: Vec3; along: Vec3; across: Vec3; captions: Caption[]; ring: Mesh; ringMaterial: UnlitMaterial; finished: () => void;
   staged: { pos: Vec3; look: Vec3; fov: number }; look: Vec3; color: number;
 }
@@ -83,8 +75,8 @@ const ease = (t: number, a: number, b: number): number => {
 /** What the skill's line says: the skill earned, or the Trial won again. */
 function grantLine(): string {
   const r = REWARD.last;
-  if (r && 'earned' in r) return `The stone grants you ${r.earned.def.name}.`;
-  return 'The stone knows you, and lets you pass.';
+  if (r && 'earned' in r) return `${r.earned.def.name} awakened.`;
+  return 'The Deep remembers your strength.';
 }
 
 const _joint = new Vec3(), _knuckles = new Vec3();
@@ -103,11 +95,9 @@ function at(p: Playing, [along, side, up]: Local, into: Vec3, camera = false): V
 export function playVictory(finished: () => void): void {
   if (playing) return;
   const hero = G.player;
-  const toStone = new Vec3(STONE.x - hero.pos.x, 0, STONE.z - hero.pos.z);
-  const along = toStone.length() > 2 ? toStone.normalize() : new Vec3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
-  const across = new Vec3(along.z, 0, -along.x);
-  const facing = hero.facing, angle = Math.atan2(along.x, along.z) - facing;
-  const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+  const along = new Vec3(0, 0, 1), across = new Vec3(1, 0, 0);
+  const origin = new Vec3(STONE.x, PEDESTAL.high - SUNK.deep, STONE.z);
+  cueMusic('gift-from-above');
   const skill = TRIAL_REWARDS[hero.cls.id];
   const color = skill === 'crimsonFlight' ? 0xff2445 : skill === 'colossusForm' ? 0xff881b
     : skill === 'hollowStar' ? 0xb169ff : new Color(hero.cls.accent).getHex();
@@ -120,13 +110,23 @@ export function playVictory(finished: () => void): void {
   ring.userData.noBake = ring.userData.noMerge = true;
   ring.visible = false;
   G.scene.add(ring);
-  const captions: Caption[] = [...FIXED.map(([a, b, text]) => ({ at: a, until: b, text })), { at: GRANT[0], until: GRANT[1], text: grantLine() }];
+  const captions = [{ at: GRANT[0], until: GRANT[1], text: grantLine() }];
+  const beamLight = coldGlow(fadePicture(true), 0xffefca);
+  const beam = new Mesh(shaftGeometry(), beamLight);
+  const sealLight = coldGlow(haloPicture(), color);
+  const seal = new Mesh(shapes.plane(1, 1).rotateX(-Math.PI / 2), sealLight);
+  seal.position.copy(origin).y += 0.028;
+  G.scene.add(beam, seal);
   playing = {
     began: G.time, still: lessMotion(), cam: new SceneCamera(), held: null, done: new Set(), lights: [], captions, ring, ringMaterial, finished, color,
-    facing, turn, gem, orbit, glow, origin: hero.pos.clone(), along, across, staged: { pos: new Vec3(), look: new Vec3(), fov: 48 }, look: new Vec3(),
+    beam, beamLight, seal, sealLight, gem, orbit, glow, origin, along, across, staged: { pos: new Vec3(), look: new Vec3(), fov: 48 }, look: new Vec3(),
   };
+  // Keep the actor and the bounds of the merged hero together for the close shots.
+  hero.place(origin, 0);
   hero.seize(VICTORY.for + 1);
   hero.inScene = true;
+  hero.lift = origin.y - hero.obj.position.y;
+  hero.facing = 0;
   hero.scenePose = { from: 'recover', to: 'recover', weight: 0, mix: 0 };
   playing.cam.begin();
   showUi(false);
@@ -170,23 +170,36 @@ export function updateVictory(dt: number): void {
   // Settle toward the stone during the wide shot. The palm is read from the
   // last posed frame, including each hero's actual wrist and finger lengths.
   const hero = G.player;
-  hero.facing = p.facing + p.turn * ease(t, 0.25, 3.15);
-  const close = ease(t, 8.62, 9.51);
-  const show = ease(t, 6.63, 7.98) * (1 - close);
+  hero.facing = 0;
+  hero.lift = p.origin.y - hero.obj.position.y;
+  const close = ease(t, 5.24, 6.13);
+  const show = ease(t, 2.22, 2.95) * (1 - close);
+  const beam = ease(t, 0.24, 1.86) * (1 - ease(t, 5.2, 7.06));
+  const receive = ease(t, 4.56, 5.77);
+  p.beam.position.copy(p.origin).y += p.still ? 0 : 5 * (1 - ease(t, 0.18, 1.78));
+  const width = 0.62 - 0.36 * receive;
+  p.beam.scale.set(width, 0.66, width);
+  p.beamLight.opacity = beam * 0.19;
+  p.beamLight.color.setHex(0xffefca).lerp(new Color(p.color), receive);
+  p.seal.scale.setScalar(1.2 + (p.still ? 1 : 3.3 * ease(t, 5.55, 7.2)));
+  p.sealLight.opacity = 0.68 * ease(t, 1.2, 2.1) * (1 - ease(t, 6.1, 7.65));
   const hand = hero.model.hands?.R;
-  if (hand && hand.f.length && t > 5.2) {
+  if (hand && hand.f.length && t > 1.6) {
     hand.vis.getWorldPosition(_ring);
     _knuckles.set(0, 0, 0);
     for (const finger of hand.f) _knuckles.add(finger.j[0].getWorldPosition(_joint));
     _ring.lerp(_knuckles.divideScalar(hand.f.length), 0.88);
     _ring.y += (0.21 + (p.still ? 0 : 0.018 * Math.sin(t * 4))) * (1 - close);
   } else at(p, [0.56, -0.3, 1.55], _ring);
-  at(p, [3, 0, 0.25 + 1.4 * ease(t, 3.5, 5.6)], p.look);
-  p.look.lerp(_ring, ease(t, 5.5, 7) * (1 - ease(t, 9.32, 10.78)));
+  const descent = 1 - ease(t, 2.41, 4.48);
+  _ring.y += 3.9 * descent;
+  _ring.x += 0.48 * descent;
+  at(p, [2.7, 0, 0.4 + 3.9 * ease(t, 0.4, 2.25)], p.look);
+  p.look.lerp(_ring, ease(t, 2.9, 4.68) * (1 - ease(t, 5.8, 6.95)));
   let i = 0;
   while (i + 1 < POSES.length && POSES[i + 1][0] <= t) i++;
   const [from0, to, over] = POSES[i], from = i > 0 ? POSES[i - 1][1] : to, m = Math.max(0, Math.min(1, (t - from0) / over));
-  const pose: PoseNow = { from, to, mix: m * m * (3 - 2 * m), weight: Math.min(ease(t, 0, 0.8), 1 - ease(t, VICTORY.for - 1.2, VICTORY.for)), look: p.look, dt };
+  const pose: PoseNow = { from, to, mix: m * m * (3 - 2 * m), weight: 1, look: p.look, dt };
   G.player.scenePose = pose;
   // The halo faces the lens while the crystal and its narrow orbit turn independently.
   p.ring.visible = show > 0.001;
@@ -199,7 +212,7 @@ export function updateVictory(dt: number): void {
     const spin = p.still ? 0 : t;
     p.gem.rotation.set(0.16, spin * 2.3, -0.16);
     p.orbit.rotation.set(1.24, 0.24, spin * 1.7, 'ZXY');
-    p.ring.scale.set(show, show, show);
+    p.ring.scale.setScalar(1.45 * show);
     p.ring.updateMatrix();
     if (!p.still) spiral(p, t, dt, show);
   }
@@ -230,12 +243,17 @@ function moments(p: Playing, t: number): void {
     p.lights.push(flash({ color: 0xa9c4e8, intensity: 4.5, distance: 12, life: 1, hold: VICTORY.for,
       follow: () => _fill.copy(p.staged.pos).lerp(p.staged.look, 0.5).setY(p.staged.pos.y + 1.4) }));
   });
-  once('swell', 3.6, () => trialSceneSounds.victory());
-  once('ringLight', GRANT[0] - 0.4, () => {
-    p.lights.push(flash({ color: p.color, intensity: 0.42, distance: 2, life: 0.52, hold: 2.45,
+  once('swell', 1.13, () => {
+    p.lights.push(flash({ color: 0xffedc7, intensity: 5, distance: 5, life: 1.6, hold: 3.7,
+      pos: { x: p.origin.x, y: p.origin.y + 3.35, z: p.origin.z + 0.4 } }));
+  });
+  once('ringLight', 2.6, () => {
+    p.lights.push(flash({ color: p.color, intensity: 0.8, distance: 2.8, life: 0.65, hold: 3.2,
       follow: () => _ring }));
   });
-  once('grant', 9.26, () => {
+  once('grant', 5.76, () => {
+    p.lights.push(flash({ color: p.color, intensity: 3, distance: 5.5, life: 1.7,
+      pos: { x: p.origin.x, y: p.origin.y + 1.26, z: p.origin.z + 0.56 } }));
     if (p.still) return;
     burst(_ring, { count: 36, color: p.color, intensity: 2.3, speed: 1.16, up: 0.56, life: 0.68, size: 0.042, gravity: -0.3 });
   });
@@ -243,7 +261,13 @@ function moments(p: Playing, t: number): void {
 const _fill = new Vec3();
 
 function putAway(p: Playing): void {
-  G.scene.remove(p.ring);
+  G.scene.remove(p.ring, p.beam, p.seal);
+  p.beam.geometry.dispose();
+  p.seal.geometry.dispose();
+  for (const mat of [p.beamLight, p.sealLight]) {
+    mat.map?.dispose();
+    mat.dispose();
+  }
   for (const mesh of [p.gem, p.orbit, p.ring]) mesh.geometry.dispose();
   p.glow.dispose();
   p.ringMaterial.map?.dispose();
@@ -255,13 +279,10 @@ function finish(p: Playing): void {
   playing = null;
   putAway(p);
   for (const l of p.lights) release(l);
-  G.player.scenePose = null;
-  G.player.seizedUntil = -1;
-  G.player.inScene = false;
+  // Keep the final pose through the short veil. The return clears it under cover.
   hideCaptions();
   p.cam.end(0.2);
   darkenFrame(0);
-  showUi(true);
   const way = HOUSE_OBJECTS.find((o) => o.id === 'trialsDeepOut');
   if (way) (way as { verb: string }).verb = 'Leave the trial';
   p.finished();
@@ -274,6 +295,7 @@ export function endVictory(): void {
   playing = null;
   putAway(p);
   for (const l of p.lights) release(l);
+  G.player.lift = 0;
   G.player.scenePose = null;
   G.player.seizedUntil = -1;
   G.player.inScene = false;

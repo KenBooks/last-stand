@@ -11,7 +11,7 @@ export const ALLOWED = [
   { where: /^src\/audio\/music\//, why: 'the music (npm run check:music holds its files)', most: null },
   { where: /^src\/audio\/sfx\/sfx-moonleap-(float|headshot|landing|launch|loose|mark)\.mp3$/,
     why: 'Moonleap effects', most: 20 * KB },
-  { where: /^src\/audio\/sounds\/(cave-(come-out|suck-in|teleport)|hollow-star)\.mp3$/,
+  { where: /^src\/audio\/sounds\/(cave-(come-out|suck-in|teleport|touch)|hollow-star)\.mp3$/,
     why: 'Trials travel and Hollow Star', most: 128 * KB },
   { where: /^src\/audio\/sounds\/hollis-(dialogue|strings)\.mp3$/, why: 'Sunken Key scene', most: 300 * KB },
   { where: /^src\/core\/photos\//, why: 'the photos a map recipe takes its colours from (a few hundred KB)',

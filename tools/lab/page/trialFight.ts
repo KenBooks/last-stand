@@ -147,7 +147,7 @@ const facingTo = (x: number, z: number, to: Vec3): number => Math.atan2(to.x - x
 
 /** The hero stood `far` m from `on` toward the way in (aside by `aside` rad), facing it, in `view`, the camera
  *  settled behind him. */
-async function standBefore(lab: Lab, on: Vec3, far: number, view: ViewMode, aside = 0.25): Promise<void> {
+export async function standBefore(lab: Lab, on: Vec3, far: number, view: ViewMode, aside = 0.25): Promise<void> {
   const x = on.x + Math.sin(aside) * far, z = on.z + Math.cos(aside) * far;
   const facing = facingTo(x, z, on);
   await stand(lab, [x, z], facing);

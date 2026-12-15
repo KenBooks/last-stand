@@ -117,6 +117,8 @@ export interface PoseNow {
   from: PoseName; to: PoseName; mix: number; weight: number; arms?: number; look?: Vec3 | null; dt?: number;
   /** A little of a long look taken by the shoulders (rad). */
   shoulderTurn?: number;
+  /** Keep looking at the scene while the legs blend back into a walk. */
+  gazeWeight?: number;
 }
 
 /** How far a cutscene holds him at rest (0 to 1): his arms' hold, or the whole pose's. */
@@ -164,7 +166,7 @@ export function poseLimbs(j: Joints, now: PoseNow, wider = 0): void {
     j.shoulderR.rotation.x += swingR * swinging;
   }
   if (now.shoulderTurn) j.chest.rotation.y += now.shoulderTurn * now.weight;
-  if (!SCENE_LOOK.off) lookHead(j, now.look ?? null, now.weight, now.dt ?? 1 / 60);
+  if (!SCENE_LOOK.off) lookHead(j, now.look ?? null, now.gazeWeight ?? now.weight, now.dt ?? 1 / 60);
   // (the model made its world matrices as it posed: laid over after, the pose is drawn only once they're made again;
   // round 21's were read by the lab, whose reads make them, and drawn half, an arm at his side)
   j.body.updateMatrixWorld(true);

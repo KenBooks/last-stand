@@ -14,6 +14,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   Check the mix with `lab sound hollis` and the handoff with `lab trialscenes --key`.
 - `hollow-star.mp3` is Kenneth's four-second Hollow Star cast. Start it as the hole opens and let its tail run
   through the half-second collapse. It is a combat sound, separate from the cave travel tracks.
+- `cave-touch.mp3` is the selected second ElevenLabs take, two seconds. It plays when the trial chooser opens.
+  Keep it separate from the stone breaking on the return trip.
 - The Trials' three (`cave-`, `core/sounds/trialWay.ts`): `cave-suck-in.mp3` (5.0 s, its climax at 2.075 s) as he's
   drawn into the Waking Stone, `cave-come-out.mp3` (4.0 s, its burst at 2.26 s) as it throws him back out, and
   `cave-teleport.mp3` (3.0 s, its onset at 0.075 s) on the cut down the sunken stair and back up. Each moment was read

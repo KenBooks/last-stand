@@ -5,6 +5,8 @@ import { G } from '../state';
 import { CAVE, FADES } from '../data/music';
 import type { MusicWanted } from '../core/music';
 import { TRIAL } from './trialState';
+import { onTheWay } from './trialRise';
+import { victoryPlaying } from './victoryScene';
 import { chamberWakeMusic, chamberWakeReady } from './chamberWake';
 
 /** how the chamber's track fades (s): in short on every way down (round 23, Kenneth: the cave's music heard as he
@@ -21,9 +23,11 @@ export function caveMusic(): MusicWanted | null {
   // (the chamber's waking plays its own song; kept decoded below while the chamber sleeps, game/chamberWake.ts)
   const waking = chamberWakeMusic();
   if (waking) return waking;
-  const ready = [CAVE.chamber, CAVE.deep, ...chamberWakeReady()];
+  const ready: MusicWanted['ready'] = [CAVE.chamber, CAVE.deep, ...chamberWakeReady(),
+    ...(room === 'trialsDeep' ? ['gift-from-above' as const] : [])];
+  if (room === 'trialsDeep' && victoryPlaying()) return { track: 'gift-from-above', fade: { in: 0.12, out: 0.38 }, ready };
   // (the Deep's fight music once the fight is on, never as he's put down or the Deep is loaded: round 19)
   // (and through the intro before it: game/trialIntro.ts)
-  if (room === 'trialsDeep' && (TRIAL.on || TRIAL.intro)) return { track: CAVE.deep, fade: FADES.battle, ready };
+  if (room === 'trialsDeep' && (TRIAL.intro || (TRIAL.on && !onTheWay()))) return { track: CAVE.deep, fade: FADES.battle, ready };
   return { track: CAVE.chamber, fade: CAVE_FADE, ready };
 }

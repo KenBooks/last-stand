@@ -1,10 +1,12 @@
 // The stone parts in three beats. Advancing by the intro clock keeps a slow
 // frame from dropping a beat, and skipping the scene leaves no delayed bursts.
+import type { Enemy } from '../entities/enemy';
+import { G } from '../state';
 import { sfx } from '../core/audio';
 import { DEEPSTONE_LIGHT } from '../data/foes/deepstone';
 import { crackDecal, groundFlash } from '../fx/effects';
 import { flash } from '../fx/lights';
-import { col, particles } from '../fx/particles';
+import { burst, col, particles } from '../fx/particles';
 import { rubble } from '../fx/rubble';
 
 const BEATS = [0.055, 0.245, 0.535];
@@ -52,4 +54,30 @@ export function breakPlinth(at: { x: number; z: number }, boss: boolean, progres
     }
   }
   return next;
+}
+
+/** The great statue folds onto its planted knee. The lantern ruptures on impact
+ *  and the dark shell disappears into the fragments before the camera cuts. */
+export function collapseGuardian(e: Enemy): NonNullable<Enemy['deathMotion']> {
+  let struck = false;
+  return (dt, elapsed) => {
+    const u = Math.min(1, elapsed / 0.87);
+    const phase = 0.73 * (1 - u * u * (3 - 2 * u));
+    e.model.animate({ t: G.time, dt, phase: 0, move: 0, hit: 0, dead: -1,
+      action: { name: 'wake', t: phase, hit: 0.5 }, kindle: 1 - u });
+    if (elapsed >= 0.67 && !struck) {
+      struck = true;
+      const { x, z } = e.pos;
+      const pos = { x, y: e.height * 0.42, z };
+      sfx.crumble();
+      groundFlash(e.pos, { radius: 5.3, color: DEEPSTONE_LIGHT, intensity: 1.5, life: 0.68 });
+      crackDecal({ x, y: 0.035, z }, { size: 5, life: 2.1, color: DEEPSTONE_LIGHT, intensity: 2.3 });
+      flash({ pos, color: DEEPSTONE_LIGHT, intensity: 13, distance: 8, life: 0.82 });
+      rubble(x, z, { count: 38, radius: 1.3, height: pos.y, color: 0x64748f, size: 0.55, speed: 5.8, life: 1.25 });
+      burst(pos, { count: 56, color: DEEPSTONE_LIGHT, speed: 3.8, up: 4, size: 0.09, life: 0.88, gravity: 1 });
+    }
+    const sink = Math.min(1, Math.max(0, (elapsed - 0.78) / 0.58));
+    e.model.root.position.y = -e.height * sink * sink;
+    return sink < 1;
+  };
 }

@@ -14,7 +14,8 @@ import { CHAMBER } from '../../data/sunkenTrials';
 import { canvasOf, ctx2d, granite, pbrMaterialMaps, runeCircle, textureFromCanvas, veins } from '../../core/textures';
 import { nearGlow } from '../../core/materials';
 import { mulberry, rand, TAU } from '../../util';
-import { boulderGeo, type Updater } from '../props';
+import { boxUVs, type Updater } from '../props';
+import { valueNoise3 } from '../../core/patterns';
 import { G } from '../../state';
 import { col, particles } from '../../fx/particles';
 import { stoneSounds } from '../../core/sounds/stone';
@@ -35,10 +36,12 @@ const STIR = { near: 6.5, far: 8, ease: 1.6, spin: 0.32, lift: 0.18 };
 const WAKE = { twist: Math.PI * 0.2, rise: 0.4, for: 3.2 };
 
 /** the stone's touch, from its village use (game/trialsQuest.ts): the time it was touched on the game's clock */
-let touchedAt = -Infinity, wakeAsked = false;
+let touchedAt = -Infinity, wakeAsked = false, answering = false;
 /** The stone touched: it twists and rises in its air, its glow swelling, and grinds as it wakes. */
-export function wakeStone(): void {
+export function wakeStone(touch = false): void {
   wakeAsked = true;
+  answering = touch;
+  if (touch) return;
   stoneSounds.wake();
   askTrick('spiral');
 }
@@ -290,7 +293,7 @@ const SHAFT = { foot: 2.3, top: 1.0, opacity: 0.11 };
 
 /** A soft picture for a fading thing: across `u` (0 to 1) as `along` says, across `v` falling off from the middle.
  *  `tall`: the shaft's (brightest low, gone at its foot and top); else a ring's arc (its tail gone, its head bright). */
-function fadePicture(tall: boolean): ReturnType<typeof textureFromCanvas> {
+export function fadePicture(tall: boolean): ReturnType<typeof textureFromCanvas> {
   const w = tall ? 32 : 128, h = tall ? 128 : 8, c = canvasOf(w, h), cx = ctx2d(c), image = cx.createImageData(w, h);
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
@@ -308,13 +311,28 @@ function fadePicture(tall: boolean): ReturnType<typeof textureFromCanvas> {
 }
 
 /** `g` drawn out into a great jagged stone: narrowed toward its ends, most to the point it hangs from below. */
-function jagged(g: Geometry): Geometry {
-  const p = g.attributes.position;
+function floatingRock(seed: number, main = false): Geometry {
+  // Free fractures above and below, with a slanting split and pale freshly chipped faces.
+  const g = shapes.icosahedron(1, main ? 4 : 2);
+  const p = g.attributes.position, colors = new Float32Array(p.count * 3);
+  const lean = Math.sin(seed) * 0.3;
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), k = 1 - (y < 0 ? 0.55 * (-y) ** 1.3 : 0.3 * y ** 1.6);
-    p.setXYZ(i, p.getX(i) * k, y * (y < 0 ? 1.15 : 1), p.getZ(i) * k);
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const fault = Math.abs(y + x * 0.54 + z * lean + 0.13);
+    const chip = valueNoise3(x * 5, y * 5, z * 5, seed + 1);
+    const block = valueNoise3(x * 1.6, y * 1.6, z * 1.6, seed);
+    const cleft = 1 - ease(0, 0.19, fault);
+    const r = 0.77 + 0.35 * block + 0.1 * chip - 0.12 * cleft;
+    const side = r * (1 - (y < 0 ? 0.54 : 0.31) * y * y);
+    p.setXYZ(i, x * side + y * lean, y * r + 0.13 * z, z * side);
+    const v = (0.52 + 0.8 * chip + 0.52 * block) * (1 - 0.58 * cleft);
+    colors.set([v * 0.87, v, v * 1.13], 3 * i);
   }
   g.computeVertexNormals();
+  boxUVs(g);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, uv.getX(i) * 0.57 + seed * 0.37, uv.getY(i) * 0.57);
+  g.setAttribute('color', floats(colors, 3));
   return g;
 }
 
@@ -336,7 +354,7 @@ function arc(radius: number, wide: number, span: number, segments: number, even 
 }
 
 /** The shaft: four tapering planes crossed round its axis, from the floor to the roof. */
-function shaftGeometry(): Geometry {
+export function shaftGeometry(): Geometry {
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI, s = Math.sin(a), c = Math.cos(a), base = pos.length / 3;
@@ -480,13 +498,13 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   stone.add(swirl);
   // --- the stone itself, floating: jagged, faceted, its veins glowing; a second weave of light over them ---
   const body = new LitMaterial({
-    ...pbrMaterialMaps(granite(7), 1, 1), color: 0x2a303a, roughness: 0.6,
-    emissive: CHAMBER.vein, emissiveMap: veins(41, 10), emissiveIntensity: 1.6,
+    ...pbrMaterialMaps(granite(7), 1, 1), color: 0x485668, vertexColors: true, roughness: 0.49,
+    emissive: CHAMBER.vein, emissiveMap: veins(41, 7), emissiveIntensity: 1.6,
   });
   const floating = new Node();
   floating.position.y = STONE.float;
   stone.add(floating);
-  const shape = jagged(boulderGeo(812, 1, 1));
+  const shape = floatingRock(812, true);
   const monolith = new Mesh(shape, body);
   monolith.scale.set(BODY.x, BODY.y, BODY.z);
   monolith.rotation.set(0.12, 0.4, 0.22);
@@ -549,7 +567,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
   // --- shards of its rock floating round it, each on its own slow orbit; asleep, heaped on the altar round it ---
   const heapRng = mulberry(8161);
   const shards = Array.from({ length: SHARDS }, (_, k) => {
-    const piece = new Mesh(boulderGeo(900 + k, 1, 1), body);
+    const piece = new Mesh(floatingRock(900 + k), body);
     piece.name = `shard ${k}`;
     const s = 0.1 + rng() * 0.14;
     piece.scale.set(s, s * (1.6 + rng()), s * 0.9);
@@ -617,10 +635,13 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     else if (near && d > STIR.far) near = false;
     stirred += ((near ? 1 : 0) - stirred) * Math.min(1, dt / STIR.ease);
     if (wakeAsked) { wakeAsked = false; touchedAt = t; }
+    // A quick light through the veins, then a slower wave through the altar.
+    const contact = answering ? (t - touchedAt) / 2 : 1;
+    const pulse = ease(0, 0.09, contact) * (1 - ease(0.09, 0.84, contact));
     // (its waking: one swell over WAKE.for s, eased in and out)
     let swell = 0, twist = 0;
     if (touchedAt > -Infinity) {
-      const w = Math.max(0, (t - touchedAt) / WAKE.for);
+      const w = Math.max(0, answering ? contact : (t - touchedAt) / WAKE.for);
       if (w >= 1) { turned += WAKE.twist; touchedAt = -Infinity; }
       else { swell = Math.sin(Math.PI * w); twist = WAKE.twist * w * w * (3 - 2 * w); }
     }
@@ -666,11 +687,11 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     whirl.rotation.y -= dt * whirlSpeed;
     if (open > 0) vortex?.(open);
     const crack = cracked * cracked * (3 - 2 * cracked);
-    body.emissiveIntensity = (2.6 + 2.4 * glow) * (1 + 0.25 * stirred + 0.5 * swell + CRACK.body * crack) * (1 - 0.9 * open)
+    body.emissiveIntensity = (2.1 + 1.7 * glow) * (1 + 0.25 * stirred + 0.5 * swell + pulse * 0.65 + CRACK.body * crack) * (1 - 0.9 * open)
       * (0.02 + 0.98 * veins);
-    crackLook.opacity = Math.max(0.01, CRACK.glow * crack * (1 - open));
+    crackLook.opacity = Math.max(0.01, (CRACK.glow * crack + 0.75 * pulse) * (1 - open));
     weave.opacity = (0.3 + 0.55 * (1 - glow)) * (1 + 0.3 * stirred) * veins;
-    runes.opacity = veins;
+    runes.opacity = veins * (1 - 0.45 * pulse);
     // (asleep it rests leaning on the altar; woken, it rises to float, its bob and stir with it)
     const aloft = STONE.float + BODY.bob * Math.sin(t * TAU / BODY.bobFor) + STIR.lift * stirred + WAKE.rise * swell;
     floating.position.y = PEDESTAL.high + REST.over + (aloft - PEDESTAL.high - REST.over) * risen;
@@ -702,9 +723,9 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
       ring.turn.parent!.visible = afloat;
     }
     // (the shockwave spreading as its shards take flight, fading as it goes)
-    const spread = wake.shock;
+    const spread = contact < 1 ? ease(0, 0.66, contact) * 0.52 : wake.shock;
     shock.scale.setScalar(0.3 + SHOCK.reach * spread);
-    shockLook.opacity = spread > 0 && spread < 1 ? Math.max(0.01, 0.9 * (1 - spread) ** 1.5) : 0.01;
+    shockLook.opacity = spread > 0 && spread < 1 ? Math.max(0.01, contact < 1 ? pulse * 0.76 : 0.9 * (1 - spread) ** 1.5) : 0.01;
     // (the ripple running out over the floor, swelling in and fading as it nears the rim)
     const run = wake.ripple ?? 0, out = 1 - (1 - run) ** 2;
     ripple.scale.setScalar(RIPPLE.from + (RIPPLE.reach - RIPPLE.from) * out);
@@ -714,7 +735,7 @@ export function buildStone(group: Node, updaters: Updater[], loose: LitMaterial,
     SHARD_MIDDLE.set(0, 0, 0);
     shards.forEach((s, k) => {
       const a = s.at + shardTurn * s.speed;
-      const out = 1 + 0.12 * stirred + 0.3 * swell;
+      const out = 1 + 0.12 * stirred + (answering ? 0.13 * swell - 0.24 * pulse : 0.3 * swell);
       s.piece.position.set(Math.sin(a) * s.r * out, s.y + 0.18 * Math.sin(t * 0.5 + s.phase) + STIR.lift * stirred, Math.cos(a) * s.r * out);
       s.piece.rotation.set(t * s.spin + s.turned.x, t * s.spin * 0.7 + s.phase + s.turned.y, 0.3 + s.turned.z);
       // (a trick: each shard drawn to its place in it and back, `trickWeight` of the way)

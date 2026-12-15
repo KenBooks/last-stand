@@ -3,7 +3,7 @@
 // between its runs' waves, and one through each wave's fight.
 
 export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel'
-  | 'cave-shaft-of-light' | 'cave-iron-crown-siege' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting';
+  | 'cave-shaft-of-light' | 'cave-iron-crown-siege' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting' | 'gift-from-above';
 
 /** Music heard inside Odo's Wares, with the village waiting at the door. */
 export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
@@ -38,6 +38,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // (The First Light Below: the ruins' waking, a cutscene cut to it, played once: game/ruinsWake.ts)
   'ruins-awakening': { loop: [39.8535, 39.8535], once: true },
   // (Awakening of the Stone: the stone chamber's waking, a cutscene cut to it, played once)
+  'gift-from-above': { loop: [9.04, 9.04], once: true },
   'chamber-awakening': { loop: [55.4935, 55.4935], once: true },
   // (Glass-Bedded Ruins, Kenneth's own (round 24): the ruins open, while he waits by them, its 2.9 s of silence cut;
   // its steady middle looped (`make --from 9.1 --to 23.6`, the seam 47 dB under it), and played 5.2 dB under its own
