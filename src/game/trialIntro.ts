@@ -20,6 +20,7 @@ import type { Enemy } from '../entities/enemy';
 import { darkenFrame, stageCamera, type Shot } from '../core/renderer';
 import { SceneCamera } from './sceneCamera';
 import { skipHeld, skipShown } from './sceneSkip';
+import { breakPlinth } from './trialBreak';
 import { flash } from '../fx/lights';
 import { TRIAL } from './trialState';
 import { showUi } from './trialRise';
@@ -64,6 +65,7 @@ interface Playing {
   /** the camera, following `staged`; and the game's time at the last frame */
   cam: SceneCamera; last: number;
   lit: Set<number>; still: boolean;
+  breaks: number[];
   /** lit from black over its first `INTRO.fadeIn` s (the way down left the screen dark for it) */
   fades: boolean;
 }
@@ -98,7 +100,7 @@ const guardiansOf = (p: Playing): Enemy[] => [...p.sentinels, p.deepstone];
 export function playIntro(sentinels: Enemy[], deepstone: Enemy, done: () => void, fades = false): void {
   const staged: Shot = { pos: new Vec3(), look: new Vec3(), fov: SHOTS[0].fov, glide: 30 };
   playing = {
-    sentinels, deepstone, began: G.time, shot: -1, staged, done, lit: new Set(), still: lessMotion(), fades,
+    sentinels, deepstone, began: G.time, shot: -1, staged, done, lit: new Set(), breaks: [], still: lessMotion(), fades,
     cam: new SceneCamera(), last: G.time,
   };
   // (lit from black, its first shot is put on in the dark; else glided onto from his view)
@@ -150,7 +152,9 @@ function stage(p: Playing, t: number, dt: number, under: number): void {
 function kindle(p: Playing, t: number): void {
   guardiansOf(p).forEach((e, i) => {
     // Only the sculpted figure moves. Its plinth, AI and ground position stay put.
-    const rise = p.still ? 1 : smooth((t - EMERGE[i]) / (e === p.deepstone ? 1.6 : 1.32));
+    const progress = (t - EMERGE[i]) / (e === p.deepstone ? 1.6 : 1.32);
+    const rise = p.still ? 1 : smooth(progress);
+    if (!p.still) p.breaks[i] = breakPlinth(e.pos, e === p.deepstone, progress, p.breaks[i] ?? 0);
     e.model.root.position.y = -e.height * 0.84 * (1 - rise);
     const share = smooth((t - KINDLE.at[i]) / KINDLE.over);
     e.brain.kindle = share;

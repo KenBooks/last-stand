@@ -29,10 +29,12 @@ import { INTRO, introAt, introOn, SHOTS } from '../../../src/game/trialIntro';
 import * as theIntro from '../../../src/game/trialIntro';
 import { INTRO_HOLD, TRIAL_FIGHT } from '../../../src/game/trialFight';
 import { wayStep } from '../../../src/game/trialRise';
-import { frameDarkened } from '../../../src/core/renderer';
+import { drawnCanvas } from './pixels';
+import { showUi } from '../../../src/game/trialRise';
+import { frameDarkened, frameRect, stageCamera } from '../../../src/core/renderer';
 
 /** What `lab trialintro` is asked. */
-export interface DeepIntroOptions { canary: boolean }
+export interface DeepIntroOptions { canary: boolean; film?: boolean }
 
 /** how long it may play (s) */
 const SHORTEST = 6;
@@ -280,6 +282,69 @@ async function skipRun(lab: Lab, seen: Seen, lines: string[], problems: string[]
   if (introOn() || !on || lit.some((share) => share < LIT)) problems.push('the skip: not over, lit and on');
 }
 
+/** Record the three live intro shots, then observe each rig's combat wake from
+ *  a fixed portrait camera. The Sentinel wakes by time and the boss by proximity. */
+async function filmRises(lab: Lab, seen: Seen): Promise<void> {
+  const all = guardians(), sentinel = all[0], boss = all[4];
+  if (all.length !== 5 || boss.type !== 'deepstone') throw new Error('Missing actors for the reveal');
+  const canvas = document.createElement('canvas');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const frame = async (): Promise<void> => {
+    // Read the drawn canvas on the same turn. A browser screenshot can advance a pose.
+    const { left, top, width, height } = frameRect();
+    ctx.drawImage(drawnCanvas(), left, top, width, height, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL('image/jpeg', 0.94);
+    seen.moments.push({ label: 'guardians-' + seen.moments.length, notes: [],
+      tiles: [{ view: 'screen', png, width: canvas.width, height: canvas.height }] });
+    if (seen.moments.length % 30 === 0) await window.__labClock.realFrame();
+    if (seen.moments.length % 90 === 0) await window.__labProgress?.('Guardian film frame ' + seen.moments.length);
+  };
+  const shots = new Set<number>();
+  while (introOn() && seen.moments.length < INTRO.for * 30 + 1) {
+    await lab.step(1, kept);
+    if (!introOn()) break;
+    shots.add(showingAt(introAt() ?? 0));
+    await frame();
+    await lab.step(1, kept);
+  }
+  if (shots.size !== SHOTS.length || !TRIAL.on || all.some(awake)) throw new Error('Incomplete plinth reveal');
+  seen.lines.push('Intro frames ' + seen.moments.length);
+  showUi(false);
+  try {
+    for (const e of [sentinel, boss]) {
+      if (awake(e)) throw new Error('Missed kneel for ' + e.type);
+      const h = e.model.height, angle = e.facing + (e === boss ? -0.18 : 0.34);
+      const eye = e.pos.clone().setY(h * 0.29);
+      eye.x += Math.sin(angle) * h * 1.62;
+      eye.z += Math.cos(angle) * h * 1.62;
+      stageCamera({ pos: eye, look: e.pos.clone().setY(h * 0.51), fov: 43 }, true);
+      if (e === sentinel) {
+        await lab.step(Math.max(1, Math.floor(((e.brain.wakeAt ?? G.time) - G.time) * 60) - 13), kept);
+      }
+      const start = seen.moments.length;
+      let first = -1, last = -1;
+      for (let n = 0; n < 105; n++) {
+        if (e === boss && n === 6) G.player.place(e.pos.clone().add(new Vec3(6, 0, 2)), -1.9);
+        await lab.step(1, kept);
+        const action = e.action;
+        if (action?.name === 'wake') {
+          last = action.t / action.dur;
+          if (first < 0) first = last;
+        } else if (last >= 0) break;
+        await frame();
+        await lab.step(1, kept);
+      }
+      if (first < 0 || first > 0.04 || last < 0.96) throw new Error('Incomplete wake for ' + e.type + ': ' + first + ' to ' + last);
+      seen.lines.push(e.type + ' frames ' + (seen.moments.length - start) + ', wake ' + first.toFixed(3) + ' to ' + last.toFixed(3));
+    }
+  } finally {
+    stageCamera(null, true);
+    showUi(true);
+  }
+}
+
 /** The intro read with motion, with less, and skipped; with `canary` the old clock, which must be caught. */
 export async function deepIntro(lab: Lab, options: DeepIntroOptions): Promise<Report> {
   await toVillage(lab);
@@ -296,6 +361,10 @@ export async function deepIntro(lab: Lab, options: DeepIntroOptions): Promise<Re
     if (!await toIntro(lab, seen)) problems.push('the intro never began');
     else {
       judgedCut('with motion', lastCut, lines, problems);
+      if (options.film) {
+        await filmRises(lab, seen);
+        return { text: seen.lines.join('\n'), problems: [...problems, ...seen.problems], moments: seen.moments };
+      }
       judged(await readIntro(lab, 'trialintro', null, seen.moments), 'with motion', false, lines, problems);
     }
     if (!options.canary) {
