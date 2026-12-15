@@ -3,12 +3,60 @@
 // prop is no seat.
 import { Hit, Ray, Raycaster, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
-import {
-  chairSeat, fireSeat, lengthSeat, nearOf, SEAT, seatTopAt, stoneSeat, stoolSeat, type Relaxed, type Seat, type SeatSpot,
-} from './seatKit';
-// (what a seat is and how each is made, which a room's builder loads: world/seatKit.ts)
-export {
-  chairSeat, fireSeat, lengthSeat, nearOf, SEAT, seatTopAt, stoneSeat, stoolSeat, type Relaxed, type Seat, type SeatSpot,
+import { groundHeight, standsAloft } from './ground';
+
+/** A seat: the line a body sits along (a stone's a point, both ends the same), how far off that line it sits, the
+ *  circles that keep bodies off it and what is drawn of it (its top, where a body sits, is met from above); a fire's
+ *  (`ground`) is sat round on the floor, facing it. */
+export interface Seat {
+  ax: number; az: number; bx: number; bz: number;
+  sit: number;
+  circles: Obstacle[];
+  meshes: Node[];
+  /** what's outlined as the cursor points at it, and what the cursor's ray meets of it (`seatPointed`) */
+  outline: OutlineTarget[];
+  ground?: boolean;
+  /** A movable stool belongs to its own floor, even directly above another seat. */
+  floor?: number;
+  /** how near its circles a hero comes to sit (m: `SEAT.near` unless given; an armchair's one circle round its arms
+   *  and back stood his feet 0.7 m out from its cushion) */
+  near?: number;
+  /** how far from its circles he may stand for it to be pointed at, outlined and sat on by E (m, to his middle:
+   *  `SIT.reach` from where the cursor meets it unless given; the library's armchair is sat in from beside it alone,
+   *  from Kenneth: its "E Sit" showed from the rug 1.5 to 2 m off) */
+  reach?: number;
+  /** a chair's: the one way a body sat on it faces (a unit vector on the floor), whichever side he comes from */
+  faces?: { x: number; z: number };
+  /** how far out from its line his feet stand to sit (m: past its circles by `nearOf` unless given): a stool at a
+   *  table, the table one of its circles, sat on with his feet at the table's edge */
+  feet?: number;
+  /** Come to the open side, draw the chair out, sit and pull in. */
+  entry?: { x: number; z: number; slide?: Node; rail?: number; via?: readonly [number, number] };
+  reserved?: boolean;
+}
+
+/** How near a seat's circles a hero comes to sit (m). */
+export const nearOf = (s: Seat): number => s.near ?? SEAT.near;
+
+/** Where on a seat a hero sits: his hips come down over (`x`, `z`), his feet stay where he stood to sit (`fx`, `fz`),
+ *  he faces `yaw` (away from it), his hips' pivot `hip` over the floor and his feet `foot` ahead of it (m). */
+export interface SeatSpot { seat: Seat; x: number; z: number; fx: number; fz: number; yaw: number; hip: number; foot: number }
+
+/** A seat's circles a hero is let nearer than his radius (`resolveProps`): walking up to sit and leaving it after. */
+export interface Relaxed { circles: readonly Obstacle[]; r: number }
+
+export const SEAT = {
+  /** the tops a body sits on (m): lower is a step, higher a ledge */
+  low: 0.45, high: 0.95,
+  /** the hips' pivot over the seat's top (m): the thighs' and the seat of the clothes' depth under it */
+  hipOver: 0.11,
+  /** how near the seat's circles a hero comes to sit (m, his body's own depth): at his radius he stood a metre off */
+  near: 0.25,
+  /** sat on the floor by a fire: the hips' pivot over the floor, and the feet ahead of it, the knees up (m) */
+  ground: { hip: 0.13, foot: 0.62 },
+  /** where a sat body is, out from the seat's line (m): on a seat, his legs past where he sits; on the floor, his
+   *  feet before where they stand and his back behind his hips */
+  body: { legs: 0.6, feet: 0.15, back: 0.35 },
 };
 
 /** A seat the cursor points at: where its ray met it. */
@@ -79,7 +127,7 @@ export function seatTaken(spot: SeatSpot, me: object): boolean {
 
 /** Whether the seat's prop still stands. */
 export function seatStands(s: Seat): boolean {
-  return !s.circles.some((o) => o.prop?.broken);
+  return (s.floor === undefined || (s.floor > 0) === standsAloft()) && !s.circles.some((o) => o.prop?.broken);
 }
 
 /** The spot on `seat` nearest (`px`, `pz`) on his side of it, or none: its top out of a seat's heights there, or the
@@ -95,13 +143,14 @@ export function seatSpot(seat: Seat, px: number, pz: number, radius: number): Se
     return { seat, x, z, fx, fz, yaw: Math.atan2(-nx, -nz), hip: SEAT.ground.hip, foot: SEAT.ground.foot };
   }
   const top = seatTopAt(seat, x, z);
-  if (top < SEAT.low || top > SEAT.high) return null;
+  const height = top - (seat.floor ?? 0);
+  if (height < SEAT.low || height > SEAT.high) return null;
   if (seat.entry) return { seat, x, z, fx: seat.entry.x, fz: seat.entry.z,
-    yaw: Math.atan2(nx, nz), hip: top + SEAT.hipOver, foot: 0.27 };
+    yaw: Math.atan2(nx, nz), hip: height + SEAT.hipOver, foot: 0.27 };
   const out = seat.feet ?? Math.max(...seat.circles.map((o) => o.r)) + nearOf(seat) + 0.02;
   const fx = cx + nx * out, fz = cz + nz * out;
   if (!floorFree(seat, fx, fz, radius)) return null;
-  return { seat, x, z, fx, fz, yaw: Math.atan2(nx, nz), hip: top + SEAT.hipOver, foot: out - seat.sit };
+  return { seat, x, z, fx, fz, yaw: Math.atan2(nx, nz), hip: height + SEAT.hipOver, foot: out - seat.sit };
 }
 
 /** The point on the seat's line nearest (`px`, `pz`), and the way out from it to his side (across a log's line, not
@@ -138,8 +187,24 @@ export function whereSat(seats: readonly Seat[], x: number, z: number, reach: nu
   });
 }
 
+/** The seat's top over (`x`, `z`) as drawn (m), or -Infinity where none of it is (a fire's, the floor). */
+export function seatTopAt(s: Seat, x: number, z: number): number {
+  if (s.ground) return groundHeight(x, z);
+  _ray.set(_from.set(x, 3 + (s.floor ?? 0), z), _down);
+  _ray.far = 3;
+  let top = -Infinity;
+  for (const m of s.meshes) {
+    m.updateWorldMatrix(true, false);
+    _hits.length = 0;
+    _ray.intersectObject(m, false, _hits);
+    for (const h of _hits) top = Math.max(top, h.point.y);
+  }
+  return top;
+}
+
 /** Whether a hero of `radius` stands clear at (`x`, `z`) of every prop but the seat, and of the wall. */
 export function floorFree(s: Seat, x: number, z: number, radius: number): boolean {
   if (G.arena.wall.roomOut(x, z, radius) <= 0) return false;
-  return G.arena.obstacles.every((o) => s.circles.includes(o) || o.prop?.broken || Math.hypot(x - o.x, z - o.z) >= o.r + radius);
+  return G.arena.obstacles.every((o) => (o.aloft !== undefined && o.aloft !== standsAloft())
+    || s.circles.includes(o) || o.prop?.broken || Math.hypot(x - o.x, z - o.z) >= o.r + radius);
 }

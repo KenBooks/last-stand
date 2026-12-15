@@ -11,7 +11,7 @@
 //
 // The room has two floors (`Relief.upper`, world/ground.ts): the room's, the stair's steps on it, and the loft's over
 // it, the stair's both. A body stands on the one his feet are at (`standAt`, each frame), and what stands on the other
-// is passed by: each piece of furniture is a tight footprint for the floor it stands on (`keepBox`), the loft's edges
+// is passed by: each piece of furniture is a tight footprint for the floor it stands on (`cabinet`), the loft's edges
 // kept off up there alone, the stair's sides on both, its head from under the loft. Seen from above with the hero under
 // it, what of the loft stands between the eye and him thins, as the village's props do (`thinnedForHim`); over his
 // shoulder up there the camera stays under the ceiling's ridge beam, so no beam crosses between it and him (Victor's:
@@ -20,6 +20,8 @@ import { DoubleSide, LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../eng
 import * as shapes from '../engine/api/shapes/index.ts';
 import { HOUSES } from '../data/houses';
 import { HOME_LOFT } from '../data/decor';
+import { furnishing, type FurnitureId } from '../data/furniture';
+import { cabinet, movable } from './furniture';
 import { LOFT } from '../data/houses/home';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import type { Relief } from './ground';
@@ -379,17 +381,16 @@ function bedsideStand(g: Node, M: Mats): void {
 /** what stands against the back wall up in the loft west of the bed (the room's frame: each one's middle along the
  *  wall, its width, depth and height; the press and the washstand stand off the wall by a hand, clear of its framing) */
 const UP_THERE = {
-  press: { x: -1.5, w: 0.9, d: 0.5, high: 1.85 },
-  wash: { x: -0.1, w: 0.6, d: 0.42, high: 0.76 },
+  press: { w: 0.9, d: 0.5, high: 1.85 },
+  wash: { w: 0.6, d: 0.42, high: 0.76 },
   pegs: { x: 1.0, w: 0.9, at: 1.5, cloak: 1.0 },
-  off: 0.08,
 };
 
 /** The clothes press against the back wall (into `g`): a tall cupboard of oak on a plinth, two panelled doors with
  *  iron hinges and a ring each, a cornice; and its footprint. */
 function clothesPress(b: Build, g: Node): void {
-  const { M } = b, { x, w, d, high } = UP_THERE.press, [, hz] = HOUSES.home.half, y = LOFT.top;
-  const z = -hz + UP_THERE.off + d / 2, front = z + d / 2;
+  const { M } = b, { w, d, high } = UP_THERE.press, y = LOFT.top;
+  const { x, z } = furnishing('press'), front = z + d / 2;
   box(g, w, 0.1, d - 0.02, x, y, z, M.timber);
   box(g, w, high - 0.18, d, x, y + 0.1, z, M.panel);
   box(g, w + 0.06, 0.08, d + 0.05, x, y + high - 0.08, z + 0.01, M.oak);
@@ -403,14 +404,13 @@ function clothesPress(b: Build, g: Node): void {
     ring.position.set(x + sx * 0.05, y + high * 0.5, front + 0.03);
     g.add(ring);
   }
-  keepBox(b, x - w / 2 - 0.04, -hz, x + w / 2 + 0.04, front + 0.04, true);
 }
 
 /** The washstand under the back wall's window (into `g`): four turned legs, a shelf, a top with a bowl in it and a
  *  jug on its shelf, a towel over its rail; and its footprint. */
 function washstand(b: Build, g: Node): void {
-  const { M } = b, { x, w, d, high } = UP_THERE.wash, [, hz] = HOUSES.home.half, y = LOFT.top;
-  const z = -hz + UP_THERE.off + d / 2;
+  const { M } = b, { w, d, high } = UP_THERE.wash, y = LOFT.top;
+  const { x, z } = furnishing('wash');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     drum(g, 0.018, 0.022, high - 0.03, x + sx * (w / 2 - 0.04), y, z + sz * (d / 2 - 0.04), M.oak, 8);
   }
@@ -430,7 +430,6 @@ function washstand(b: Build, g: Node): void {
   jug.position.set(x - 0.12, y + 0.22, z);
   jug.castShadow = jug.receiveShadow = true;
   g.add(jug);
-  keepBox(b, x - w / 2 - 0.03, -hz, x + w / 2 + 0.03, z + d / 2 + 0.07, true);
 }
 
 /** A peg rail on the back wall, a cloak hung from one peg and a hat on the next; and the cloak's footprint. */
@@ -578,6 +577,66 @@ export const LOFT_NAME = 'loft';
 /** how long the loft takes to thin as he walks under it, and to come back whole as he leaves (s): thinned at once it
  *  read as a bug (from Victor's review of #1076: "not instantly, that looks like a bug") */
 export const LOFT_FADE = 0.4;
+/** how much of the loft goes from above while he stands under it: all of it, everywhere, eased in and out, as the
+ *  hall of heroes' roof goes while he's inside (from Victor's review of #1076: "2nd floor is not thinning properly, it
+ *  should disappear like we have for hall of heroes' roof"). A ghost of 0.65 where it stood between the eye and him
+ *  laid the loft's rug and bed over the floor's under it; a hole round him cut its deck in a ring ("top being made
+ *  100% transparent partially, we should not be doing that") */
+export const LOFT_GHOST = 1;
+/** a kind's `k.w` thinning all of it wherever it stands (`GONE_REACH` in engine/seeKinds.ts: under -100) */
+const EVERYWHERE = -1000;
+const LOFT_GHOST_RAMP = 0.5;
+/** the loft's own kind of see-through: blended, all alike, no hole and no house's rule (`cover`), its share eased by
+ *  `loftThinned` */
+let loftKind: SeeThrough | null = null;
+/** how far the loft is thinned for him (0..1, at an even pace over `LOFT_FADE`; drawn eased at its ends) */
+let loftShare = 0;
+/** For a harness (tools/lab): how far the loft is thinned for him now (0..1), and the kind it's thinned by. */
+export const loftThinned = (): { share: number; kind: SeeThrough | null } => ({ share: loftShare, kind: loftKind });
+/** For a harness (tools/lab): the loft thinned at once, as it was (its canary). */
+export const LOFT_FADE_HELD = { atOnce: false };
+
+/** The loft's kind's numbers for this frame: its ghost's share by how far he's under it, eased. */
+function easeLoft(dt: number): void {
+  if (!loftKind) return;
+  const toward = !G.arena?.rooms.home?.arranging && heroUnder() && eyeOverHim ? 1 : 0;
+  const step = LOFT_FADE_HELD.atOnce ? 1 : dt / LOFT_FADE;
+  loftShare += Math.max(-step, Math.min(step, toward - loftShare));
+  const eased = loftShare * loftShare * (3 - 2 * loftShare);
+  loftKind.whole.value = LOFT_GHOST * eased;
+  loftKind.k.value.w = eased > 0 ? EVERYWHERE : 0;
+}
+
+/** The loft's materials made its own, each thinned where it stands between the eye and the hero as the village's
+ *  props are (core/seeThrough.ts, `prop`): cut away whole while he stood under it, the loft was gone with the camera
+ *  pulled out a little, its posts and braces left floating ("Loft should not just disappear like that", from Kenneth's
+ *  review of #1076). The room's own materials stay whole: a copy each, made once. They carry a kind of their own,
+ *  what's built's with its strength eased in and out as he goes under the loft and out (`easeLoft`): inside a room
+ *  what's built is always open round him, so the loft thinned the frame he stepped under it. */
+function thinnedForHim(loft: Node, b: Build): void {
+  const built = seeValue('built');
+  loftKind = {
+    focus: built.focus, k: { value: new Vec4() }, minY: built.minY, across: built.across,
+    whole: { value: 0 }, ramp: { value: LOFT_GHOST_RAMP }, blended: true,
+  };
+  loftShare = 0;
+  const kind = loftKind;
+  const own = new Map<Material, Material>();
+  const thinned = (m: Material): Material => {
+    let copy = own.get(m);
+    if (!copy) {
+      own.set(m, copy = seeThrough(m.clone(), 'built'));
+      Object.defineProperty(copy, 'seeThrough', { value: kind, configurable: true });
+    }
+    return copy;
+  };
+  b.updaters.push((dt) => easeLoft(dt));
+  loft.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(thinned) : thinned(mesh.material);
+  });
+}
 
 /** The loft built into the room (its group `b.g`, `high` its ceiling's height): what it's made of, its keep-offs and
  *  footprints in the room's wall, the bedroom up there, the nook under it, the walls' framing over it. Returns the
@@ -665,23 +724,23 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
   keepOff(b, x0, front, x1, front, 'keep', false);
   // --- up there: the bed, the blanket chest at its foot, the stand at its head, a rag rug before it, the press, the
   // washstand and the pegs, each one's footprint on the loft's floor ---
-  bed(loft, M);
-  blanketChest(loft, M);
-  bedsideStand(loft, M);
-  const loftFloor = new Node();
-  loftFloor.position.y = top;
-  loft.add(loftFloor);
-  rug(loftFloor, M, (HOME_LOFT.bed.x0 + HOME_LOFT.bed.x1) / 2 - 0.1, HOME_LOFT.bed.z1 + 0.32, 1.7, 0.6,
-    ['#3a2a40', '#c09858', '#6a2a1a'], 91);
-  const { bed: bd0, chest, stand } = HOME_LOFT;
-  // (the bed's keep meets its frame's front rail, not the blanket's hem hanging past it to near the floor: the hem
-  // is soft cloth, and the hem's edge pinched the walkway past the bed to 8 cm against the front keep, wedging
-  // bodies at the chest's corner on the way to the bed)
-  keepBox(b, bd0.x0 - 0.02, -hz, bd0.x1 + 0.02, bd0.z1 - 0.04, true);
-  keepBox(b, chest.x - chest.w / 2 - 0.03, chest.z - chest.d / 2 - 0.02, chest.x + chest.w / 2 + 0.02, chest.z + chest.d / 2 + 0.02, true);
-  keepBox(b, stand.x - stand.side / 2, stand.z - stand.side / 2, stand.x + stand.side / 2, stand.z + stand.side / 2, true);
-  clothesPress(b, loft);
-  washstand(b, loft);
+  // Keep the movable models out of the deck's batch. A piece moved downstairs stays visible under the cutaway.
+  const piece = (id: FurnitureId, build: (g: Node) => void) => movable(b, 'home', id, node => {
+    build(node);
+    if (!furnishing(id).rug) cabinet(b, id);
+  });
+  piece('bed', node => bed(node, M));
+  piece('blanket', node => blanketChest(node, M));
+  piece('bedside', node => bedsideStand(node, M));
+  piece('runner', node => {
+    const { x, z, w, d } = furnishing('runner');
+    const mat = new Node();
+    mat.position.y = top;
+    node.add(mat);
+    rug(mat, M, x, z, w, d, ['#3a2a40', '#c09858', '#6a2a1a'], 91);
+  });
+  piece('press', node => clothesPress(b, node));
+  piece('wash', node => washstand(b, node));
   pegRail(b);
   // --- under it: the nook ---
   nook(b, hz);
