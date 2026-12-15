@@ -12,7 +12,9 @@ Run `npm run lab -- tavern --film barWipe --screen 1120x800@1` or replace `barWi
 record a review clip in `tools/lab/out/tavern/<action>.mp4` (requires ffmpeg on PATH). The fixed
 camera sees him wipe in place from one rest to the next or collect the long table's mug and walk
 away with it. For `turn` the camera follows him through a half turn, a 1.2 m walk and a quarter turn.
-The lab captures every other 60 Hz game frame for normal playback at 30 fps.
+The lab captures every other 60 Hz game frame for normal playback at 30 fps. Every recorded frame
+checks the apron against both legs, including the first step and the pivots. Look at the shin in
+`--film turn` around 2.2 s. It cut through the leather between mesh points on the way across the room.
 Run the matching `--looks --moments barWipe,carry` separately for the contact and clearance checks.
 
 Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback,hops` to run a subset without the full tavern sequence:
@@ -270,8 +272,8 @@ Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, `page/keep
 and the carry measure every frame of his day too): a mug left on the long table by its bench, collected and carried to the tub,
 pictured from behind his left shoulder (Victor's angle) and his sides, and in strips from before and beside him as he
 walks; his left hand no further than 75 cm from his body across the floor as it takes a mug from a table (from beyond
-the bench it was some 90 cm, bent right over it); every point of the apron's skirt outside each trouser leg as drawn
-(8 mm of slack); and, walking with a mug, each hand turning back on its way at most 3 times a second in his chest's
+the bench it was some 90 cm, bent right over it); the apron's vertices, edge midpoints and triangle centres
+outside each trouser leg (8 mm of slack); and, walking with a mug, each hand turning back on its way at most 3 times a second in his chest's
 frame (a stride's two turns: shaking, it was 9 to 14). Its nearest point on a leg is `page/segment.ts`'s, unit tested:
 written in place, it read a point 11 cm before his knee as 2 cm from his shin. `--canary` adds the apron left as built
 and his carried hand shaken a centimetre either way. The pick-up's own canary is in the fixture: the long table's mug

@@ -39,6 +39,7 @@ export class CarryWatch {
   private readonly b = new Vec3();
   private readonly p = new Vec3();
   private readonly c = new Vec3();
+  private readonly vertices: Vec3[] = [];
   private readonly hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
   private readonly ways: [HandWay, HandWay] = [{ was: null, moved: null, turns: 0 }, { was: null, moved: null, turns: 0 }];
   /** frames read walking (with a mug in hand, and any) */
@@ -77,29 +78,40 @@ export class CarryWatch {
   }
 
   /** the apron's skirt against his trouser legs: its deepest point inside one */
-  private readApron(keeper: Keeper, doing: string): void {
+  readApron(keeper: Keeper, doing: string): void {
     const skirt = keeper.root.getObjectByName('keeper apron skirt') as Mesh | undefined;
-    if (!skirt) return;
-    skirt.updateMatrixWorld();
+    if (!skirt?.geometry.index) throw new Error('Missing indexed keeper apron skirt');
+    const index = skirt.geometry.index;
     const pos = skirt.geometry.attributes.position as Attribute;
+    const vertices = this.vertices;
+    for (let i = 0; i < pos.count; i++) (vertices[i] ??= new Vec3()).fromBufferAttribute(pos, i);
     const j = keeper.joints;
     const legs: [Node, Node, readonly [number, number], string][] = [
       [j.thighL, j.kneeL, THIGH_R, 'left thigh'], [j.kneeL, j.ankleL, [SHIN_R, SHIN_R], 'left shin'],
       [j.thighR, j.kneeR, THIGH_R, 'right thigh'], [j.kneeR, j.ankleR, [SHIN_R, SHIN_R], 'right shin'],
     ];
     for (const [from, to, r, name] of legs) {
-      from.getWorldPosition(this.a);
-      to.getWorldPosition(this.b);
-      for (let i = 0; i < pos.count; i++) {
-        this.p.fromBufferAttribute(pos, i).applyMatrix4(skirt.matrixWorld);
-        const t = nearestOnSegment(this.p, this.a, this.b, this.c);
-        const into = r[0] + (r[1] - r[0]) * t - this.p.distanceTo(this.c);
+      skirt.worldToLocal(from.getWorldPosition(this.a));
+      skirt.worldToLocal(to.getWorldPosition(this.b));
+      const sample = (point: Vec3) => {
+        const t = nearestOnSegment(point, this.a, this.b, this.c);
+        const into = r[0] + (r[1] - r[0]) * t - point.distanceTo(this.c);
+        if (into <= this.apron.value) return;
         this.apron.see(into, () => {
-          const hips = keeper.joints.hips.worldToLocal(this.p.clone());
-          const cm = hips.toArray().map((x) => (x * 100).toFixed(0)).join(', ');
-          return `the apron ${(into * 100).toFixed(1)} cm into his ${name} ${(t * 100).toFixed(0)}% down it (its point at `
+          const cm = point.toArray().map((x) => (x * 100).toFixed(0)).join(', ');
+          const gap = `${(Math.abs(into) * 100).toFixed(1)} cm ${into > 0 ? 'into' : 'clear of'}`;
+          return `the apron ${gap} his ${name} ${(t * 100).toFixed(0)}% down it (its point at `
             + `${cm} cm in his hips' frame), ${doing}`;
         });
+      };
+      // A raised shin can cut across a face with all three corners outside it.
+      for (const v of vertices) sample(v);
+      for (let i = 0; i < index.count; i += 3) {
+        const a = vertices[index.getX(i)], b = vertices[index.getX(i + 1)], c = vertices[index.getX(i + 2)];
+        sample(this.p.copy(a).add(b).multiplyScalar(0.5));
+        sample(this.p.copy(b).add(c).multiplyScalar(0.5));
+        sample(this.p.copy(c).add(a).multiplyScalar(0.5));
+        sample(this.p.copy(a).add(b).add(c).multiplyScalar(1 / 3));
       }
     }
   }
@@ -155,10 +167,9 @@ export class CarryWatch {
   }
 
   said(): string {
-    const apron = this.apron.value === -Infinity ? '-' : `${(this.apron.value * 100).toFixed(1)} cm (${this.apron.at})`;
     const turns = this.turnsMost.value === -Infinity ? '-' : `${this.turnsMost.value} (${this.turnsMost.at})`;
     const bare = this.turnsBare.value === -Infinity ? '-' : `${this.turnsBare.value} (${this.turnsBare.at})`;
-    return `carry: walking (${this.walkFrames} frames) the apron at most ${apron} into a trouser leg; with a mug `
+    return `carry: walking (${this.walkFrames} frames) ${this.apron.at || '-'}; with a mug `
       + `(${this.carryFrames} frames) a hand turned back at most ${turns} times in a second, with nothing in his hands `
       + `at most ${bare}; that worst second's hand, frame by frame in his chest's frame (cm, @ his body's speed in cm/s): ${this.worstTrace || '-'}`;
   }
