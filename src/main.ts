@@ -17,7 +17,7 @@ import { initAudio, setCombatPaused, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
 import { updateMusic, type MusicWanted } from './core/music';
-import { FADES } from './data/music';
+import { FADES, SHOP } from './data/music';
 import { schedule, updateTimers } from './core/timers';
 import { updateSpectate } from './game/spectate';
 import { particles } from './fx/particles';
@@ -1678,6 +1678,8 @@ function musicWanted(): MusicWanted {
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
+    // Keep the hour's track ready where it left off while the hero shops, even with the trade panel closed.
+    if (roomHere() === 'merchant') return { track: SHOP.track, fade: FADES.lobby, ready: [track] };
     return { track, fade: FADES.lobby, ready: [track] };
   }
   const ready = [music.lobby, music.battle];

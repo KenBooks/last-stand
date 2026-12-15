@@ -2,9 +2,14 @@
 // music fades where it plays. Which track plays where is each biome's (`BiomeDef.music`): one in its lobby and
 // between its runs' waves, and one through each wave's fight.
 
-export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif';
+export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel';
+
+/** Music heard inside Odo's Wares, with the village waiting at the door. */
+export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
 
 export interface TrackDef {
+  /** linear gain before the player's Music and Master settings */
+  gain?: number;
   /** where it loops (s): from just past the crossfade into the loop to as far past where the music comes back
    *  (`npm run music -- make` says both), so both sides of the seam are the same samples of the piece, whatever
    *  delay a browser's decoder leaves at the file's start (up to half a second) */
@@ -12,6 +17,8 @@ export interface TrackDef {
 }
 
 export const TRACKS: Record<TrackId, TrackDef> = {
+  // The flute comes forward over the plucked strings. Keep the shop about 3 dB under the village mix.
+  'merchants-cozy-satchel': { loop: [4.301088, 172.300363], gain: 0.7 },
   // (one 70 s period of the piece, from its first beat to where its start comes back: it played it again)
   'quiet-beginnings': { loop: [3.315601, 73.317959] },
   // (an intro, then a section of 104 beats that came back twice: the intro once, the section looped)

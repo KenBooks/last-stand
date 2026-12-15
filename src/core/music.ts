@@ -6,13 +6,14 @@
 // resumes it. Two cross as the music changes: the one going fades out as the next fades in where it was left (a run's
 // battle track on from wave to wave), from its top once it was let go (a new run's first wave, a biome switched to).
 import { audioContext } from './audio';
-import { TRACKS, type Fade, type TrackId } from '../data/music';
+import { SHOP, TRACKS, type Fade, type TrackId } from '../data/music';
 import { Track, WholeTrack, type TrackShown } from './musicTrack';
 import { StreamedTrack, chunksOf } from './musicStream';
 import quietBeginnings from '../audio/music/quiet-beginnings.mp3?url';
 import shadowedDusk from '../audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../audio/music/sunlit-battle.mp3?url';
 import cryptMotif from '../audio/music/crypt-motif.mp3?url';
+import merchantsCozySatchel from '../audio/music/merchants-cozy-satchel.mp3?url';
 
 export type { TrackShown, Piece } from './musicTrack';
 
@@ -20,6 +21,7 @@ export type { TrackShown, Piece } from './musicTrack';
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
   'crypt-motif': cryptMotif,
+  'merchants-cozy-satchel': merchantsCozySatchel,
 };
 const IDS = Object.keys(TRACKS) as TrackId[];
 
@@ -65,15 +67,19 @@ export function updateMusic(dt: number, wanted: MusicWanted): void {
   // only where it allows autoplay, as Chrome does on a site visited often or an installed app; elsewhere it starts
   // with that first gesture, its start already decoded)
   for (const id of wanted.ready) trackOf(id).load(ctx);
-  if (wanted.track) trackOf(wanted.track).load(ctx);
+  const incoming = wanted.track && trackOf(wanted.track);
+  if (incoming) incoming.load(ctx);
   if (ctx.state !== 'running') {
     if (wanted.track && !asked) void ctx.resume().catch(() => undefined);
     asked = true;
     return;
   }
+  // Leave the outgoing music running until the other side of the door can actually play.
+  const crossing = wanted.track === SHOP.track || (tracks.get(SHOP.track)?.level ?? 0) > 0;
+  if (crossing && incoming && !incoming.decoded && !incoming.playing) return;
   for (const id of IDS) {
     const track = trackOf(id);
-    track.step(ctx, dt, id === wanted.track, wanted.fade);
+    track.step(ctx, dt, id === wanted.track, wanted.fade, crossing ? SHOP.crossfade : 0);
     if (id !== wanted.track && !wanted.ready.includes(id)) track.release(ctx);
   }
 }
