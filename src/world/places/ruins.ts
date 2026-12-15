@@ -260,8 +260,8 @@ export function build(kit: PlaceKit): void {
   const stone = { ashlar: M.freeAshlar, coping: M.freeCoping, field: M.fireStones, lantern: M.lantern, iron: M.lanternIron };
   for (const [x, z, turn] of POSTS) {
     add(worn(POST.side, POST.tall, POST.side), M.freeAshlar, x, POST.tall / 2, z);
-    // Seat the cap 2 cm into the worn top so it rests on more than the highest chip.
-    add(worn(POST.side + 0.12, 0.14, POST.side + 0.12), M.freeCoping, x, POST.tall + 0.07 - 0.02, z);
+    // Seat the cap 4 cm into the worn top so it rests on more than the highest chip.
+    add(worn(POST.side + 0.12, 0.14, POST.side + 0.12), M.freeCoping, x, POST.tall + 0.07 - 0.04, z);
     const s = Math.sin(turn), c = Math.cos(turn);
     lantern(ruins, stone, x + s * POST.side / 2, POST.tall - 0.15, z + c * POST.side / 2, turn);
     obstacles.push({ x, z, r: 0.3, h: POST.tall });
