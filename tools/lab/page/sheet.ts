@@ -139,6 +139,24 @@ export const STATES: Record<string, State> = {
     await snap('standing');
   },
 
+  /** Hold the fifth film frame still so the hand, camera and light match across gear swaps. */
+  async staffs(lab, snap, options) {
+    const { basesFor } = await import('../../../src/loot/items');
+    const schools = lab.player.cls.schools?.roll;
+    if (!schools?.length) throw new Error('lab: sheet --staffs needs --class mage');
+    const bases = basesFor('weapon', lab.player.cls);
+    await STATES.stride(lab, async label => {
+      if (label !== 'walk-4') return;
+      for (const weapon of bases) for (const gear of schools) {
+        lab.wield({ weapon, gear });
+        if (lab.player.gear.weapon !== weapon || lab.player.gear.school !== gear) {
+          throw new Error(`lab: sheet: could not equip ${gear} ${weapon}`);
+        }
+        await snap(`${weapon}-${gear}`);
+      }
+    }, options);
+  },
+
   /** A walking pace on the touch stick. Follow the ground under him so the camera doesn't bob with his hips. */
   async stride(lab, snap, { fixture }) {
     const { holdHour } = await import('../../../src/game/clock');
@@ -244,7 +262,7 @@ export async function sheet(lab: Lab, options: SheetOptions): Promise<Sheet> {
       // (a look's pipelines made first: its picture is drawn and read in one task, `readyLook`)
       if (options.look) await readyLook(options.look, meshesOf(lab.model.root));
       const { pos, facing } = lab.player;
-      const framing = name === 'stride'
+      const framing = name === 'stride' || name === 'staffs'
         ? { at: new Vec3(pos.x + 0.12 * Math.sin(facing), groundHeight(pos.x, pos.z) + 1.19,
           pos.z + 0.12 * Math.cos(facing)), distance: 5.65 }
         : { focus: options.focus };
