@@ -489,6 +489,10 @@ const SCENES: Record<string, Scene> = {
     cues: [{ at: 0, sound: ['thread'], keep: 'beam' }, { at: THREAD_HELD, stop: 'beam' }],
     held: [1, THREAD_HELD],
   },
+  medallion: {
+    what: 'All ten stones lighting in sequence under Hollis’s voice, effects alone',
+    cues: Array.from({ length: 10 }, (_, i) => ({ at: i * 0.42, sound: ['medallion.light'], args: [i] })),
+  },
   maelstrom: {
     what: 'Maelstrom rising, revolving and sinking',
     cues: [{ at: 0, sound: ['maelstrom'], args: [4.5], keep: 'spin' }, { at: 4.5, stop: 'spin' }],
@@ -673,7 +677,7 @@ async function render(scene: Scene, canary: boolean) {
 }
 
 /** The WAV's bytes as base64, for the report (the node side writes the file). */
-function base64Of(bytes: Uint8Array): string {
+export function base64Of(bytes: Uint8Array): string {
   let text = '';
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) text += String.fromCharCode(...bytes.subarray(i, i + chunk));

@@ -234,9 +234,7 @@ export const HOLLIS: Speaker = {
     },
     // A hero may have cleared several challenges before visiting the library.
     challengeHand: {
-      says: [(c) => c.challengeCount === c.challengeNeed
-        ? `Every stone is alight! Take the Marshal’s Medallion. Fully charged, it grants every hero +${c.challengeCount}% max energy.`
-        : `You’ve earned the Marshal’s Medallion. Each new challenge lights a stone and grants every hero +1% max energy. Beat all ${c.challengeNeed} to charge it fully.`],
+      says: ['You’ve earned the Marshal’s Medallion. Come closer. I’ve kept it here all these years.'],
       replies: HOLLIS_HUB,
     },
     // (asked about: how many are cleared, or the medallion waiting, or given)

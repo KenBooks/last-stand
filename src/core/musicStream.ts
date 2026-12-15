@@ -5,7 +5,7 @@
 // ends; both carry the music past their join (the chunk's pad), crossfaded over `fade` frames centred on it, so two
 // chunks' coding noise never meets in a step. Past the loop's last chunk comes its first: the seam is one more join.
 // A chunk is fetched as any file is (the service worker keeps it once fetched: offline, what was heard plays).
-import type { ChunkManifest, TrackId } from '../data/music';
+import type { ChunkManifest, FILM_CUES, TrackId } from '../data/music';
 import { Track, type Piece } from './musicTrack';
 import { musicBytes } from './musicBytes';
 
@@ -32,7 +32,7 @@ export interface Chunks {
 }
 
 /** `id`'s chunks, if it has them all. */
-export function chunksOf(id: TrackId): Chunks | null {
+export function chunksOf(id: TrackId | (typeof FILM_CUES)[number]): Chunks | null {
   const manifest = MANIFESTS[`../audio/music/${id}/chunks.json`];
   if (!manifest) return null;
   const name = (index: number) => `../audio/music/${id}/${id}.${String(index).padStart(2, '0')}.webm`;

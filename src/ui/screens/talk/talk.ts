@@ -25,6 +25,7 @@ import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
 import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../../../game/challengeReward';
+import { prepareLedgerScore } from '../../../core/ledgerScore';
 import { startHandOver } from '../artifact/handOver';
 import { acceptTrials, ruinsOpen, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
 import { hollisAwaits } from '../../sealedDoorMark';
@@ -38,6 +39,7 @@ import { showCurioCard, showCurioList } from '../decor/decor';
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
 let speaker: Speaker | null = null;
+let replay: (() => void) | undefined;
 /** the curio of Odo's asked about as his talk opened (its spot and piece), or none */
 let curioAsked: { spot: number; id: DecorId } | null = null;
 let context: TalkContext | null = null;
@@ -78,11 +80,12 @@ export const talkOffered = (): readonly TalkReply[] => replies;
 export const talkNode = (): string => node;
 
 /** A talk with `id` (data/talk.ts `SPEAKERS`) begun: a first meeting's start, or a later visit's. */
-export function openTalk(id: string): void {
+export function openTalk(id: string, replayGift?: () => void): void {
   speaker = SPEAKERS[id] ?? null;
   if (!speaker) return;
-  const kept = (G.profile.talk ??= {});
-  memory = (kept[id] ??= { visits: 0, heard: [] });
+  replay = replayGift;
+  // A replay uses the same offer and input as a real visit, with no visit saved.
+  memory = replay ? { visits: 0, heard: [] } : ((G.profile.talk ??= {})[id] ??= { visits: 0, heard: [] });
   const heard = memory.heard;
   context = {
     first: memory.visits === 0, heard: (n) => heard.includes(n),
@@ -102,8 +105,13 @@ export function openTalk(id: string): void {
     const def = curioAsked ? DECOR[curioAsked.id] : null;
     context.curio = def ? { name: def.name, price: rarityCount(def.cost[0], def.cost[1]) } : null;
   }
-  memory.visits++;
-  saveProfile(G.profile);
+  if (replay) {
+    context.questFound = context.questAvailable = context.challengeDone = false;
+    context.challengeReady = true;
+  } else {
+    memory.visits++;
+    saveProfile(G.profile);
+  }
   const card = $('#talk');
   $('.tk-name', card).textContent = speaker.name;
   $('.tk-title', card).textContent = speaker.title;
@@ -129,6 +137,7 @@ export function closeTalk(): void {
   talkAt(null);
   context = null;
   memory = null;
+  replay = undefined;
   changed(false, id);
 }
 
@@ -149,21 +158,21 @@ function go(to: string): void {
   const n = speaker.nodes[to];
   if (!n) { closeTalk(); return; }
   node = to;
-  // (Hollis holds the circlet out while he gives it, or else the medallion: world/scholarRounds.ts)
+  // The medallion stays in the vault until the hero accepts.
   const circlet = context.questFound && !context.questDone;
-  scholarTalk.offer = speaker.id === 'scholar' && (circlet || context.challengeReady);
-  scholarTalk.gives = circlet ? 'circlet' : 'medallion';
+  scholarTalk.offer = speaker.id === 'scholar' && circlet;
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own
   // under the rest, so numbered in node order a card read 1, 5, 6 over 2, 3, 4, and the keys' focus, counted among
   // the buttons as drawn, lit the wrong one: a stable sort puts the numbers, the keys and the buttons in one order)
   replies = n.replies.filter((r) => !r.when || r.when(context!)).sort((a, b) => Number(!!a.chat) - Number(!!b.chat));
+  if (replay) replies = replies.filter(r => r.act === 'challengeReward');
   // (a way out always ends the list, in the row of what can be asked: the × and Esc were the only ones)
   replies.push({ text: 'Leave', to: null, chat: true, leave: true });
   if (!before) {
     memory.heard.push(to);
-    saveProfile(G.profile);
+    if (!replay) saveProfile(G.profile);
   }
   const says = $('#talk .tk-says');
   says.replaceChildren(...lines.map((line) => {
@@ -196,6 +205,7 @@ function offer(): void {
     e.textContent = words;
     return e;
   };
+  if (replies.some(r => r.act === 'challengeReward')) prepareLedgerScore();
   replies.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'tk-reply';
@@ -231,8 +241,10 @@ function pick(i: number): void {
     return;
   }
   if (!r.to) {
+    const play = replay;
     closeTalk();
-    if (r.act) acted(r.act);
+    if (play && r.act === 'challengeReward') play();
+    else if (r.act) acted(r.act);
     return;
   }
   if (r.act) acted(r.act);

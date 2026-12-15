@@ -101,7 +101,7 @@ function inTheOpen(s: Scholar, close: () => Pictured, shelves = false): Pictured
 const overHim = (s: Scholar, up: number) => s.root.getWorldPosition(new Vec3()).add(new Vec3(0, up, 0));
 const placeOf = (o: Node) => o.getWorldPosition(new Vec3());
 
-export async function scholarMoments(lab: Lab): Promise<Report> {
+export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> {
   await toVillage(lab);
   const room = G.arena.rooms?.library;
   if (!room) return { text: 'no library: the lobby is not the village', problems: ['no rooms built'] };
@@ -120,6 +120,45 @@ export async function scholarMoments(lab: Lab): Promise<Report> {
   // (the hero by the door, out of his ways)
   G.player.place(new Vec3(1.6, 0, 2.5).applyMatrix4(room.group.matrixWorld), Math.PI);
   lab.drawing = false;
+  if (outfit) {
+    rounds.hold = true;
+    // The collar follows his neck as he bows over the book. The shirt follows his chest.
+    s.loopAt = 10;
+    await lab.step(1);
+    const chest = s.root.getObjectByName('scholar chest')!;
+    moments.push(inTheOpen(s, () => closeHim(lab, s, 'outfit-reading', 'Collar while reading',
+      ['front', 'right'], chest.localToWorld(new Vec3(0, 0.19, 0.1)), 1.4)));
+    // Keep his hands free so the ledger doesn't cover the coat.
+    s.act.sit = 0;
+    s.act.walk = 0;
+    s.act.handL = s.act.handR = null;
+    for (let i = 0; i < 45; i++) s.update(1 / 60, null, false);
+    if (placeOf(s.root.getObjectByName('scholar cap')!).y - overHim(s, 0).y < 1.4 ||
+        !s.parts.some(m => m.name === 'scholar skirt' && m.visible)) problems.push('scholar not standing in his habit');
+    // Turn him in the same pool of light. Moving the camera round him
+    // put his hood in shadow and the globe in the middle of his profile.
+    const facing = G.player.facing, turn = s.root.rotation.y;
+    const ahead = new Vec3(0, 0, 1).applyQuaternion(s.root.getWorldQuaternion(new Quat()));
+    G.player.place(G.player.pos.clone(), Math.atan2(ahead.x, ahead.z));
+    try {
+      for (const [view, angle] of Object.entries({ front: 0, quarter: -40, left: -90, back: 180, right: 90 })) {
+        s.root.rotation.y = turn + angle * Math.PI / 180;
+        s.root.updateMatrixWorld(true);
+        moments.push(inTheOpen(s, () => lab.picture('outfit-' + view, ['front'], ['Standing, ' + view],
+          { at: overHim(s, 0.92), distance: 3.95 })));
+        if (view === 'front') {
+          for (const [label, x, y, distance] of [['shirt', 0, 0.067, 1.45], ['pin', 0.1, 0.142, 0.46]] as const) {
+            const at = chest.localToWorld(new Vec3(x, y, 0.15));
+            moments.push(inTheOpen(s, () => lab.picture('outfit-' + label, ['front'], [label], { at, distance })));
+          }
+        }
+      }
+    } finally {
+      s.root.rotation.y = turn;
+      G.player.place(G.player.pos.clone(), facing);
+    }
+    return { text: 'Brother Hollis standing, head to toe, shirt and lapel close-ups, collar while reading', problems, moments };
+  }
   // (sat at his book: his cowl from behind and above, as a player standing behind him sees it, and from before him; his
   // table's stack from its spines' side)
   rounds.hold = true;

@@ -45,6 +45,8 @@ export interface ScholarOptions {
   canary: boolean;
   /** instead, him pictured close at each beat of each task (page/scholarMoments.ts) */
   moments?: boolean;
+  /** picture only his standing outfit, with no book hiding the tabard */
+  outfit?: boolean;
   /** instead, his grip swept over every spot and shelf height (`gripsSwept`) */
   grips?: boolean;
 }
@@ -204,7 +206,7 @@ function spineGaps(s: Scholar): { print: number; halves: number } {
 
 /** Each hand's skinned mesh as posed now, its vertices in the world: the one shown (bare or not), its skeleton's bones
  *  made again for it (the game does as it draws; the lab poses with no draw). */
-function handPoints(s: Scholar): Vec3[][] {
+export function handPoints(s: Scholar): Vec3[][] {
   s.root.updateMatrixWorld(true);
   return s.hands.map((hand) => {
     const mesh = hand.bareSkin?.visible ? hand.bareSkin : hand.skin;

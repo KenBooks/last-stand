@@ -35,10 +35,10 @@ function readOptions(args: string[]): Options {
 }
 
 /** The tracks the tree's own `src/data/music.ts` names. */
-async function tracksOf(root: string): Promise<Record<string, TrackDef>> {
+async function tracksOf(root: string): Promise<{ tracks: Record<string, TrackDef>; cues: readonly string[] }> {
   const url = pathToFileURL(join(root, 'src/data/music.ts')).href;
-  const data = (await import(url)) as { TRACKS: Record<string, TrackDef> };
-  return data.TRACKS;
+  const data = (await import(url)) as { TRACKS: Record<string, TrackDef>; FILM_CUES?: readonly string[] };
+  return { tracks: data.TRACKS, cues: data.FILM_CUES ?? [] };
 }
 
 /** The files git has committed under `root` (none where it isn't a repository). */
@@ -60,9 +60,9 @@ export async function main(args: string[]): Promise<void> {
     return;
   }
   const started = performance.now();
-  const tracks = await tracksOf(options.root);
-  const findings = [...checkFiles({ root: options.root, tracks }), ...checkPieces(committed(options.root))];
-  const ids = Object.keys(tracks);
+  const { tracks, cues } = await tracksOf(options.root);
+  const findings = [...checkFiles({ root: options.root, tracks, cues }), ...checkPieces(committed(options.root))];
+  const ids = [...Object.keys(tracks), ...cues];
   const took = `${((performance.now() - started) / 1000).toFixed(2)} s`;
   console.log(`music: ${ids.length} tracks (${ids.join(', ')})`);
   report(findings);

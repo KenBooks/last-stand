@@ -34,6 +34,13 @@ makes one into a loop: its last `--crossfade` s faded into its first, the file t
 own end before it and of its start after, so a decoder's delay never reaches the seam, which it checks as `seam`
 does; it prints where to loop it.
 
+## Film music
+
+`npm run music -- make The-Golden-Medallion.mp3 src/audio/music/golden-medallion.mp3 --once` makes the
+26-second cue for Hollis from the supplied recording. The MP3 and Opus chunks keep its original ending.
+Use the same command for the spoken take with `hollis-voice.mp3` as the output. The pause timings
+and per-line levels live in `src/core/hollisVoice.ts`. For speech, the tool moves joins out of quiet breaths when possible so there is enough signal to check alignment. An empty loop at the end tells the join check to stop at the last chunk. The film provides the playback clock.
+
 ## How a track is made
 
 1. **Find the loop.** `loops` compares the piece with itself, moment by moment, by its harmony and timbre. It lists

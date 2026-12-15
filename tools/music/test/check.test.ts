@@ -90,6 +90,27 @@ test('a cue requires an empty loop and the full duration of its MP3', () => {
   assert.match(broken('mp3-length').join(), /ruins-awakening/);
 });
 
+test('film cues need contiguous spans, a terminal empty loop and a matching MP3', () => {
+  const id = 'hollis-voice';
+  tree.cues = [id];
+  assert.equal(broken('tracks').length, 2);
+  for (const name of [id, id + '.mp3']) {
+    cpSync(join(REPO, 'src/audio/music', name), join(MUSIC, name), { recursive: true });
+  }
+  assert.deepEqual(checkFiles(tree), []);
+  const file = join(MUSIC, id, 'chunks.json');
+  const cue = JSON.parse(readFileSync(file, 'utf8'));
+  cue.chunks[1][0]++;
+  writeFileSync(file, JSON.stringify(cue));
+  assert.match(broken('layout').join(), /cuts/);
+  cue.chunks[1][0]--;
+  cue.loop[0] = 0;
+  writeFileSync(file, JSON.stringify(cue));
+  assert.match(broken('layout').join(), /empty loop/);
+  copyFileSync(join(MUSIC, ID + '.mp3'), join(MUSIC, id + '.mp3'));
+  assert.match(broken('mp3-length').join(), /duration/);
+});
+
 test('tracks: a missing MP3 or chunks.json is named', () => {
   rmSync(join(MUSIC, `${ID}.mp3`));
   rmSync(join(TRACK, 'chunks.json'));

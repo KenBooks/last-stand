@@ -100,6 +100,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-13 1424 New boss trophies and a writing desk in the Hall of Records',
   '2026-12-13 1426 Turn and zoom in on curios and see the price before talking to Odo',
   '2026-12-13 1432 Scenery and shadows no longer show through portals',
+  '2026-12-13 1433 Hollis opens a hidden vault to give you the Marshal’s Medallion',
   '2026-12-13 1434 The Warrior’s eyes, nose and stubble look smoother up close',
   '2026-12-14 1286 Find the Sunken Key and beat the Trials to earn new hero skills',
   '2026-12-14 1342 First solo visits get a flyover. Runs start closer to your hero',

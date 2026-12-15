@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChunkManifest } from '../../../src/data/music.ts';
+import { Audio } from '../audio.ts';
+import { once } from '../chunks.ts';
 import { checkJoins, cleanJoin, type Samples } from '../joins.ts';
 
 const RATE = 48000;
@@ -36,6 +38,19 @@ function cut(audio: Samples, manifest: ChunkManifest): Samples[] {
     return { channels: audio.channels.map((channel) => channel.slice(held[0], held[1])), rate: RATE };
   });
 }
+
+test('a one-shot recording avoids quiet joins and ends without a loop seam', () => {
+  const raw = piece(6);
+  for (const channel of raw.channels) {
+    for (const at of [2, 3]) channel.fill(0, (at - 0.1) * RATE, (at + 0.1) * RATE);
+  }
+  const manifest = once(new Audio(raw.channels, RATE));
+  const joins = checkJoins(raw, manifest, cut(raw, manifest));
+  assert.deepEqual(manifest.loop, [6 * RATE, 6 * RATE]);
+  assert.equal(joins.length, manifest.chunks.length - 1);
+  assert.ok(joins.every((join) => !join.seam && cleanJoin(join)));
+  assert.ok(manifest.chunks.every(([from, to]) => to - from <= 3 * RATE));
+});
 
 test('every join of chunks cut from the piece is clean, the seam among them', () => {
   const audio = piece(6);

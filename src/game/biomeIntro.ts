@@ -2,7 +2,7 @@
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { BIOMES, type BiomeId } from '../data/biomes';
-import { input, isDown } from '../core/input';
+import { SKIP_HOLD } from '../ui/holdToSkip';
 import { settleCamera, showOverlays, stageCamera, type Shot } from '../core/renderer';
 import { showHud } from '../ui/hud';
 import { reducedMotion } from '../ui/kit/motion';
@@ -11,7 +11,7 @@ import { clamp, smooth } from '../util';
 import { introCard } from '../ui/biomeIntroSheet';
 import { introSeen, seeIntro, forgetIntros } from './biomeIntroSeen';
 
-export const INTRO = { for: 9.2, skipHold: 0.9 } as const;
+export const INTRO = { for: 9.2, skipHold: SKIP_HOLD } as const;
 
 // One cubic Bézier per track. Turn the lens independently of the dolly so it never swings
 // through a nearby target. Heading zero looks in from the first gate, positive towards +side.
@@ -45,10 +45,7 @@ interface Scene {
   announce: () => void;
   biome: BiomeId;
   t: number;
-  held: number;
   still: boolean;
-  finger: number | null;
-  events: AbortController;
   card: ReturnType<typeof introCard>;
 }
 let now: Scene | null = null;
@@ -68,23 +65,6 @@ export function previewIntro(): BiomeId | null {
   return replay === 'crypt' || replay === 'forest' ? replay : null;
 }
 
-/** The fresh press belongs to the scene, never to a skill or the stick underneath. */
-function listen(scene: Scene): void {
-  const options = { capture: true, signal: scene.events.signal };
-  window.addEventListener('pointerdown', (event) => {
-    if (event.pointerType !== 'touch' || G.menuOpen) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    scene.finger ??= event.pointerId;
-  }, options);
-  const release = (event: PointerEvent) => {
-    if (scene.finger === event.pointerId) scene.finger = null;
-  };
-  window.addEventListener('pointerup', release, options);
-  window.addEventListener('pointercancel', release, options);
-  window.addEventListener('blur', () => { scene.finger = null; scene.held = 0; }, options);
-}
-
 /** Take the wave announcement only for a solo first visit or an explicit replay. */
 export function beginIntro(announce: () => void): boolean {
   const biome = G.arena.biome;
@@ -92,8 +72,7 @@ export function beginIntro(announce: () => void): boolean {
   if (replay !== 'replay' && replay !== biome && introSeen(biome)) return false;
   seeIntro(biome);
   const card = introCard(BIOMES[biome].title);
-  now = { biome, announce, t: 0, held: 0, still: reducedMotion(), finger: null, events: new AbortController(), card };
-  listen(now);
+  now = { biome, announce, t: 0, still: reducedMotion(), card };
   G.player.seize(INTRO.for + 1);
   G.player.show(false);
   showHud(false);
@@ -105,8 +84,6 @@ export function beginIntro(announce: () => void): boolean {
 /** Pause and guide must remain visible while simulation time is stopped. */
 export function pauseIntro(paused: boolean): void {
   if (!now) return;
-  now.held = 0;
-  now.finger = null;
   now.card.show(!paused);
 }
 
@@ -114,7 +91,6 @@ export function endIntro(leaving = false): void {
   if (!now) return;
   const scene = now;
   now = null;
-  scene.events.abort();
   scene.card.close();
   G.player.seizedUntil = -1;
   G.player.show(!G.player.away);
@@ -130,11 +106,9 @@ export function updateBiomeIntro(dt: number): void {
   if (!scene) return;
   if (G.mode !== 'run' || G.run?.phase !== 'countdown') { endIntro(true); return; }
   scene.t += dt;
-  const held = !INTRO_LAB.deaf && (isDown('e') || scene.finger !== null);
-  scene.held = held ? scene.held + dt : 0;
-  if (scene.held >= INTRO.skipHold || scene.t >= INTRO.for) { endIntro(); return; }
+  if ((!INTRO_LAB.deaf && scene.card.updateSkip(dt)) || scene.t >= INTRO.for) { endIntro(); return; }
   const t = scene.t;
   const title = smooth(clamp((t - 0.5) / 1.1, 0, 1)) * smooth(clamp((5.4 - t) / 1.4, 0, 1));
-  scene.card.frame(title, smooth(clamp(t / 0.55, 0, 1)), scene.held / INTRO.skipHold, input.touchMode);
+  scene.card.frame(title);
   if (!scene.still) stageCamera(shotAt(scene.biome, t, G.arena.portals[0].pos, false));
 }

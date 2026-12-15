@@ -23,6 +23,7 @@ import type { VillageObject } from '../../data/village';
 import { buildRoomParchment } from '../parchments';
 import { buildCirclet } from '../trophies/circlet';
 import { hearthKey, type HearthKey } from '../trials/hearthKey';
+import { buildVault } from '../hollisVault';
 import { buildHeldMedallion } from '../trophies/medallion';
 import { scholarRounds, type Rounds, type RoundsRoom } from '../scholarRounds';
 import { buildStudy, study, studyHidden } from '../studyBooks';
@@ -304,9 +305,9 @@ function codex(g: Node, M: Mats, b: Build, x: number, z: number): void {
 
 /** Whether Brother Hollis is talked to now (main.ts sets it as his dialogue opens and closes, ui/talk.ts): he looks up
  *  and holds the hero's eye; how many of his lines have shown (each a nod as he says it); whether he holds his gift
- *  out to the hero (world/scholarRounds.ts `offer`); and which gift: his circlet (the hunt's hand-in, issue #929) or
- *  the Marshal's Medallion (the war table's challenges' reward: ui/screens/artifact/handOver.ts). */
-export const scholarTalk = { talking: false, lines: 0, offer: false, atFire: false, gives: 'circlet' as 'circlet' | 'medallion' };
+ *  out to the hero (the circlet only, the medallion has its own scene). */
+export const scholarTalk = { talking: false, lines: 0, offer: false, atFire: false };
+export let hollisVault: ReturnType<typeof buildVault> | undefined;
 /** the Marshal's Medallion in his hand over a curio's size: a hand's width across, so it reads held up */
 const HELD_MEDALLION_SCALE = 1.5;
 export const libraryHearths = new WeakMap<Node, HearthKey>();
@@ -316,7 +317,7 @@ export const libraryHearths = new WeakMap<Node, HearthKey>();
  *  reading desk's he took the place of), a stack of books, his inkwell and quill, a scroll. He himself is seated later
  *  (`seat`): his head and hands are the heroes', made in workers as the game loads, after the rooms are built. */
 function scholarDesk(g: Node, M: Mats, b: Build): {
-  seat: () => Generator<void, Scholar, undefined>; desk: Node; sat: Vec3; stack: Mesh[]; chair: Node;
+  seat: () => Generator<void, Scholar, undefined>; desk: Node; sat: Vec3; stack: Mesh[]; chair: Node; book: Node;
 } {
   const { x, z, turn } = SCHOLAR_DESK;
   const d = new Node();
@@ -408,7 +409,7 @@ function scholarDesk(g: Node, M: Mats, b: Build): {
     d.add(s.root);
     return s;
   };
-  return { seat, desk: d, sat: new Vec3(0, 0, SAT), stack, chair };
+  return { seat, desk: d, book: book.blocks[0].parent!, sat: new Vec3(0, 0, SAT), stack, chair };
 }
 
 /** his dusting cloth: a rag in the paper's material, crumpled */
@@ -541,12 +542,8 @@ export function build(group: Node): Room {
   b.updaters.push((dt) => {
     // (his circlet shown by his rounds alone: shown for a warm-up's draw before he's seated, hidden again here)
     if (!scholar || !rounds || !roundsRoom) { gift.visible = giftMedallion.visible = false; return; }
-    // (the gift he holds out: the one given now, the other hidden)
-    const giving = scholarTalk.gives === 'medallion' ? giftMedallion : gift;
-    if (roundsRoom.gift !== giving) {
-      if (roundsRoom.gift) roundsRoom.gift.visible = false;
-      roundsRoom.gift = giving;
-    }
+    if (vault.play) { vault.play(dt, scholarTalk.lines); return; }
+    giftMedallion.visible = false;
     const me = G.player;
     // The key scene poses Hollis itself while he stands by the hearth.
     if (scholarTalk.atFire) {
@@ -617,13 +614,14 @@ export function build(group: Node): Room {
   gift.name = 'library circlet';
   gift.visible = false;
   g.add(gift);
-  // (and the Marshal's Medallion the same way, as he gives it for the war table's challenges: lying on his palms, then
-  // risen off them as he holds it up, ui/screens/artifact/handOver.ts)
+  // The Marshal's Medallion and its salver move as one from the vault into his hands.
   const giftMedallion = buildHeldMedallion();
   giftMedallion.name = 'library medallion';
   giftMedallion.scale.setScalar(HELD_MEDALLION_SCALE);
   giftMedallion.visible = false;
-  g.add(giftMedallion);
+  seat.desk.add(giftMedallion);
+  const vault = buildVault(seat.desk, seat.book, giftMedallion, [gift, held, openHeld, cloth]);
+  hollisVault = vault;
   // (the library's study, #964: its reading tables and the books a hero studies a foe from, lit one at a time, and
   // the open ones in his hands: world/studyBooks.ts, game/study.ts; the room's own book models, so the shelves' programs)
   const studyShown = buildStudy(g, M, b.obstacles, shelfMeshes, {
@@ -680,7 +678,7 @@ export function build(group: Node): Room {
   room.showAll = () => {
     shell();
     if (scholar) scholar.page.visible = true;
-    gift.visible = giftMedallion.visible = true;
+    gift.visible = giftMedallion.visible = vault.root.visible = true;
     // (and what he holds and wears only while he's up: shown for the warm-up's draw, hidden again by his rounds)
     held.visible = openHeld.visible = cloth.visible = true;
     studyShown();
@@ -689,6 +687,7 @@ export function build(group: Node): Room {
   // (after that draw: the study's books hidden again, a closed one stood at the room's middle as a white block till a
   // study used its slot; the chart's and the plate's maps let go till the room is shown)
   room.warmed = () => {
+    vault.root.visible = giftMedallion.visible = false;
     studyHidden();
     letChartGo();
     letPlateGo();

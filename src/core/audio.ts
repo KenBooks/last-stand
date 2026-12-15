@@ -180,6 +180,9 @@ export const heldVoices = (): number => budget.held();
 /** Live effects after the pause fade, including UI sounds, for the lab's analyser. */
 export const effectsOutput = (bus: 'combat' | 'effects' = 'effects'): GainNode | null => mix?.[bus] ?? null;
 
+/** Dialogue follows Effects in both the game and the lab's offline render. */
+export const effectsBus = (): GainNode | null => master;
+
 /** Where the music plays into: its own volume, then the master's (null before boot or where WebAudio is missing). */
 export const musicOutput = (): AudioNode | null => mix?.music ?? null;
 
