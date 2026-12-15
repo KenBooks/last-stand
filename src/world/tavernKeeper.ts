@@ -64,7 +64,7 @@ import { clamp, lerp, smooth } from '../util';
 export const KEEPER_WAYS = { planned: true, stopToTurn: false };
 
 /** the keeper talked to: he holds the hero in his eye (main.ts sets it as the talk card opens and closes) */
-export const keeperTalk = { talking: false };
+export const keeperTalk = { talking: false, welcome: null as Vec3 | null };
 
 /** (switches for `lab tavern --canary`: his wipe reaching past the table's top, his broom's head swept 6 cm low) */
 export const KEEPER_WIPES = { offTop: false, broomDip: false, ragLetGo: false };
@@ -1790,7 +1790,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
         const rag = KEEPER_BAR_WIPE.small ? ahead(0.44 + 0.03 * Math.sin(t * 3), BAR.top + 0.026, -0.18 + 0.04 * Math.cos(t * 3))
           : ahead(ATTEND_STROKE.ahead + amp * ATTEND_STROKE.out * Math.sin(2 * stroke), BAR.top + 0.026, -0.16 + amp * ATTEND_STROKE.along * Math.sin(stroke));
         const round = spell.resting > 0 ? ahead(REST_LOOK.ahead, 1.45, REST_LOOK.side * Math.sin(spell.resting * REST_LOOK.rate)) : null;
-        const look = round ?? (near ? near.pos.clone().setY(near.pos.y + 1.55) : null);
+        const look = keeperTalk.welcome ?? round ?? (near ? near.pos.clone().setY(near.pos.y + 1.55) : null);
         // (his rag laid flat under his palm on the bar, wiping it in slow small rounds as he waits: bunched in his fist on
         // the top, nothing was seen in it, "cant see the thing he is wiping with", Kenneth's round 5)
         // (his other hand at his side as he waits: pressed flat on the bar beside the cask it read stiff, Kenneth's round 6)

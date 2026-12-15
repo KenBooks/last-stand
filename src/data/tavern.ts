@@ -11,6 +11,16 @@ import type { SkillDef } from '../types';
 /** the keeper's name, and what he is (the talk card's, the guide's and the village object's) */
 export const KEEPER = { name: 'Bertram Tunwell', title: 'Keeper of the Ember & Oak' } as const;
 
+/** The Usual. Seconds from the first cut to Bertram behind the bar. */
+export const KEEPER_WELCOME = {
+  lines: [
+    { at: 0, words: 'What’ll it be?' },
+    { at: 2.25, words: 'No, don’t tell me.' },
+    { at: 3.85, words: 'Give me three visits and I’ll know before you sit down.' },
+  ],
+  end: 7.65,
+} as const;
+
 /** His face on his talk card, drawn from his model looking at the camera (Kenneth's round 3; the village folk's
  *  portraits, `ui/guide/folkPortraits.ts`, which stage him and square his head and eyes to the camera themselves): his
  *  neck's and head's turns over that (rad: his head a little down, as a man looks at one across his bar), and a framing

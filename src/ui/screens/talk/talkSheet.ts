@@ -80,6 +80,13 @@ const CARD: Sheet = [
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 2 : 4, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.35, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
+  { at: '.tk-says.welcome', box: { padding: 0 } },
+  { at: '.tk-says.welcome p', text: () => ({ size: Math.max(22, 15 / uiScales.ui), line: 1.25, color: INK }) },
+  { at: '.tk-skip', box: () => ({ shrink: 0, padding: [6, 14], minHeight: Math.max(40, 36 / uiScales.ui),
+    minWidth: Math.max(80, 62 / uiScales.ui), border: 1 }),
+    look: { fill: 'rgba(255,231,176,.05)', border: FRAME, radius: 3 },
+    text: () => ({ face: 'display', weight: 700, size: Math.max(15, 12 / uiScales.ui), color: accent() }),
+    hover: { look: { fill: 'rgba(255,231,176,.14)' } } },
 ];
 
 /** The replies: framed rows, each its key; a thing to choose its name over what it gives. */

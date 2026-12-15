@@ -168,8 +168,10 @@ export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Repo
     goTo(G.player.pos.x, G.player.pos.z);
   }
   for (const f of FOLK) {
-    // (a hero who's never talked to anyone, as deep as this card wants)
+    // Reset each conversation to its first ordinary card.
     delete G.profile.talk;
+    // Time the ordinary card here. The first conversation and the transition to it are in keeperwelcome.
+    if (f.id === 'keeper') G.profile.talk = { keeper: { visits: 1, heard: ['start'] } };
     Object.assign(G.profile.records, { runs: 3, bestWave: f.wave, banked: 1, bestReached: {} });
     if (G.arena.room !== f.room) enterRoom(f.room);
     await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);

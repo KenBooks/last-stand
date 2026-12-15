@@ -27,6 +27,13 @@
 .tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 36px; }
 .tk-says p { margin: 0 0 4px; font: 18px/1.35 $font-body; color: var(--ink); }
 .tk-says p:last-child { margin-bottom: 0; }
+.tk-says.welcome { padding: 0; }
+.tk-says.welcome p { font-size: max(22px, calc(15px / var(--ui, 1))); line-height: 1.25; }
+.tk-skip { flex: none; padding: 6px 14px; min-height: max(40px, calc(36px / var(--ui, 1)));
+  min-width: max(80px, calc(62px / var(--ui, 1)));
+  font: 700 max(15px, calc(12px / var(--ui, 1))) $font-display; color: var(--accent); background: rgba(255, 231, 176, .05);
+  border: 1px solid var(--frame); border-radius: 3px; cursor: $cursor-hand; }
+.tk-skip:hover { background: rgba(255, 231, 176, .14); }
 
 // --- the replies ---
 .tk-body { display: flex; flex-direction: column; gap: 10px; }

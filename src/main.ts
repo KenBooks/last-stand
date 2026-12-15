@@ -68,7 +68,7 @@ import { initPvp, renderPvp } from './ui/pvpMenu';
 import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
 import { handOverOn } from './ui/screens/artifact/handOver';
 import { chessShift } from './ui/screens/chess/chess';
-import { closeTalk } from './ui/screens/talk/talk';
+import { closeTalk, welcoming } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
 import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
 import { useOf, villageUse, type UseOf } from './game/villageUses';
@@ -655,7 +655,7 @@ function spawnDummies() {
 // --- the village ------------------------------------------------------------------
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
-  !homesteadOpen() &&
+  !homesteadOpen() && !welcoming() &&
   revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass()
   && G.arena.place === 'village';
 
@@ -1622,7 +1622,7 @@ function update(dt: number): void {
   updateLowLife(dt);
   // through the eyes the body would fill the view (it still casts, animates and blocks): only the
   // arms and what they hold show
-  const eyes = !introPlaying() && focus.player === G.player && viewMode() === 'first' && viewSettled();
+  const eyes = !introPlaying() && !welcoming() && focus.player === G.player && viewMode() === 'first' && viewSettled();
   // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
   if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
   // (the village's map as it unfolds before the camera, placed for the frame)
@@ -1638,7 +1638,7 @@ function update(dt: number): void {
   updateLights(dt); perfLap('lights');
   particles.update(dt); perfLap('particles');
   updateTimers(dt); perfLap('timers');
-  updateFloaters(dt, !handOverOn()); perfLap('floaters');
+  updateFloaters(dt, !handOverOn() && !welcoming()); perfLap('floaters');
   // the crosshair bold while a drawn shot is held at full draw, swelling into it once (its arrowhead glints then too)
   crosshair.classList.toggle('full', G.player.drawnFull);
   updateChargeMark();
