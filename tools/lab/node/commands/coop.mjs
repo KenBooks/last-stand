@@ -49,7 +49,7 @@ export default {
         'watch-join',
         'wave-down',
         'swarm', 'outline-battle',
-        'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
+        'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'wordwatch', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
         + 'outline-battle alone (the partner through a swarm, with the outline on and off), '

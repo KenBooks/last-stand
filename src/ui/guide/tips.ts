@@ -212,6 +212,11 @@ export const TIPS_PAGES: Tip[] = [
   // (studying foes in the library: ui/guide/insights.ts)
   INSIGHT_TIP,
   {
+    id: 'wordwatch', title: 'Wordwatch',
+    html: () => para('Use the round map table by the hearth in the Ember & Oak. Practise with the Wisp or form a party and meet there. The host gives clues. With two or three players, find eight Suns in six clues. With four, two pairs race to uncover their own eight seals.')
+      + para('Keepers see the seals and give one word and a number. Readers choose up to that many cards. A wrong seal ends the turn. The second Crow loses the game for whoever turns it. Open Rules at the table for seats and examples.'),
+  },
+  {
     id: 'folk', title: 'Folk of the village',
     html: () => para(`Some of the village's houses have someone in them. Walk up and press <b>E</b> (or tap Use, or click them); they get right to it: a short word and your choices together, with a few things to ask them about underneath. Pick one with a click, a tap, its number's key, or the arrows and Enter. The × or Esc ends the talk.`)
       + points('', [

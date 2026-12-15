@@ -1,0 +1,57 @@
+// Exercise the tavern table through the same hit targets on a phone and desktop.
+import { goInto, goOut, standAt } from '../decorStand';
+import { goUse, villageObject } from '../../../../src/game/village';
+import { boxOf, middleOf, type Lab } from '../lab';
+import { caught, type Steps } from '../uiKit';
+import { G } from '../../../../src/state';
+
+export const cells = () => [...document.querySelectorAll<HTMLButtonElement>('#wordwatch .ww-card')];
+export const part = (id: string) => document.querySelector<HTMLElement>('#wordwatch .ww-' + id)!;
+
+export async function approach(lab: Lab): Promise<void> {
+  await goInto(lab, 'tavern');
+  const table = villageObject('wordwatch')!;
+  await standAt(lab, ...table.stand, Math.PI / 2);
+}
+
+export function sitDown(): void { goUse(villageObject('wordwatch')!); }
+
+const state: Steps = {
+  order: 236,
+  async open(lab) {
+    await approach(lab);
+    sitDown();
+    await lab.step(60);
+  },
+  async pictures(lab) {
+    await lab.click(middleOf(part('rules')));
+    await lab.step(20);
+    const rules = await lab.screen('wordwatch-rules');
+    if (part('cover').classList.contains('hidden')) throw Error('Rules did not open');
+    part('back').click();
+    await lab.step(4);
+    return [rules];
+  },
+  async check(canary, lab) {
+    const problems: string[] = [];
+    const cards = cells();
+    if (cards.length !== 25 || !cards[0].ariaLabel) problems.push('No full deal');
+    if (canary) cards[0].ariaLabel += ', Sun';
+    if (cards.some(c => c.ariaLabel?.includes(','))) problems.push('Hidden seal visible');
+    for (const c of cards) {
+      const b = boxOf(c);
+      if (b.width < 1 || b.height < 1 || b.left < -1 || b.right > innerWidth + 1 ||
+          b.top < boxOf(part('top')).bottom - 1 || b.bottom > boxOf(part('bottom')).top + 1) problems.push('Grid outside table');
+    }
+    await lab.tap(middleOf(cards[12]));
+    await lab.step(8);
+    if (!cards[12].ariaLabel?.includes('revealed')) problems.push('Tap missed the centre card');
+    return { lines: ['Wordwatch · 25 cards and a reader tap'], problems };
+  },
+  canary: caught({ name: 'Hidden seal visible', what: 'Sun named before the turn' }),
+  async close(lab) {
+    part('leave').click();
+    if (G.arena.room) await goOut(lab);
+  },
+};
+export default state;
