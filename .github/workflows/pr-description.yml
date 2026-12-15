@@ -1,0 +1,41 @@
+name: PR description
+
+# A PR's description held to the root's rules on pictures (scripts/standards/prBody.mjs): a PR that changes how the
+# game looks shows it (or carries no-pictures), and every picture it links is one GitHub serves. Apart from PR checks so
+# that editing the description reruns this alone, in seconds: no install, no build. The body reaches the script in an
+# environment variable, never the command line (it's the author's text). Read-only token, no secrets.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: PR description shows its pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # (main's history too: the changed files are diffed from where the branch left main)
+          fetch-depth: 0
+
+      - name: Check the description's pictures
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          draft=""
+          if [ "$DRAFT" = "true" ]; then draft="--draft"; fi
+          node scripts/pr-body.mjs --base origin/${{ github.base_ref }} --labels "$LABELS" $draft

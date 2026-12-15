@@ -15,6 +15,7 @@
     "check:kit": "node scripts/kit-usage.mjs",
     "check:music": "node tools/music/check.mjs",
     "check:pages": "node scripts/check-pages-build.mjs",
+    "check:pr-body": "node scripts/pr-body.mjs",
     "check:sorted": "node scripts/sorted.mjs",
     "check:standards": "node scripts/standards.mjs",
     "checks:test": "node --test \"scripts/test/*.test.mjs\"",

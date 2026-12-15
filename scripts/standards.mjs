@@ -1,6 +1,7 @@
 // `npm run check:standards`: the rules the AGENTS.md files state that a script can hold, run on every PR in a few
 // seconds. What's new (`standards/whatsNew.mjs`), shaders' `smoothstep` (`shaders.mjs`), the notes' size
-// (`notesSize.mjs`) and the binary assets (`assets.mjs`). Each finding names the file and the rule broken.
+// (`notesSize.mjs`), the paths they name (`notePaths.mjs`) and the binary assets (`assets.mjs`). Each finding names
+// the file and the rule broken.
 //
 // Against a base (`--base`, origin/main by default where there is one) a note over the limit may only shrink. With
 // a PR (`--pr <number>`, `--labels a,b`: the PR checks pass them), What's new's lines are held to the PR's changes.
@@ -8,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { assetProblem, isBinary } from './standards/assets.mjs';
+import { deadPaths, treeOf } from './standards/notePaths.mjs';
 import { isNote, sizeProblem } from './standards/notesSize.mjs';
 import { readsShaders, reversedSmoothsteps } from './standards/shaders.mjs';
 import { entriesOf, lineProblems, prProblems, WHATS_NEW } from './standards/whatsNew.mjs';
@@ -88,12 +90,23 @@ function textsAt(commit, files) {
 
 function noteFindings(files, base) {
   const notes = files.filter(isNote);
-  const before = base === null ? new Map() : textsAt(forkPoint(base), notes);
+  const from = base === null ? null : forkPoint(base);
+  const before = from === null ? new Map() : textsAt(from, notes);
+  // (with the files not yet added, as git would: a note naming a module written beside it is right before its commit)
+  const tree = treeOf(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean));
+  const baseFiles = from === null ? [] : git('ls-tree', '-r', '-z', '--name-only', from).split('\0').filter(Boolean);
+  const baseTree = from === null ? null : treeOf(baseFiles);
   const findings = [];
   for (const file of notes) {
+    const text = readFileSync(file, 'utf8');
     const old = before.get(file) ?? null;
-    const message = sizeProblem(readFileSync(file, 'utf8').length, old === null ? null : old.length);
+    const message = sizeProblem(text.length, old === null ? null : old.length);
     if (message) findings.push({ rule: 'notes-size', file, message });
+    // (held to the base alone: with none, the paths already dead can't be told from new ones)
+    if (from === null) continue;
+    for (const dead of deadPaths({ note: file, text, tree, baseText: old, baseTree })) {
+      findings.push({ rule: 'note-paths', file: `${file}:${dead.line}`, message: dead.message });
+    }
   }
   return findings;
 }
