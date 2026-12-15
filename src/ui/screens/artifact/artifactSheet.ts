@@ -3,6 +3,8 @@
 // where it's kept and the hunt complete, and its button (a finger's height on touch). The page's `#artifact` is
 // `artifact.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale.
 import { safeInsets } from '../../kit/safeArea';
+import { skipMargin } from '../../holdToSkip';
+import { uiScales } from '../../scale';
 import { SHORT, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { drawModal, finger } from '../../modalSheet';
@@ -29,12 +31,13 @@ const CARD: Sheet = [
     minHeight: TOUCH() ? finger(44) : undefined }) },
 ];
 
-// The shade leaves the middle of the shot clear. Both controls respect the phone's safe area.
+// Stack the subtitles above the prompt when the screen is too narrow for both.
+const stackCaption = () => innerWidth - 2 * skipMargin() < 320;
 const size = (portion: number, least: number) => finger(Math.max(least, Math.min(innerWidth, innerHeight) * portion));
 const FILM: Sheet = [
   { at: '#hollis-scene', box: () => ({
     width: finger(innerWidth), height: finger(innerHeight), justify: 'end',
-    padding: [0, 0, finger(safeInsets().bottom + innerHeight * (SHORT() ? 0.02 : 0.04)), 0],
+    padding: [0, 0, finger(safeInsets().bottom + (stackCaption() ? 82 * uiScales.hud : innerHeight * (SHORT() ? 0.02 : 0.04))), 0],
   }), look: { fill: 'rgba(0,0,0,0)' } },
   // Extend only the shade past the frame. Filtering a stretched picture at its bounds
   // samples the empty atlas beside it and lets a strip of the scene show through.
@@ -56,13 +59,8 @@ const FILM: Sheet = [
         c.fillRect(0, 0, 32, 144);
       },
     }) },
-  { at: '#hollis-scene .btn', box: () => ({ position: 'absolute',
-    inset: [finger(safeInsets().top + innerHeight * 0.016), finger(safeInsets().right + innerWidth * 0.02), 'auto', 'auto'],
-    height: finger(Math.max(44, innerHeight * 0.048)), padding: [0, size(0.022, 14)], border: 1 }),
-    look: { fill: '#120c09b0', border: '#c49b6080', radius: 4 },
-    text: () => ({ size: size(0.018, 14), weight: 600, color: '#f8dcac' }) },
   { at: '.hs-caption', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 2 : 6,
-    width: finger(Math.min(innerWidth * 0.88, innerWidth - safeInsets().left - safeInsets().right)),
+    width: finger(stackCaption() ? innerWidth - 2 * Math.max(12, safeInsets().left, safeInsets().right) : innerWidth - 2 * skipMargin()),
     maxWidth: 43 * size(0.027, 15) }), text: { align: 'center' } },
   { at: '.hs-caption strong', text: () => ({ face: 'display', size: size(0.0165, 11), weight: 700,
     line: 1.2, upper: true, color: '#ffd28a', spacing: 1.8, align: 'center' }) },

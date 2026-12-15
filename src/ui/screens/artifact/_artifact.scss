@@ -23,13 +23,6 @@ body.touch .af-ok { min-height: calc(44px / var(--ui, 1)); }
   background: linear-gradient(#000 1.5%, #000e 4.5%, #0007 9.5%, #0001 15%, transparent 19%,
     transparent 65%, #0001 71%, #0008 81%, #000e 90%, #000 97.5%);
   text-align: center; text-shadow: 0 1px 4px black, 0 1px 8px black;
-  button {
-    position: absolute; top: calc(env(safe-area-inset-top, 0px) + 1.6vh);
-    right: calc(env(safe-area-inset-right, 0px) + 2vw);
-    min-height: max(44px, 4.8vh); padding: 0 max(14px, 1.3vw); border: 1px solid #c49b605e;
-    border-radius: 4px; background: #120c09b0; color: #f8dcac; font: 600 max(14px, 1.75vmin) $font-body;
-    &:hover, &:focus-visible { border-color: #ebc888; color: white; }
-  }
   .hs-caption {
     position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 4vh);
     left: 6%; right: 6%; margin: auto; max-width: 43em;

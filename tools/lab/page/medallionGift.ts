@@ -1,6 +1,8 @@
 // The real conversation, the salver in Hollis's hands and the artifact card.
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
+import { TUNE } from '../../../src/engine/globals';
+import { SKIP_HOLD } from '../../../src/ui/holdToSkip';
 import { CHALLENGE_IDS } from '../../../src/data/challenges';
 import { TRIAL } from '../../../src/data/trials';
 import { enterRoom } from '../../../src/game/rooms';
@@ -150,6 +152,9 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const beard = (actor.getObjectByName('scholar beard') as Mesh).geometry.attributes.position;
   const rest = beard.array.slice();
   const eyes = face.parent!.children.filter(part => part.name === 'eye');
+  face.parent!.traverse(part => {
+    if ((part as Mesh).isMesh && part.castShadow) problems.push(`moving head in the room's static shadow: ${part.name}`);
+  });
   const brows = (actor.getObjectByName('scholar beard locks') as Mesh).geometry.attributes.position;
   const hair = brows.array.slice();
   if (gift.visible || vault.visible) problems.push('vault or gift shown before acceptance');
@@ -190,11 +195,21 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
   const offering = [...hands, tray];
   const before = offering.map(() => new Vec3()), lens = new Vec3();
   let seated = 0;
+  const firstStone = new Vec3();
   for (const [name, time] of shots) {
     await advance(time);
     if (canary && name === 'close') disc.position.y += 0.04;
     if (canary && name === 'give') gift.position.y += 0.012;
-    const at = heldMedallionAt(new Vec3())!.project(G.camera);
+    const target = heldMedallionAt(new Vec3())!;
+    const offset = G.camera.position.clone().sub(target);
+    if (name === 'spark') firstStone.copy(offset);
+    const at = target.project(G.camera);
+    if (name === 'close') {
+      const travel = offset.distanceTo(firstStone);
+      lines.push(`stone arc: ${Math.round(travel * 1000)} mm`);
+      if (travel < 0.035 || travel > 0.09 || Math.max(Math.abs(at.x), Math.abs(at.y)) > 0.25)
+        problems.push('stone arc missing or off centre');
+    }
     tray.updateWorldMatrix(true, false);
     rails.updateWorldMatrix(true, false);
     if (tray.worldToLocal(disc.getWorldPosition(new Vec3())).length() > 1)
@@ -317,9 +332,39 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     if (name === 'close' && Math.hypot(at.x, at.y) > 0.26) problems.push('close: medallion off centre');
     if (lit !== (time < 14650 ? 0 : name === 'spark' ? 1 : count)) problems.push(`${name}: wrong lights`);
     if (!film) await snap(name);
+    // Keep the same pose and lighting while separating the sculpt, surface maps
+    // and accessories in the opening close-up. A new frame could move the jaw.
+    if (canary && !film && name === 'forty') {
+      const { debug, lampShadows, points } = TUNE;
+      const parts = face.parent!.children.filter(part => part !== face && part.visible);
+      try {
+        TUNE.debug = 2;
+        await snap('normals');
+        TUNE.debug = 4;
+        await snap('plain');
+        TUNE.debug = debug;
+        for (const part of parts) part.visible = false;
+        await snap('skin');
+        TUNE.lampShadows = 0;
+        await snap('unshadowed');
+        TUNE.points = 0;
+        await snap('ambient');
+      } finally {
+        for (const part of parts) part.visible = true;
+        Object.assign(TUNE, { debug, lampShadows, points });
+      }
+    }
     if (skip && name === 'vault') {
-      const button = shownBox(overlay.querySelector('button')!);
-      await lab.tap({ x: button.x + button.width / 2, y: button.y + button.height / 2 });
+      await lab.touchDown({ x: innerWidth * 0.6, y: innerHeight * 0.4 });
+      await lab.step(25);
+      await lab.touchUp();
+      await lab.step(1);
+      if (!handOverOn() || artifactOpen()) problems.push('short touch skipped the film');
+      if (preview) await lab.keyDown('KeyE');
+      else await lab.touchDown({ x: innerWidth / 2, y: innerHeight / 2 });
+      await lab.step(Math.ceil(SKIP_HOLD * 60) + 2, preview ? () => ({ keys: ['e'] }) : undefined);
+      if (preview) await lab.keyUp('KeyE');
+      else await lab.touchUp();
       break;
     }
   }

@@ -58,14 +58,18 @@ function binding(base: Node, cover: Node) {
     // and the slate and bronze shared the inside wall over 13 mm of height.
     for (const [r, y, w, h, mat] of [
       [108, 61.5, 10, 91, f.slate], [104, 37, 4, 6, f.brass], [104, 83, 4, 5, f.brass],
-      [108, 116, 10, 18, f.bronze], [112, 126.5, 18, 3, f.brass], [115, 129, 3, 2, f.gold],
+      [108, 116, 10, 18, f.bronze], [112, 126.5, 18, 3, f.brass],
     ] as const) {
       block(base, mat, side * r, y, 0, w, h, 2 * (r + 14) + w);
       block(base, mat, 0, y, side * (r + 14), 2 * r - w, h, w);
     }
+    // Stop the gilt lines at the four 18 mm brass lands. The washer tops and
+    // the lines both finish at 130 mm, so they must never cross.
+    block(base, f.gold, side * 115, 129, 0, 3, 2, 234);
+    block(base, f.gold, 0, 129, side * 129, 206, 2, 3);
     for (const end of sides) {
       block(base, f.brass, side * 100, 63, end * 111, 6, 88, 6);
-      screw(base, side * 110, 129, end * 124);
+      screw(base, side * 112, 129, end * 126);
     }
     for (const z of [-54, 54]) {
       block(base, f.steel, side * 106, 113, z, 10, 22, 26);

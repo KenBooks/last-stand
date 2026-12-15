@@ -3,7 +3,7 @@
 import type { Scholar } from '../../../entities/models/scholar';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { G } from '../../../state';
-import { wasPressed } from '../../../core/input';
+import { holdToSkip } from '../../holdToSkip';
 import { stageCamera } from '../../../core/renderer';
 import { ledgerScore } from '../../../core/ledgerScore';
 import { flashFree, release, type LightSlot } from '../../../fx/lights';
@@ -18,7 +18,6 @@ import { dialog } from '../../dialogs';
 import { artifactOpen, openArtifact } from './artifact';
 
 export const FILM_SECONDS = 26;
-const GUARD = 0.35;
 
 /** The score and the shared mesh follow the same first clear, then clockwise round the rim. */
 export const lightsAt = (t: number, count: number) => Math.min(count, Math.max(0, 1 + Math.floor((t - 14.65) / 0.42)));
@@ -28,7 +27,7 @@ const caption = () => document.getElementById('hollis-scene')!;
 let scene: {
   time: () => number; freeze: () => void; restore: () => void; score: ReturnType<typeof ledgerScore>;
   speech: ReturnType<Scholar['beginSpeech']>;
-  card: boolean; skip: boolean; idle: boolean; shown: boolean; light: LightSlot | null;
+  card: boolean; skip: ReturnType<typeof holdToSkip>; last: number; idle: boolean; shown: boolean; light: LightSlot | null;
   claim: () => boolean;
   reduced: boolean; line: number; count: number; crest: Element | null;
 } | null = null;
@@ -66,8 +65,13 @@ function picture(t: number, still: boolean): void {
     // would pull the camera back by exactly the distance he reaches forward.
     if (leave > 0) look.lerp(at(0, 1.14, 0.50), leave);
     const side = new Vec3(-front.z, 0, front.x);
-    const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.76 * leave)
-      .addScaledVector(side, -0.26 + 0.24 * k + 0.31 * leave);
+    // Arc round the rim at a constant radius while the stones wake. Blend into
+    // the same side of the pullback so the lens never doubles back on the offer.
+    const turn = (move(13.55, 6.1) - 0.5) * 0.6;
+    const orbit = k * (1 - leave);
+    const pos = look.clone().addScaledVector(front, 0.815 - 0.695 * k + 0.76 * leave
+      + 0.098 * (Math.cos(turn) - 1) * orbit)
+      .addScaledVector(side, -0.26 * (1 - k) + 0.098 * Math.sin(turn) * orbit + 0.29 * leave);
     pos.y += 0.186 + 0.284 * k - 0.09 * leave;
     // Centre the tray before the lens gets close, keeping the pearl clear of the caption.
     look.addScaledVector(front, 0.022 - 0.255 * (1 - k) ** 2 - 0.226 * leave);
@@ -96,7 +100,7 @@ export function playHandOver(count: number, claim: () => boolean): void {
   const crest = document.querySelector('.menu-crest:not(.hidden)');
   scene = {
     speech, time, restore: hollisVault.begin(scholar, time, G.camera.position), freeze: () => { stopped = time(); }, score: ledgerScore(),
-    card: false, skip: false, idle: G.player.idle, shown: G.player.obj.visible,
+    card: false, skip: holdToSkip(), last: 0, idle: G.player.idle, shown: G.player.obj.visible,
     light: flashFree({ color: 0xffe3b8, intensity: 0.35, distance: 1.65, hold: Infinity,
       pos: hollisVault.point(-0.32, 1.51, 0.86) }),
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -112,6 +116,7 @@ export function playHandOver(count: number, claim: () => boolean): void {
 
 function finishFilm(): void {
   caption().classList.add('hidden');
+  scene?.skip.close();
   scene?.speech.stop();
   scene?.score.stop();
 }
@@ -147,7 +152,9 @@ function frame(): void {
     return;
   }
   const t = scene.time();
-  if (t >= FILM_SECONDS || scene.skip) {
+  const dt = Math.min(0.1, t - scene.last);
+  scene.last = t;
+  if (t >= FILM_SECONDS || scene.skip.update(dt)) {
     finishFilm();
     scene.freeze();
     scene.card = true;
@@ -172,17 +179,7 @@ function frame(): void {
   picture(t, scene.reduced);
 }
 
-function skip(): void {
-  if (scene && scene.time() >= GUARD) scene.skip = true;
-}
-screen({
-  init() { caption().querySelector('button')!.addEventListener('click', skip); },
-  frame,
-});
+screen({ init() {}, frame });
 dialog({
   open: () => !!scene && !scene.card,
-  close: skip,
-  keys: () => {
-    if (wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space')) skip();
-  },
 });

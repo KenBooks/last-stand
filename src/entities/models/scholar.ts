@@ -363,6 +363,10 @@ export function* scholarSteps(book: ScholarBook): Generator<void, Scholar, undef
   (white as unknown as { litBothSides: boolean }).litBothSides = true;
   Object.defineProperty(white, 'kitLooks', { value: (cards as unknown as { kitLooks: unknown }).kitLooks, configurable: true });
   yield* dressHead(head, white, brass, glass);
+  // The room bakes rigid meshes into the chandelier's shadow on entry. The
+  // head moves with the neck, so the reading pose can't stay on his cheek
+  // as he looks up. Keep the desk, chair and room casting as usual.
+  head.group.traverse(part => { part.castShadow = false; });
   yield;
 
   // --- the hands: the heroes' own, bare and old ---
