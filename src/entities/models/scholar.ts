@@ -17,7 +17,7 @@ import { buildHumanoid, reachArm, resetPose, type Joints } from './rig';
 import { FolkGait } from './folkGait';
 import { stripRig } from './shapes';
 import { buildNeck, hairCard, handSkin, headSteps, toGroup, HEAD_MM, HERO_HEADS, type Head } from './head';
-import { beginSpeech } from './scholarSpeech';
+import { beginSpeech } from './medallionSpeech';
 import { scholarSkin } from './scholarDetail';
 import { vestment } from './scholarVestments';
 import { origin } from './face';
