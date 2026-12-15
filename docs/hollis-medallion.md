@@ -2,6 +2,10 @@
 
 The film runs for 26 seconds from **Take the medallion**. It ends on the artifact card. Hollis’s recorded voice and the subtitles share the pauses in `src/core/hollisVoice.ts`. The score is **The Golden Medallion**. Hollis opens the binding, turns the wheel with his left hand and lifts the door by its brass pull with his right. He takes the velvet tray from the folding rails. The camera moves over his hands to show the stones lighting up.
 
+## The vault
+
+`hollisVault.ts` stages the medallion at Hollis's desk, even if the hero found him at a shelf. Pause his rounds and save his act, root and props. The scholar looks 1.55 m above the position he is given. The scissor lift in `vaultLedger.ts` raises the tray to his palms. Keep the disc flat on the velvet and move the camera for the close-up. The tray follows the higher palm once clear of the rails. Settle the last shot in the desk’s frame before `takeItAt` so the camera stays put as both palms extend toward it. `vaultArt.ts` draws the leather, lining, dial and velvet. Keep the stepped rim faces at distinct heights. Coplanar bronze and brass flickered in the moving close-up. Keep the circlet on the ordinary offer path. See `lab training --gift 10 --film`.
+
 ## Character notes
 
 - `medallionSpeech.ts` splits the painted lip crease in a private copy of the mage's skin for the medallion scene. Leave the original worker geometry shared and unchanged. The beard's close layer continues behind the lips only 1.5 mm inside the face, so recess it when the jaw drops. The moustache hangs from the upper lip. `core/hollisVoice.ts` keys the shapes in the supplied recording's own seconds, before the line delays. The white brow hairs must sit on the painted brows or they rise as two separate arcs. His upper lids travel over the corneas, meeting the lower lids just below the pupils. Aim the eyes from the final head pose after joint smoothing. Check the chuckle, eye contact on “Take it” and both pauses with `lab training --gift 10 --film`. A skip must restore the original skin and beard before the card.
