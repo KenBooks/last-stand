@@ -6,8 +6,6 @@
 // naming it), or a path new to the note that names nothing, fails; a path already dead in the base may stay.
 import { posix } from 'node:path';
 
-/** the folders a path from the root starts with */
-const ROOTS = ['.dokci', '.github', 'docs', 'public', 'scripts', 'server', 'src', 'tools'];
 /** a backticked run that reads as a path: two parts or more, a file's extension or a folder's slash at its end */
 const PATH = /^\.?[\w@-][\w.@-]*(?:\/[\w.@-]+)+(?:\/|\.\w+)$/;
 /** a path written as a pattern, a placeholder or a choice, never one file */
@@ -29,12 +27,10 @@ export function pathsIn(text) {
   return found;
 }
 
-/** The places a note's path may mean, as the repo's paths (posix, from the root). */
+/** The places a note's path may mean, as the repo's paths (posix, from the root): the root, its folder, `src`. */
 export function readingsOf(note, path) {
   const folder = posix.dirname(note);
-  const readings = [posix.normalize(posix.join(folder, path)), posix.normalize(posix.join('src', path))];
-  const first = path.replace(/^\.\//, '').split('/')[0];
-  if (ROOTS.includes(first)) readings.unshift(posix.normalize(path));
+  const readings = [path, posix.join(folder, path), posix.join('src', path)].map((reading) => posix.normalize(reading));
   return readings.map((reading) => reading.replace(/\/$/, ''));
 }
 
@@ -75,7 +71,7 @@ export function deadPaths({ note, text, tree, baseText, baseTree }) {
     const deadBefore = baseTree && !namesSomething(note, path, baseTree);
     if (deadBefore && named.has(path)) continue;
     const message = `\`${path}\` names no file or folder of the repo (from the root, the note's folder or src)`;
-    problems.push({ line, message });
+    problems.push({ line, path, message });
   }
   return problems;
 }

@@ -4,6 +4,6 @@ The functions the lab's commands call on the page, a module each: `<fn>.ts` expo
 
 The rules across the game are the [root AGENTS.md](../../../../AGENTS.md), the lab's own [`tools/lab/AGENTS.md`](../../AGENTS.md) and its page side's [`page/AGENTS.md`](../AGENTS.md).
 
-- **Each loads its measure as it runs** (`await import('../gait')`), and imports nothing else but types: an A/B copies `page/` into the other commit's tree, and a module importing game code that commit hasn't got (a new skill, a new look) would stop the commands loading there. Once these were one file (`page/commands.ts`), so one such import stopped every command.
+- **Each loads its measure as it runs** (`await import('../gait')`), and imports nothing else but types: an A/B copies `page/` into the other commit's tree, and a module importing game code that commit hasn't got (a new skill, a new look) would stop the commands loading there. Once these were one file (`commands.ts`), so one such import stopped every command.
 - Each sets its fixture up afresh and checks it, so a command's result doesn't depend on the last.
 - An options type the function alone takes lives here (`sheet.ts`'s `SheetCommand`); the measure's own (`GaitOptions`) is the measure's module's.

@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { assetProblem, isBinary } from './standards/assets.mjs';
-import { deadPaths, treeOf } from './standards/notePaths.mjs';
+import { deadPaths, readingsOf, treeOf } from './standards/notePaths.mjs';
 import { isNote, sizeProblem } from './standards/notesSize.mjs';
 import { readsShaders, reversedSmoothsteps } from './standards/shaders.mjs';
 import { entriesOf, lineProblems, prProblems, WHATS_NEW } from './standards/whatsNew.mjs';
@@ -88,6 +88,20 @@ function textsAt(commit, files) {
   return texts;
 }
 
+/** Which of `paths` git ignores, asked once: an ignored file (a local config, a tool's download) is absent by design. */
+function ignoredOf(paths) {
+  if (!paths.length) return new Set();
+  const input = paths.join('\n') + '\n';
+  try {
+    return new Set(execFileSync('git', ['check-ignore', '--stdin', '--no-index'], { input, encoding: 'utf8' })
+      .split('\n').filter(Boolean));
+  } catch (error) {
+    // (exit 1: none of them is ignored)
+    if (error.status === 1) return new Set();
+    throw error;
+  }
+}
+
 function noteFindings(files, base) {
   const notes = files.filter(isNote);
   const from = base === null ? null : forkPoint(base);
@@ -97,6 +111,7 @@ function noteFindings(files, base) {
   const baseFiles = from === null ? [] : git('ls-tree', '-r', '-z', '--name-only', from).split('\0').filter(Boolean);
   const baseTree = from === null ? null : treeOf(baseFiles);
   const findings = [];
+  const dead = [];
   for (const file of notes) {
     const text = readFileSync(file, 'utf8');
     const old = before.get(file) ?? null;
@@ -104,10 +119,14 @@ function noteFindings(files, base) {
     if (message) findings.push({ rule: 'notes-size', file, message });
     // (held to the base alone: with none, the paths already dead can't be told from new ones)
     if (from === null) continue;
-    for (const dead of deadPaths({ note: file, text, tree, baseText: old, baseTree })) {
-      findings.push({ rule: 'note-paths', file: `${file}:${dead.line}`, message: dead.message });
-    }
+    for (const found of deadPaths({ note: file, text, tree, baseText: old, baseTree })) dead.push({ file, ...found });
   }
+  const readings = dead.map((found) => readingsOf(found.file, found.path));
+  const ignored = ignoredOf([...new Set(readings.flat())]);
+  dead.forEach((found, index) => {
+    if (readings[index].some((reading) => ignored.has(reading))) return;
+    findings.push({ rule: 'note-paths', file: `${found.file}:${found.line}`, message: found.message });
+  });
   return findings;
 }
 

@@ -88,7 +88,7 @@ and deals nothing), the shell crumbling on both (`--canary`: the host's copy dea
 
 ## The preview's seed
 
-Its own seed (`loot/prColossus.ts`) went with its PR: on the Trials' PR (#1286) the preview gives every hero his
+Its own seed (`prColossus.ts`) went with its PR: on the Trials' PR (#1286) the preview gives every hero his
 class's Trial skill earned (`src/loot/pr1286Skills.ts`; `?skills=locked` locks it again).
 
 ## Not settled

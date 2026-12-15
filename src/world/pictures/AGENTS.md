@@ -9,7 +9,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   map (a collaborator's, not the owner's), hung in the place of the hand-drawn one (from Kenneth: "replace this, with
   this in Hollis house"), the owner approving it as an exception (#964). Committed by Kenneth himself, it ships under
   the project's MIT licence as the rest of his contributions do. It was made
-  from his original (1117 by 1408, 391 KB, kept in the manager's notes folder, `known-lands/known-lands-original.webp`;
+  from his original (1117 by 1408, 391 KB, kept in the manager's notes folder, `known-lands-original.webp`;
   ask for it before making it again): the grey-and-white checkerboard baked in round its rounded border cut off, the
   border's corners filled with the border's own colour, cropped to the border and shrunk to 1024 by 1304, coded at
   WebP quality 75 by `tools/webp.mjs` (131 KB). It is drawn as a lettered thing, at the screen's pixels at every
