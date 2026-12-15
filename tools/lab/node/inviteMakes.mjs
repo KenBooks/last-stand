@@ -113,7 +113,7 @@ async function madeAgain(game, found, link, thing) {
   const refusals = [];
   const broken = [
     ['throws', THROWS, /boom/],
-    ['imports what isn\'t the game\'s', IMPORTS, /three and the game's own modules/],
+    ['imports what isn\'t the game\'s', IMPORTS, /the engine's API \(src\/engine\/api\) or the game's modules/],
     ['imports the game\'s entry', ENTRY, /src\/main/],
   ];
   for (const [what, source, said] of broken) {

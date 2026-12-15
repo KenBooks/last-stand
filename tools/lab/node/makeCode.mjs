@@ -5,8 +5,10 @@
 // src/dev/gameModules.ts). A relative import is written as its path from
 // the repository's root (`../props` in a file under src/world/places becomes `src/world/props`): the page has no
 // folder to read it against. The file isn't type checked here, only parsed: a syntax error is said with its line before anything is
-// sent, and `npm run typecheck` checks a file kept under `tools/lab/examples`.
+// sent, and `npm run typecheck` checks a file kept under `tools/lab/examples`. It's transpiled by rolldown, Vite's
+// bundler, the module alone (every import left as written): TypeScript 7, a native compiler, has no `transpileModule`.
 import { readFileSync } from 'node:fs';
+import { rolldown } from 'rolldown';
 import { dirname, relative, resolve } from 'node:path';
 import { labError } from './errors.mjs';
 import { REPO } from './paths.mjs';
@@ -34,24 +36,56 @@ export function importsFromRoot(code, file) {
   return code.replace(/\brequire\("(\.{1,2}\/[^"]*)"\)/g, (_all, asked) => `require("${fromRoot(file, asked)}")`);
 }
 
+/** the made thing's module as rolldown is handed it: a name of its own, its text given by `madeModule` */
+const MADE = '\0made-thing';
+/** colour codes in rolldown's messages */
+const COLOURS = /\u001b\[[0-9;]*m/g;
+
+/** A rolldown plugin that gives `source` as the made module and leaves every import it asks for as written. */
+function madeModule(source, file) {
+  return {
+    name: 'made-thing',
+    resolveId: (id) => (id === MADE ? id : { id, external: true }),
+    load: (id) => (id === MADE ? { code: source, moduleType: file.endsWith('.js') ? 'js' : 'ts' } : null),
+  };
+}
+
+/** `source` as CommonJS, its types taken off; rolldown's own error if it doesn't parse. */
+async function asCommonJs(source, file) {
+  const bundle = await rolldown({
+    input: MADE,
+    logLevel: 'silent',
+    makeAbsoluteExternalsRelative: false,
+    plugins: [madeModule(source, file)],
+  });
+  try {
+    const { output } = await bundle.generate({ format: 'cjs', exports: 'named' });
+    return output[0].code;
+  } finally {
+    await bundle.close();
+  }
+}
+
+/** A rolldown error as a line: the file, the line it names and what's wrong. */
+function errorLine(error, file) {
+  const first = error.errors?.[0] ?? error;
+  const line = first.loc?.line;
+  const text = String(first.message ?? error).replace(COLOURS, '').split('\n')[0].replace(/^\[[A-Z_]+\]\s*/, '');
+  return `make: ${file}${line ? `:${line}` : ''}: ${text}`;
+}
+
 /** `source` (the text of `file`) as the module text the game runs. Throws naming the first syntax error. */
 export async function moduleText(source, file) {
-  const { default: ts } = await import('typescript');
-  const out = ts.transpileModule(source, {
-    fileName: file,
-    reportDiagnostics: true,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-  const wrong = out.diagnostics?.find((each) => each.category === ts.DiagnosticCategory.Error);
-  if (wrong) {
-    const text = ts.flattenDiagnosticMessageText(wrong.messageText, ' ');
-    const line = wrong.file ? wrong.file.getLineAndCharacterOfPosition(wrong.start ?? 0).line + 1 : 0;
-    throw labError(`make: ${file}${line ? `:${line}` : ''}: ${text}`);
+  let code;
+  try {
+    code = await asCommonJs(source, file);
+  } catch (error) {
+    throw labError(errorLine(error, file));
   }
-  if (!/\bexports\.(build|default)\b/.test(out.outputText)) {
+  if (!/\bexports\.(build|default)\b/.test(code)) {
     throw labError(`make: ${file} exports no build(kit): export function build(kit: MakeKit) { ... }`);
   }
-  return importsFromRoot(out.outputText, file);
+  return importsFromRoot(code, file);
 }
 
 /** What the `make` step is sent for `name` from `file`, placed by the command's options if they say where. */
