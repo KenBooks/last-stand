@@ -67,6 +67,7 @@ import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hide
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
+import { drawingCup, stillArmWeight, updateStill } from './game/copperStill';
 import { handOverOn } from './ui/screens/artifact/handOver';
 import { chessShift } from './ui/screens/chess/chess';
 import { closeTalk, welcoming } from './ui/screens/talk/talk';
@@ -658,7 +659,7 @@ function spawnDummies() {
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
   !arranging() && !homesteadOpen() && !welcoming() &&
-  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass()
+  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass() && !drawingCup()
   && G.arena.place === 'village';
 
 /** A village object used (game/village.ts): what it opens (game/villageUses.ts, each kind registered by its owner). */
@@ -1542,6 +1543,7 @@ function update(dt: number, draw = true): void {
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateChallengeVeil();
   updateHourglass(dt);
+  updateStill(dt);
   updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
@@ -1638,7 +1640,7 @@ function update(dt: number, draw = true): void {
     // arms and what they hold show
     const eyes = !introPlaying() && !welcoming() && focus.player === G.player && viewMode() === 'first' && viewSettled();
     // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
-    if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
+    if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight() ?? stillArmWeight());
     // (the village's map as it unfolds before the camera, placed for the frame)
     showVillageMapSheet();
     // (the weapons' trails in each hero's own space, the arms placed in the view first)

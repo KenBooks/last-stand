@@ -172,7 +172,9 @@ export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(b, west);
   // (the loft, its stair and the nook under it; the room's floor its relief)
-  gamesTable(b, 'home');
+  yield;
+  movable(b, 'home', 'chess', node => gamesTable({ ...b, g: node }, 'home'));
+  yield;
   const { relief, camera, flight } = buildLoft(b, high);
   yield;
   yield* furnishOrders(b);
