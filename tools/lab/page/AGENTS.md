@@ -121,13 +121,12 @@ See [Trials and skill notes](../../../docs/agents/trials-modules.md#lab-checks) 
   frames and its picture timed (`rapidClicks`, `rapidProblems`: any frame over 6.94 ms, or the picture past 500 ms).
   `guideWalk.ts` runs it with the pictures made and forgotten (`forgetPortraits`).
 - `guideWalk.ts`: `--tune` is set on the page before the walk (`commands/guideWalk.ts`): the command took it among the set-up's options and never passed it on, and `--tune guideMorph.on=0` measured the same code both ways till a run said what each click changed. A command that takes `SETUP_OPTIONS` without a set-up of its own passes `tune` itself, as `feet` does. On this shared PC the walk's count of pages over budget moved 19 to 25 for the same code: compare on the lent laptop, exclusive, a round of each side or two.
-- `hallNear.ts`: the lab's boot gives every warm-up up behind the lobby by its own gaps between frames
-  (`WARM_BEHIND.givenUp` holds the fight, the heroes and the rooms as a command begins), so `hallnear` clears it
-  and sets `heldMost` itself (0 held, none not held) before walking him up: read as the boot left it, the heroes'
-  warm-up never began near the hall in any run. Its run is left for the village first (`toLobby`): the set-up's
-  run kept him out of it. Under the engine a return's boot asks for the heroes as it ends (`main.ts`), so
-  they're warm before he nears the hall, `--cold` or not: it says there's nothing to measure (it failed asking for
-  `--cold`).
+- `hallNear.ts`: the heroes asked for as he nears the hall (`want` in `game/village.ts`) and not asked for out
+  on the square past its reach, the heroes made cold first (`chill`) and warm again after. It measured the warm-up behind the lobby before the engine
+  (`approach` alone, given up at a held frame, `--held`), and asserted the heroes were never asked for there, which
+  the game has done since the engine (from play: "forgot to render other heroes in hall"). Its run is left for the
+  village first (`toLobby`): the set-up's run kept him out of it. Every boot asks for the heroes as it ends, `--cold`
+  too, so read as the boot left them it measured nothing.
 - `haze.ts`: the weapons are the named ones a blow is measured by and whatever else a hand holds (`isHeld`: the staff, the bow): by name alone the mage's and the ranger's runs said "no weapons in the frame" with the staff filling a third of it.
 - `houses.ts`, `housesFaces.ts`: `lab houses` hung on main, unseen, its page held in one task: the faces round a door are read by some 80 thousand rays, sent at each of the room's meshes whole, and the rooms' still parts had become merged meshes of thousands of triangles (`mergeRoom`). They go at chunks now (`rayChunks.ts`), and only those that reach the front wall, where every ray starts (`reachesFront`): 6.5 s a room, the check 61 s. While it couldn't run three more of its readings went stale, found by its canary once it ran: the chandeliers against the beams read each one's meshes, of which a merge leaves none, so it passed with nothing read (it reads `mergedParts` now, the box of each mesh a merge took, kept by `mergeStill` in dev builds, and throws where a chandelier or a ceiling has no part); the programs compiled going in were three's, none under the engine (it counts the engine's pipelines made, `PIPELINES.made`, 0 in every visit; the plant that compiled one is gone); and it found a real fault, the shop's crates' posts in their lids' top face. A check that sends thousands of rays at a place sends them at chunks, and a command's work on its page has a limit now (`COMMAND_TIMEOUT_MS` in `node/side.mjs`, 20 minutes), so one held so fails saying it.
 - `kit.ts`: `lab kit` builds the kit's pieces in the lobby, each in a colour nothing else has (magenta), and reads

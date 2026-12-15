@@ -47,7 +47,7 @@ export default {
       return side.command('training', { film: true, canary: false }, { ms: 85000, at: 'Invisible Threat film' });
     }
     if (options.preview) {
-      const url = options.gift !== undefined ? '?pr1433&at=hollis' : '?pr1377&at=table';
+      const url = options.gift !== undefined ? '?at=hollis' : '?at=table';
       await side.page.evaluate(query => history.replaceState(null, '', query), url);
       await asReturn(side);
     }

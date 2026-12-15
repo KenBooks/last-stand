@@ -1,4 +1,6 @@
-// Direct link to the handover. Keep the challenge boards and actual reward untouched.
+// Hollis's offer (first PR 1433's preview seed): `?at=hollis` walks the hero into the library and opens the
+// handover, the challenge boards and the actual reward untouched. Developer mode alone (a PR's preview, a dev build);
+// `lab training --preview --gift` uses it.
 import { prepareLedgerScore } from '../core/ledgerScore';
 import { faceCamera, settleCamera } from '../core/renderer';
 import { CHALLENGE_IDS } from '../data/challenges';
@@ -11,10 +13,9 @@ import { loadingLeft } from '../ui/loading';
 import { playHandOver } from '../ui/screens/artifact/handOver';
 import { openTalk } from '../ui/screens/talk/talk';
 
-export function startPr1433(): void {
+export function startHollisLink(): void {
   const query = new URLSearchParams(location.search);
   if (query.get('at') !== 'hollis' || query.has('room')) return;
-  if (location.hostname !== 'pr-1433.ls.wellscoped.dev' && !(import.meta.env.DEV && query.has('pr1433'))) return;
   prepareLedgerScore();
   const enter = (): void => {
     if (G.mode !== 'menu' || roomHere()) return;

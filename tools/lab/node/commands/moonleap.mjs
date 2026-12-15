@@ -4,7 +4,7 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab moonleap`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the ranger\'s Moonleap cast as the player casts it, Nockshots tapped through the float at husks under '
+  summary: 'the ranger\'s Moonleap, retired and kept (`data/retired.ts`), cast as the player casts it, Nockshots tapped through the float at husks under '
     + 'her way (her time aloft and top, where she lands, the headshot mark, moon arrows and their headshots, a '
     + 'strike that must miss her aloft and a bolt that must not, the recorded sounds each at its moment: the spring, the '
     + 'float looped till she lands, the landing, a loose a moon arrow, the mark once a head, the headshot\'s impact on '

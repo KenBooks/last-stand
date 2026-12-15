@@ -18,7 +18,7 @@ import { AUTOPLAY, measureAutoplay } from './autoplay.mjs';
 import { measureBoots } from './boot.mjs';
 import { BOOT, readOptions, usage, VIEWS } from './options.mjs';
 import {
-  chooseIfAsked, equipmentShown, fightWarm, loaded, recordFromNow, seededProfile, seedStash, startRecording,
+  chooseIfAsked, equipmentShown, fightWarm, loaded, seededProfile, seedStash, startRecording,
   stopRecording, useStyle,
 } from './page.mjs';
 import {
@@ -174,7 +174,6 @@ async function playTraced(browser, page, options, picture, clock = stepClock(opt
   const { js, angle, dawn, passes, paints } = options;
   const trace = await startTrace(browser, { js, angle, dawn, passes, paints });
   await page.evaluate(startRecording, MARK);
-  await page.evaluate(recordFromNow);
   const notes = await SCENARIOS[options.scenario](page, options.seconds * 1000, { ...options, picture });
   clock.lap(`the ${options.scenario} played`);
   const record = await page.evaluate(stopRecording, MARK);

@@ -242,7 +242,6 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       piercingShot: 'Line foes up: it goes through all of them.',
       arrowRain: 'Arrows fall at random across the area: best on a packed group. It never comes down close by, so it is no help against the foes at your side: shoot those, or step away first.',
       crimsonFlight: 'Tap for an automatic shot. Hold until half drawn, aim near the foe you want to hit first, then release. The arrow seeks fresh targets after that. When only one remains, it loops back through that foe until it runs out of strikes or time.',
-      quarryMark: 'Mark the one you are about to kill to get your cooldowns back.',
       snarebloom: 'Loose it at the pack\'s feet, not just at a foe: it blooms wherever it lands. Drawn to full, the vines hold longest.',
       strawman: 'Place it between you and the pack. Elites and bosses ignore it.',
       potion: 'You can move while drinking.',
@@ -253,7 +252,6 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
     combos: [
       { name: 'Lure and rain', steps: ['strawman', 'arrowRain'], how: 'Raise the Strawman, let the pack gather round it, and rain arrows on the knot.' },
       { name: 'Crimson thicket', steps: ['snarebloom', 'crimsonFlight'], how: 'Root the pack with Snarebloom, then send the arrow through it. Each pass deals extra damage while the vines hold.' },
-      { name: 'Reset', steps: ['quarryMark', 'piercingShot'], how: 'Mark a wounded foe and finish it: every cooldown but the draught\'s comes back at once.' },
       { name: 'Hold and rain', steps: ['snarebloom', 'arrowRain'], how: 'Root the pack where it stands, step back past Hailfletch\'s least reach and rain on the held knot.' },
       { name: 'Root the line', steps: ['snarebloom', 'piercingShot'], how: 'Rooted foes stand still and take more: line them up and drive a Lancewood Shot through them all.' },
       { name: 'Skewer the line', steps: ['strawman', 'piercingShot'], how: 'Foes walking to the Strawman form a line: drive a Lancewood Shot down it.' },

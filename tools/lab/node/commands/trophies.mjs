@@ -18,7 +18,7 @@ export default {
     + 'compiled, the room counted and pictured',
   options: {
     earned: { kind: 'switch', help: 'kill the Colossus in a run, load the saved profile and check the records hall' },
-    preview: { kind: 'switch', help: 'reload PR 1424 with an unbeaten hero and check the displays and save' },
+    preview: { kind: 'switch', help: 'reload ?trophies=all with an unbeaten hero and check the displays and save' },
     canary: {
       kind: 'switch',
       help: 'plant display, plaque, card, life and pairing faults, or with --earned drop the earned record from the hall input',
@@ -28,7 +28,7 @@ export default {
   async each(side, options) {
     if (options.preview) {
       if (options.earned) throw new Error('choose either --preview or --earned');
-      await side.page.evaluate(() => history.replaceState(null, '', '?pr1424'));
+      await side.page.evaluate(() => history.replaceState(null, '', '?trophies=all'));
       await asReturn(side);
       return side.command('trophies', { canary: Boolean(options.canary), preview: true, earned: false });
     }

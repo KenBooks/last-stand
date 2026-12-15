@@ -7,7 +7,7 @@ import { tooltipBox } from '../../../src/ui/tooltip';
 import { cameraStaged, viewSettled } from '../../../src/core/renderer';
 import { backToWarTable } from '../../../src/game/rooms';
 import { setWarMode, warChallenge } from '../../../src/game/warTable';
-import { seedTableRecords } from '../../../src/dev/pr1377';
+import { seedTableRecords } from '../../../src/dev/tableLink';
 import { showVillageCard, villageCardOf } from '../../../src/ui/villageCard';
 import { orbitTable, panTable, zoomTable } from '../../../src/ui/warTableMotion';
 import { useOf } from '../../../src/game/villageUses';
