@@ -55,6 +55,9 @@ jobs:
       - name: Check the page's UI is the kit's and every screen has its state of lab ui
         run: npm run check:kit
 
+      - name: Check every server image holds the modules and packages it runs
+        run: npm run check:images
+
       - name: Check the standards (What's new, shaders, the notes' size, binary assets)
         env:
           PR: ${{ github.event.pull_request.number }}
