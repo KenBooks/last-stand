@@ -14,6 +14,7 @@ import { seeThrough } from '../core/seeThrough';
 import { mulberry, TAU } from '../util';
 import { asLeaves, boulderGeo, boxWithUV, setInstance, type Portal, type Updater } from './props';
 import { buildGate } from './crypt';
+import { memorial, trimCryptGate } from './cryptCourt';
 import { buildRootGate, rootGateMats } from './forest';
 import { fernClumpGeo, fernTexture } from './foliage';
 import { asClutter } from './culling';
@@ -23,7 +24,7 @@ import type { Wall } from './wall';
 /** what the ways are built of: the village's own materials */
 export interface WayMats {
   flags: Material; coping: Material; column: Material; iron: Material;
-  glass: Material;
+  glass: Material; freeCoping: Material; freeBrass: Material; wax: Material;
 }
 
 /** the court's walls: their height, thickness, and how far in from the gap's edge they stand */
@@ -88,7 +89,6 @@ function barPast(g: Node, wall: Wall, id: BiomeId, half: number): void {
 /** The crypt's way: its court, graves, the mausoleum and its door down, the crypt's arch with its portal before it. */
 export function buildCryptWay(scene: Node, wall: Wall, M: WayMats, updaters: Updater[]): Portal {
   const g = frameOf('crypt');
-  const rng = mulberry(313);
   // the crypt's own dark stone, and its roof's darker slabs, both on the village's ashlar's maps and programs
   const maps = pbrMaterialMaps(ashlar(21, 6, 3), 1, 1.2);
   const stone = seeThrough(new LitMaterial({ ...maps, color: 0x77716c }), 'prop');
@@ -103,7 +103,10 @@ export function buildCryptWay(scene: Node, wall: Wall, M: WayMats, updaters: Upd
   paving.receiveShadow = true;
   g.add(paving);
   for (const s of [-1, 1]) {
-    keepOff(g, wall, [[s * across, 0.8], [s * (across + 0.3), -court - 0.2]], COURT.high, COURT.thick, stone);
+    const [side] = keepOff(g, wall, [[s * across, 0.8], [s * (across + 0.3), -court - 0.2]], COURT.high, COURT.thick, stone);
+    const cap = box(g, COURT.thick + 0.1, 0.12, Math.hypot(0.3, court + 1) + COURT.thick + 0.06,
+      side.position.x, COURT.high, side.position.z, M.freeCoping);
+    cap.rotation.y = side.rotation.y;
     const spikes = new InstancedMesh(shapes.cone(0.03, 0.55, 4).translate(0, 0.27, 0), M.iron, 16);
     for (let k = 0; k < 16; k++) {
       const t = k / 15, z = 0.6 - t * (court + 0.6);
@@ -111,13 +114,10 @@ export function buildCryptWay(scene: Node, wall: Wall, M: WayMats, updaters: Upd
     }
     spikes.castShadow = true;
     g.add(spikes);
+    memorial(g, wall, M, s * (across - 0.9), -1.22, true);
+    memorial(g, wall, M, s * (across - 0.78), -3.16, false);
   }
-  // old graves along the court's sides, leaning
-  for (let k = 0; k < 4; k++) {
-    const s = k % 2 ? 1 : -1, z = -1.6 - Math.floor(k / 2) * 2.2;
-    const stoneSlab = box(g, 0.7, 0.9 + rng() * 0.3, 0.16, s * (across - 0.9), -0.05, z, stone, 0.4);
-    stoneSlab.rotation.set((rng() - 0.5) * 0.25, (rng() - 0.5) * 0.4, (rng() - 0.5) * 0.2);
-  }
+  trimCryptGate(g, wall, M, ENTRANCES.crypt.portalOut);
   buildTomb(g, wall, M, stone, slate, dark);
   barPast(g, wall, 'crypt', across + 0.6);
   scene.add(g);
@@ -249,6 +249,25 @@ export function buildForestWay(scene: Node, wall: Wall, updaters: Updater[]): Po
   keepOff(g, wall, GROVE_EDGE, 2.2, 0.4, null);
   barPast(g, wall, 'forest', 5.6);
   const rockMat = seeThrough(new LitMaterial({ ...pbrMaterialMaps(rock(17), 1, 1.6), color: 0x8a967a, roughness: 0.95 }), 'prop');
+  // A higher bank behind the scattered stones. Lay each side out separately so the breaks in the
+  // skyline don't mirror one another. The last rocks turn in behind the roots, past the portal.
+  const bank = [
+    // across, out from the gap, radii in x, y and z, turn
+    [-5.25, 0.6, 1.45, 1.2, 1.8, 0.2], [-5.85, 2.8, 1.6, 1.95, 1.7, 1.1],
+    [-5.75, 5.1, 1.6, 1.35, 1.9, 2.8], [-5.25, 7.4, 1.85, 2.25, 2, 3.7],
+    [-3.6, 9, 1.55, 1.5, 1.65, 5.2],
+    [5.2, 0.5, 1.35, 1.45, 1.65, 4.4], [5.65, 2.5, 1.5, 1.1, 1.7, 3.2],
+    [5.95, 4.65, 1.75, 2.15, 1.95, 0.7], [5.4, 7, 1.55, 1.6, 1.8, 2.1],
+    [4, 8.55, 1.85, 2, 1.65, 4.9],
+  ];
+  const radius = 1.65;
+  const outcrop = new InstancedMesh(boulderGeo(31, radius), rockMat, bank.length);
+  bank.forEach(([x, out, w, h, d, turn], i) => {
+    setInstance(outcrop, i, x, 0.12, -out, 0, turn, 0, w / radius, h / radius, d / radius);
+  });
+  outcrop.castShadow = outcrop.receiveShadow = true;
+  g.add(outcrop);
+  wall.add(outcrop, true, 'wall', true);
   // mossy rocks along the edge, half sunk
   const rocks = new InstancedMesh(boulderGeo(9, 1), rockMat, 9);
   for (let k = 0; k < 9; k++) {
@@ -258,6 +277,7 @@ export function buildForestWay(scene: Node, wall: Wall, updaters: Updater[]): Po
   }
   rocks.castShadow = rocks.receiveShadow = true;
   g.add(rocks);
+  wall.add(rocks, true, 'wall', true);
   // ferns under the trees, either side of the path and round the gate
   const fernMat = asLeaves(seeThrough(new LitMaterial({ map: fernTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.8 }), 'prop'));
   const ferns = new InstancedMesh(fernClumpGeo(rng), fernMat, 40);
@@ -272,7 +292,10 @@ export function buildForestWay(scene: Node, wall: Wall, updaters: Updater[]): Po
   // (the floor's plants: none at Very low, all of them at every other level)
   asClutter(ferns, true);
   scene.add(g);
-  return buildRootGate(scene, wall, 0, rockMat, rootGateMats(), rng, updaters, portalPlace('forest'));
+  // Break up the flat green strips under the arch with the same cut-out leaves as its crown.
+  const gate = rootGateMats();
+  gate.hangMat = gate.canopyMat;
+  return buildRootGate(scene, wall, 0, rockMat, gate, rng, updaters, portalPlace('forest'));
 }
 
 /** The grove's trees (x, z in the village's frame): close round the path either side and behind the gate. */
