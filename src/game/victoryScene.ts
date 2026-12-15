@@ -23,7 +23,7 @@ import { flash, release, type LightSlot } from '../fx/lights';
 import type { PoseName, PoseNow } from '../entities/scenePose';
 
 /** how long it plays (s) and how long the views take to glide back (s) */
-export const VICTORY = { for: 9.04, back: 1.6, ring: 0.5 };
+export const VICTORY = { for: 10.2, back: 1.6, ring: 0.5 };
 
 /** a point in the scene's frame: along (m, from the hero toward the stone), across (m), up (m) */
 type Local = readonly [along: number, side: number, up: number];
@@ -45,7 +45,7 @@ const GRANT: readonly [number, number] = [5.55, 8.32];
 
 /** the poses (from when, which, eased in over how long) */
 const POSES: readonly (readonly [number, PoseName, number])[] = [
-  [0, 'recover', 0.42], [1.05, 'receive', 1.85], [5.12, 'claim', 1.05], [7.08, 'stand', 1.32],
+  [0, 'recover', 0.42], [1.05, 'receive', 1.85], [5.12, 'claim', 1.05], [7.22, 'stand', 1.58],
 ];
 
 /** a scene under way */
@@ -102,7 +102,8 @@ export function playVictory(finished: () => void): void {
   const color = skill === 'crimsonFlight' ? 0xff2445 : skill === 'colossusForm' ? 0xff881b
     : skill === 'hollowStar' ? 0xb169ff : new Color(hero.cls.accent).getHex();
   const gift = skillGift(skill, color), ring = gift.root;
-  G.scene.add(ring);
+  gift.sparks.group.position.copy(origin);
+  G.scene.add(ring, gift.sparks.group);
   const captions = [{ at: GRANT[0], until: GRANT[1], text: grantLine() }];
   const beamLight = coldGlow(fadePicture(true), 0xffefca);
   const beam = new Mesh(shaftGeometry(), beamLight);
@@ -203,6 +204,7 @@ export function updateVictory(dt: number): void {
     p.ring.updateMatrix();
     if (!p.still) spiral(p, t, dt, show);
   }
+  p.gift.sparks.update(t, _ring, p.staged.pos, p.still);
   moments(p, t);
   showCaptions(p.captions, t);
 }
@@ -248,7 +250,7 @@ function moments(p: Playing, t: number): void {
 const _fill = new Vec3();
 
 function putAway(p: Playing): void {
-  G.scene.remove(p.ring, p.beam, p.seal);
+  G.scene.remove(p.ring, p.beam, p.seal, p.gift.sparks.group);
   p.beam.geometry.dispose();
   p.seal.geometry.dispose();
   for (const mat of [p.beamLight, p.sealLight]) {

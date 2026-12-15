@@ -50,7 +50,7 @@ const realNow = (): number => window.__labClock.realNow();
 
 const MOST = 1700, SETTLE = 30;
 /** the key scene's shots pictured (s) and the victory's */
-const KEY_PICTURES = [1.5, 1.9, 2.4, 4.2, 4.4, 6.3, 7.4, 8.0, 8.7, 11.4, 13.9, 16.0, 18.3, 21.0], VICTORY_PICTURES = [1.95, 3.6, 4.84, 5.88, 7.3];
+const KEY_PICTURES = [1.5, 1.9, 2.4, 4.2, 4.4, 6.3, 7.4, 8.0, 8.7, 11.4, 13.9, 16.0, 18.3, 21.0], VICTORY_PICTURES = [1.95, 3.6, 4.84, 5.88, 7.3, 9.15];
 
 /** Hollis's card opened, and the reply that takes the Trials clicked, as a player clicks it. */
 function takeTheKey(): void {
@@ -413,7 +413,8 @@ async function filmGift(lab: Lab, seen: Seen, boss: Enemy): Promise<void> {
   const drawing = lab.drawing;
   let started = false, said = false, tail = 0;
   try {
-    for (let i = 0; i < 375; i++) {
+    const frameLimit = Math.ceil((VICTORY.for + 3.5) * 30);
+    for (let i = 0; i < frameLimit; i++) {
       if (i === 18) boss.takeDamage(boss.maxLife * 4);
       lab.drawing = true;
       await lab.step(1, kept);
@@ -433,7 +434,7 @@ async function filmGift(lab: Lab, seen: Seen, boss: Enemy): Promise<void> {
         await window.__labProgress?.('Guardian and gift frame ' + i);
       }
     }
-    if (!started || !tail || !said || boss.alive || boss.corpse) seen.problems.push('missing collapse, caption or end of skill scene');
+    if (!started || tail < 10 || !said || boss.alive || boss.corpse) seen.problems.push('missing collapse, caption or end of skill scene');
   } finally { lab.drawing = drawing; }
 }
 
@@ -501,9 +502,11 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
         seen.moments.push(await lab.screen('guardian-collapse'));
         await lab.until(victoryPlaying, 400, 'gift never began', kept);
         const grant = victoryCaptions()[0]?.text;
+        let seenGrant = false;
         for (const t of VICTORY_PICTURES) {
           holdVictory(t);
           await lab.step(7, kept);
+          seenGrant ||= !!grant && captionSaid().includes(grant);
           const hero = G.player;
           if (Math.hypot(hero.pos.x + hero.drift.x, hero.pos.z + hero.drift.z + 2) > 0.1 || !hero.inScene) {
             seen.problems.push('the hero left the altar');
@@ -511,7 +514,7 @@ export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promis
           seen.moments.push(await lab.screen(`gift-${hero.cls.id}-${t}`));
         }
         seen.lines.push(`${G.player.cls.id}: ${grant}`);
-        if (!grant || !captionSaid().includes(grant)) seen.problems.push('missing skill caption');
+        if (!seenGrant) seen.problems.push('missing skill caption');
         holdVictory(null);
         await holdToSkip(lab, victoryPlaying, kept);
         await lab.until(() => wayStep()?.kind === 'thrown', 700, 'no flight from the stone', kept);

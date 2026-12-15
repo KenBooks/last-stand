@@ -1,7 +1,8 @@
 // A miniature of the skill suspended above the receiving palm. Each feather or
 // filament is a folded ribbon, bright along the ridge and tapering at both ends.
-import { Color, floats, Geometry, Mesh, Vec3 } from '../engine/api';
+import { Color, floats, Geometry, Mesh, Node, Vec3 } from '../engine/api';
 import * as shapes from '../engine/api/shapes/index.ts';
+import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { coldGlow, haloPicture } from '../world/trials/stairWake';
 
 function strands(skill: string, color: number): Geometry {
@@ -59,7 +60,76 @@ function strands(skill: string, color: number): Geometry {
   return geo;
 }
 
+/** A white four-point glint feathered into the colour of the gift. */
+function glintPicture(color: number) {
+  const canvas = canvasOf(128), ctx = ctx2d(canvas);
+  const wash = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const tint = '#' + color.toString(16).padStart(6, '0');
+  wash.addColorStop(0, '#fff9dc');
+  wash.addColorStop(0.13, tint);
+  wash.addColorStop(0.38, tint + '55');
+  wash.addColorStop(1, tint + '00');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.translate(64, 64);
+  ctx.fillStyle = '#fff7dc';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.quadraticCurveTo(-2, -5, 0, i % 2 ? -41 : -62);
+    ctx.quadraticCurveTo(2, -5, 10, 0);
+    ctx.fill();
+    ctx.rotate(Math.PI / 2);
+  }
+  return textureFromCanvas(canvas);
+}
+
+/** A glint on the closing fist, then a few sparks rising past the shoulders.
+ * Each has its own phase so the last lights go out one at a time. */
+function afterglow(color: number) {
+  const group = new Node();
+  const map = glintPicture(color), light = coldGlow(map, 0xffffff);
+  light.opacity = 1;
+  light.color.multiplyScalar(3.5);
+  const plane = shapes.plane(1, 1);
+  const sparks = Array.from({ length: 21 }, (_, i) => {
+    const mesh = new Mesh(plane, light);
+    mesh.userData.noBake = mesh.userData.noMerge = true;
+    mesh.visible = false;
+    group.add(mesh);
+    return mesh;
+  });
+  return {
+    group,
+    update(t: number, hand: Vec3, eye: Vec3, still: boolean) {
+      group.visible = !still && t >= 5.69 && t < 10.08;
+      if (!group.visible) return;
+      sparks.forEach((spark, i) => {
+        const opening = i < 9;
+        const start = opening ? 5.69 + i * 0.065 : 6.55 + (i - 9) * 0.205;
+        const u = (t - start) / (i === 0 ? 0.59 : opening ? 1.03 : 1.24);
+        spark.visible = u > 0 && u < 1;
+        if (!spark.visible) return;
+        const a = i * 2.4 + u * 0.78;
+        const r = opening ? 0.14 + u * 0.54 : 0.55 + 0.23 * Math.sin(i * 1.7);
+        if (!i) {
+          spark.position.copy(hand).sub(group.position);
+          spark.position.z += 0.09;
+        } else {
+          const y = opening ? 1.2 + 0.14 * Math.cos(i * 4) : 0.62 + 0.53 * Math.sin(i * 1.5);
+          spark.position.set(r * Math.cos(a), y + u * (opening ? 0.55 : 1.36), 0.24 + 0.6 * r * Math.sin(a));
+        }
+        const scale = i === 0 ? 0.31 : (opening ? 0.105 : 0.145) * (1 + 0.28 * Math.sin(i * 7));
+        spark.scale.setScalar(scale * Math.sin(Math.PI * u) ** 1.4);
+        spark.lookAt(eye);
+      });
+    },
+    dispose() { plane.dispose(); light.dispose(); map.dispose(); },
+  };
+}
+
 export function skillGift(skill: string, color: number) {
+  const sparks = afterglow(color);
   const halo = haloPicture(), haze = coldGlow(halo, color);
   const root = new Mesh(shapes.plane(0.83, 0.83), haze);
   const fire = coldGlow(undefined, 0xffffff);
@@ -72,7 +142,7 @@ export function skillGift(skill: string, color: number) {
   root.userData.noBake = root.userData.noMerge = true;
   root.visible = false;
   return {
-    root,
+    root, sparks,
     update(t: number, show: number, still: boolean) {
       const phase = still ? 0 : t - 4.62;
       const catchLight = Math.exp(-((t - 4.65) ** 2) / 0.072);
@@ -85,6 +155,7 @@ export function skillGift(skill: string, color: number) {
       root.scale.setScalar(1.24 * show);
     },
     dispose() {
+      sparks.dispose();
       for (const mesh of [root, mark, star]) mesh.geometry.dispose();
       haze.map?.dispose();
       for (const mat of [haze, fire, light]) mat.dispose();
