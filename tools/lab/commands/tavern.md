@@ -8,13 +8,14 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
-Run `npm run lab -- tavern --film barWipe --screen 1120x800@1` or replace `barWipe` with `carry` to
+Run `npm run lab -- tavern --film barWipe --screen 1120x800@1` or replace `barWipe` with `carry` or `turn` to
 record a review clip in `tools/lab/out/tavern/<action>.mp4` (requires ffmpeg on PATH). The fixed
 camera sees him wipe in place from one rest to the next or collect the long table's mug and walk
-away with it. The lab captures every other 60 Hz game frame for normal playback at 30 fps.
+away with it. For `turn` the camera follows him through a half turn, a 1.2 m walk and a quarter turn.
+The lab captures every other 60 Hz game frame for normal playback at 30 fps.
 Run the matching `--looks --moments barWipe,carry` separately for the contact and clearance checks.
 
-Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to run a subset without the full tavern sequence:
+Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback,hops` to run a subset without the full tavern sequence:
 
 - `broomback` (`page/keeperBroomBack.ts`, about 1 min) sends him to sweep four times running (a sweep he begins
   on his own after a round is taken as the next) and reads each round with the broom every frame, from taking it up
@@ -37,6 +38,9 @@ Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to ru
   watch too (sweeping, 30 cm from every stool).
 - `eyes` runs the first-person serving and drink. It must reach each recorded beat, starting at 10% before the
   choice is answered. Its canary hides the mug at 10%, and the later beats must still pass.
+- `hops` (`page/keeperHops.ts`) runs six short walks and turns from rest. It checks how long he waits
+  once both feet are planted comfortably apart (at most 12 frames at 60 Hz), and catches a halt of
+  more than two frames inside a quarter or half turn. `--canary` reinstates the mid-turn pause.
 - `pickups` (`page/keeperPickups.ts`) leaves a dirty mug at 16 spots in turn: three along each of the long
   table's sides by its benches, its two ends, and four round each round table by its stools. Each is collected,
   washed and shelved before the next. Every frame of each round, his hips, spine, chest, head, shoulders, elbows,

@@ -73,10 +73,10 @@ import { boostThroughRun } from './keeperBoostRun';
 
 /** `--canary`: the ale made a cast he may walk through; `--looks`: him pictured from Kenneth's angles alone. */
 export interface TavernOptions {
-  film?: 'barWipe' | 'carry';
+  film?: 'barWipe' | 'carry' | 'turn';
   canary: boolean;
   looks?: boolean;
-  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups' | 'broomback')[];
+  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups' | 'broomback' | 'hops')[];
   /** with `parts` pickups: the spots it runs, by name (their ids, `MugSpot.id`: the command's choices in node/commands/tavern.mjs; every one by default) */
   scenarios?: string[];
   /** with `looks`: only these moments, each as the player sees it (`MOMENTS`; `chores` with `canary`, as they were
@@ -737,6 +737,19 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         } else problems.push(...back.problems);
       } finally {
         KEEPER_ROUTES.oneWay = false;
+      }
+    }
+    if (options.parts.includes('hops')) {
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      KEEPER_TURNS.pause = options.canary;
+      try {
+        const hops = await keeperHops(tv, frames, () => watch.forget());
+        lines.push(...hops.lines);
+        const paused = (p: string) => p.startsWith('hops: paused mid-turn');
+        if (options.canary && !hops.problems.some(paused)) problems.push('hops: missed the pause before finishing a pivot');
+        problems.push(...hops.problems.filter((p) => !options.canary || !paused(p)));
+      } finally {
+        KEEPER_TURNS.pause = false;
       }
     }
     if (options.parts.includes('ways')) {

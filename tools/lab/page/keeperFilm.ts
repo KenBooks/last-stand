@@ -8,11 +8,13 @@ import { PLACES } from '../../../src/data/tavern';
 import { G } from '../../../src/state';
 import { MUG_AT } from './keeperCarry';
 import { withHeroAtBar } from './keeperWipe';
+import { START } from './keeperHops';
+import { framesUntil } from './keeperKit';
 
 const RATE = 60, EVERY = 2;
 interface Film extends Report { frames: string[]; fps: number }
 
-export async function keeperFilm(lab: Lab, tv: TavernKeeper, keeper: Keeper, action: 'barWipe' | 'carry'): Promise<Film> {
+export async function keeperFilm(lab: Lab, tv: TavernKeeper, keeper: Keeper, action: 'barWipe' | 'carry' | 'turn'): Promise<Film> {
   const frames: string[] = [], fps = RATE / EVERY;
   const room = keeper.root.parent!, wipe = action === 'barWipe';
   const at = room.localToWorld(wipe
@@ -26,13 +28,36 @@ export async function keeperFilm(lab: Lab, tv: TavernKeeper, keeper: Keeper, act
     const facing = G.player.facing, visible = lab.model.root.visible;
     try {
       lab.model.root.visible = false;
-      G.player.facing = PLACES.tap.facing + (wipe ? -0.6 : 0.13);
-      const [shot] = lab.drawn([wipe ? 'leftHigh' : 'rightHigh'], { at, distance: wipe ? 1.78 : 2.32 });
+      const turn = action === 'turn';
+      G.player.facing = turn ? 0.48 : PLACES.tap.facing + (wipe ? -0.6 : 0.13);
+      if (turn) keeper.root.getWorldPosition(at).setY(0.97);
+      const [shot] = lab.drawn([turn ? 'right' : wipe ? 'leftHigh' : 'rightHigh'], { at, distance: turn ? 4.3 : wipe ? 1.78 : 2.32 });
       frames.push(shot.canvas.toDataURL('image/jpeg', 0.94).split(',')[1]);
     } finally {
       G.player.facing = facing;
       lab.model.root.visible = visible;
     }
+  }
+
+  if (action === 'turn') {
+    // Keep both ends of the walk clear of the small table in the foreground.
+    const start = { ...START, z: START.z + 0.8 };
+    tv.hop(start);
+    if (!await framesUntil(lab, () => tv.doing().step === 'hop wait')) return result('Did not reach the open floor');
+    const film = async (n: number) => {
+      for (let f = 0; f < n; f += EVERY) {
+        await lab.step(EVERY);
+        record();
+      }
+    };
+    await film(30);
+    for (const spot of [{ ...start, facing: -Math.PI }, { ...start, z: start.z - 1.2, facing: -Math.PI / 2 }]) {
+      tv.hop(spot);
+      for (let f = 0; f < RATE * 4 && tv.doing().step !== 'hop wait'; f += EVERY) await film(EVERY);
+      if (tv.doing().step !== 'hop wait') return result('Did not complete the turn');
+      await film(30);
+    }
+    return result();
   }
 
   if (wipe) return withHeroAtBar(keeper, async () => {

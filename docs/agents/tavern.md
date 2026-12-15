@@ -91,12 +91,22 @@ Workflow).
 - `tavernKeeper.ts`: for the long table's far mug he shifts his weight onto the bracing hand (`BENCH_REACH`).
   `keeper.ts`'s `braceOverFeet` keeps the gait's ankle positions and lets the hip over the nearer foot rise.
   Holding the pelvis level pushed one knee 8.6 cm into the bench. `lab tavern --looks --moments carry`
-  reads the reach from his hips (72 cm) and reports his stance separately (106 cm), with 10.3 cm to spare
-  at the knee over the pickup. Check contact at `fistAxisLocal` for the mug. The back of his fist stays
+  reads the reach from his hips (72 cm) and reports his stance separately (106 cm). Let his knees open as
+  he braces. With a staggered last step one knee brushed 6 mm into the seat. Check contact at
+  `fistAxisLocal` for the mug. The back of his fist stays
   outside `HAND_AT` and he used to wait for the 2.5 s timeout. `lab tavern --film carry` shows the full
   pickup and `--film barWipe` a wipe from rest to rest. Let his weight settle before the grip. With the shift still finishing, his
   palm was 11 cm off target at `longTable-east-middle`. Keep the last bar or table coordinates through the lift. The mug ledger
   has no position once he takes it. The free arm rests closer to his side only in `attendStep`.
+- `tavernKeeper.ts`: finish a pivot before settling his feet. Testing the remaining angle again mid-turn
+  sent him into `squareFeet` five frames before the end and froze him there. Use the signed arc chosen by
+  `roomierWay` for his gaze and feet too. Wrapping it to the shorter arc sent both the other way at first.
+  Count the time both feet have stayed down since landing. Remembering a step for the whole settle left him
+  waiting 28 frames on planted feet after a 1 m walk. Check `lab tavern --parts hops` and `--film turn`.
+  For a reversal ease out the old bend as he brakes and tell the legs where to stand before he pivots.
+  On arrival ask the legs for a stop at `HOLD_HEADING`. A slow walking goal still plans another stride and
+  he stopped with his feet crossed putting the poker back. Keep the swinging boot clear of the planted one
+  in `stanceAt` (6.8 cm apart at the small table before, at least 12.5 cm in `--parts ways` after).
 - `tavernKeeper.ts`: tidying the bottles (#960, "the bartender's bottle-cleaning animation"), he wipes real ones: the
   front row's on the bottom shelf within his reach before his right shoulder (`BOTTLE_REACH`, 6 cm to his left to 20
   to his right of where he stands; there are two there, wiped in turn), his rag's place at the side of each towards

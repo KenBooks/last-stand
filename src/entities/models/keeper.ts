@@ -192,6 +192,8 @@ export interface KeeperPose {
   weightForward?: number;
   /** Rest the free arm beside his hip as he wipes in place. */
   wipingInPlace?: boolean;
+  /** Signed speed of an in-place turn (rad/s). */
+  pivotRate?: number;
   /** what he looks at (world), or ahead */
   look: Vec3 | null;
   /** the velocity the brain is taking him to (m/s, his room's x and z: 0 standing), told to his legs before they
@@ -401,7 +403,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     j.body.position.y += rise;
     for (const { thigh, knee, ankle, s, at } of legsOf) {
       ankle.getWorldQuaternion(footQ);
-      legPole.set((0.12 + 0.48 * straighten) * s, 0, 1);
+      // Open the knees as he braces, leaving room for the forward knee of a staggered stance.
+      legPole.set((0.12 + 0.86 * straighten) * s, 0, 1);
       reachArm(thigh, knee, P.thighL, P.shinL, j.hips.worldToLocal(at), legPole, -1);
       ankle.quaternion.copy(knee.getWorldQuaternion(kneeQ).invert().multiply(footQ));
     }
@@ -667,6 +670,17 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // still did, his hand reaching for the broom from that swing)
     j.shoulderL.rotation.z += ARMS_PAST_BELLY;
     j.shoulderR.rotation.z -= ARMS_PAST_BELLY;
+    // His shoulders turn first. The loose arm on the advancing side trails, the
+    // opposite forearm swings forward. The usual swing easing carries them to rest.
+    const turning = clamp((p.pivotRate ?? 0) / 9, -1, 1);
+    if (!p.left) {
+      j.shoulderL.rotation.x -= 0.17 * turning;
+      j.elbowL.rotation.x -= 0.20 * Math.max(0, turning);
+    }
+    if (!p.right) {
+      j.shoulderR.rotation.x += 0.17 * turning;
+      j.elbowR.rotation.x -= 0.20 * Math.max(0, -turning);
+    }
     if (p.wipingInPlace && !p.left) {
       // Let the arm hang down against his slight forward lean, with a soft elbow.
       j.shoulderL.rotation.x -= 0.105;
@@ -712,7 +726,10 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     j.spine.rotation.x += 0.03 + (bend + lean) * 0.42 + (crouch + knees) * 0.2;
     j.chest.rotation.x += (bend + lean) * 0.18;
     j.root.updateMatrixWorld(true);
-    gaze = damp(gaze, p.look ? 1 : 0, 4, dt);
+    // Pick up a pivot's heading early, while the feet are still stepping round.
+    // Keep the slower glance when looking at a customer or down at his work.
+    const pivoting = p.pivotRate !== undefined;
+    gaze = damp(gaze, p.look ? 1 : 0, pivoting ? 11 : 4, dt);
     if (p.look) {
       j.neck.getWorldPosition(headAt);
       tmp.copy(p.look);
@@ -720,7 +737,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       j.root.worldToLocal(headAt);
       tmp.sub(headAt);
       const yaw = clamp(Math.atan2(tmp.x, tmp.z), -1.1, 1.1), pitch = clamp(Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)) + (bend + lean) * 0.5, -0.6, 0.5);
-      lookYaw.v = damp(lookYaw.v, yaw, 6, dt);
+      lookYaw.v = damp(lookYaw.v, yaw, pivoting ? 12 : 6, dt);
       lookPitch.v = damp(lookPitch.v, pitch, 6, dt);
     }
     j.chest.rotation.y += lookYaw.v * 0.2 * gaze;

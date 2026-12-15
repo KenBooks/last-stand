@@ -21,7 +21,7 @@ export default {
   help: "the tavern's keeper and his ale: his tasks, the beer poured, slid across and drunk standing still, every mug "
     + 'accounted for every frame, his feet, hands and body against the counters, and the drink through the eyes',
   options: {
-    film: { kind: 'choice', choices: ['barWipe', 'carry'], usage: 'barWipe|carry', help: 'record a full wipe or long-table pickup as a normal-speed MP4 (ffmpeg)' },
+    film: { kind: 'choice', choices: ['barWipe', 'carry', 'turn'], usage: 'barWipe|carry|turn', help: 'record a wipe, long-table pickup or turns as a normal-speed MP4 (ffmpeg)' },
     canary: { kind: 'switch', help: 'the ale made a cast he may walk through, which must be caught' },
     looks: { kind: 'switch', help: 'the keeper pictured from the angles of Kenneth\'s round 3 alone (page/keeperLooks.ts)' },
     moments: {
@@ -36,11 +36,11 @@ export default {
     parts: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways', 'turnback', 'pickups', 'broomback'],
+      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways', 'turnback', 'pickups', 'broomback', 'hops'],
       help: 'run only the named checks: first-person or seated drinking, touch buttons, room costs, ale in a run, or '
         + 'his walks with a hero in his way (his gait, hands and the furniture read as in his day), or him called back '
         + 'as he walks, or a dirty mug taken up at every spot round every table, his body read against every bench and '
-        + 'stool',
+        + 'stool, or short walks and pivots (hops)',
     },
     scenarios: {
       kind: 'list',

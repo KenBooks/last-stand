@@ -151,7 +151,8 @@ export class GaitWatch {
     // on a curve the line from one footprint to the next runs a few cm across his way, pictured as an ordinary stride)
     if (bothDown && travel === null) {
       const was = this.across.value;
-      this.across.see(-across, () => `${doing}, his footprints ${(across * 100).toFixed(1)} cm apart across him, ${where}`);
+      this.across.see(-across, () => `${doing}, his footprints ${(across * 100).toFixed(1)} cm apart across him, ${where}`
+        + (across < FEET_ACROSS_LEAST ? `, ${tv.doing().where}` : ''));
       this.newWorst = this.across.value > was && across < FEET_ACROSS_LEAST;
       this.near.see(-apart, () => `${doing}, his planted ankles ${(apart * 100).toFixed(1)} cm apart, ${where}`);
     }
