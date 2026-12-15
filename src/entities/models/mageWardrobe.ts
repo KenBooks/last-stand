@@ -208,7 +208,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   const cuts = [
     { base: 'Wand', foot: -0.4, top: 0.62, scale: 0.38, tines: 0 },
     { base: 'Rod', foot: -0.86, top: 0.76, scale: 0.64, tines: 0 },
-    { base: 'Spire', foot: -1.06, top: 0.94, scale: 1, tines: 3 },
+    { base: 'Spire', foot: -1.06, top: 0.68, scale: 1, tines: 3 },
     { base: 'Scepter', foot: -0.74, top: 0.7, scale: 0.65, tines: 6 },
   ];
   const chased: Node[] = [];
