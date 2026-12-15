@@ -16,7 +16,7 @@ export async function approach(lab: Lab): Promise<void> {
 
 export function sitDown(): void { goUse(villageObject('wordwatch')!); }
 
-const state: Steps = {
+const STATE: Steps = {
   order: 236,
   async open(lab) {
     await approach(lab);
@@ -54,4 +54,4 @@ const state: Steps = {
     if (G.arena.room) await goOut(lab);
   },
 };
-export default state;
+export default STATE;

@@ -1,6 +1,7 @@
 // The table's pure rules, including what reaches each player before and after a reveal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { FAMILIES } from '../../../src/data/wordwatch.ts';
 import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules.ts';
 
 const game = n => deal(['Ash', 'Brook', 'Clay', 'Dawn'].slice(0, n).map(name => ({ id: name, name })));
@@ -58,6 +59,13 @@ test('the watch ends at dawn or on finding the eighth Sun, and the Wisp can fini
   }
   assert.match(d.result, /Dawn/);
   const solo = game(1);
-  for (let i = 0; i < 8; i++) act(solo, pick(solo, 'sun'));
+  // Picking unrelated Suns can leave single words for later clues and run out the clock.
+  for (let i = 0; i < 4; i++) {
+    const family = FAMILIES.find(([name]) => name === solo.clue);
+    const answers = solo.cards.flatMap((c, index) => !c.shown && family.includes(c.word) ? [index] : []);
+    assert.equal(answers.length, 2);
+    for (const index of answers) act(solo, { kind: 'pick', index });
+  }
+  assert.equal(solo.calls, 4);
   assert.equal(solo.result, 'Sun wins');
 });
