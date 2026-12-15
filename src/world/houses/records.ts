@@ -10,6 +10,7 @@ import { LEDGER, TROPHY_PLACES, WAR_TABLE_AT } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 import { buildRoomParchment } from '../parchments';
 import { movable } from '../furniture';
+import { deliveryCases } from '../deliveryCases';
 import { buildWarTable } from '../warTable';
 import { recordsDesk } from '../recordsDesk';
 import { placeCirclet } from '../trophies/circlet';
@@ -438,6 +439,7 @@ export interface RecordsBuilt {
 
 export function* build(group: Node): Generator<void, Built<RecordsBuilt>, undefined> {
   const id: RoomId = 'records', b = begin(id, group, 917), { g, M, obstacles, rng } = b;
+  deliveryCases(b);
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // --- the side walls' back halves: trophies, a light between each side's two; the trophy cabinet on the east wall ---
   const west = onWall(g, id, 'west');
