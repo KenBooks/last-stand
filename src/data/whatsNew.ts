@@ -115,5 +115,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1455 Limited Vision fog stays in place as you switch views',
   '2026-12-14 1458 Candles mark the Crypt gate and lanterns light the Thornwood arch',
   '2026-12-14 1459 Brighter daylight makes shaded village paths easier to see',
+  '2026-12-14 1460 Both fountain benches now sit along the edge of the square',
   '2026-12-14 1461 Bertram wears a brass oak leaf on his new leather apron',
 ];
