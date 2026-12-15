@@ -1138,13 +1138,18 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const STAFF_PITCH = 1.25, STAFF_R = 0.026;
   staff.rotation.x = STAFF_PITCH;
   const GRIP = 0.44;
-  /** the staff's foot along it from the fist (its ferrule's tip) */
-  const fullStaff = joint(staff), fullFoot = -0.52 - GRIP - 0.13;
+  // The ferrule already reaches the ground. Lengthen the wood above the grip and carry the
+  // whole head with its crystal so the prongs still clear the orbiting splinters.
+  const fullStaff = joint(staff), woodBase = -0.52 - GRIP, fullFoot = woodBase - 0.13;
+  const collar = 1.3 - GRIP, fullTip = collar + 0.3;
   let staffFoot = fullFoot;
   {
     const w = new Sculpt(), pts: Vec3[] = [];
     // (the haft wandering a little and knotted along its length, its grain twisted round it)
-    for (let k = 0; k <= 20; k++) { const y = -0.52 - GRIP + k * 0.088; pts.push(V(Math.sin(k * 0.9) * 0.003, y, Math.cos(k * 1.3) * 0.003)); }
+    for (let k = 0; k <= 20; k++) {
+      const y = lerp(woodBase, collar + 0.18, k / 20);
+      pts.push(V(Math.sin(k * 0.9) * 0.003, y, Math.cos(k * 1.3) * 0.003));
+    }
     const knots = (t: number) => 1 + 0.1 * Math.sin(t * 46) + 0.12 * Math.exp(-(((t - 0.33) / 0.02) ** 2)) + 0.14 * Math.exp(-(((t - 0.71) / 0.025) ** 2));
     const haft = taperTube(pts, (t) => 0.033 * (1 - t * 0.15) * knots(t), lod(60, 30), lod(10, 8)), hq = haft.attributes.position;
     for (let i = 0; i < hq.count; i++) {
@@ -1155,28 +1160,28 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     haft.computeVertexNormals();
     w.add(scaleUV(haft, 2, 8), wood, fullStaff);
     // engraved gold bands, a pair at the hand and singles along it, a gold ferrule at the foot
-    for (const y of [-0.47, 0.02, 0.1, 0.62, 0.96, 1.02]) {
+    for (const y of [-0.47, 0.02, 0.1, 0.62, 1.2, 1.26]) {
       const ring = lathe([[0.036, -0.022], [0.04, -0.016], [0.04, 0.016], [0.036, 0.022]], lod(16, 10));
       projectUV(ring, steelRegion('chest'), (x, y, z) => [Math.atan2(x, z) / TAU + 0.5, 0.4 + (y + 0.022) / 0.044 * 0.2]);
       w.add(ring, goldE, fullStaff, [0, y - GRIP, 0]);
     }
-    w.add(lathe([[0.004, -0.13], [0.026, -0.1], [0.035, -0.03], [0.036, 0]], 12), gold, fullStaff, [0, -0.52 - GRIP, 0]);
+    w.add(lathe([[0.004, -0.13], [0.026, -0.1], [0.035, -0.03], [0.036, 0]], 12), gold, fullStaff, [0, woodBase, 0]);
     // the head: a gold collar, then two prongs rising out of it, bowed out round the crystal and in again over it, the
     // one's tip curling past the other's (the sheet's; three thin curls read as wire)
-    w.add(lathe([[0.034, 0], [0.046, 0.02], [0.042, 0.05], [0.03, 0.07]], 16), gold, fullStaff, [0, 1.06 - GRIP, 0]);
+    w.add(lathe([[0.034, 0], [0.046, 0.02], [0.042, 0.05], [0.03, 0.07]], 16), gold, fullStaff, [0, collar, 0]);
     // The smallest opening across the orbit (±83 mm from the tip joint)
     // clears both splinter flights, even where the prongs start to close.
     for (const p of [1, -1]) {
       const prong: Vec3[] = [];
       for (let q = 0; q <= 14; q++) {
         const t = q / 14, out = Math.sin(t * Math.PI) ** 0.66 * 0.15 + 0.018 * (1 - t) ** 2;
-        prong.push(V(p * out, 1.11 - GRIP + t * 0.46, 0.012 * Math.sin(t * Math.PI) * p));
+        prong.push(V(p * out, collar + 0.05 + t * 0.46, 0.012 * Math.sin(t * Math.PI) * p));
       }
       w.add(taperTube(prong, (t) => 0.028 * (1 - t * 0.8), lod(20, 14), 8), gold, fullStaff);
     }
     w.build();
   }
-  const tip = joint(staff, 0, 1.36 - GRIP, 0);
+  const tip = joint(staff, 0, fullTip, 0);
   // Far detail and the merged hero remember a mesh's original geometry.
   // Give each cut its own mount and show just one, including after a gear swap.
   const stones = (Object.keys(SCHOOLS) as (keyof typeof SCHOOLS)[]).map(kind => {
@@ -1936,7 +1941,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       const cut = items.set(gear, gloved, gear.chest && (mantle || stole));
       fullStaff.visible = !cut;
       staffFoot = cut?.foot ?? fullFoot;
-      tip.position.y = cut ? cut.top + 0.24 * cut.scale : 1.36 - GRIP;
+      tip.position.y = cut ? cut.top + 0.24 * cut.scale : fullTip;
       tip.scale.setScalar(cut?.scale ?? 1);
       glows.set(gear);
       // the staff: none without a weapon, its crystal and splinters in its school's colour (the materials they draw, the

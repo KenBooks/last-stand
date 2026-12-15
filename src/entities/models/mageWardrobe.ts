@@ -206,10 +206,10 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   // The same school cut, shot origin and animation travel to the end of
   // each haft. Leave room inside the cage for the rotating satellites.
   const cuts = [
-    { base: 'Wand', foot: -0.14, top: 0.34, scale: 0.38, tines: 0 },
-    { base: 'Rod', foot: -0.42, top: 0.46, scale: 0.64, tines: 0 },
-    { base: 'Spire', foot: -1.06, top: 0.68, scale: 1, tines: 3 },
-    { base: 'Scepter', foot: -0.26, top: 0.44, scale: 0.65, tines: 6 },
+    { base: 'Wand', foot: -0.4, top: 0.62, scale: 0.38, tines: 0 },
+    { base: 'Rod', foot: -0.86, top: 0.76, scale: 0.64, tines: 0 },
+    { base: 'Spire', foot: -1.06, top: 0.94, scale: 1, tines: 3 },
+    { base: 'Scepter', foot: -0.74, top: 0.7, scale: 0.65, tines: 6 },
   ];
   const chased: Node[] = [];
   for (const { base, foot, top, scale, tines } of cuts) {
@@ -222,7 +222,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       s.add(lathe([[0.002, foot], [0.017, foot + 0.012], [0.018, foot + 0.021],
         [0.016, foot + 0.03]], 10), brass, node);
       s.add(lathe([[0.022, 0.064], [0.022, 0.076], [0.014, 0.084], [0.013, 0.101]], 10), gold, node);
-      s.add(lathe([[0.013, 0.098], [0.009, 0.185], [0.0055, top]], 10), paper, node);
+      s.add(lathe([[0.013, 0.098], [0.009, 0.31], [0.0055, top]], 10), paper, node);
       s.add(lathe([[0.006, top - 0.03], [0.009, top - 0.023], [0.006, top],
         [0.012, top + 0.019], [0.001, top + 0.025]], 8), brass, node);
       const petals = joint(node);
@@ -263,10 +263,14 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       for (let i = 0; i < 6; i++) {
         const a = i * TAU / 6;
         const at = (r: number, y: number) => new Vec3(r * Math.sin(a), y, r * Math.cos(a));
-        s.add(shapes.octahedron(0.012), gold, node, at(0.026, 0.276).toArray(), [0, a, 0], [1, 9, 0.4]);
-        s.add(shapes.octahedron(0.009), brass, node, at(0.025, -0.129).toArray(), [0, a, 0], [1, 5, 0.5]);
+        for (const y of [0.276, top - 0.164]) {
+          s.add(shapes.octahedron(0.012), gold, node, at(0.026, y).toArray(), [0, a, 0], [1, 9, 0.4]);
+        }
+        for (const y of [-0.129, foot + 0.14]) {
+          s.add(shapes.octahedron(0.009), brass, node, at(0.025, y).toArray(), [0, a, 0], [1, 5, 0.5]);
+        }
         // High-tier scepters carry a second rank of settings below the crown.
-        for (const y of [0.204, 0.328]) {
+        for (const y of [0.204, 0.328, top - 0.208, top - 0.112]) {
           s.add(shapes.octahedron(0.014), gold, inlay, at(0.028, y).toArray(), [0, a, 0], [1, 2.5, 0.55]);
           s.add(shapes.octahedron(0.009), m.crimson, inlay, at(0.035, y).toArray(), [0, a, 0], [1, 2.2, 0.45]);
         }
@@ -274,7 +278,7 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
       }
     }
     if (rod) {
-      for (let i = 0; i < 4; i++) s.add(belt(0.026, 0.026, 0.128 + i * 0.068, 0.009, 0.003, 0.014, 10), gold, node);
+      for (let i = 0; i < 4; i++) s.add(belt(0.026, 0.026, 0.128 + i * 0.16, 0.009, 0.003, 0.014, 10), gold, node);
       for (const side of [-1, 1]) {
         line(node, [new Vec3(0, top - 0.02, 0), new Vec3(side * 0.103, top + 0.026, 0),
           new Vec3(side * 0.115, top + 0.24 * scale, 0)], 0.009, silver);
