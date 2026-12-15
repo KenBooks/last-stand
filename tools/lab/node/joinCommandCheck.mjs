@@ -45,9 +45,10 @@ function startJoin(words) {
 
 /** `join make --resend` on a copy of the example: made, then made again in the game as the copy is saved changed. */
 async function resentOnSave(game, found) {
-  const dir = join(OUT, 'invite');
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, 'resent.ts');
+  // (as deep in the tree as the example, tools/lab/out beside tools/lab/examples, so its `../../../src` imports
+  // still reach the game: copied into out/invite they reached tools/src, and make refused them as not the game's)
+  mkdirSync(OUT, { recursive: true });
+  const file = join(OUT, 'invite-resent.ts');
   const source = readFileSync(EXAMPLE, 'utf8');
   writeFileSync(file, source);
   const sender = startJoin(['make', 'resent', '--file', file, '--resend']);
