@@ -3,6 +3,14 @@
 Paths here are relative to `src/world/`. The rules and matches are covered in
 [`src/chess/AGENTS.md`](../../src/chess/AGENTS.md).
 
+## Chairs
+
+`chessFurniture.ts` builds the shop, library and Homestead chairs. The wood,
+welt and cushion meet at 405 and 415 mm above the floor. Keep their exposed
+faces separate. A brass box buried flush inside the seat flashed along the
+edges as the camera moved. The cushion top at 460 mm and the sliding rail
+heights set the seated pose and the hand contact.
+
 ## Pieces and finishes
 
 - `chessGlass.ts` builds Hollis's lampwork in millimetres. The clear and coloured parts merge separately.
