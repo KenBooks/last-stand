@@ -11,7 +11,7 @@ import { rustLook } from '../engine/custom';
 import { causticsLook, fallingLook, waterLook } from '../engine/looks/water';
 import {
   Bezier2Curve3, CanvasTexture, DoubleSide, Geometry, LitMaterial, Material, mergeGeometries, Mesh, Node, Outline,
-  RepeatWrapping, Sphere, Texture, Vec2, Vec3,
+  RepeatWrapping, Sphere, Texture, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d } from '../core/textures';
@@ -19,10 +19,10 @@ import { seeThrough } from '../core/seeThrough';
 import { mulberry } from '../util';
 import type { Obstacle } from '../types';
 import type { Updater } from './props';
+import { BOWL, carvedBasin, carvedTiers, CORNERS, FIRST_CORNER, FOUNTAIN, SPOUT, TOP } from './fountainStone';
 
-/** the basin: its outer radius (to its corners), its rim's thickness, its wall's height, the water's level in it, and
- *  its floor's (m) */
-export const FOUNTAIN = { r: 2.75, rim: 0.36, high: 0.72, water: 0.57, floor: 0.08 };
+export { FOUNTAIN };
+
 /** Whether (x, z) lies over the basin's water, inside its octagon's faces. */
 export const inBasin = (x: number, z: number): boolean => Math.hypot(x, z)
   < (FOUNTAIN.r - FOUNTAIN.rim) * Math.cos(Math.PI / 8);
@@ -33,21 +33,8 @@ export function basinTop(x: number, z: number): number {
   return Math.hypot(x, z) < FOUNTAIN.r ? FOUNTAIN.high : 0;
 }
 
-/** the middle bowl on the pedestal: its foot, its radius, its water's level (m) */
-const BOWL = { foot: 1.53, r: 1.08, water: 1.92 };
-/** the top bowl: its foot, its radius, its water's level, and the finial's tip over it (m) */
-const TOP = { foot: 2.49, r: 0.55, water: 2.75, tip: 3.38 };
 /** how far past the middle bowl's radius its scallops can reach (m) */
 const TIERS_PAST = 0.2;
-/** the spouts on the pedestal: their height and how far out their water lands (m) */
-const SPOUT = { y: 0.96, at: 0.39, lands: 1.94 };
-/** the corners of the basin: an octagon's, its faces square to x and z */
-const CORNERS = 8, FIRST_CORNER = Math.PI / CORNERS;
-/** how long a tile of the stone's picture is on the turned parts (m) */
-const STONE_TILE = 0.6;
-
-/** what the fountain is built of: the village's own stone */
-export interface FountainMats { stone: Material; coping: Material }
 
 /** the falling water's and the foam's glow at full day (the sky's light scattered through them), and the least of
  *  their glow and of the caustics by night (a share of the day's): from play, "I dont think water reflects light
@@ -88,39 +75,18 @@ const GLINT_MOST = 0.8;
 export type FountainLight = (day: number) => void;
 
 /** The fountain at (0, 0) of `scene`, an obstacle round its basin; its water moving by `updaters`. */
-export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[],
+export function buildFountain(scene: Node, coping: LitMaterial, obstacles: Obstacle[],
   updaters: Updater[]): FountainLight {
   const g = new Node();
   g.name = 'fountain';
   scene.add(g);
   const { r, rim, high, water, floor } = FOUNTAIN;
-  // the basin: an octagonal wall, its coping rolled over at the top; a pilaster and a ball at each corner
-  lathe(g, [[r + 0.1, 0], [r + 0.1, 0.12], [r + 0.035, 0.17], [r + 0.035, 0.21], [r, 0.23],
-    [r, high - 0.21], [r + 0.04, high - 0.17], [r + 0.04, high - 0.13],
-    [r + 0.1, high - 0.09], [r + 0.1, high - 0.025], [r + 0.065, high], [r - rim - 0.05, high],
-    [r - rim - 0.05, high - 0.07], [r - rim, high - 0.1], [r - rim, floor]], M.coping, CORNERS, FIRST_CORNER);
-  for (let k = 0; k < CORNERS; k++) {
-    const a = FIRST_CORNER + k * Math.PI * 2 / CORNERS, out = r + 0.02;
-    const pilaster = new Mesh(shapes.box(0.26, high + 0.08, 0.26), M.coping);
-    pilaster.position.set(Math.sin(a) * out, (high + 0.08) / 2, Math.cos(a) * out);
-    pilaster.rotation.y = a;
-    g.add(pilaster);
-    // Stepped capitals under pointed stone buds. A diamond boss and two smaller studs on each face.
-    const bud = lathe(g, [[0.19, 0.01], [0.19, 0.08], [0.12, 0.12], [0.105, 0.16],
-      [0.15, 0.23], [0.125, 0.31], [0.045, 0.4], [0, 0.48]], M.coping, 8);
-    bud.position.set(Math.sin(a) * out, high, Math.cos(a) * out);
-    const face = a - FIRST_CORNER;
-    for (const side of [-1, 0, 1]) {
-      const boss = new Mesh(shapes.octahedron(side ? 0.085 : 0.16), M.coping);
-      const along = side * 0.48, away = r * Math.cos(FIRST_CORNER);
-      boss.position.set(Math.sin(face) * away + Math.cos(face) * along, high * 0.53,
-        Math.cos(face) * away - Math.sin(face) * along);
-      boss.rotation.y = face;
-      g.add(boss);
-    }
-  }
-  // (what an arrow meets, as drawn: the basin's wall from outside, the tiers over it)
-  const walls = [...g.children];
+  const limestone = seeThrough(coping.clone(), 'prop');
+  limestone.vertexColors = true;
+  limestone.normalScale.set(0.65, 0.65);
+  const wall = new Mesh(carvedBasin(), limestone);
+  const tiers = new Mesh(carvedTiers(), limestone);
+  g.add(wall, tiers);
   // the floor under the water, its caustics, and the water
   const inside = r - rim;
   const sunlit = { value: 1 };
@@ -130,33 +96,13 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   // (one look for the three pools, drawn as one: `asOne` below)
   const pools = [waterMaterial(0x3d6f78)];
   const surfaces = [flat(g, octagon(inside), water, pools[0])];
-  // the pedestal, its four spouts
-  lathe(g, [[0.68, floor], [0.5, 0.35], [0.38, 0.57], [0.4, 0.68], [0.3, 0.74], [0.31, 1.08],
-    [0.4, 1.13], [0.4, 1.18], [0.28, 1.23], [0.2, BOWL.foot]], M.stone, 32);
-  for (let k = 0; k < 4; k++) {
-    const a = k * Math.PI / 2;
-    const spout = new Mesh(shapes.cylinder(0.05, 0.07, 0.2, 8).rotateX(Math.PI / 2).translate(0, 0, 0.1), M.coping);
-    spout.position.set(Math.sin(a) * (SPOUT.at - 0.08), SPOUT.y, Math.cos(a) * (SPOUT.at - 0.08));
-    spout.rotation.y = a;
-    g.add(spout);
-  }
-  // the middle bowl, scalloped round its rim, and its water
-  scallop(lathe(g, [[0.2, BOWL.foot], [0.5, BOWL.foot + 0.06], [BOWL.r - 0.05, BOWL.water - 0.02], [BOWL.r, BOWL.water + 0.06],
-    [BOWL.r - 0.07, BOWL.water + 0.06], [BOWL.r - 0.1, BOWL.water - 0.04], [0, BOWL.water - 0.04]], M.coping, 64), 0.35);
-  surfaces.push(flat(g, circle(BOWL.r - 0.1), BOWL.water, pools[0]));
-  // the top bowl on its stem, its water, the finial over it
-  lathe(g, [[0.14, BOWL.water - 0.04], [0.1, BOWL.water + 0.2], [0.09, TOP.foot - 0.1], [0.16, TOP.foot]], M.stone, 16);
-  scallop(lathe(g, [[0.16, TOP.foot], [0.3, TOP.foot + 0.05], [TOP.r - 0.03, TOP.water - 0.01], [TOP.r, TOP.water + 0.04],
-    [TOP.r - 0.05, TOP.water + 0.04], [TOP.r - 0.07, TOP.water - 0.03], [0, TOP.water - 0.03]], M.coping, 48), 0.2);
-  surfaces.push(flat(g, circle(TOP.r - 0.07), TOP.water, pools[0]));
-  lathe(g, [[0.09, TOP.water - 0.03], [0.07, TOP.water + 0.08], [0.12, TOP.water + 0.18], [0.13, TOP.water + 0.26],
-    [0.08, TOP.tip - 0.08], [0.04, TOP.tip - 0.02], [0, TOP.tip]], M.coping, 16);
+  surfaces.push(flat(g, circle(1), BOWL.water, pools[0]), flat(g, circle(0.5), TOP.water, pools[0]));
   // the falling water: curtains over each bowl's rim, the jet from the finial's tip, the spouts' arcs
   const streaks = streakTexture();
-  const curtain = fallingWater(streaks, 8, 0.6, 1.6), jetMat = fallingWater(streaks, 1, 0.5, -2.4);
+  const curtain = fallingWater(streaks, 0.52, 1.6), jetMat = fallingWater(streaks, 0.5, -2.4);
   const curtains = [
-    shell(g, BOWL.r + 0.04, BOWL.r + 0.38, water, BOWL.water + 0.06, curtain),
-    shell(g, TOP.r + 0.03, TOP.r + 0.2, BOWL.water, TOP.water + 0.04, curtain),
+    shell(g, BOWL.r, BOWL.r + 0.38, water, BOWL.water + 0.06, curtain),
+    shell(g, TOP.r, TOP.r + 0.2, BOWL.water, TOP.water + 0.04, curtain),
   ];
   const jet = new Mesh(shapes.cylinder(0.015, 0.03, 0.4, 8, 1, true), jetMat);
   jet.position.y = TOP.tip + 0.2;
@@ -170,15 +116,20 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
     streams.push(stream);
   }
   streams.push(jet);
-  // the foam where the curtain strikes the basin, and where each arc lands, turning slowly
+  // The white water stays under the spills. Only the round splashes at the ends of the arcs turn.
   const foamMat = new LitMaterial({
-    color: 0xeef6f8, emissive: FALLING_GLOW, roughness: 0.3, alphaMap: foamTexture(), transparent: true, opacity: 0.6,
+    color: 0xeef6f8, emissive: FALLING_GLOW, roughness: 0.3, alphaMap: foamTexture(), transparent: true, opacity: 0.4,
     depthWrite: false, side: DoubleSide,
   });
   seeThrough(foamMat, 'prop');
-  const foam = new Mesh(shapes.ring(BOWL.r + 0.12, BOWL.r + 0.75, 48, 1).rotateX(-Math.PI / 2), foamMat);
-  foam.position.y = water + 0.006;
-  g.add(foam);
+  const foam: Geometry[] = [];
+  for (let k = 0; k < CORNERS; k++) {
+    for (const [out, y, size] of [[BOWL.r + 0.38, water, 0.36], [TOP.r + 0.2, BOWL.water, 0.17]]) {
+      foam.push(shapes.circle(size, 16).rotateZ(k).rotateX(-Math.PI / 2).scale(1, 1, 0.63)
+        .translate(0, y + 0.006, out).rotateY(k * Math.PI * 2 / CORNERS));
+    }
+  }
+  g.add(new Mesh(mergeGeometries(foam), foamMat));
   const splashes: Mesh[] = [];
   for (let k = 0; k < 4; k++) {
     const a = k * Math.PI / 2 + Math.PI / 4;
@@ -193,19 +144,12 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
       o.castShadow = o.receiveShadow = true;
     }
   });
-  const tiers = g.children.filter((o): o is Mesh => !walls.includes(o) && o instanceof Mesh
-    && (o.material === M.stone || o.material === M.coping));
-  // (its stone drawn as one a material: the basin's wall, the tiers' coping and their stone)
-  const wall = asOne(g, walls as Mesh[]);
-  const tiersAsOne = [M.coping, M.stone].map((m) => asOne(g, tiers.filter((o) => o.material === m)));
-  // (and what blends and stands still, each in the order three drew it, from the lowest up: the pools, the curtains,
-  // the jet and the arcs, 10 draws to 3; the foam and the splashes turn, each its own way, and stay apart)
-  for (const still of [surfaces, curtains, streams]) asOne(g, still, true);
+  // Keep the pools, the curtains and the jets in their original blending order.
+  for (const still of [surfaces, curtains, streams]) asOne(g, still);
   obstacles.push({ x: 0, z: 0, r: r + 0.1, h: high, sight: { r: BOWL.r + 0.4, h: TOP.tip }, drawn: [wall] });
   // (the tiers stand taller than the basin stops a body: from play, "fountain should be a valid obstacle for arrows")
-  obstacles.push({ x: 0, z: 0, r: BOWL.r + TIERS_PAST, h: TOP.tip, drawn: tiersAsOne });
+  obstacles.push({ x: 0, z: 0, r: BOWL.r + TIERS_PAST, h: TOP.tip, drawn: [tiers] });
   updaters.push((_dt, t) => {
-    foam.rotation.y = t * 0.15;
     splashes.forEach((s, k) => { s.rotation.y = -t * 0.6 + k; });
   });
   const whites = [curtain, jetMat, foamMat].map((m) => m.color.clone());
@@ -223,25 +167,17 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   };
 }
 
-/** the attributes every piece of the fountain has, all that a merge of them keeps */
-const STONE_ATTRIBUTES = ['position', 'normal', 'uv'];
-
-/**
- * Pieces of `g` of one material drawn as one, in `g`'s space: a draw each, the fountain was 42 of the 220 draws of an
- * S25 Edge's frame by it at night, and three's work for each draw (its program, its uniforms) most of the render's CPU,
- * 10 of the frame's 33 ms (from play, "ok but I want 60 fps"). `sorted`: they blend, and three sorts what blends by its
- * bounds' middle, so the merge is sorted as its first piece was (`sortedAs`) and drawn in the order of `meshes`.
- */
-function asOne(g: Node, meshes: Mesh[], sorted = false): Mesh {
+/** Draw water of one material in one pass, sorted as its first piece was. */
+function asOne(g: Node, meshes: Mesh[]): void {
   const parts = meshes.map((mesh) => {
     mesh.updateMatrix();
     const part = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-    for (const name of Object.keys(part.attributes)) if (!STONE_ATTRIBUTES.includes(name)) part.deleteAttribute(name);
+    for (const name of Object.keys(part.attributes)) if (!['position', 'normal', 'uv'].includes(name)) part.deleteAttribute(name);
     return part.applyMatrix4(mesh.matrix);
   });
   const merged = mergeGeometries(parts);
   if (!merged) throw new Error('fountain: its parts wouldn\'t merge');
-  if (sorted) sortedAs(merged, parts[0]);
+  sortedAs(merged, parts[0]);
   for (const part of parts) part.dispose();
   const one = new Mesh(merged, meshes[0].material);
   one.castShadow = meshes[0].castShadow;
@@ -251,7 +187,6 @@ function asOne(g: Node, meshes: Mesh[], sorted = false): Mesh {
     mesh.removeFromParent();
     mesh.geometry.dispose();
   }
-  return one;
 }
 
 /**
@@ -267,34 +202,6 @@ function sortedAs(merged: Geometry, first: Geometry): void {
   let reach = 0;
   for (let k = 0; k < position.count; k++) reach = Math.max(reach, point.fromBufferAttribute(position, k).distanceTo(middle));
   merged.boundingSphere = new Sphere(middle, reach);
-}
-
-/** A solid turned about y from its profile's points (radius, height), from `start` round. */
-function lathe(g: Node, profile: readonly [number, number][], m: Material, segments: number,
-  start = 0): Mesh {
-  const points = profile.map(([x, y]) => new Vec2(x, y));
-  const geometry = shapes.lathe(points, segments, start);
-  // (its stone laid in metres, round its widest and up its profile: a lathe's own UVs stretch a tile round it whole)
-  const round = Math.PI * 2 * Math.max(...profile.map(([x]) => x)) / STONE_TILE;
-  const along = [0];
-  for (let k = 1; k < points.length; k++) along.push(along[k - 1] + points[k].distanceTo(points[k - 1]) / STONE_TILE);
-  const uv = geometry.attributes.uv;
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * round, along[k % points.length]);
-  const mesh = new Mesh(geometry, m);
-  g.add(mesh);
-  return mesh;
-}
-
-/** A turned bowl's rim scalloped: eight lobes round it, pushed out by `lobe` of its radius past `from` m out. */
-function scallop(mesh: Mesh, from: number): void {
-  const p = mesh.geometry.attributes.position;
-  for (let k = 0; k < p.count; k++) {
-    const x = p.getX(k), z = p.getZ(k), out = Math.hypot(x, z);
-    if (out <= from) continue;
-    const lobe = 1 + 0.07 * Math.cos(8 * Math.atan2(x, z)) * (out - from) / out;
-    p.setXYZ(k, x * lobe, p.getY(k), z * lobe);
-  }
-  mesh.geometry.computeVertexNormals();
 }
 
 /** The basin's octagon inside its rim, `radius` to its corners, as a shape laid flat (its corners the basin's). */
@@ -328,10 +235,28 @@ function flat(g: Node, shape: Outline, y: number, m: Material): Mesh {
   return mesh;
 }
 
-/** A curtain of falling water: an open shell from `top` (its radius `r0`) down to `bottom` (`r1`). */
+/** A spill over each scallop. The sheets leave the lip almost horizontally and narrow as they fall.
+ *  Start each on a different part of the streak map so the same threads don't line up across the bowl. */
 function shell(g: Node, r0: number, r1: number, bottom: number, top: number, m: Material): Mesh {
-  const mesh = new Mesh(shapes.cylinder(r0, r1, top - bottom, 48, 1, true), m);
-  mesh.position.y = (top + bottom) / 2;
+  const random = mulberry(Math.round(r0 * 1000));
+  const sheets: Geometry[] = [];
+  for (let k = 0; k < CORNERS; k++) {
+    const width = 0.22 + random() * 0.14;
+    const start = k * Math.PI * 2 / CORNERS - width / 2;
+    const sheet = shapes.cylinder(r0, r1, top - bottom, 6, 4, true, start, width);
+    const { position, uv } = sheet.attributes;
+    const u0 = random(), v0 = random();
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i), t = 1 - uv.getY(i);
+      const a = start + width * (0.5 + (u - 0.5) * (1 - t * 0.35));
+      const radius = r0 + (r1 - r0) * t + r0 * 0.04 * Math.cos(8 * a) * (1 - t);
+      position.setXYZ(i, radius * Math.sin(a), top - (top - bottom) * t * t, radius * Math.cos(a));
+      uv.setXY(i, u0 + u * width * r0 * 1.6, v0 + 1 - t);
+    }
+    sheet.computeVertexNormals();
+    sheets.push(sheet);
+  }
+  const mesh = new Mesh(mergeGeometries(sheets), m);
   g.add(mesh);
   return mesh;
 }
@@ -374,14 +299,10 @@ function causticFloor(sunlit: { value: number }): LitMaterial {
   return seeThrough(m, 'propFoot');
 }
 
-/** Falling water: white streaks of a picture, see-through between them, scrolled along a shell (`around` times round),
- *  `opacity` at its whitest, moving at `speed` tiles per second. */
-function fallingWater(streaks: Texture, around: number, opacity: number, speed: number): LitMaterial {
-  const map = streaks.clone();
-  map.repeat.set(around, 1);
-  map.needsUpdate = true;
+/** Falling water, see-through between streaks, moving at `speed` tiles per second. */
+function fallingWater(streaks: Texture, opacity: number, speed: number): LitMaterial {
   const m = new LitMaterial({
-    color: 0xdfeef2, emissive: FALLING_GLOW, roughness: 0.85, alphaMap: map, transparent: true, opacity, depthWrite: false,
+    color: 0xdfeef2, emissive: FALLING_GLOW, roughness: 0.85, alphaMap: streaks, transparent: true, opacity, depthWrite: false,
     side: DoubleSide,
   });
   rustLook(m, fallingLook(skyLight, speed));
@@ -411,24 +332,23 @@ function streakTexture(): Texture {
   return t;
 }
 
-/** The foam's picture, laid flat over the ring round the falling water: soft white flecks, thickest at the ring's inner
- *  edge (the middle of the picture), thinning out. */
+/** Soft flecks of foam spreading out from the point of impact. */
 function foamTexture(): Texture {
   const size = 256, c = canvasOf(size), x = ctx2d(c);
   const rng = mulberry(91);
   x.fillStyle = '#000';
   x.fillRect(0, 0, size, size);
-  const inner = size / 2 * (BOWL.r + 0.12) / (BOWL.r + 0.75);
+  const inner = size * 0.06;
   // (a haze where the curtain strikes, thinning out: flecks alone, up to 5 px, read as a ring of white dots)
   const haze = x.createRadialGradient(size / 2, size / 2, inner, size / 2, size / 2, size / 2);
-  haze.addColorStop(0, 'rgba(200, 200, 200, 0.55)');
-  haze.addColorStop(0.35, 'rgba(120, 120, 120, 0.2)');
+  haze.addColorStop(0, 'rgba(225, 225, 225, 0.95)');
+  haze.addColorStop(0.45, 'rgba(165, 165, 165, 0.45)');
   haze.addColorStop(1, 'rgba(0, 0, 0, 0)');
   x.fillStyle = haze;
   x.fillRect(0, 0, size, size);
   for (let k = 0; k < 1400; k++) {
-    const a = rng() * Math.PI * 2, out = Math.pow(rng(), 2.2), d = inner + out * (size / 2 - inner);
-    const r = 0.8 + rng() * 1.8 * (1 - out), bright = Math.round(255 * (1 - out * 0.8));
+    const a = rng() * Math.PI * 2, out = rng(), d = out * size / 2;
+    const r = 1.5 + rng() * 5 * (1 - out), bright = Math.round(255 * (1 - out * 0.8));
     const fleck = x.createRadialGradient(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d, 0,
       size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d, r);
     fleck.addColorStop(0, `rgba(${bright}, ${bright}, ${bright}, 0.6)`);

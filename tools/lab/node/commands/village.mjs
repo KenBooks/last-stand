@@ -2,7 +2,7 @@
 import { labError } from '../errors.mjs';
 import { REPO } from '../paths.mjs';
 import { villageSince } from '../villageSince.mjs';
-import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { picturePairs, asText, problemsIn, textWithMoments, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab village`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -20,6 +20,7 @@ export default {
     + "step by step with the portal shut till it's done or skipped, and no program compiled as the hour changes",
   options: {
     webgl2: { kind: 'switch', help: 'check the village with the WebGL2 renderer' },
+    film: { kind: 'switch', help: 'film the fountain at 20 fps with --only fountainWaterFlows' },
     canary: {
       kind: 'switch',
       help: "a fault planted for each check (an object's stand moved, the yard read outside it, a hero put past the "
@@ -54,6 +55,9 @@ export default {
     ...COMMON_OPTIONS,
   },
   check(options) {
+    if (options.film && (options.only !== 'fountainWaterFlows' || options.canary || options.pictures === false)) {
+      throw labError('village --film needs --only fountainWaterFlows with pictures and no canary');
+    }
     if (!options.since) return;
     if (options.only) throw labError('village --since: it chooses the checks itself; no --only');
     const chosen = villageSince(options.since, REPO);
@@ -67,11 +71,12 @@ export default {
     options.only = chosen.all ? undefined : chosen.names.join(',');
   },
   each(side, options) {
-    const { only, shard, census, pictures } = options;
+    const { only, shard, census, pictures, film } = options;
     const times = Boolean(options.times);
-    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census, pictures });
+    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census, pictures, film });
   },
   finish(results, options, session) {
+    if (options.film) return textWithPictureFiles(results, session.outFor('fountain'));
     return textWithMoments(results, session.outFor('village'), session.browser);
   },
   textOf: asText,

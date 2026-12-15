@@ -355,7 +355,7 @@ export interface Mats {
   yardFloor: Material; cobbles: Material; flags: Material;
   ashlar: Material; coping: Material; granite: Material; column: Material;
   /** the ledges' and the fountain's stones: what stands free in the ashlar's and the coping's looks */
-  freeAshlar: Material; freeCoping: Material;
+  freeAshlar: Material; freeCoping: LitMaterial;
   /** the notice board's and the lectern's wood and brass: what stands free, as the lamps (`prop`) */
   freeTimber: Material; freePlanks: Material; freeBrass: Material;
   /** the weapons rack's: pale oak (in the houses' dark timber, seen from the square on its shaded side, it was a black
@@ -1405,7 +1405,7 @@ function wayPoint(id: BiomeId, across: number, out: number): Spot {
 
 /** The fountain in the middle of the square (world/fountain.ts). */
 function buildSquare(scene: Node, M: Mats, obstacles: Obstacle[], updaters: Updater[]): FountainLight {
-  return buildFountain(scene, { stone: M.freeAshlar, coping: M.freeCoping }, obstacles, updaters);
+  return buildFountain(scene, M.freeCoping, obstacles, updaters);
 }
 
 // --- the terrace, its stair, the hall of heroes ---------------------------------------------------------------------

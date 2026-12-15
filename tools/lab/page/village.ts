@@ -115,6 +115,7 @@ import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consen
 
 export interface VillageOptions {
   canary: boolean;
+  film?: boolean;
   /** only the checks whose names have this in them */
   only?: string;
   /** `k/n`: the k-th of n shards of the checks asked for, every n-th from the k-th (`lab check --commands village`
@@ -303,7 +304,8 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     staffAtNight: () => staffAtNight(lab, options.canary),
     dummyLabelsFade: () => dummyLabelsFade(lab, options.canary),
     fountainStopsArrows: () => fountainStopsArrows(lab, options.canary),
-    fountainWaterFlows: async () => (await import('./villageFountainFlow')).fountainWaterFlows(lab, options.canary),
+    fountainWaterFlows: async () => (await import('./villageFountainFlow'))
+      .fountainWaterFlows(lab, options.canary, options.film),
     cameraBeforeWalls: () => unposed(() => cameraBeforeWalls(lab, options.canary)),
     cameraOutsideHim: async () => (await import('./villageCameraInside')).cameraOutsideHim(lab, options.canary),
     cameraOverFloors: async () => (await import('./villageCameraFloor')).cameraOverFloors(lab, options.canary),
