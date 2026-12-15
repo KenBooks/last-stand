@@ -67,6 +67,13 @@ bank for one frame.
 
 ## A house from above: the rule, and the portico case
 
+Keep the village fog on through the last frame of a view switch that still has a share of the view from above
+(`viewShare('top')` in `updateVillage`). At zero fog, `SeeKinds.coverRule` hands the walls back to their own fades.
+Previously the fog ran out after a third of a second, while the camera took 0.45 s. For a few frames the hall's
+front wall opened again and the square flashed through it (#737). `npm run lab -- hallglide` checks the fog on
+both sides of the entrance and follows a patch of masonry beside the door from inside. `--canary` lets the fog
+run out early. `--film` records both switches.
+
 Under the Rust engine a house seen from above is opened by one rule, the engine's (`src/engine/AGENTS.md`, Bulwark's
 `cover_kept`), from the owner's words: "he needs to see the ground, so we thin"; "he only sees the ground he sees,
 so if the wall hides anything extra, we dont thin it"; "we should thin enough regardless of how many walls between

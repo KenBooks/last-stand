@@ -587,7 +587,9 @@ export function updateVillage(dt = 0): void {
     sightWalls(sight.walls, sight.hall, sight.roofs, sight.doors);
   }
   const eyeZ = sightEyeZ(G.player.pos.x, G.player.pos.z);
-  seeFrom(G.player.pos.x, eyeZ, lobby && viewMode() === 'top', Math.min(1, dt * SIGHT_EASES), dt);
+  // The engine uses the houses' rule only while the fog is on. Fading it to zero in 1/3 s switched back to
+  // the hall's own fades before the 0.45 s glide ended, flashing the square through the front wall (#737).
+  seeFrom(G.player.pos.x, eyeZ, lobby ? viewShare('top') : 0, Math.min(1, dt * SIGHT_EASES), dt);
   hallInside(dt);
   const p = G.player;
   // The scene owns E and touch until the handoff, including a hold begun beside the altar.

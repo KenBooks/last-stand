@@ -477,10 +477,10 @@ function seeThroughDoor(x: number, z: number, rate: number, moved: boolean): voi
   on.value += Math.max(-rate, Math.min(rate, (door ? 1 : 0) - on.value));
 }
 
-/** The hero at (x, z), the fog `wanted` or not: eased in and out over the frames, `rate` a share a frame, `dt` long. */
-export function seeFrom(x: number, z: number, wanted: boolean, rate: number, dt: number): void {
+/** The hero at (x, z), the requested share of fog (0 to 1), and the most it may change in this frame of `dt` seconds. */
+export function seeFrom(x: number, z: number, wanted: number, rate: number, dt: number): void {
   if (within !== null) ({ x, z } = mistCentre());
-  const target = (wanted || within !== null) && !heldOff ? 1 : 0;
+  const target = heldOff ? 0 : within !== null ? 1 : wanted;
   fogAsked += Math.max(-rate, Math.min(rate, target - fogAsked));
   // (none of it drawn in a whole view, the game's own eased on underneath: `core/wholeView.ts`)
   SIGHT.uSightOn.value = wholeView() ? 0 : fogAsked;
