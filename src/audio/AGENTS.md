@@ -6,8 +6,8 @@ The recorded audio here covers music and Hollis’s medallion performance (`musi
 
 - `approach.ts` rotates three lines per villager. `world/chessVisit.ts` cues one within 2.4 m of the chair entry on the way in. Use the world position here and for volume, since Hollis’s root is in his reading desk’s frame. Cancel on a withdrawn invitation and let a playing line finish before the opening commentary.
 - `bertram-welcome.mp3` is the first talk at the Ember & Oak. Bertram Voice - Last Stand in ElevenLabs v4,
-  the second take of the welcome and the second take of the drinks and his father. The opening starts
-  250 ms into the file, the drinks take at 4.85 s. Mono 24 kHz, 64 kb/s, 180 KB limit, fetched only for
+  second take of each part. The opening starts at 0.25 s, the offer at 4.91 s and the drinks and his
+  father at 8.35 s. Mono 24 kHz, 64 kb/s, 180 KB limit, fetched only for
   this conversation. Retiming it means updating `data/tavern.ts` and `bertramSpeech.ts` together.
 - `bertram.ts` rotates the [tavern lines](bertram/AGENTS.md) per topic in the save's optional `talk.keeper.next`. Keep the next question with the preceding take in `data/talk.ts`. The accepted order speaks after the card closes, and leaving the tavern cancels it. Check the four visits, voice, beard and portrait in `lab talk` and the seated voice in `lab ui --states chessBertramBoard`.
 - `farewell.ts` cues one goodbye per approach to the inside door, within 0.95 m or as the exit hold starts. Each villager rotates three walk-up lines separately from two short hold lines. Warm the pair on entry and check their decoded length against the remaining hold before starting. A slow fetch used to lose the last word on exit. Check all three doors with `lab talk` and record them with `lab talk --doors`.

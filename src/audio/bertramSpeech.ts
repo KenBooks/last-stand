@@ -1,5 +1,5 @@
 // Mouth opening in millimetres and lip rounding, from spread (-1) to pursed (+1).
-// The final two takes have different start offsets. All times below are in the joined file.
+// All times below are in the joined recording.
 import { clamp, lerp, smooth } from '../util';
 
 const mouth = {
@@ -16,12 +16,13 @@ const keys: [number, keyof typeof mouth][] = [
   [2.29, 'shut'], [2.36, 't'], [2.44, 'uh'], [2.54, 'f'], [2.64, 'i'], [2.77, 'w'],
   [2.87, 's'], [2.99, 'i'], [3.09, 'uh'], [3.22, 'w'], [3.36, 'f'], [3.5, 'e'],
   [3.65, 's'], [3.78, 'i'], [3.88, 't'], [4, 'i'], [4.11, 'r'], [4.21, 'shut'],
-  // Before you go through those gates, let me get you something.
-  [4.91, 'm'], [5.02, 'i'], [5.12, 'f'], [5.23, 'o'], [5.38, 'w'], [5.52, 'o'],
-  [5.66, 't'], [5.78, 'w'], [5.89, 't'], [6, 'o'], [6.14, 's'], [6.3, 'a'],
-  [6.48, 'i'], [6.64, 't'], [6.8, 's'], [6.91, 'shut'], [7.02, 'e'], [7.11, 'm'],
-  [7.22, 'i'], [7.32, 'e'], [7.45, 'w'], [7.58, 's'], [7.7, 'uh'], [7.81, 'm'],
-  [7.94, 'i'], [8.05, 'shut'],
+  // You look like you could use a drink.
+  [4.93, 'shut'], [5.03, 'w'], [5.15, 't'], [5.23, 'uh'], [5.32, 't'], [5.46, 'a'],
+  [5.58, 'i'], [5.67, 'w'], [5.74, 't'], [5.83, 'uh'], [5.93, 'w'], [6.05, 's'],
+  [6.14, 'uh'], [6.23, 't'], [6.3, 'r'], [6.41, 'i'], [6.54, 't'], [6.69, 'shut'],
+  // It’s on the house.
+  [6.94, 'shut'], [7.03, 'i'], [7.11, 's'], [7.22, 'o'], [7.31, 't'], [7.39, 'uh'],
+  [7.52, 'a'], [7.63, 'w'], [7.76, 's'], [7.87, 'shut'],
   // The inserts keep playing the performance on the far side of the bar.
   [8.6, 'shut'], [8.76, 'e'], [8.88, 't'], [9, 'w'], [9.1, 'i'], [9.2, 'm'], [9.29, 'w'],
   [9.39, 's'], [9.55, 'a'], [9.68, 't'], [9.81, 'i'], [9.98, 'shut'],
