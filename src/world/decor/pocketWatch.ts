@@ -3,6 +3,7 @@
 // and a chain looped over its own peg down to the foot.
 // (it lay on a round velvet cushion tilted on a stem, and beside the rings on their cushions it read as one more round
 // thing on a cushion, from Victor's review of #1076: "try not to have similarly looking items")
+import { relief } from '../decorRelief';
 import { CatmullRom3, LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { lettered } from '../../core/lettered';
@@ -16,12 +17,12 @@ function enamel(): LitMaterial {
   const canvas = canvasOf(512), cx = ctx2d(canvas);
   cx.translate(256, 256);
   const face = cx.createRadialGradient(-30, -40, 0, 0, 0, 256);
-  face.addColorStop(0, '#fff9df');
-  face.addColorStop(0.85, '#f4ebd1');
-  face.addColorStop(1, '#bea575');
+  face.addColorStop(0, '#203859');
+  face.addColorStop(0.85, '#0d1c32');
+  face.addColorStop(1, '#263851');
   cx.fillStyle = face;
   cx.fillRect(-256, -256, 512, 512);
-  const ink = '#241912';
+  const ink = '#fff1b8';
   function circle(r: number, colour: string, width: number): void {
     cx.beginPath();
     cx.arc(0, 0, r, 0, Math.PI * 2);
@@ -44,7 +45,7 @@ function enamel(): LitMaterial {
   cx.textAlign = 'center';
   cx.textBaseline = 'middle';
   for (const hour of ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']) {
-    cx.fillStyle = hour === 'XII' ? '#88251c' : ink;
+    cx.fillStyle = hour === 'XII' ? '#ff9266' : ink;
     cx.fillText(hour, 0, -185, 87);
     cx.rotate(Math.PI / 6);
   }
@@ -72,7 +73,7 @@ function enamel(): LitMaterial {
 }
 let dial: LitMaterial | undefined;
 
-/** A blued steel hand with a pierced eye, poised above the dial. Local +z points to XII, +x to IX. */
+/** An ivory hand with a pierced eye, poised above the dial. Local +z points to XII, +x to IX. */
 function hand(w: Node, angle: number, y: number, length: number, width: number): void {
   const arm = new Node();
   arm.position.y = y;
@@ -81,16 +82,16 @@ function hand(w: Node, angle: number, y: number, length: number, width: number):
   const eye = length * 0.69;
   const stem = (start: number, end: number, base: number, tip: number) => {
     const section = shapes.cylinder(tip, base, end - start, 8).scale(1, 1, 0.24).rotateX(Math.PI / 2);
-    part(arm, section, fineMats().cobalt, [0, 0, (start + end) / 2]);
+    part(arm, section, fineMats().ivory, [0, 0, (start + end) / 2]);
   };
   stem(-0.007, eye - width, width, width * 0.52);
-  ring(arm, width * 1.35, width * 0.4, fineMats().cobalt, [0, 0, eye], [0, 0], 18);
+  ring(arm, width * 1.35, width * 0.4, fineMats().ivory, [0, 0, eye], [0, 0], 18);
   stem(eye + width, length, width * 0.65, 0.00015);
 }
 
 /** the case's radius in the watch's own frame, and the watch's scale */
 const CASE = 0.07;
-const SCALE = 0.78;
+const SCALE = 0.87;
 /** the stand: its foot's radius and height, the post's place behind the watch and its height, the hook's height (m) */
 const STAND = { foot: 0.07, base: 0.018, postZ: -0.026, high: 0.3, hook: 0.286 };
 /** where the bow's ring is over the case's middle, in the watch's own frame (m) */
@@ -145,6 +146,35 @@ export function model(g: Node, M: Mats): void {
   const hang = new Vec3(0, STAND.hook - 0.004 - 0.014 * SCALE, 0.004).sub(ringAt);
   flipped.position.copy(hang);
   chain(g);
+
+  // A skeleton escapement mounted on the otherwise bare lower column.
+  const gears = relief(g, [0, 75, -18]);
+  gears.wire(F.brass, 3, [0, 0, -10], [0, 0, 5]);
+  for (const [x, y, r, teeth] of [[0, 0, 26, 20], [35, -24, 13, 10]]) {
+    const wheel = relief(gears.g, [x, y, 0]);
+    wheel.hoop(F.brass, [0, 0, 0], r, 2);
+    wheel.bead(F.ruby, [0, 0, 1], 4);
+    for (let i = 0; i < teeth; i++) {
+      const tooth = relief(wheel.g, [0, 0, 0], [0, 0, i * 2 * Math.PI / teeth]);
+      tooth.leaf(F.gold, [0, r + 1, 0], 3, 4, 2);
+      if (i % (teeth / 5) === 0) tooth.wire(F.brass, 1.5, [0, 0, 0], [0, r, 0]);
+    }
+  }
+  gears.wire(F.brass, 2.5, [0, -48, -8], [35, -24, -3], [35, -24, 0]);
+
+  const trim = relief(watch);
+  trim.around(48, 69, 15, (stud, i) => {
+    if (i % 4) stud.bead(F.brass, [0, 1, 0], 2, 1.8, 2);
+    else stud.leaf(F.garnet, [0, 1, 0], 4, 3, 5);
+  });
+  const stand = relief(g);
+  for (const s of [-1, 1]) {
+    stand.scroll(F.brass, 3, [0, 283, -26], [s * 43, 270, -26], [s * 72, 232, -26],
+      [s * 78, 157, -26], [s * 46, 111, -26], [0, 104, -26]);
+    stand.scroll(F.brass, 2.7, [s * 43, 270, -26], [s * 25, 273, -26],
+      [s * 21, 254, -26], [s * 32, 255, -26]);
+    stand.leaf(F.garnet, [s * 77, 192, -26], 9, 19, 6);
+  }
 }
 
 /** A drape caught over a second peg, clear of the bezel, dropping to an eye screwed into the foot.

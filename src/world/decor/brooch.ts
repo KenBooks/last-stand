@@ -7,6 +7,7 @@
 // the trunk.
 // (a straight stick with four bent rods and a plain brooch on a plain foot read as "thin sticks", from Kenneth's
 // review of #1076: "a finer silver tree with real branches and a detailed brooch")
+import { relief } from '../decorRelief';
 import { Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
@@ -72,7 +73,7 @@ function leaf(g: Node, at: Vec3, way: Vec3, rng: () => number): void {
   blade.position.copy(middle);
   blade.lookAt(middle.clone().add(out));
   g.add(blade);
-  part(blade, shapes.sphere(1, 10, 6).scale(0.0032, 0.0007, 0.0068), silver);
+  part(blade, shapes.sphere(1, 10, 6).scale(0.0042, 0.001, 0.0085), silver);
   part(blade, shapes.cylinder(0.0004, 0.0004, 0.012, 4).rotateX(Math.PI / 2), silver, [0, 0.0005, 0]);
 }
 
@@ -169,7 +170,38 @@ export function model(g: Node, M: Mats): void {
   for (const tip of outer) {
     const drop = 0.012 + rng() * 0.012;
     line(g, tip.at.toArray() as P3, [tip.at.x, tip.at.y - drop, tip.at.z], 0.00035, silver, 3);
-    part(g, shapes.sphere(1, 12, 10).scale(0.0042, 0.005, 0.0042), F.pearl, [tip.at.x, tip.at.y - drop - 0.0046, tip.at.z]);
+    part(g, shapes.sphere(1, 12, 10).scale(0.0056, 0.008, 0.0056), F.pearl, [tip.at.x, tip.at.y - drop - 0.0046, tip.at.z]);
   }
   brooch(g);
+
+  // A fan of silver iris petals surrounds the central moonstone. Three garnet drops.
+  const iris = relief(g, [0, PIN_AT * 1000, 7]);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = s * (28 + i * 3), y = 15 - 13 * i;
+      iris.leaf(silver, [x, y, 1], 6, 18, 3, -s * (0.88 + 0.41 * i));
+      iris.bead(silver, [x, y, 5], 1.9);
+      iris.leaf(F.turquoise, [x, y, 7.3], 3, 10, 1.6, -s * (0.88 + 0.41 * i));
+    }
+    iris.wire(silver, 1, [s * 24, -11, 0], [s * 23, -26, 0]);
+    iris.bead(F.garnet, [s * 23, -30, 0], 4, 7, 4);
+  }
+  iris.bead(F.garnet, [0, -42, 0], 4, 6, 4);
+
+  // Each branch carries a spray of blue enamel flowers with domed pearl centres.
+  for (let i = 0; i < tips.length; i++) {
+    const p = tips[i].at;
+    const blossom = relief(g, [p.x * 1000, p.y * 1000, p.z * 1000 + 8], [-0.34, p.x * 4, i]);
+    line(g, p.toArray() as P3, [p.x, p.y, p.z + 0.008], 0.001, silver, 6);
+    blossom.bead(silver, [0, 0, 0], 3);
+    for (let j = 0; j < 5; j++) {
+      const petal = relief(blossom.g, [0, 0, 0], [0, 0, j * 2 * Math.PI / 5]);
+      petal.bead(i % 3 ? F.turquoise : F.cobalt, [0, 7, 1], 3.6, 6.4, 2);
+    }
+    blossom.bead(F.pearl, [0, 0, 4], 3.2);
+  }
+  for (const s of [-1, 1]) {
+    iris.scroll(silver, 1.7, [0, -44, 0], [s * 37, -36, 0], [s * 55, 3, 0], [s * 34, 28, 0], [s * 25, 15, 0]);
+    iris.bead(F.moonstone, [s * 55, 2, 0], 4.8);
+  }
 }

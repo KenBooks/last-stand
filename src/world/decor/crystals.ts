@@ -5,6 +5,7 @@
 // paling to a near-clear tip.
 // (plain six-sided cylinders with cones on, on a turned walnut dish, read as "needs lots of work", from Kenneth's
 // review of #1076)
+import { relief } from '../decorRelief';
 import { Attribute, Geometry, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
@@ -23,12 +24,12 @@ const CRYSTALS: readonly (readonly [number, number, number, number, number, numb
   [-0.76, 0.24, 0.03, 0.007, 0.3, 1.02], [0.22, -0.7, 0.04, 0.008, -0.8, -0.3], [-0.5, -0.56, 0.036, 0.0075, -0.7, 0.5],
 ];
 /** the druse: how many small points line the hollow */
-const DRUSE = 60;
+const DRUSE = 84;
 
 /** the violet at a crystal's root, its middle and its tip; the crust's and the agate's (linear) */
 const ROOT: Rgb = [0.06, 0.008, 0.12];
 const MIDDLE: Rgb = [0.17, 0.03, 0.36];
-const TIP: Rgb = [0.52, 0.36, 0.72];
+const TIP: Rgb = [0.55, 0.53, 0.98];
 const CRUST: Rgb = [0.035, 0.028, 0.022];
 const AGATE: Rgb = [0.34, 0.32, 0.36];
 const INSIDE: Rgb = [0.025, 0.01, 0.045];
@@ -122,4 +123,15 @@ export function model(g: Node, M: Mats): void {
     const axis = new Vec3(0, 1, 0).applyAxisAngle(new Vec3(0, 0, 1), leanZ).applyAxisAngle(new Vec3(1, 0, 0), leanX);
     part(g, painted(geo, (p) => violet(p.clone().sub(foot).dot(axis) / (long + wide * 0.6))), F.crystal);
   }
+
+  // White quartz needles and flecks of pyrite break through the basalt rind.
+  const geode = relief(g);
+  geode.around(15, 0, 0, (seam, i) => {
+    const a = i * 2 * Math.PI / 15;
+    const r = 61 / Math.hypot(Math.sin(a) / 1.3, Math.cos(a));
+    const vein = relief(seam.g, [0, 38, r], [0.35 + 0.2 * Math.sin(i), 0, 0]);
+    vein.leaf(F.moonstone, [0, 10, 0], 5, 15 + i % 4 * 4, 5, 0.27);
+    vein.leaf(F.amethyst, [5, 7, 3], 4, 13, 4, -0.33);
+    vein.leaf(F.brass, [-4, 2, 3], 5, 5, 4, a);
+  });
 }

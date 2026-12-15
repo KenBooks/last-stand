@@ -3,6 +3,7 @@
 // ice at the poles, the lines of latitude and longitude, a compass rose and a cartouche), hung on its axis in a graduated
 // brass meridian, over a broad horizon ring on three turned legs and a stretcher, on a moulded walnut foot. Its lands
 // were blobs laid over a ball, which floated off it and cut through it (from play, Kenneth's: "fix globe holy").
+import { relief } from '../decorRelief';
 import { LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
@@ -41,9 +42,9 @@ function paintMap(): HTMLCanvasElement {
   const c = canvasOf(w, h), cx = ctx2d(c), rng = mulberry(4021);
   // (the sea: a deep teal, darker toward the poles, hatched with fine lines of waves)
   const sea = cx.createLinearGradient(0, 0, 0, h);
-  sea.addColorStop(0, '#1b3b48');
-  sea.addColorStop(0.5, '#2a5a66');
-  sea.addColorStop(1, '#1b3b48');
+  sea.addColorStop(0, '#145678');
+  sea.addColorStop(0.5, '#36869a');
+  sea.addColorStop(1, '#145678');
   cx.fillStyle = sea;
   cx.fillRect(0, 0, w, h);
   cx.strokeStyle = 'rgba(200,230,220,0.07)';
@@ -76,7 +77,7 @@ function paintMap(): HTMLCanvasElement {
   // (the lands: a faded green, ochre in their middles, mottled)
   each((pts) => {
     trace(pts);
-    cx.fillStyle = '#8a9a5a';
+    cx.fillStyle = '#d5af68';
     cx.fill();
   });
   // (mottled, and marked with mountains and rivers: kept inside the coasts)
@@ -190,6 +191,38 @@ function paintMap(): HTMLCanvasElement {
   cx.font = 'italic 10px serif';
   cx.fillText('Orbis', 0.02 * w + 16, 0.48 * h + 12);
   cx.fillText('Terrarum', 0.02 * w + 10, 0.48 * h + 22);
+  // Gilt sea lanes, with square-rigged ships marking the ports.
+  cx.strokeStyle = '#f8cf82';
+  cx.lineWidth = 2;
+  cx.setLineDash([4, 4]);
+  cx.beginPath();
+  cx.moveTo(120, 148);
+  cx.bezierCurveTo(252, 33, 201, 302, 339, 220);
+  cx.bezierCurveTo(451, 146, 549, 318, 682, 186);
+  cx.stroke();
+  cx.setLineDash([]);
+  for (const [x, y] of [[210, 158], [306, 235], [514, 222], [639, 220]]) {
+    cx.save();
+    cx.translate(x, y);
+    cx.fillStyle = '#452720';
+    cx.beginPath();
+    cx.moveTo(-15, 0);
+    cx.lineTo(16, -2);
+    cx.lineTo(8, 6);
+    cx.lineTo(-9, 6);
+    cx.fill();
+    cx.fillRect(-2, -23, 2, 24);
+    cx.fillStyle = '#fff0bb';
+    cx.beginPath();
+    cx.moveTo(-4, -20);
+    cx.lineTo(-4, -3);
+    cx.lineTo(-15, -3);
+    cx.moveTo(2, -18);
+    cx.lineTo(2, -4);
+    cx.lineTo(13, -5);
+    cx.fill();
+    cx.restore();
+  }
   return c;
 }
 
@@ -197,7 +230,7 @@ let paper: LitMaterial | null = null;
 /** The globe's paper: its map, made once and shared by both rooms. */
 export const mapMaterial = (): LitMaterial =>
   (paper ??= lettered(
-    new LitMaterial({ map: textureFromCanvas(paintMap()), roughness: 0.42, envMapIntensity: 1.2 }),
+    new LitMaterial({ map: textureFromCanvas(paintMap()), emissive: 0x101c25, roughness: 0.58, envMapIntensity: 1.2 }),
   ));
 
 export function model(root: Node, M: Mats): void {
@@ -266,4 +299,28 @@ export function model(root: Node, M: Mats): void {
   // (the meridian's foot: a brass cradle on the column's top, its jaws round the band's lowest point)
   part(g, turned([[0, 0.11], [0.012, 0.11], [0.008, 0.114], [0.008, 0.117], [0, 0.117]], 12), F.brass);
   for (const s of [-1, 1]) part(g, shapes.box(0.014, 0.012, 0.003), F.brass, [0, 0.122, s * 0.0049]);
+
+  // A navigator's scale with long cardinal points and a second brass meridian.
+  const chart = relief(g);
+  chart.around(48, 118, 190, (tick, i) => {
+    tick.wire(F.ebony, 0.9, [0, 0.8, i % 3 ? 3 : -6], [0, 0.8, 9]);
+    if (i % 12 === 0) {
+      tick.leaf(F.brass, [0, 2, 0], 9, 3, 14);
+      tick.bead(F.turquoise, [0, 5, 0], 4);
+    }
+  });
+  const grid = relief(pivot, [0, 0, 0], [0, 0.97, 0]);
+  grid.hoop(F.brass, [0, 0, 0], 103, 2);
+  grid.hoop(F.gold, [0, 0, 0], 100, 1.25, true);
+  chart.around(10, 23, 85, reed => reed.leaf(F.gold, [0, 0, 0], 4, 15, 3));
+
+  chart.around(3, 70, 24, leg => {
+    for (const s of [-1, 1]) {
+      leg.scroll(F.brass, 3.6, [0, 31, 7], [s * 25, 64, 14], [s * 37, 109, 22],
+        [s * 20, 149, 30], [0, 164, 36]);
+      leg.scroll(F.brass, 2.8, [s * 36, 100, 21], [s * 23, 117, 23], [s * 11, 110, 23], [s * 17, 99, 23]);
+    }
+    leg.hoop(F.brass, [0, 80, 18], 12, 3);
+    leg.leaf(F.turquoise, [0, 80, 22], 8, 14, 6);
+  }, 0.3);
 }

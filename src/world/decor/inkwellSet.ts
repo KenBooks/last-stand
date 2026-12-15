@@ -1,6 +1,7 @@
 // The Inkwell Set (data/decor.ts): a writing set on a footed pewter tray with a gallery rim: a cut-glass inkwell in a pewter
 // collar with a hinged lid, a goose quill standing in a turned holder, a pierced sand pot, a stick of red sealing wax and a
 // folded letter waiting to be sealed.
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, line, part, ring, slab, turned } from '../decorKit';
@@ -47,15 +48,55 @@ export function model(g: Node, M: Mats): void {
     [0, 0.05]], 18), F.pewter);
   // (its shaft thinner than the vane is thick, so it runs inside it and shows only below it)
   line(holder, [0, 0.046, 0], [0.012, 0.19, -0.018], 0.0012, F.ivory, 6);
-  part(holder, shapes.sphere(1, 10, 8).scale(0.016, 0.07, 0.003), F.parchment, [0.014, 0.14, -0.012], [0.0, 0.0, -0.14]);
+  part(holder, shapes.sphere(1, 10, 8).scale(0.009, 0.07, 0.001), F.cobalt, [0.014, 0.14, -0.012], [0.0, 0.0, -0.14]);
   // (a stick of sealing wax and a letter folded and ready: a pale packet with a red tongue)
   part(g, shapes.box(0.07, 0.008, 0.012), F.ruby, [-0.01, top + 0.004, -0.07], [0, 0.18, 0]);
   part(g, shapes.box(0.012, 0.009, 0.014), F.gold, [-0.047, top + 0.0045, -0.063], [0, 0.18, 0]);
   const letter = new Node();
-  letter.position.set(0.005, top + 0.003, -0.022);
-  letter.rotation.y = -0.25;
+  letter.position.set(-0.002, top + 0.003, 0.003);
+  letter.rotation.y = -0.13;
+  letter.scale.set(1.22, 1, 1.55);
   g.add(letter);
   part(letter, shapes.box(0.07, 0.004, 0.05), F.parchment, [0.0, 0.0, 0], [0, 0, 0]);
   part(letter, shapes.box(0.052, 0.003, 0.018), F.parchment, [0.0, 0.0035, 0.012]);
   part(letter, shapes.cylinder(0.008, 0.008, 0.003, 14), F.ruby, [0.0, 0.0065, 0.005]);
+
+  // A two-tone feather with a curved rachis and individual cut barbs.
+  const quill = relief(holder, [14, 140, -12], [0, 0, -0.14]);
+  quill.wire(F.ivory, 1.5, [0, -70, 0], [0, 14, 0], [-4, 70, 0]);
+  for (let i = 0; i < 16; i++) {
+    const y = i * 7 - 52, span = Math.sqrt(1 - (y / 62) ** 2);
+    for (const s of [-1, 1]) {
+      if (s === 1 && i === 5) continue;
+      quill.leaf(s === 1 ? F.sapphire : F.turquoise, [s * 13 * span - Math.max(0, y) * 0.06, y, 0],
+        5.4, span * 17 + 5, 1.8, -s * 0.88);
+    }
+  }
+  const bottle = relief(well);
+  bottle.hoop(F.brass, [0, 45, 0], 35, 2, true);
+  bottle.around(8, 0, 0, rib => rib.wire(F.pewter, 1.6, [0, 6, 38], [0, 44, 34]));
+  relief(sand).hoop(F.brass, [0, 10, 0], 27, 1.8, true);
+
+  // Folded note, a looped signature, and the edge of a pressed wax seal.
+  const note = relief(letter);
+  for (let i = 0; i < 3; i++) {
+    const z = -19 + i * 6;
+    note.scroll(F.ebony, 0.72, [-28, 2.2, z], [-21, 2.2, z - 1], [-18, 2.2, z + 1],
+      [-11, 2.2, z - 1], [6, 2.2, z], [10, 2.2, z - 2], [26 - i * 6, 2.2, z]);
+  }
+  note.hoop(F.gold, [0, 8, 5], 6, 0.9, true);
+  note.leaf(F.gold, [0, 8, 5], 3, 1, 5);
+  bottle.around(8, 35, 25, rib => {
+    rib.leaf(F.brass, [0, 0, 0], 9, 17, 3);
+    rib.leaf(F.cobalt, [0, 0, 3], 6, 10, 3);
+  }, Math.PI / 8);
+  bottle.bead(F.cobalt, [0, 79, 0], 10, 9, 10);
+  for (const x of [-1, 1]) {
+    const trim = relief(g, [x * 141, 30, 0]);
+    trim.wire(F.brass, 2.1, [0, 0, -86], [0, 0, 86], [-x * 141, 0, 86]);
+    for (const z of [-86, 86]) trim.bead(F.cobalt, [0, 0, z], 6);
+  }
+  quill.bead(F.brass, [-3, 45, 3.3], 12, 17, 3);
+  quill.bead(F.turquoise, [-3, 45, 6], 9, 12, 2.3);
+  quill.bead(F.cobalt, [-3, 46, 8], 6, 9, 2);
 }

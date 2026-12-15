@@ -2,6 +2,7 @@
 // ebony, on four turned feet, a game under way: pawns, rooks with their battlements, knights with horse heads and flowing
 // manes, bishops mitred and slit, queens crowned in beads, kings with their crosses, each turned and carved in ivory or
 // ebony on a round base.
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, slab, turned } from '../decorKit';
@@ -102,4 +103,22 @@ export function model(g: Node, M: Mats): void {
   for (const [file, rank, side, kind] of GAME) {
     piece(g, kind, side, origin + file * SQ, origin + (7 - rank) * SQ, side > 0 ? 0 : Math.PI);
   }
+
+  // Brass marquetry on four rails, and a hinged latch on the drawer.
+  const board = relief(g);
+  board.around(4, 0, 0, edge => {
+    edge.wire(F.brass, 1.2, [-133, 31, 135], [133, 31, 135]);
+    for (let i = 0; i < 8; i++) {
+      const x = (i - 3.5) * 29;
+      edge.leaf(i % 2 ? F.ebony : F.rosewood, [x, 31, 126], 9, 1.3, 5);
+      edge.bead(F.brass, [x, 32, 126], 2, 1, 2);
+    }
+    edge.leaf(F.brass, [126, 31, 126], 9, 2, 9);
+    edge.bead(F.garnet, [126, 32, 126], 4, 2, 4);
+  });
+  // The front rail sits flush with the shallowest shelf. Put the pull on the right.
+  const pull = relief(g, [140, 20, 0], [0, Math.PI / 2, 0]);
+  pull.leaf(F.brass, [0, 0, 0], 24, 8, 2);
+  pull.hoop(F.brass, [0, -6, 3], 8, 1.7);
+  pull.bead(F.brass, [0, 2, 2], 4);
 }

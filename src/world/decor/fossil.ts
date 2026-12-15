@@ -2,6 +2,7 @@
 // too"): a great coiled shell turned to stone, dug from the crypt's foundations, standing on its edge in a brass cradle
 // on a walnut base: its whorls winding in to the middle, ridged in bands of pale and darker stone, flattened as such a
 // shell is.
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, line, part, slab, swept } from '../decorKit';
@@ -49,8 +50,8 @@ export function model(g: Node, M: Mats): void {
     radii.push(r * COIL.tube);
   }
   // (the coil in the darker stone, a pale rib round it every few steps, as the shell's own ribs)
-  swept(coil, points, radii, F.fossil, 8);
-  for (let k = BAND; k + 1 < points.length; k += BAND) part(coil, ribAt(points, radii, k), F.sand, points[k]);
+  swept(coil, points, radii, F.greenstone, 16);
+  for (let k = BAND; k + 1 < points.length; k += BAND) part(coil, ribAt(points, radii, k), k % 6 ? F.fossil : F.bronze, points[k]);
   // (the cradle: a brass post from the base up under the coil's lowest point, two prongs from its top up either face)
   let lowest = 0;
   points.forEach((p, k) => { if (p[1] - radii[k] < points[lowest][1] - radii[lowest]) lowest = k; });
@@ -61,5 +62,35 @@ export function model(g: Node, M: Mats): void {
   for (const z of [-1, 1]) {
     swept(g, [[x, under - 0.004, 0], [x, under + 0.004, z * (face + 0.003)], [x, under + 0.022, z * (face + 0.0028)]],
       [0.0028, 0.0026, 0.0024], F.brass, 6);
+  }
+
+  // Iron-rich sutures fork across the exposed chambers of the shell.
+  const shell = relief(coil);
+  for (let i = 1; i < Math.min(34, points.length); i += 2) {
+    const [u, v] = points[i], r = radii[i] * 1000;
+    const chamber = relief(shell.g, [u * 1000, v * 1000, 0], [0, 0, Math.atan2(v, u)]);
+    chamber.wire(F.bronze, 0.063 * r, [-0.87 * r, 0, r * 0.52], [-r * 0.42, r * 0.18, r * 0.93],
+      [0, 0, r], [r * 0.55, -r * 0.23, r * 0.86], [r * 0.91, 0, r * 0.45]);
+    chamber.bead(F.amber, [r * 0.52, -r * 0.2, r * 0.85], r * 0.17);
+  }
+  const mount = relief(g);
+  for (const s of [-1, 1]) {
+    const seat = points[s < 0 ? 24 : 1];
+    mount.wire(F.brass, 2.5, [s * 68, 17, 0], [s * 68, 57, 0],
+      [seat[0] * 1000, (COIL.at + seat[1]) * 1000, 0]);
+    mount.hoop(F.brass, [s * 68, 19, 0], 8, 2, true);
+  }
+
+  // A sliced geode at the centre, echoing the outcrops at the feet.
+  shell.bead(F.greenstone, [0, 0, 0], 12, 13, 7);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    shell.leaf(i % 2 ? F.turquoise : F.moonstone, [6 * Math.cos(a), 6 * Math.sin(a), 6], 3, 6, 5, a);
+  }
+  for (const s of [-1, 1]) {
+    mount.scroll(F.bronze, 3, [s * 68, 50, 0], [s * 54, 32, 7], [s * 36, 28, 10], [s * 41, 18, 8]);
+    for (let i = -2; i <= 2; i++) {
+      mount.leaf(i % 2 ? F.turquoise : F.jade, [s * 62 + i * 8, 23, 17 - i * i], 8, 26 - i * i * 3, 9, -i * 0.36);
+    }
   }
 }

@@ -4,6 +4,7 @@
 // in a shallow dish of brushed silver on three ball feet with a plain rolled rim.
 // (its band seen edge on, a halo of big pearls and forty beads round the dish's rim, it read as "a flower or lollipop on
 // a stick", the beads as fairy lights: from play, Kenneth's)
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, turned } from '../decorKit';
@@ -14,7 +15,7 @@ import type { Mats } from '../rooms';
 const FLOOR = 0.02;
 const ROLL = { r: 0.022, long: 0.07, slit: 0.0034 };
 /** the ring, about three times a real one's size so it reads from the room (at twice, its stone was a blue dot) */
-const RING = { inside: 0.025, thick: 0.0052, wide: 0.0074, taper: 0.38, stone: 0.0098, long: 1.25, claws: 4, pearls: 14 };
+const RING = { inside: 0.025, thick: 0.0052, wide: 0.0074, taper: 0.38, stone: 0.0125, long: 1.25, claws: 6, pearls: 16 };
 
 export function model(g: Node, M: Mats): void {
   void M;
@@ -39,4 +40,16 @@ export function model(g: Node, M: Mats): void {
   ring.rotation.x = 0.22;
   g.add(ring);
   jewellersRing(ring, RING, satin.silver, F.sapphire, F.pearl);
+
+  // A split shank with twin sprays of marquise stones. The roll sits in a pierced gallery.
+  const setting = relief(ring);
+  for (const s of [-1, 1]) {
+    setting.wire(satin.brushed, 1.7, [s * 23, 12, 0], [s * 17, 25, 6], [s * 6, 30, 5]);
+    setting.leaf(F.sapphire, [s * 18, 24, 6], 4, 8, 3, s * 0.77);
+    setting.bead(F.pearl, [s * 23, 18, 4], 3);
+  }
+  relief(g).around(20, 88, 28, (cup, i) => {
+    cup.leaf(satin.brushed, [0, 2, 0], 8, 9, 3);
+    cup.bead(i % 2 ? F.pearl : F.sapphire, [0, 3, 3], 3.6);
+  });
 }

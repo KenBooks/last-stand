@@ -5,6 +5,7 @@
 // and a stepped crest rising behind; a disc on its chest. It sits on a stepped plinth of dark stone, a fret cut round
 // its upper step. The stone is mottled, paler in its veins and darker in what's cut back.
 // (a squat egg with balls for knees and three spines read as "a cute toy", from Kenneth's review of #1076)
+import { relief } from '../decorRelief';
 import { Geometry, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { blend, fbm, painted, shade, shaped, type Rgb } from '../decorCarve';
@@ -136,7 +137,7 @@ function head(g: Node): void {
     // (a socket cut back under the brow, an almond of amber in it)
     // (the amber standing well out of the socket's hollow: set a hair in front of it, their faces lay on each other)
     carve(g, shapes.sphere(1, 14, 10).scale(0.0125, 0.008, 0.006), [side * 0.017, y + 0.001, front - 0.0035], [0, 0, 0], 0.55);
-    part(g, shapes.sphere(1, 14, 8).scale(0.008, 0.0042, 0.003), F.amber, [side * 0.017, y + 0.001, front + 0.0022]);
+    part(g, shapes.sphere(1, 14, 8).scale(0.008, 0.0042, 0.003), F.rune, [side * 0.017, y + 0.001, front + 0.0022]);
     part(g, gemCut(0.0026), F.ebony, [side * 0.017, y + 0.001, front + 0.0047], [Math.PI / 2, 0, 0]);
     // (a cheek, a plane swelling under the eye)
     carve(g, shapes.sphere(1, 12, 8).scale(0.013, 0.009, 0.008), [side * 0.024, y - 0.014, front - 0.004], [0, 0, 0]);
@@ -182,4 +183,36 @@ export function model(g: Node, M: Mats): void {
   body(g);
   arms(g);
   head(g);
+
+  // A stepped sunburst behind the headdress, with turquoise ear plugs and a pectoral.
+  const mask = relief(g, [0, (SEAT + HEAD.y) * 1000, -27]);
+  const { F } = mask;
+  mask.hoop(F.bronze, [0, 0, 0], 65, 5);
+  for (let i = -5; i <= 5; i++) {
+    const ray = relief(mask.g, [0, 0, 0], [0, 0, i * 0.31]);
+    ray.leaf(F.greenstone, [0, 75, 0], 11, 20 + 8 * (i % 2 === 0 ? 1 : 0), 7);
+    ray.leaf(F.turquoise, [0, 78, 6], 6, 13, 3);
+  }
+  for (const s of [-1, 1]) {
+    mask.hoop(F.bronze, [s * 44, -10, 39], 12, 4);
+    mask.bead(F.turquoise, [s * 44, -10, 39], 9, 9, 6);
+    mask.wire(F.bronze, 3, [s * 44, 2, 39], [s * 44, 4, 0], [s * 65, 4, 0]);
+  }
+  mask.leaf(F.bronze, [0, -91, 61], 19, 16, 7);
+  mask.leaf(F.turquoise, [0, -91, 67], 10, 10, 4);
+
+  // Stepped brow, cheek inlays and two carved uprights supporting the sun disc.
+  mask.leaf(F.bronze, [0, 28, 77], 16, 22, 7);
+  mask.leaf(F.turquoise, [0, 28, 83], 9, 14, 4);
+  for (const s of [-1, 1]) {
+    mask.wire(F.bronze, 3.5, [0, 13, 79], [s * 22, 17, 77], [s * 31, 27, 74], [s * 41, 27, 68]);
+    mask.wire(F.turquoise, 2.4, [s * 14, -10, 76], [s * 26, -16, 78], [s * 31, -10, 76]);
+    mask.leaf(F.bone, [s * 30, -26, 73], 5, 15, 4, -s * 0.21);
+    for (let i = 0; i < 5; i++) {
+      const y = 47 + i * 24, w = 0.041 - (i % 2) * 0.009;
+      carve(g, block(w, 0.025, w, 0.004), [s * 0.059, y / 1000, -0.027], [0, 0, 0]);
+      mask.leaf(i % 2 ? F.bronze : F.jade, [s * 59, y - 178, w * 500], 10, 11, 5);
+    }
+    mask.leaf(F.bronze, [s * 59, -14, 0], 15, 25, 12);
+  }
 }

@@ -1,7 +1,7 @@
 // Odo's curios on sale (data/decor.ts; his spots world/shopDecor.ts, the buying ui/screens/decor through his talk):
 // four pieces at a time, set out afresh every 24 hours of real time (from Victor's review of #1076: "maybe once every
 // 24 hours", "should be fewer at a time... to give more value, like 3-4"). The day's stock is picked from the day's
-// number alone (`stockOf`), weighted by each piece's price (`RESTOCK_WEIGHT`: the dearer, the rarer), a grand piece for
+// number alone (`stockOf`), shuffled once through each size of piece before starting again, a grand piece for
 // a grand spot, none twice: so every game shows the same on the same day, and in co-op every game shows the host's day
 // ("people would be seeing host's selection, so in shop everyone sees same"), asked as a guest comes in. A curio the
 // slot owns may turn up and be bought again ("Should items appear on rotation even if you own 1 already?" "I'd say
@@ -9,7 +9,7 @@
 // player's own.
 import { G } from '../state';
 import {
-  DECOR, RESTOCK_EVERY, RESTOCK_WEIGHT, SHOP_SPOT_DEFS, SHOP_SPOTS, WARES, type DecorId,
+  DECOR, RESTOCK_EVERY, SHOP_SPOT_DEFS, SHOP_SPOTS, WARES, type DecorId,
 } from '../data/decor';
 import { villageObject } from './village';
 import { saveProfile } from '../loot/profile';
@@ -21,8 +21,6 @@ import { mulberry } from '../util';
 
 /** how long the shop may go unshown between two frames and the hero still be counted in it (s) */
 const AWAY_FROM = 0.5;
-/** a seed mixed into each day's number, so the day's pick isn't the day's number's first draw */
-const DAY_SEED = 0x6f646f;
 
 /** the clock the day is read by (ms since the epoch): the browser's, or a harness's held one */
 let clock: () => number = () => Date.now();
@@ -40,27 +38,35 @@ export const shopDay = (): number => hostDay ?? dayOf(clock());
 /** How long till the next day's lot is set out (ms), by this game's clock. */
 export const msToNewLot = (): number => RESTOCK_EVERY - (clock() % RESTOCK_EVERY);
 
-/** One piece drawn by `draw` among `left`, each as likely as its price's weight. */
-function weighted(left: readonly DecorId[], draw: () => number): DecorId | null {
-  const total = left.reduce((sum, id) => sum + RESTOCK_WEIGHT[DECOR[id].cost[1]], 0);
-  let at = draw() * total;
-  for (const id of left) {
-    at -= RESTOCK_WEIGHT[DECOR[id].cost[1]];
-    if (at < 0) return id;
-  }
-  return left[left.length - 1] ?? null;
+/** Each size has its own shuffle. Read by position so an odd number of wares can span two lots. */
+function lot(day: number, grand: boolean): DecorId[] {
+  const pool = WARES.filter(id => !!DECOR[id].grand === grand);
+  const count = SHOP_SPOT_DEFS.filter(spot => !!spot.grand === grand).length;
+  const start = day * count;
+  const round = Math.floor(start / pool.length);
+  const offset = start - round * pool.length;
+  const order = (n: number): DecorId[] => {
+    const draw = mulberry(n ^ (grand ? 0x676e64 : 0x6f646f));
+    const left = pool.slice();
+    return pool.map(() => left.splice(Math.floor(draw() * left.length), 1)[0]);
+  };
+  // Keep the last third fixed so tomorrow can recover it without replaying past days.
+  // At least a third remain for the opening even after excluding the previous tail.
+  const gap = Math.floor(pool.length / 3);
+  const deal = (n: number): DecorId[] => {
+    const cards = order(n);
+    const recent = new Set(order(n - 1).slice(pool.length - gap));
+    const first = cards.filter(id => !recent.has(id)).slice(0, gap);
+    return first.concat(cards.filter(id => !first.includes(id)));
+  };
+  const today = deal(round).slice(offset, offset + count);
+  return today.length === count ? today : today.concat(deal(round + 1).slice(0, count - today.length));
 }
 
-/** What each spot shows on day `day`: pure, the same for every game, a grand piece on a grand spot, none twice. */
+/** The same four pieces in every game, in stand order. */
 export function stockOf(day: number): DecorId[] {
-  const draw = mulberry((day ^ DAY_SEED) >>> 0);
-  const shown: DecorId[] = [];
-  for (const spot of SHOP_SPOT_DEFS) {
-    const left = WARES.filter((id) => !!DECOR[id].grand === !!spot.grand && !shown.includes(id));
-    const id = weighted(left, draw);
-    if (id) shown.push(id);
-  }
-  return shown;
+  const grand = lot(day, true), small = lot(day, false);
+  return SHOP_SPOT_DEFS.map(spot => (spot.grand ? grand : small).shift()!);
 }
 
 /** The spots the hero in play has bought from on day `day`. */

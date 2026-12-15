@@ -5,6 +5,7 @@
 // gilt buttons and corded round, on a moulded gilt base set with garnets in collets; the cage's twelve slender ribs
 // rise from a beaded ring round the base and curve over it to a crown, an orb and a cross, two rings binding them.
 // (a ball with two dark eyes and a box of teeth read as "a cartoon", from Kenneth's review of #1076)
+import { relief } from '../decorRelief';
 import { Geometry, Mesh, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { blend, fbm, painted, ramp, shade, shaped, tinted, type Rgb } from '../decorCarve';
@@ -191,4 +192,35 @@ export function model(g: Node, M: Mats): void {
   baseAndCushion(g);
   skullInto(g);
   cage(g);
+
+  // Pointed windows and garnet quatrefoils around the dome.
+  const shrine = relief(g);
+  const { F } = shrine;
+  shrine.around(12, 0, 0, arch => {
+    arch.wire(F.gold, 1.5, [-12, 104, 55], [-10, 121, 52], [0, 136, 44],
+      [10, 121, 52], [12, 104, 55]);
+    arch.leaf(F.gold, [0, 135, 44], 6, 11, 3);
+    arch.bead(F.garnet, [0, 135, 47], 3.7);
+    arch.leaf(F.gold, [0, 31, 64], 7, 10, 3);
+    arch.bead(F.pearl, [0, 31, 67], 3.2);
+  });
+  shrine.hoop(F.gold, [0, 104, 0], 55, 2, true);
+  shrine.hoop(F.gold, [0, 204, 0], 14, 1.5);
+
+  const gilt = satinMetals().brass;
+  shrine.around(6, 64, 0, buttress => {
+    buttress.wire(gilt, 3.5, [0, 14, 0], [0, 38, 10], [0, 92, 10], [0, 118, 2], [0, 129, -14]);
+    buttress.wire(gilt, 2.3, [0, 88, 10], [0, 128, 10]);
+    buttress.leaf(gilt, [0, 130, 10], 8, 21, 8);
+    buttress.bead(F.garnet, [0, 149, 10], 5);
+    buttress.leaf(gilt, [0, 43, 11], 8, 18, 6);
+    buttress.leaf(F.garnet, [0, 43, 15], 5, 11, 4);
+    buttress.bead(gilt, [0, 10, 5], 10, 10, 11);
+    buttress.bead(F.garnet, [0, 11, 14], 5);
+  }, Math.PI / 6);
+  shrine.around(8, 26, 165, finial => {
+    finial.scroll(gilt, 2, [0, -25, 9], [0, 0, 0], [0, 15, -16], [0, 17, -25]);
+    finial.leaf(F.garnet, [0, -3, 2], 5, 11, 4);
+  });
+  shrine.bead(F.garnet, [0, 204, 0], 10, 14, 8);
 }

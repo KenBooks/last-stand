@@ -65,7 +65,7 @@ export const GRAND_SCALE = 1.6;
  *  horn, the idol, the fallen star, the reliquary, the rune tablet, the totem, the vial) rares to ascendants, the star
  *  and the reliquary among the dearest. */
 const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
-  amulet: { name: 'Amulet under Glass', line: 'A sapphire amulet on its chain, laid on a cushion under a glass cloche.',
+  amulet: { name: 'Amulet under Glass', line: 'A sapphire amulet suspended above velvet under a glass cloche.',
     cost: [5, 'legendary'], spot: 'mantel-2' },
   armillary: { name: 'Brass Armillary', line: 'A great armillary sphere of brass rings turning on its stand.', cost: [2, 'ascendant'],
     spot: 'table-centre', grand: true },
@@ -75,7 +75,7 @@ const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
     cost: [2, 'legendary'], spot: 'desk' },
   bust: { name: 'Marble Bust', line: 'A marble portrait bust, a cloak pinned at his shoulder, on a turned socle.', cost: [6, 'legendary'],
     spot: 'bookcase-trophies-3', grand: true },
-  candlesticks: { name: 'Brass Candlesticks', line: 'A pair of turned brass candlesticks, their tapers new.', cost: [5, 'magic'],
+  candlesticks: { name: 'Brass Candlesticks', line: 'Two brass candlesticks joined by a scrolling vine, their tapers lit.', cost: [5, 'magic'],
     spot: 'mantel-1' },
   chessSet: { name: 'Carved Chess Set', line: 'A board of dark and pale squares, the pieces carved in ivory and ebony.',
     cost: [3, 'epic'], spot: 'bookcase-trophies-1' },
@@ -94,7 +94,7 @@ const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
     cost: [3, 'epic'], spot: 'shelf-4' },
   fossil: { name: 'Coiled Stone', line: 'A great coiled shell turned to stone, dug from under the crypt, in a brass cradle.',
     cost: [5, 'rare'], spot: 'case-door-2' },
-  gemDish: { name: 'Dish of Loose Gems', line: 'A pewter dish of cut stones, waiting for their settings.', cost: [3, 'legendary'],
+  gemDish: { name: 'Dish of Loose Gems', line: 'A cobalt dish of loose jewels, a loupe and tweezers beside it.', cost: [3, 'legendary'],
     spot: 'mantel-3' },
   gemTray: { name: 'Tiered Stand of Cut Gems', line: 'Three brass dishes up a rod, each lined in velvet and set with cut stones, an emerald at the top.',
     cost: [4, 'legendary'], spot: 'shelf-6' },
@@ -108,9 +108,9 @@ const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
     cost: [6, 'legendary'], spot: 'mantel-4', grand: true },
   horn: { name: 'Warden\'s Horn', line: 'A curved horn of pale bone bound in bronze, that once called the gates shut.',
     cost: [3, 'legendary'], spot: 'case-door-3' },
-  hourglass: { name: 'Brass Hourglass', line: 'An hourglass in a brass frame, its sand run through.', cost: [3, 'rare'],
+  hourglass: { name: 'Brass Hourglass', line: 'A thread of blue sand falls through a star-studded brass hourglass.', cost: [3, 'rare'],
     spot: 'stack-2' },
-  idol: { name: 'Crouching Idol', line: 'A squat green-stone figure with amber eyes, found walled up in the crypt.',
+  idol: { name: 'Crouching Idol', line: 'A squat green-stone figure with glowing blue eyes, found walled up in the crypt.',
     cost: [4, 'epic'], spot: 'case-door-4' },
   inkwellSet: { name: 'Inkwell Set', line: 'A pewter inkwell with a quill and a sand pot on a little tray.', cost: [4, 'magic'],
     spot: 'shelf-1' },
@@ -125,7 +125,7 @@ const DEFS: Record<DecorId, Omit<DecorDef, 'price'>> = {
     spot: 'shelf-2' },
   owl: { name: 'Bronze Owl', line: 'A little bronze owl with amber eyes, on a stone plinth.', cost: [2, 'epic'],
     spot: 'mantel-5' },
-  pearls: { name: 'Pearl Necklace', line: 'A strand of pearls with a sapphire drop, on its velvet bust.', cost: [2, 'ascendant'],
+  pearls: { name: 'Pearl Necklace', line: 'Three strands of pearls with a sapphire drop and matching earrings.', cost: [2, 'ascendant'],
     spot: 'bookcase-door-1' },
   pocketWatch: { name: 'Gold Pocket Watch', line: 'A gold pocket watch hung open from a brass stand, its chain looped to the foot.',
     cost: [3, 'legendary'], spot: 'bookcase-door-4' },
@@ -171,8 +171,8 @@ export const curioNamed = (id: DecorId, capital = false): string =>
   DECOR[id].special ? specialNamed(DECOR[id].name, capital) : `${capital ? 'The' : 'the'} ${DECOR[id].name}`;
 /** a special piece's own name, its "The" (the Marshal's Medallion's) small mid-sentence */
 const specialNamed = (name: string, capital: boolean): string => (capital ? name : name.replace(/^The /, 'the '));
-/** The curios Odo sells: every one but the special ones. */
-export const WARES: readonly DecorId[] = DECOR_IDS.filter((id) => !DEFS[id].special);
+/** Retain the chess set for existing collections and arrangements, but retire it from the shop and price list. */
+export const WARES: readonly DecorId[] = DECOR_IDS.filter((id) => !DEFS[id].special && id !== 'chessSet');
 
 /** A rarity's name as a tag says it, for `count` pieces: "1 ultimate", "4 rares", "2 legendaries". */
 export const rarityCount = (count: number, rarity: RarityId): string =>
@@ -260,11 +260,6 @@ export function newLotIn(ms: number): string {
   const hours = h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '';
   return `New curios in ${hours}${h && m ? ' ' : ''}${m ? `${m} min` : ''}`;
 }
-/** How likely a curio priced in each rarity is to be set out, against the others (the dearer, the rarer: an ultimate
- *  piece turns up about one day in ten on the plinth, a magic one most days on the table) */
-export const RESTOCK_WEIGHT: Record<CurioRarity, number> = {
-  magic: 10, rare: 8, epic: 5, legendary: 3, ascendant: 1.5, ultimate: 0.6,
-};
 /** The furniture of the player's house a spot is on: the hearth's mantel, a bookcase's top or one of its shelves
  *  among its books (each against the west wall, so shown and hidden with it), the reading desk, the round table, the open
  *  shelf (against the west wall) and the two stacks of ledgers on the floor. */

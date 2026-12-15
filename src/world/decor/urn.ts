@@ -7,6 +7,7 @@
 // (white porcelain with a fill of its own and a few blue bands read blank and glowing, from Kenneth's review of #1076:
 // "a glazed ceramic urn with painted bands and motifs, visible glaze sheen without blowing out, handles and lid with
 // detail": its ground an old ivory white now, its sheen the glaze's alone, every motif painted on its own picture)
+import { relief } from '../decorRelief';
 import { Attribute, LitMaterial, Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
@@ -243,4 +244,19 @@ export function model(root: Node, M: Mats): void {
     p.x *= k; p.z *= k;
   });
   part(g, cone, gold);
+
+  // Raised lotus petals on the shoulder. Loose gilt rings fall from the two handles.
+  const porcelain = relief(g);
+  const { F } = porcelain;
+  porcelain.around(16, 0, 0, petal => {
+    petal.wire(gold, 1.8, [-18, 250, 96], [0, 270, 76], [18, 250, 96]);
+    petal.leaf(F.cobalt, [0, 256, 92], 9, 14, 5).rotation.x = -0.82;
+    petal.bead(F.porcelain, [0, 254, 97], 4);
+  });
+  porcelain.hoop(gold, [0, 313, 0], 44, 2, true);
+  for (const s of [-1, 1]) {
+    porcelain.wire(gold, 4, [s * 86, 254, 0], [s * 122, 264, 0]);
+    porcelain.hoop(gold, [s * 122, 244, 0], 21, 3.5);
+    porcelain.bead(F.cobalt, [s * 122, 265, 0], 7);
+  }
 }

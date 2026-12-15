@@ -3,6 +3,7 @@
 // body, head and wings are cast with their feathers (a map of scalloped rows, chased into the bronze), its folded wings'
 // long primaries crossing over the tail behind, its face two dished discs ringed in brass round amber eyes under a
 // frowning brow, a hooked beak, horned tufts, and its talons curled round the branch.
+import { relief } from '../decorRelief';
 import { LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
@@ -145,5 +146,41 @@ export function model(g: Node, M: Mats): void {
       part(toe, shapes.cone(0.0024, 0.009, 6), F.ebony, [0, -0.005 / SIZE, tip * (BRANCH.r + 0.002) / SIZE],
         [tip * (Math.PI / 2 + 0.5), 0, 0]);
     }
+  }
+
+  // Lifted ear tufts, bronze flight feathers and pale markings on the breast.
+  const bird = relief(owl);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      bird.leaf(i === 1 ? F.brass : F.bronze, [s * (29 + i * 8), 232, 13], 9, 23 + i * 4, 8, -s * 0.45);
+    }
+    for (let i = 0; i < 6; i++) {
+      bird.leaf(i % 2 ? F.bronze : F.brass, [s * (61 + i * 3), 122 - i * 11, 17 - i * 5],
+        10, 34, 9, s * 0.22);
+    }
+    for (let i = 0; i < 5; i++) {
+      const y = 68 + 13 * i;
+      bird.leaf(F.brass, [s * 9, y, 63 - (y - 85) ** 2 * 0.004], 4, 12, 3, -s * 1.04);
+    }
+  }
+
+  const twig = relief(g, [0, bough * 1000, 10]);
+  for (const s of [-1, 1]) {
+    twig.scroll(F.bronze, 4.5, [s * 38, 0, 0], [s * 61, 6, 20], [s * 89, 20, 27], [s * 111, 42, 22]);
+    for (let i = 0; i < 5; i++) {
+      twig.leaf(i % 2 ? F.greenstone : F.jade, [s * (68 + i * 11), 12 + i * 7, 24],
+        10, 24 - i, 6, -s * (i % 2 ? 1.4 : 0.31));
+    }
+    twig.bead(F.garnet, [s * 75, 16, 30], 6);
+    twig.bead(F.garnet, [s * 84, 11, 30], 5);
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 3; col++) {
+        const x = 16 + col * 14, y = 57 + row * 22 + col * 6;
+        const z = 61 - 0.011 * x ** 2 - 0.004 * (y - 93) ** 2;
+        bird.bead(row % 2 ? F.bronze : F.copper, [s * x, y, z], 9, 18, 7, -s * 0.26);
+        bird.leaf(F.brass, [s * x, y - 4, z + 6], 2, 9, 2, -s * 0.26);
+      }
+    }
+    bird.scroll(F.brass, 3, [0, 205, 54], [s * 22, 219, 48], [s * 41, 221, 35], [s * 51, 230, 17]);
   }
 }

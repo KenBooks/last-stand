@@ -4,6 +4,7 @@
 // velvet with a ledge at its foot that the handle's end rests on, a strut behind. Its silver a cool one: by the rooms'
 // fire a plain silver read gold.
 // (a beaded oval propped on a wire easel read as "a gold beaded oval on a spindly easel": from play, Kenneth's)
+import { relief } from '../decorRelief';
 import { Attribute, Geometry, LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, line, part, slab, turned } from '../decorKit';
@@ -94,4 +95,18 @@ export function model(g: Node, M: Mats): void {
     [0.0092, 0.078], [0.0105, 0.09], [0.0088, 0.099], [0.0112, 0.104], [0.0125, HANDLE.long - 0.002], [0, HANDLE.long]], 18)
     .scale(1, 1, HANDLE.flat), silver, [0, handleTop - HANDLE.long, -0.0012]);
   part(mirror, shapes.sphere(1, 18, 12).scale(0.017, 0.012, 0.0052), silver, [0, -GLASS.b - 0.016, 0.0012]);
+
+  // Forget-me-nots in silver on the scalloped rim, with a fan at the grip.
+  const frame = relief(mirror);
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    const setting = relief(mirror, [62 * Math.sin(a), 80 * Math.cos(a), 5], [0, 0, -a]);
+    setting.leaf(F.cobalt, [0, 0, 0], 10, 6, 3);
+    setting.bead(i % 4 ? F.pearl : F.sapphire, [0, 0, 2], i % 4 ? 3 : 5);
+  }
+  for (let i = -2; i <= 2; i++) {
+    frame.leaf(silver, [i * 6, -87, 6], 4, 13, 3, -i * 0.43);
+  }
+  frame.bead(F.sapphire, [0, -94, 8], 6, 8, 3);
+  frame.leaf(F.cobalt, [0, -135, 4], 4, 26, 2);
 }

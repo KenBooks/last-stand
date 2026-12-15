@@ -5,6 +5,7 @@
 // stepping down in length, and a butterfly winding key at the case's side. Its brass satin, as the fine work's.
 // (a grey mirror in the lid read as a blank screen and the polished drum bloomed into a bar of light by the hearth:
 // from play, Kenneth's "needs improving")
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, line, part, slab } from '../decorKit';
@@ -84,11 +85,41 @@ export function model(g: Node, M: Mats): void {
   inside.position.set(0, -0.0008, BOX.d / 2);
   inside.rotation.x = Math.PI;
   hinge.add(inside);
-  part(inside, shapes.box(BOX.w - 0.024, 0.003, BOX.d - 0.024), F.sand, [0, 0, 0]);
-  part(inside, shapes.cylinder(1, 1, 0.002, 40).scale(0.062, 1, 0.046), F.rosewood, [0, 0.0016, 0]);
+  part(inside, shapes.box(BOX.w - 0.024, 0.003, BOX.d - 0.024), F.velvetBlue, [0, 0, 0]);
+  part(inside, shapes.cylinder(1, 1, 0.002, 40).scale(0.062, 1, 0.046), F.velvetGreen, [0, 0.0016, 0]);
   lyre(inside, S.brass);
   for (const s of [-1, 1]) {
     part(g, shapes.cylinder(0.0035, 0.0035, 0.03, 10).rotateZ(Math.PI / 2), S.brass, [s * 0.075, top, -BOX.d / 2 - 0.001]);
+  }
+
+  // Inlaid stave across the apron, with a winding key at the right.
+  const music = relief(g);
+  for (let i = 0; i < 5; i++) music.wire(S.brass, 0.65, [-102, 28 + i * 5, 75], [102, 28 + i * 5, 75]);
+  for (const [x, y] of [[-86, 28], [-62, 33], [-44, 40], [-24, 38], [25, 33], [44, 40], [62, 45], [85, 38]]) {
+    music.bead(F.ivory, [x, y, 76], 5, 3.4, 1.7, 0.32);
+    music.wire(F.ivory, 1.1, [x + 4, y, 76], [x + 4, y + 17, 76]);
+  }
+  music.leaf(S.brass, [0, 48, 76], 13, 20, 2);
+  music.bead(F.garnet, [0, 48, 78], 6, 8, 3);
+  music.wire(S.brass, 3, [112, 45, 0], [134, 45, 0]);
+  for (const s of [-1, 1]) music.hoop(S.brass, [134, 45 + s * 9, 0], 9, 2.6);
+
+  // Oval frame and paired songbirds on the velvet inside the lid.
+  const panel = relief(inside, [0, 2, 0], [-Math.PI / 2, 0, 0]);
+  panel.hoop(S.brass, [0, 0, 0], 48, 2).scale.x = 1.34;
+  for (const s of [-1, 1]) {
+    panel.scroll(S.brass, 1.7, [0, -49, 0], [s * 62, -52, 0], [s * 91, -30, 0],
+      [s * 91, 27, 0], [s * 69, 36, 0], [s * 73, 21, 0]);
+    panel.bead(F.turquoise, [s * 78, -13, 1], 10, 16, 4, -s * 0.3);
+    panel.bead(F.turquoise, [s * 73, 0, 1], 8, 8, 4);
+    panel.bead(F.ebony, [s * 71, 1, 5], 2);
+    panel.leaf(S.brass, [s * 65, -1, 2], 7, 3, 2);
+    panel.leaf(F.cobalt, [s * 81, -16, 5], 8, 19, 3, s * 0.38);
+    for (let i = -1; i <= 1; i++) {
+      panel.leaf(S.brass, [s * (85 + i * 6), -31, 1], 4, 15, 2, s * (0.38 + i * 0.23));
+    }
+    music.wire(S.brass, 2, [s * 106, 12, 75], [s * 106, 72, 75], [s * 106, 72, -72]);
+    music.leaf(S.brass, [s * 106, 42, 76], 8, 19, 3);
   }
 }
 

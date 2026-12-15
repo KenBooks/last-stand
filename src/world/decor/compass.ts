@@ -5,6 +5,7 @@
 // balls on their brass brackets either side that a binnacle carries to steady its needle, each with a finial.
 // (it lay in an open walnut box with its lid up, one of the open boxes that read alike from the room, "both like a
 // laptop", from Victor's review of #1076: a post with a dome and two balls is its own shape)
+import { relief } from '../decorRelief';
 import { LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
@@ -17,7 +18,7 @@ const POST = 0.162;
 const CASE = { r: 0.054, high: 0.026 };
 const DOME = 0.046;
 /** the card's canvas (px; 256 KB on the GPU) and how far under the bowl's rim it lies (m) */
-const CARD = { px: 256, under: 0.006 };
+const CARD = { px: 512, under: 0.006 };
 /** the balls: their radius and how far out from the middle (m) */
 const BALL = { r: 0.019, out: 0.086 };
 
@@ -130,7 +131,7 @@ export function model(g: Node, M: Mats): void {
   ring(g, CASE.r + 0.006, 0.0022, F.brass, [0, pivot, 0], [0, 0], 48);
   const bowl = new Node();
   bowl.position.set(0, pivot, 0);
-  bowl.rotation.x = 0.42;
+  bowl.rotation.x = 0.61;
   g.add(bowl);
   // (the bowl: a brass cup, moulded outside, a rolled rim, its inside down to the card's floor near the rim)
   const at = -CASE.high * 0.6;
@@ -151,7 +152,7 @@ export function model(g: Node, M: Mats): void {
   bowl.add(needle);
   part(needle, shapes.cylinder(0.0012, 0.0012, 0.004, 6), F.brass, [0, -0.002, 0]);
   for (const end of [-1, 1]) {
-    const half = shapes.cone(0.0036, 0.04, 4).scale(1, 1, 0.3).rotateX(end * Math.PI / 2);
+    const half = shapes.cone(0.006, 0.04, 4).scale(1, 1, 0.3).rotateX(end * Math.PI / 2);
     part(needle, half, end > 0 ? F.ruby : F.steel, [0, 0.0008, end * 0.02]);
   }
   part(needle, shapes.sphere(0.0032, 10, 8), F.gold, [0, 0.0015, 0]);
@@ -174,4 +175,37 @@ export function model(g: Node, M: Mats): void {
     part(g, turned([[0, 0], [0.004, 0], [0.003, 0.004], [0.0015, 0.006], [0.0025, 0.008], [0, 0.0095]], 12), F.brass,
       [side * BALL.out, POST + 0.004 + BALL.r * 2, 0]);
   }
+
+  // Port and starboard bands and a ship's wheel on the binnacle column.
+  const binnacle = relief(g);
+  for (const s of [-1, 1]) {
+    const ball = relief(g, [s * 86, 186, 0]);
+    ball.hoop(s < 0 ? F.ruby : F.emerald, [0, 0, 0], 18, 3.5, true);
+    ball.hoop(F.brass, [0, 0, 0], 19, 1.6);
+  }
+  const wheel = relief(g, [0, 102, 24]);
+  wheel.hoop(F.brass, [0, 0, 0], 23, 3);
+  wheel.bead(F.brass, [0, 0, -3], 8);
+  wheel.bead(F.turquoise, [0, 0, 4], 4);
+  for (let i = 0; i < 8; i++) {
+    const spoke = relief(wheel.g, [0, 0, 0], [0, 0, i * Math.PI / 4]);
+    spoke.wire(F.brass, 1.7, [0, 0, 0], [0, 30, 0]);
+    spoke.bead(F.walnut, [0, 30, 0], 2.6, 5, 2.6);
+  }
+  binnacle.hoop(F.cobalt, [0, 33, 0], 28, 2.4, true);
+
+  // The raised carrying bow pivots on the two trunnions. A rope handgrip follows the bend.
+  binnacle.scroll(F.brass, 4.1, [-60, 177, -4], [-66, 214, -9], [-48, 248, -12],
+    [0, 258, -12], [48, 248, -12], [66, 214, -9], [60, 177, -4]);
+  for (let i = -6; i <= 6; i++) {
+    const wrap = relief(g, [4.7 * i, 258 - 0.085 * i * i, -12], [0, 0, Math.PI / 2 - i * 0.032]);
+    wrap.hoop(i % 6 ? F.leather : F.brass, [0, 0, 0], 4.8, 2.4, true);
+  }
+  binnacle.around(8, 0, 0, brace => {
+    brace.scroll(F.brass, 1.7, [0, 18, 47], [0, 31, 35], [0, 55, 21], [0, 64, 29]);
+  });
+  const compass = relief(bowl);
+  compass.around(8, 52, top * 1000, (point, i) => {
+    point.leaf(i === 0 ? F.ruby : F.brass, [0, 2, 0], 4, 3, 7);
+  });
 }

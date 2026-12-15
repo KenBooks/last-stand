@@ -9,6 +9,7 @@
 // and its bow, on a walnut plinth with a brass plate.
 // (a boxwood ellipsoid with flat card sails over a row of blue lumps read as "flat and plain", from Kenneth's review of
 // #1076)
+import { relief } from '../decorRelief';
 import { Geometry, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import {
@@ -45,7 +46,7 @@ const COPPER: Rgb = [0.36, 0.13, 0.055];
 const WALE: Rgb = [0.025, 0.02, 0.018];
 const OCHRE: Rgb = [0.5, 0.32, 0.07];
 const DECK: Rgb = [0.46, 0.33, 0.17];
-const CANVAS: Rgb = [0.62, 0.55, 0.4];
+const CANVAS: Rgb = [0.86, 0.78, 0.62];
 const DEEP: Rgb = [0.01, 0.05, 0.07];
 const WAVE: Rgb = [0.02, 0.085, 0.11];
 const FOAM: Rgb = [0.45, 0.5, 0.5];
@@ -125,14 +126,17 @@ function hullGeometry(): Geometry {
 /** A sail `wide` by `tall`, its foot at the yard below and its head at `top`, bellied forward (+x) by `belly`:
  *  canvas in cloths with seams down it and a reef band across, shown from both sides. */
 function sailGeometry(wide: number, tall: number, belly: number): Geometry {
-  const sheet = shaped(shapes.plane(tall, wide, 6, 10).rotateY(Math.PI / 2), (p) => {
+  const sheet = shaped(shapes.plane(wide, tall, 16, 12).rotateY(Math.PI / 2), (p) => {
     const across = p.z / (wide / 2), down = p.y / (tall / 2);
     p.x += belly * (1 - across * across) * (1 - down * down * 0.6);
     // (the foot drawn in a little narrower than the head, as a square sail sheeted home)
     p.z *= 1 - 0.08 * (down < 0 ? -down : 0);
   });
   return bothSides(painted(sheet, (p) => {
-    const cloth = Math.abs(Math.sin((p.z / wide) * Math.PI * 9)) < 0.1;
+    const edge = Math.abs(p.z / wide);
+    if (edge > 0.42 || Math.abs(p.y / tall) > 0.46) return [0.34, 0.038, 0.025];
+    if (Math.abs(p.y / tall) + edge * 1.6 < 0.23) return [0.075, 0.16, 0.32];
+    const cloth = Math.abs(Math.sin((p.z / wide) * Math.PI * 8)) < 0.1;
     const reef = Math.abs(p.y - tall * 0.3) < tall * 0.02;
     return shade(CANVAS, cloth || reef ? 0.78 : 0.95 + 0.1 * fbm(p.y * 200, 0, p.z * 200));
   }));
@@ -179,7 +183,6 @@ function mast(g: Node, at: number, high: number, wide: number): { head: Vec3; to
     part(yards, shapes.cylinder(SPAR * 0.8, SPAR, w + 0.014, 6).rotateX(Math.PI / 2), F.walnut, [0, y + tall / 2, 0]);
     if (k === 0) part(yards, shapes.cylinder(SPAR * 0.8, SPAR, w + 0.01, 6).rotateX(Math.PI / 2), F.walnut, [0, y - tall / 2, 0]);
   }
-  part(g, shapes.cone(0.004, 0.03, 4).scale(1, 1, 0.25), F.ruby, [x - 0.016, head.y + 0.004, 0], [0, 0, Math.PI / 2 + 0.12]);
   return { head, top };
 }
 
@@ -319,4 +322,23 @@ export function model(root: Node, M: Mats): void {
   part(ship, painted(bothSides(shaped(shapes.plane(0.028, 0.018, 6, 3), (p) => {
     p.z += Math.sin(p.x * 160) * 0.0015;
   })), (p) => (p.y > 0.003 && p.x > 0.002 ? WALE : [0.42, 0.03, 0.03])), F.paintedMatte, [aft - 0.0145, deckAt(-1) + 0.041, 0]);
+
+  // Masthead pennants and gilt railings following the sheer of the hull.
+  for (const { head } of heads) {
+    const pennant = relief(ship, [head.x * 1000, head.y * 1000, 0]);
+    pennant.wire(F.walnut, 1.1, [0, -8, 0], [0, 16, 0]);
+    pennant.leaf(F.velvetRed, [-16, 9, 0], 18, 7, 1.5, 0.12);
+    pennant.bead(F.brass, [0, 16, 0], 2.3);
+  }
+  const rail = relief(ship);
+  for (const s of [-1, 1]) {
+    const path: [number, number, number][] = [];
+    for (let i = -6; i <= 6; i++) {
+      const t = i / 7;
+      const x = t * 120, z = s * breadth(t) * 880, y = deckAt(t) * 1000;
+      rail.wire(F.brass, 0.9, [x, y - 5, z], [x, y + 9, z]);
+      path.push([x, y + 9, z]);
+    }
+    rail.wire(F.brass, 1, ...path);
+  }
 }

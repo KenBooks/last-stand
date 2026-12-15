@@ -6,6 +6,7 @@
 // pad in a moulded walnut tray.
 // (a round drum with a disc of rings for a lid on a round tray read as "a disc on a plate", from Kenneth's review of
 // #1076: "a real hinged box with an engraved lid, raised rim and chased pattern, the lid open showing the inside")
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { boxLathe, fbm, painted, ramp, shaped, type Rgb } from '../decorCarve';
@@ -177,6 +178,20 @@ export function model(g: Node, M: Mats): void {
   part(lid, painted(boxLathe(lidUnderProfile(), SIDES, BOX.a, BOX.b, BOX.n), (p) =>
     mixed(GILT, GILT_CUT, p.y > 0.001 ? lidUnder(p.x, p.z) : 0)), F.paintedGold, LID_AT);
   part(lid, shapes.sphere(1, 14, 8).scale(0.0075, 0.0022, 0.0042), metals.silver, [0, 0.0036 - HINGE.up, 2 * BOX.b + HINGE.back + 0.0016]);
+
+  // A pearl clasp between blue enamel fans. A small silver scoop lies on the tray.
+  const enamel = relief(box);
+  enamel.leaf(metals.silver, [0, 23, 32], 11, 7, 2);
+  enamel.bead(F.pearl, [0, 23, 34], 4, 4, 3);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      enamel.leaf(F.cobalt, [s * (12 + i * 6), 14, 31 - 0.25 * i], 2.8, 7, 1.6, -s * (i - 1) * 0.25);
+    }
+  }
+  const scoop = relief(g, [-57, 17, 0]);
+  scoop.bead(metals.silver, [0, 0, 24], 8, 2.6, 12);
+  scoop.wire(metals.silver, 1.6, [0, 0, 17], [0, 0, -30]);
+  scoop.bead(F.sapphire, [0, 0, -30], 3);
 }
 
 /** The lid's edge band: a running egg-and-dart, an egg every few degrees between two fine lines. */

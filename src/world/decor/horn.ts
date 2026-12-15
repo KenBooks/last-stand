@@ -1,6 +1,7 @@
 // The Warden's Horn (data/decor.ts; an artifact): a great curled war horn of old bone, bound in bronze at its mouthpiece,
 // along its curve and round its bell, said to have called the Thornwood's wardens to the wall; it curls down from its
 // mouthpiece, round under and up, its bell flaring to the sky, set in two forked brass rests on a walnut base.
+import { relief } from '../decorRelief';
 import { Node, Quat, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, slab, swept, turned } from '../decorKit';
@@ -62,5 +63,36 @@ export function model(g: Node, M: Mats): void {
     for (const z of [-1, 1]) {
       swept(g, [[x, under - 0.004, 0], [x, under + radiusAt(t) * 0.5, z * radiusAt(t) * 1.05]], [0.0026, 0.0022], F.brass, 6);
     }
+  }
+
+  // A chevron frieze follows the curve. Leather hangs between two bronze loops.
+  const carving = relief(g);
+  const mark = (i: number, offset: number): [number, number, number] => {
+    const a = CURVE.from + (CURVE.to - CURVE.from) * i / POINTS;
+    return [1000 * points[i][0] + offset * Math.cos(a), 1000 * points[i][1] + offset * Math.sin(a),
+      radii[i] * 1000 - offset * offset / (2000 * radii[i])];
+  };
+  for (let i = 3; i < 25; i++) {
+    const span = radii[i] * 520;
+    carving.wire(F.bronze, 1.3, mark(i, -span), mark(i + 1, 0), mark(i, span));
+    if (i % 3 === 0) carving.bead(F.turquoise, mark(i, 0), 3.4);
+  }
+  const start = mark(3, 0), end = mark(24, 0);
+  carving.wire(F.leather, 2.2, start, [-42, 136, 19], [-8, 103, 27], [32, 95, 32], end);
+  carving.hoop(F.brass, [-8, 95, 28], 9, 2);
+  carving.leaf(F.turquoise, [-8, 83, 28], 6, 11, 4);
+
+  const flare = relief(g);
+  flare.g.position.copy(bell.position);
+  flare.g.quaternion.copy(bell.quaternion);
+  flare.hoop(F.brass, [0, 16, 0], 29, 2, true);
+  flare.hoop(F.brass, [0, 33, 0], 37, 2, true);
+  flare.around(12, 30, 16, (petal, i) => {
+    petal.scroll(F.bronze, 1.6, [-8, 0, -2], [0, 16, 6], [8, 0, -2]);
+    petal.bead(i % 2 ? F.garnet : F.turquoise, [0, 9, 3], 4, 5, 3);
+  });
+  for (const s of [-1, 1]) {
+    carving.scroll(F.brass, 2, [s * 71, 15, 14], [s * 52, 24, 18], [s * 29, 22, 12], [s * 23, 14, 10]);
+    carving.leaf(F.turquoise, [s * 52, 24, 19], 10, 6, 4);
   }
 }

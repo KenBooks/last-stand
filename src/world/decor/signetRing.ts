@@ -11,6 +11,7 @@
 // and a proper wax seal, a carved walnut plinth, a ring with an engraved bezel": the plinth now moulded and panelled in
 // the room's walnut, the letter folded in its sheets on an old paper, the wax pressed with the ring's crest, the crest
 // cut deeper)
+import { relief } from '../decorRelief';
 import { Attribute, Geometry, LitMaterial, Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
@@ -324,4 +325,17 @@ export function model(g: Node, M: Mats): void {
   g.add(ring);
   part(ring, bandGeometry(), gold);
   part(ring, sealGeometry(), gold, [0, BAND.inside + BAND.thickTop - 0.0006, 0]);
+
+  // Scroll-cut shoulders and garnet side stones echo the sealing wax.
+  const mount = relief(ring);
+  for (const s of [-1, 1]) {
+    mount.leaf(gold, [s * 19, 23, 6], 6, 13, 3, s * 0.82);
+    mount.leaf(F().garnet, [s * 19, 23, 8], 3.5, 7, 2, s * 0.82);
+    const corner = relief(g, [x0 * 1000 + s * 36, 0, 41]);
+    corner.wire(gold, 1.4, [0, 8, 0], [0, 69, 0]);
+    corner.leaf(gold, [0, 41, 0], 5, 15, 3);
+  }
+  const seal = relief(g, [1000 * x0, 40, 42]);
+  seal.hoop(gold, [0, 0, 0], 17, 2);
+  seal.leaf(F().garnet, [0, 0, 0], 11, 17, 3);
 }

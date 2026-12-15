@@ -8,6 +8,7 @@
 // mound of mossy earth.
 // (a stack of cylinders with boxes and dots for faces read as no carving at all, from Kenneth's review of #1076: "carved
 // faces with deep relief, wood grain, real thorns and twisted vines, on a root base")
+import { relief as ornament } from '../decorRelief';
 import { LitMaterial, type Mesh, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
@@ -239,4 +240,20 @@ export function model(g: Node, M: Mats): void {
     part(thorn, thornGeometry(0.015 + rng() * 0.012), F.paintedMatte);
   }
   for (const s of [-1, 1]) vine(g, s, vineMat, F.moss, rng);
+
+  // Branching antlers with hanging charms and a pair of carved wings.
+  const carving = ornament(g);
+  for (const s of [-1, 1]) {
+    carving.wire(F.thornwood, 5, [s * 19, 247, 0], [s * 51, 263, 0], [s * 65, 288, 0], [s * 64, 309, 0]);
+    carving.wire(F.thornwood, 3, [s * 54, 267, 0], [s * 45, 296, 0]);
+    carving.wire(F.thornwood, 3, [s * 65, 288, 0], [s * 83, 300, 0]);
+    carving.wire(F.leather, 1.4, [s * 51, 263, 0], [s * 51, 234, 0]);
+    carving.leaf(F.amber, [s * 51, 231, 0], 6, 12, 5);
+    for (let i = 0; i < 5; i++) {
+      const x = s * (34 + 10 * i), y = 180 - 6 * i;
+      carving.leaf(F.thornwood, [x, y, 0], 12, 41 - 4 * i, 9, s * 0.5);
+      carving.leaf(F.turquoise, [x, y, 8], 4, 23 - 3 * i, 2, s * 0.5);
+    }
+  }
+  for (const y of RINGS) carving.around(10, 34, y * 1000, stud => stud.bead(F.copper, [0, 0, 0], 2.6));
 }

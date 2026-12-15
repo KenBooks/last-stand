@@ -1,6 +1,8 @@
 // The Pearl Necklace (data/decor.ts): a three-strand necklace of graduated pearls with a gold clasp and a sapphire drop in a
 // pearl-ringed gold setting, hung on a jeweller's neck stand of navy velvet (shoulders sloping into a long neck, a gold
 // band at its foot), each strand high at the back of the neck and lower in front, on a turned walnut stem and round foot.
+import { jewel } from '../decorJewel';
+import { relief } from '../decorRelief';
 import { Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, ring, setStone, turned } from '../decorKit';
@@ -61,6 +63,35 @@ export function model(g: Node, M: Mats): void {
   for (let k = 0; k < 10; k++) {
     const a = k * Math.PI / 5;
     part(form, shapes.sphere(0.0036, 6, 4), F.pearl, [Math.sin(a) * 0.0175, lowest - 0.022 + Math.cos(a) * 0.0175, front]);
+  }
+
+  // A waterfall of articulated pearl drops under the sapphire, with matching earrings.
+  const fringe = relief(form, [0, (lowest - 0.022) * 1000, front * 1000]);
+  for (let i = -2; i <= 2; i++) {
+    const y = -41 + Math.abs(i) * 8;
+    fringe.wire(F.gold, 1.1, [i * 7, -Math.sqrt(306 - i * i * 49), 0], [i * 10, y, 0]);
+    fringe.bead(i ? F.pearl : F.sapphire, [i * 10, y, 0], 4.5, 8, 4.5);
+  }
+  for (const s of [-1, 1]) {
+    const post = relief(g, [s * 76, 18, 36]);
+    post.wire(F.brass, 2, [0, 0, 0], [0, 59, 0], [0, 62, 8]);
+    post.hoop(F.gold, [0, 51, 8], 11, 1.5);
+    post.bead(F.sapphire, [0, 38, 8], 5);
+    post.bead(F.pearl, [0, 27, 8], 6, 8, 6);
+  }
+
+  const drop = (parent: Node, size: number) =>
+    part(parent, jewel(size, [0.012, 0.105, 0.86], 10, true), F.crystal, [0, 0, 0], [Math.PI / 2, 0, 0]);
+  drop(relief(fringe.g, [0, 0, 6]).g, 14);
+  for (const s of [-1, 1]) {
+    const ear = relief(g, [s * 76, 69, 44]);
+    ear.scroll(F.brass, 2, [0, 9, -8], [s * 9, 4, -10], [s * 12, -31, -11], [0, -45, -10], [0, -54, -8]);
+    ear.hoop(F.brass, [0, -52, -8], 10, 2, true);
+    drop(ear.g, 7);
+    for (let i = -1; i <= 1; i++) ear.bead(F.pearl, [i * 7, 11 - Math.abs(i) * 3, 0], 3.5);
+    const clasp = relief(form, [s * 46, 57, 54], [-0.54, s * 0.72, s * 0.28]);
+    clasp.bead(F.brass, [0, 0, 0], 9, 23, 5);
+    for (let i = -1; i <= 1; i++) clasp.bead(i ? F.pearl : F.sapphire, [0, i * 13, 5], 6);
   }
 }
 

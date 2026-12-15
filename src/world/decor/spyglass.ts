@@ -7,6 +7,7 @@
 // (a plain tube with a stitched sleeve on two blocks on a plank, its eyepiece at the wide end, read as "a plain tube on
 // a plank", from Kenneth's review of #1076: "drawn-out tube sections with rings, a leather-wrapped grip, lens caps,
 // on a shaped wooden cradle")
+import { relief } from '../decorRelief';
 import { Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fbm, painted, ramp, shaped } from '../decorCarve';
@@ -151,4 +152,19 @@ export function model(g: Node, M: Mats): void {
   part(tube, shapes.cylinder(SHADE.r - 0.0024, SHADE.r - 0.0024, 0.001, 24), F.ebony, [0, 0.0135, 0]);
   part(tube, shapes.cylinder(DRAWS[1].r * 0.54, DRAWS[1].r * 0.54, 0.0008, 16), F.glass, [0, LONG - 0.0026, 0]);
   cap(g, x0);
+
+  // A toothed focusing wheel and calibrated drawtube with an enamel maker's band.
+  const scope = relief(tube);
+  scope.hoop(F.cobalt, [0, 18, 0], 19, 2.2, true);
+  scope.around(12, 21, 18, stud => stud.bead(F.brass, [0, 0, 0], 1.5));
+  for (let i = 0; i < 16; i++) {
+    const y = 114 + i * 4;
+    scope.wire(F.ebony, 0.65, [0, y, 14.5], [i % 5 ? -3 : -6, y, i % 5 ? 14.2 : 13.5]);
+  }
+  scope.wire(F.brass, 2.5, [0, 104, 14], [0, 104, 25]);
+  const wheel = relief(tube, [0, 104, 24]);
+  wheel.hoop(F.brass, [0, 0, 0], 9, 2);
+  for (let i = 0; i < 8; i++) {
+    relief(wheel.g, [0, 0, 0], [0, 0, i * Math.PI / 4]).wire(F.brass, 1, [0, 0, 0], [0, 12, 0]);
+  }
 }

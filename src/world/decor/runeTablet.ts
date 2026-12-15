@@ -1,6 +1,7 @@
 // The Rune Tablet (data/decor.ts; an artifact): a slab of slate from the crypt's deepest wall, its top broken off
 // slantwise, cut with a column of runes still faintly lit from within, stood upright in two iron brackets on a walnut
 // base.
+import { relief } from '../decorRelief';
 import { Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, slab } from '../decorKit';
@@ -69,4 +70,17 @@ export function model(g: Node, M: Mats): void {
     }
     part(g, shapes.box(0.022, 0.004, thick + 0.01), F.steel, [x + side * 0.009, BASE + 0.002, 0]);
   }
+
+  // The broken stone has a braided border and a split spilling turquoise light.
+  const slabFace = relief(g, [0, 0, 13]);
+  for (const s of [-1, 1]) {
+    for (let y = 40; y < (s < 0 ? 245 : 174); y += 21) {
+      const x = s * 64;
+      slabFace.wire(F.pewter, 1.3, [x, y - 10.5, 0], [x - 6, y, 0], [x, y + 10.5, 0],
+        [x + 6, y, 0], [x, y - 10.5, 0]);
+      slabFace.leaf(F.turquoise, [x, y, 1], 3, 5, 2);
+    }
+  }
+  slabFace.wire(F.rune, 1.3, [-32, 259, 0], [-40, 237, 0], [-28, 222, 0], [-33, 206, 0]);
+  slabFace.wire(F.rune, 0.9, [-40, 237, 0], [-24, 234, 0], [-14, 221, 0]);
 }

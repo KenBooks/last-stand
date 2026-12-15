@@ -1,6 +1,7 @@
 // The Jewelled Goblet (data/decor.ts): a gold goblet on a stepped foot ringed in beads, its stem turned in knops, its deep
 // bowl chased with a rope and set round with eight rubies and sapphires between pearls, a gold rim, on a round velvet
 // coaster in a walnut dish.
+import { relief } from '../decorRelief';
 import { Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, ring, setStone, turned } from '../decorKit';
@@ -46,5 +47,19 @@ export function model(g: Node, M: Mats): void {
     const a = k * Math.PI * 2 / 3;
     const out = new Vec3(Math.sin(a), 0.4, Math.cos(a)).normalize();
     setStone(cup, 0.0055, new Vec3(Math.sin(a) * 0.05, 0.016, Math.cos(a) * 0.05), out, F.emerald, F.gold);
+  }
+
+  // Fluted lower bowl and paired scroll handles, ending in garnet thumb rests.
+  const chalice = relief(cup);
+  chalice.around(12, 0, 0, flute => {
+    flute.wire(F.bronze, 1.8, [0, 109, 22], [0, 131, 53], [0, 168, 64], [0, 189, 66]);
+    flute.leaf(F.gold, [0, 174, 64], 6, 14, 3);
+    flute.leaf(F.garnet, [0, 177, 66], 3, 7, 2);
+  });
+  for (const s of [-1, 1]) {
+    chalice.wire(F.gold, 4, [s * 60, 228, 0], [s * 83, 239, 0], [s * 98, 230, 0],
+      [s * 100, 205, 0], [s * 88, 180, 0], [s * 58, 156, 0]);
+    chalice.hoop(F.gold, [s * 82, 222, 0], 14, 2.7);
+    chalice.bead(F.garnet, [s * 83, 239, 0], 6);
   }
 }

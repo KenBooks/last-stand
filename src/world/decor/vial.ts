@@ -8,6 +8,7 @@
 // (a plain flask on three wires with a cork and a band, its ichor glowing so the bloom swallowed it, from Kenneth's
 // review of #1076: "a finer glass vial with thickness and reflections, a stoppered neck with wax and cord, the green
 // light inside without bloom swallowing it, on a detailed brass stand")
+import { relief } from '../decorRelief';
 import { LitMaterial, Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
@@ -158,4 +159,17 @@ export function model(g: Node, M: Mats): void {
     part(g, shapes.sphere(0.0007 + rng() * 0.0007, 8, 6), mote, [Math.sin(a) * d, y, Math.cos(a) * d]);
   }
   stopper(g);
+
+  // Curled copper stems climb the bottle and hold a collar under the stopper.
+  const cage = relief(g);
+  cage.around(5, 0, 0, stem => {
+    stem.wire(F.copper, 1.7, [0, 25, 27], [0, 42, 33], [5, 60, 45], [8, 83, 49],
+      [6, 103, 45], [0, 124, 34], [0, 155, 15], [0, 170, 10]);
+    stem.leaf(F.moss, [4, 61, 45], 6, 15, 3, -0.32);
+    stem.bead(F.ichor, [6, 84, 49], 3.6);
+  }, Math.PI / 5);
+  cage.hoop(F.copper, [0, 170, 0], 11, 2.6, true);
+  cage.wire(F.leather, 1.2, [0, 171, 10], [18, 153, 18], [25, 137, 28]);
+  cage.hoop(F.brass, [25, 132, 28], 9, 1.6);
+  cage.leaf(F.ichor, [25, 132, 28], 4, 9, 2);
 }

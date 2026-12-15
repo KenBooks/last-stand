@@ -3,6 +3,7 @@
 // curved gold crossguard ending in balls, a wire-wrapped grip, a garnet pommel in a gold setting on top.
 // (it lay on a green velvet board slanting back on a stand, a slope like the brooch's easel and the boxes' raised lids,
 // that read alike from the room, "both like a laptop", from Victor's review of #1076: upright, it's a cross)
+import { relief } from '../decorRelief';
 import { Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, part, setStone, slab } from '../decorKit';
@@ -66,4 +67,35 @@ export function model(g: Node, M: Mats): void {
   setStone(knife, 0.0085, new Vec3(-0.0775, 0.0065, 0), new Vec3(-1, 0, 0), F.garnet, F.gold);
   const point = bladeX + blade + 0.028;
   stood.position.set(0, blockTop + (point - SUNK) * SCALE, 0);
+
+  // The slate shrine is split by luminous veins, with a winged sun worked into its face.
+  const shrine = relief(g);
+  shrine.hoop(F.brass, [0, 40, 40], 15, 2);
+  shrine.leaf(F.rune, [0, 40, 41], 6, 14, 3);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      shrine.leaf(F.brass, [s * (26 + i * 3), 32 + i * 8, 39], 4, 15, 3, -s * 1.2);
+    }
+    shrine.wire(F.rune, 1, [0, 62, 0], [s * 14, 62, 12], [s * 12, 62, 22],
+      [s * 35, 62, 39], [s * 39, 51, 39]);
+    shrine.leaf(F.slate, [s * 41, 65, -17], 10, 22, 11, -s * 0.23);
+    shrine.leaf(F.rune, [s * 41, 72, -9], 3, 9, 2);
+  }
+
+  // A broken moon gate behind the plinth, with a suspended star.
+  const gate = relief(g, [0, 155, -31]);
+  gate.hoop(F.slate, [0, 0, 0], 92, 8);
+  gate.hoop(F.brass, [0, 0, 6], 89, 2);
+  for (const s of [-1, 1]) {
+    gate.scroll(F.bronze, 5, [s * 26, -100, 6], [s * 65, -75, 4], [s * 93, -43, 2],
+      [s * 91, -10, 0], [s * 75, -6, 0], [s * 75, -19, 0]);
+    for (let i = 0; i < 5; i++) {
+      const a = 0.35 + i * 0.34;
+      const sun = relief(gate.g, [s * 92 * Math.sin(a), 92 * Math.cos(a), 5], [0, 0, -s * a]);
+      sun.leaf(F.brass, [0, 0, 0], 7, 17, 5);
+      sun.leaf(F.rune, [0, 0, 4], 3, 10, 2);
+    }
+  }
+  gate.leaf(F.brass, [0, 92, 0], 18, 31, 8);
+  gate.leaf(F.turquoise, [0, 92, 7], 10, 18, 6);
 }

@@ -5,6 +5,7 @@
 // a brass stem, over a turned walnut base banded in brass.
 // (a knobbly icosahedron on two brass sticks over a plain foot, a grey disc on its front with straight lines across it,
 // read as "a lumpy rock on two sticks", from Kenneth's review of #1076)
+import { relief } from '../decorRelief';
 import { Attribute, Geometry, LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import { mergeVertices } from '../../engine/api/geometry/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
@@ -45,9 +46,9 @@ function paintEtching(): HTMLCanvasElement {
     cx.rotate(turn);
     for (let k = 0; k < 34; k++) {
       const across = (rng() - 0.5) * ETCH_PX * 1.4;
-      const wide = 1.5 + rng() * 3.5;
+      const wide = 1.2 + rng() * 2.2;
       const from = (rng() - 0.5) * ETCH_PX * 1.2, long = 30 + rng() * 120;
-      cx.fillStyle = rng() < 0.5 ? '#9ca1a8' : '#868b92';
+      cx.fillStyle = rng() < 0.5 ? '#5b6972' : '#4f5b63';
       cx.fillRect(from, across, long, wide);
       cx.fillStyle = '#26292e';
       cx.fillRect(from, across - 1, long, 1);
@@ -61,7 +62,7 @@ function paintEtching(): HTMLCanvasElement {
 let etched: LitMaterial | null = null;
 /** The polished face's steel, etched (made once, shared by both rooms). */
 const etchedMaterial = (): LitMaterial => (etched ??= new LitMaterial({
-  map: textureFromCanvas(paintEtching()), metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4,
+  map: textureFromCanvas(paintEtching()), emissive: 0x061628, metalness: 0.67, roughness: 0.4, envMapIntensity: 1.4,
 }));
 
 /** The thumbprints' middles: directions over the ball, the same each build. */
@@ -142,12 +143,31 @@ export function model(g: Node, M: Mats): void {
   const { face, crust } = sawn(stoneShape());
   part(stone, crust, F.meteor);
   part(stone, face, etchedMaterial());
-  const rng = mulberry(17);
-  for (let k = 0; k < 3; k++) {
-    const turn = 0.2 + (k * Math.PI) / 3;
-    const long = STONE.r * (0.4 + rng() * 0.4);
-    const x = (rng() - 0.5) * STONE.r * 0.6, y = (rng() - 0.5) * STONE.r * 0.5;
-    part(stone, shapes.box(long, 0.0011, 0.0006), F.rune, [x, y, STONE.face + 0.0004], [0, 0, turn]);
-  }
+  const fracture = relief(stone, [0, 0, STONE.face * 1000]);
+  fracture.wire(F.rune, 1.3, [-34, 13, 0], [-18, 9, 0], [-14, 1, 0], [0, -3, 0],
+    [7, -16, 0], [19, -20, 0], [21, -27, 0]);
+  fracture.wire(F.rune, 1.05, [-14, 1, 0], [-19, -7, 0], [-17, -13, 0], [-30, -21, 0]);
+  fracture.wire(F.rune, 1.15, [0, -3, 0], [11, 4, 0], [9, 13, 0], [19, 26, 0]);
+  fracture.wire(F.rune, 0.8, [11, 4, 0], [21, 7, 0], [25, 2, 0], [39, 3, 0]);
+  fracture.leaf(F.turquoise, [0, -3, 0], 6, 9, 4, 0.4);
   line(g, [0, STEM - 0.004, 0], [0, STEM + 0.006, 0], 0.006, F.brass, 12);
+
+  // The black stone sits inside a broken star chart on a pair of stepped feet.
+  const orbit = relief(g, [0, SEAT * 1000, -34]);
+  orbit.hoop(F.brass, [0, 0, 0], 86, 2.5);
+  orbit.hoop(F.iron, [0, 0, 0], 92, 2);
+  for (let i = 0; i < 24; i++) {
+    const ray = relief(orbit.g, [0, 0, 0], [0, 0, i * Math.PI / 12]);
+    ray.leaf(F.brass, [0, 89, 0], i % 3 ? 2 : 6, i % 3 ? 6 : 14, 2);
+    if (i % 3 === 0) ray.bead(F.rune, [0, 89, 2], 3.6);
+  }
+  for (const s of [-1, 1]) orbit.wire(F.iron, 4, [s * 29, -89, 0], [s * 29, -79, 0]);
+
+  const comet = relief(orbit.g, [0, 0, 0], [0, 0, -0.48]);
+  comet.bead(F.iron, [0, 89, 1], 15, 13, 10);
+  comet.leaf(F.rune, [0, 89, 10], 7, 9, 4);
+  for (const offset of [-6, 0, 6]) {
+    comet.scroll(F.copper, 1.8, [-7, 89 + offset, 5], [-29, 87 + offset, 5],
+      [-52, 78 + offset, 7], [-76 + offset, 59 + offset, 9]);
+  }
 }

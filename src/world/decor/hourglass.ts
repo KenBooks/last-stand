@@ -1,4 +1,5 @@
 // The Brass Hourglass, shared by the War Table and Odo's curios.
+import { relief } from '../decorRelief';
 import { Attribute, DynamicDrawUsage, Node } from '../../engine/api/index.ts';
 import { fineMats, line, part, ring, turned } from '../decorKit';
 import { keepApart, type Mats } from '../rooms';
@@ -56,11 +57,40 @@ export function model(g: Node, _M: Mats): void {
   // The stream meets the peak of the lower pile, entirely inside the glass.
   part(g, turned([[0, waist], [0.003, waist], [0.0045, waist + 0.007], [0.008, waist + 0.014],
     [0.014, waist + 0.021], [0.035, waist + 0.039], [0.041, waist + 0.046],
-    [0.016, waist + 0.046], [0.006, waist + 0.044], [0, waist + 0.041]], 28), F.sand);
+    [0.016, waist + 0.046], [0.006, waist + 0.044], [0, waist + 0.041]], 28), F.turquoise);
   part(g, turned([[0, low + 0.001], [0.032, low + 0.001], [0.04, low + 0.005],
     [0.047, low + 0.011], [0.05, low + 0.019], [0.051, low + 0.027],
-    [0.046, low + 0.031], [0.008, low + 0.056], [0, low + 0.059]], 28), F.sand);
-  line(g, [0, waist + 0.002, 0], [0, low + 0.056, 0], 0.0016, F.sand, 8);
+    [0.046, low + 0.031], [0.008, low + 0.056], [0, low + 0.059]], 28), F.turquoise);
+  line(g, [0, waist + 0.002, 0], [0, low + 0.056, 0], 0.0016, F.turquoise, 8);
+
+  // Gothic tracery on the cage, and a sundial on the cap.
+  const clock = relief(g);
+  clock.around(4, 70, 139, arch => {
+    for (const s of [-1, 1]) {
+      arch.wire(F.brass, 2, [0, s * 95, 0], [-18, s * 79, -2], [-28, s * 55, -5]);
+      if (s > 0) arch.wire(F.brass, 2, [-28, 55, -5], [-28, -55, -5]);
+      arch.leaf(F.cobalt, [-28, s * 55, -5], 5, 13, 4);
+    }
+  }, Math.PI / 4);
+  clock.around(12, 55, 248, (tick, i) => {
+    tick.leaf(i % 3 ? F.brass : F.gold, [0, 1, 0], 5, 2, 12);
+  });
+  clock.hoop(F.brass, [0, 265, 0], 15, 3);
+
+  clock.around(3, 69, 139, post => {
+    const coil: [number, number, number][] = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = i * Math.PI / 4;
+      coil.push([6 * Math.cos(a), (i - 12) * 6, 6 * Math.sin(a)]);
+    }
+    post.scroll(F.gold, 1.65, ...coil);
+    for (const y of [-48, 0, 48]) post.hoop(F.cobalt, [0, y, 0], 6, 2.6, true);
+  }, Math.PI - 0.4);
+  clock.around(6, 49, 249, star => {
+    star.leaf(F.turquoise, [0, 1, 0], 5, 3, 12);
+    star.leaf(F.turquoise, [0, 1, 0], 9, 3, 4);
+  }, Math.PI / 12);
+  clock.bead(F.moonstone, [0, 265, 0], 11, 11, 8);
 }
 
 // Distances from the throat, radii a little inside the glass. A heap has a flat

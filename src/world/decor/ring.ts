@@ -4,13 +4,14 @@
 // (it stood in the slit of a velvet roll in a leather box with its lid raised, one of the open boxes that read alike
 // from the room, "both like a laptop", from Victor's review of #1076; before that its band stood edge on to the room,
 // a stick under the stone)
+import { relief } from '../decorRelief';
 import { Node } from '../../engine/api/index.ts';
 import { fineMats, part, ring, turned } from '../decorKit';
 import { jewellersRing, satinMetals } from '../jewelKit';
 import type { Mats } from '../rooms';
 
 /** the ring, about three times a real one's size so it reads from the room */
-const RING = { inside: 0.024, thick: 0.0054, wide: 0.0075, taper: 0.35, stone: 0.0094, long: 1, claws: 6, pearls: 0 };
+const RING = { inside: 0.024, thick: 0.0054, wide: 0.0075, taper: 0.35, stone: 0.013, long: 1, claws: 8, pearls: 10 };
 /** the cone: its foot's height, its radius at its foot and its tip, its tip's height (m) */
 const CONE = { foot: 0.024, from: 0.033, to: 0.006, top: 0.25 };
 
@@ -34,4 +35,16 @@ export function model(g: Node, M: Mats): void {
   band.rotation.x = Math.PI / 2;
   g.add(band);
   jewellersRing(band, RING, satinMetals().gold, F.garnet, F.pearl);
+
+  // The cone is fluted with a split gold vine and crowned with a garnet finial.
+  const cone = relief(g);
+  cone.around(6, 0, 0, flute => {
+    flute.wire(F.gold, 1.3, [0, 25, 33], [0, 87, 25.5]);
+    flute.leaf(F.garnet, [0, 49, 30], 5, 16, 3);
+    flute.wire(F.gold, 1, [0, 123, 21], [0, 178, 14.7], [0, 219, 9.5]);
+    for (const s of [-1, 1]) flute.leaf(F.gold, [s * 4, 149, 17.6], 3, 10, 2, -s * 0.52);
+  });
+  cone.hoop(F.gold, [0, 245, 0], 7, 2, true);
+  cone.leaf(F.garnet, [0, 255, 0], 10, 16, 10);
+  cone.hoop(F.gold, [0, 254, 0], 10, 1.5, true);
 }

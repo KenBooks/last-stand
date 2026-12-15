@@ -6,6 +6,7 @@
 // it in Odo's shop: "a thin glowing gold hoop with a few dark spikes", a ring of light, not a crown. Its gold is a
 // worked gold of its own, rougher and less mirror-bright than the curios' polished one, so the band reads as metal and
 // the bloom makes no halo of it; its points are wide enough to read from a few paces.)
+import { relief } from '../decorRelief';
 import { LitMaterial, Mesh, Node, Quat, Vec3, Vec2, type Geometry, type Material } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, gemCut, part, ring, slab, turned } from '../decorKit';
@@ -186,4 +187,16 @@ export function model(g: Node, M: Mats): void {
   part(g, shapes.sphere(0.0062, 12, 8), gold, [0, crest + 0.004, 0]);
   part(g, shapes.cylinder(0.0022, 0.0034, 0.008, 10), gold, [0, crest + 0.0125, 0]);
   part(g, shapes.sphere(0.0034, 10, 8), F.pearl, [0, crest + 0.019, 0]);
+
+  // Four pearl-studded arches meet under the sovereign's sapphire orb.
+  const regalia = relief(g, [0, base * 1000, 0]);
+  regalia.around(4, 0, 0, arch => {
+    arch.wire(gold, 3.5, [0, 31, 65], [0, 62, 58], [0, 80, 43], [0, 91, 22], [0, 93, 0]);
+    for (const [y, z] of [[61, 60], [73, 51], [82, 42], [88, 31], [93, 20]]) {
+      arch.bead(F.pearl, [0, y, z], 3.8);
+    }
+  }, Math.PI / 4);
+  regalia.bead(F.sapphire, [0, 102, 0], 12);
+  regalia.hoop(gold, [0, 102, 0], 12, 1.8, true);
+  regalia.leaf(gold, [0, 118, 0], 6, 10, 4);
 }

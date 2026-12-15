@@ -9,6 +9,7 @@
 // (its marble a near white with a cool fill of its own glowed and bloomed on the curios menu's card and in the room, its
 // face lost in it: "too much light in image", from Kenneth's review of #1076; a grey-white now, its irises cut and its
 // pupils drilled as a Roman portrait's are, its locks cut deeper, darker in their grooves)
+import { relief } from '../decorRelief';
 import { Attribute, Geometry, Mat4, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
@@ -81,7 +82,7 @@ function fbm(x: number, y: number, z: number): number {
 /** the marble's ground (linear) and its veins' grey */
 // (cool, and its veins bold enough to read from the room: the rooms' firelight is orange, and a warm white read as
 // tan with its veins lost; the material's cool fill does the most, `veined` in decorKit.ts, held by `lab decor`)
-const GROUND = [0.44, 0.47, 0.53] as const;
+const GROUND = [0.55, 0.56, 0.58] as const;
 const VEIN = [0.15, 0.17, 0.22] as const;
 
 /** How much of a vein is at `p` (life-size metres): thin grey lines winding through the stone on a slant, a second
@@ -317,15 +318,6 @@ export function model(root: Node, M: Mats): void {
   part(bust, stone(() => stoned(shapes.cylinder(STEM, STEM, stemTop - stemFoot, 32), stemAt)), F.veined,
     [0, (stemFoot + stemTop) / 2, BODY.z]);
 
-  // (the brooch pinning the cloak on the left shoulder: a boss with a ring round it)
-  const pin = new Vec3(0.15, -0.13, 0.055);
-  const facing: [number, number, number] = [-0.55, 0.45, 0];
-  const boss = part(bust, stone(() => stoned(shapes.sphere(0.026, 20, 12).scale(1, 1, 0.5),
-    new Mat4().makeTranslation(pin.x, pin.y, pin.z))), F.veined, [pin.x, pin.y, pin.z], facing);
-  boss.updateMatrix();
-  part(bust, stone(() => stoned(shapes.torus(0.029, 0.006, 8, 28), boss.matrix)), F.veined, [pin.x, pin.y, pin.z],
-    facing);
-
   // (the head and its neck: the game's own sculpted head, its hair the cap's short crop, the eyes blank in their
   // sockets as a marble portrait's are)
   const spec = bustHead();
@@ -338,7 +330,7 @@ export function model(root: Node, M: Mats): void {
   // (the hair's grooves darker as the chisel's cut holds shadow: the locks read from the room)
   if (headShape.cap) {
     const cap = headShape.cap;
-    part(head, stone(() => stoned(carvedHair(cap), inHead, false, (at) => 0.5 * (1 - Math.min(1, lockAt(at) * 1.6)))),
+    part(head, stone(() => stoned(carvedHair(cap), inHead, false, (at) => 0.73 * (1 - Math.min(1, lockAt(at) * 1.6)))),
       F.veined);
   }
   for (const geo of [headShape.skin, ...headShape.ears, headShape.beard?.volume]) {
@@ -361,4 +353,45 @@ export function model(root: Node, M: Mats): void {
     part(neckJoint, stone(() => stoned(mesh.geometry, new Mat4().makeTranslation(0, -NECK - HEAD_DOWN, 0))), F.veined);
     mesh.geometry.dispose();
   }
+
+  // A victor's laurel follows the brow, leaving the eyes and temples in view.
+  const wreath = relief(head, [0, 174, 0], [-0.12, 0, 0]);
+  for (const s of [-1, 1]) {
+    let prev: [number, number, number] = [0, -18, -88];
+    for (let i = 0; i < 14; i++) {
+      const a = s * (Math.PI - (i + 1) * 0.213);
+      const p: [number, number, number] = [87 * Math.sin(a), 9 * Math.cos(a) - 8, 98 * Math.cos(a)];
+      wreath.wire(F.gold, 3, prev, p);
+      const twig = relief(wreath.g, p, [0, a, 0]);
+      twig.leaf(F.brass, [0, 10, 1], 8, 24, 4, s * 0.78);
+      twig.leaf(F.gold, [0, -4, 2], 7, 17, 4, s * 1.85);
+      prev = p;
+    }
+  }
+  const pedestal = relief(root);
+  pedestal.hoop(F.bronze, [0, 11, 0], 67, 1.8, true);
+  pedestal.around(16, 30, 47, flute => flute.bead(F.marble, [0, 0, 0], 3, 14, 3));
+
+  // The cloak rises to 85 mm here. Seat the back of the gilt pin in it with the rim above the folds.
+  const clasp = relief(bust, [147, -141, 81], [-0.38, 0.32, 0]);
+  part(clasp.g, shapes.cylinder(0.029, 0.026, 0.019, 32).rotateX(Math.PI / 2), F.brass);
+  clasp.hoop(F.brass, [0, 0, 8], 30, 4);
+  clasp.bead(F.cobalt, [0, 0, 14], 19, 19, 9);
+  for (let i = 0; i < 12; i++) {
+    const ray = relief(clasp.g, [0, 0, 0], [0, 0, i * Math.PI / 6]);
+    ray.leaf(F.gold, [0, 26, 12], 6, 14, 5);
+  }
+  const cloak = relief(bust);
+  // Join both strands to the lower inside edge of the brooch. Follow the raised folds across
+  // the chest and finish at the stud, keeping the underside of the wire clear of the marble.
+  clasp.bead(F.gold, [-19, -22, 10], 7);
+  cloak.bead(F.brass, [-118, -150, 82], 14, 14, 10);
+  cloak.bead(F.cobalt, [-118, -150, 90], 8);
+  for (const drop of [0, 19]) {
+    cloak.scroll(F.gold, 3.2, [132, -155, 103], [101, -177 - drop * 0.6, 109],
+      [59, -193 - drop * 0.95, 113], [9, -202 - drop, 114], [-40, -197 - drop, 112],
+      [-82, -181 - drop * 0.63, 102], [-110, -156, 89]);
+  }
+  pedestal.hoop(F.bronze, [0, 63, 0], 36, 2, true);
+  pedestal.around(12, 54, 20, petal => petal.leaf(F.bronze, [0, 0, 0], 4, 7, 2).rotation.x = -0.92);
 }
