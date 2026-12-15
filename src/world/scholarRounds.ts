@@ -614,7 +614,6 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
 
   // --- his rounds, a beat at a time: each step a generator run a frame a `next` ---
   let dt = 0, doing = 'reading at his table';
-  const wait = function* (seconds: number): Generator<void, void, void> { for (let t = 0; t < seconds; t += dt) yield; };
   /** `fn` over `seconds`, given how far through it is (0 to 1), a frame at a time */
   /** what goes on alongside his beats a frame at a time, till it says it's done (the end of his rise as he sets off) */
   let alongside: (() => boolean) | null = null;
@@ -857,9 +856,6 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
     const own = new Vec3().crossVectors(up, out).normalize();
     return own.dot(fwd().sub(left())) < 0 ? own.negate() : own;
   };
-  /** his right hand on a shelf's book's spine, the book a hair out of its gap (`outBy`) */
-  const onSpine = (slot: Slot, outBy: number) =>
-    bySpine({ at: slot.at.clone().addScaledVector(slot.out, outBy), turn: slot.turn }, slot.size);
 
   /** The book in `slot` taken off its shelf as a reader takes one: a finger hooked over its top tips it out of the row,
    *  his hand goes round its spine, it's drawn out and brought before him in both hands. Taken by its top alone and slid
@@ -1370,7 +1366,7 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
     };
     yield* step(near);
     doing = 'dusting a case';
-    const into = slot.out.clone().negate(), cloth = room.cloth;
+    const into = slot.out.clone().negate();
     const fingers = new Vec3(0, 1, 0).addScaledVector(into, 0.3).normalize();
     const wipe = (along: number, up: number) => {
       const at = onCase(slot, along, up, 0.045);

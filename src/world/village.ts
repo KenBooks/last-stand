@@ -3176,8 +3176,6 @@ function lampPost(scene: Node, x: number, z: number, turn: number, M: Mats, obst
 }
 
 
-/** a pool of lamplight shown whole */
-const WHITE = new Color(1, 1, 1);
 
 /**
  * The street lamps along the roads, a post every `STREET.every` m on alternate sides, each its lantern over the road

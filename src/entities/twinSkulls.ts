@@ -36,7 +36,7 @@ import { additive } from '../core/materials';
 import { addShake } from '../core/renderer';
 import { twinSounds } from '../core/sounds/twins';
 import { groundHeight } from '../world/ground';
-import { claimBeat, partnerOf, telegraphShare, telegraphTime, telegraphed } from './bossKit';
+import { claimBeat, telegraphShare, telegraphTime, telegraphed } from './bossKit';
 import { fx } from './enemyAI';
 import { BELT_K, beltSkullMesh, SKULL_LIGHT, skullRest, type SkullKind } from './models/beltSkull';
 import type { Enemy } from './enemy';

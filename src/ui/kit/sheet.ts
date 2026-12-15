@@ -22,7 +22,6 @@ import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTre
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
 import { CURSOR, standIn, wantCursor } from './press';
 import { forwards, unforward, type Forwarded } from './forward';
-import { engineCanvas } from '../../engine/index';
 import { RunLine, runsOf, type RunStyle } from './runs';
 import { textField, type FieldInput } from './field';
 import { isSlider, isTicked, slider, tickBox } from './formControls';

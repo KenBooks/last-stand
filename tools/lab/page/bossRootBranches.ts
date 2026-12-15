@@ -47,7 +47,6 @@ const STEP_SPEED = 5;
 const STEP_FOR = 0.7;
 /** how far out the bramble's case walks him after it has hurt him (m), and the frames it waits there */
 const WALK_OUT = 3;
-const OUT_FRAMES = 2 * FPS;
 /** the canary's burst (m) */
 const CANARY_SPLASH = 6;
 

@@ -13,7 +13,7 @@ import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, WELL_LIT, alpha, mix } from './
 import { widthOf } from './savesGrid';
 import type { Panel } from './kit/panel';
 import type { Rule, Sheet } from './kit/sheet';
-import type { PanelLook, PanelStyle } from '../engine/ui';
+import type { PanelStyle } from '../engine/ui';
 
 /** a slot's side and the doll's grid's gaps (px: `repeat(3, 64px)`, `gap: 8px 14px`) */
 const SLOT = 64;

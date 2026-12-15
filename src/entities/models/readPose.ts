@@ -8,7 +8,7 @@
 // (`solveArm`): dev builds report none past them as he reads (`lab insights --pose`).
 import { Mat4, Node, Quat, Vec3 } from '../../engine/api/index.ts';
 import { solveArm } from './armIK';
-import { OPEN_SIZE, OPEN_UNDER, PALM_UNDER, newBookHand, openBookHands } from './bookHold';
+import { OPEN_UNDER, PALM_UNDER, newBookHand, openBookHands } from './bookHold';
 import { layOn, poseHand, type Hand } from './hands';
 import type { Joints } from './rig';
 import { smooth } from '../../util';
@@ -72,7 +72,7 @@ export interface HandGoal {
 }
 
 const _mid = new Vec3(), _a = new Vec3(), _b = new Vec3(), _f = new Vec3(), _l = new Vec3();
-const _x = new Vec3(), _y = new Vec3(), _z = new Vec3(), _up = new Vec3(), _w = new Vec3();
+const _x = new Vec3(), _y = new Vec3(), _z = new Vec3(), _w = new Vec3();
 const _w2 = new Vec3(), _q = new Quat(), _m = new Mat4(), _pole = new Vec3(), _head = new Vec3();
 const UP = new Vec3(0, 1, 0);
 const _qTurned = new Quat().setFromAxisAngle(new Vec3(0, 1, 0), Math.PI);

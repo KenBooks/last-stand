@@ -10,7 +10,6 @@ import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
 
 type Def = Needs<'damage' | 'missiles' | 'spread' | 'speed' | 'splitCount' | 'splitDamage' | 'range' | 'color' | 'trailEnd'>;
-import type { SkillDef } from '../../types';
 import { aimedFoe } from './quarryMark';
 import { sfx } from '../../core/audio';
 

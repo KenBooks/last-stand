@@ -43,8 +43,6 @@ const C = ROOTMOTHER.cage;
  *  withering) */
 const WAIT = 12;
 const FOLLOW = C.life + 1.5;
-/** how long he walks at the roots of a shut cage (s), and how far out of its ring counts as out (m) */
-const PUSH = 1.5;
 const OUT = 0.6;
 /** the most of the standing case's hurt a raised shield may leave him (a block takes a real share of it) */
 const SHIELD_MOST = 0.75;

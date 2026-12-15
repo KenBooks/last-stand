@@ -20,7 +20,7 @@ const DAMP = 0.94, GRAVITY = 9.8;
 /** the share of the animation's own motion (the body running, the arm swinging) the free cloth is carried along with, so it trails less like a flag: a shift of
  *  position and previous position together, so it adds no speed and no spring */
 const CARRY = 0.6;
-const _m = new Mat4(), _inv = new Mat4(), _p = new Vec3(), _q = new Vec3(), _a = new Vec3(), _b = new Vec3(), _n = new Vec3();
+const _inv = new Mat4(), _p = new Vec3(), _q = new Vec3(), _a = new Vec3(), _b = new Vec3(), _n = new Vec3();
 
 export interface BellOptions {
   /** the sleeve's joint: its top ring is pinned to it (the sleeve's meshes become its children) */

@@ -8,7 +8,7 @@
 // spots on the room's own furniture, the placement menu) is `decorRecords.ts`. No pipeline is made in either room;
 // each is counted and pictured. `--canary` plants a fault in each check, which it must catch.
 import { Box3, Node, Vec3, boundsOf } from './sceneApi.ts';
-import { boxOf, type Lab, type Pictured, type Report } from './lab';
+import { boxOf, type Lab, type Report } from './lab';
 import { G } from '../../../src/state';
 import { cameraStaged } from '../../../src/core/renderer';
 import {

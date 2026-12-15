@@ -14,7 +14,8 @@
     "allowImportingTsExtensions": true,
     "strict": true,
     "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true
   },
   "include": ["src", "vite.config.ts", "scripts/pwa.ts", "tools/lab/page", "tools/lab/examples", "tools/handdemo", "tools/facelab"]
 }

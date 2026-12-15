@@ -33,7 +33,7 @@ import { G } from '../../../src/state';
 import { RUST, rustSceneSize } from '../../../src/engine';
 import type { Bridge } from '../../../src/engine/bridge';
 import {
-  bloomShareNow, sceneSamples, sceneSize, showOverlays,
+  bloomShareNow, sceneSamples, sceneSize,
 } from '../../../src/core/renderer';
 import { drawnLabels } from '../../../src/ui/overlay/layer';
 import { outlineShown } from '../../../src/ui/overlay/outline';

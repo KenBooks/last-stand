@@ -621,7 +621,6 @@ export function* headSteps(
   const cards = kit.std({ color: hairCol, map: strandMap(true), alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, roughness: F.mageFeatures || F.rangerFeatures ? 0.7 : o.hair === 'loose' ? 0.72 : o.hair === 'short' ? 0.78 : 0.62, vertexColors: true });
   bothSidesOut(cards);
   const hair: Mesh[] = [];
-  const skullC = toGroup(0, 128, -12);
   let crop: Mesh | undefined, capMat: LitMaterial | null = null;
   if (o.hair) {
     // (under the locks the cap is only the shadow between them: darker and plain, as its texture would show the grid's

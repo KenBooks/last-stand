@@ -11,7 +11,7 @@ import type { Lab, Report } from './lab';
 import { BIOME_IDS, type BiomeId } from '../../../src/data/biomes';
 import { G } from '../../../src/state';
 import { MODELS } from '../../../src/entities/models';
-import { facingOf, partsOf, type Part } from './windingParts';
+import { facingOf, partsOf } from './windingParts';
 
 export interface WindingOptions {
   /** the models read (every one by default) */

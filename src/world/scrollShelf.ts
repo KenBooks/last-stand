@@ -11,7 +11,7 @@ import {
   CatmullRom3, Geometry, InstancedMesh, LitMaterial, Mat4, Material, Node, Quat, Vec2, Vec3, mergeGeometries,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
-import { box, candle, drum, framed, parchment, writing, keepApart, DISPLAY, BODY, type Mats } from './rooms';
+import { box, candle, drum, framed, writing, keepApart, DISPLAY, BODY, type Mats } from './rooms';
 import type { Texture } from '../engine/api/index.ts';
 import type { Obstacle } from '../types';
 import { hangPlate, PLATE_SIZE } from './plateShown';

@@ -54,7 +54,7 @@ import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
 import { floorTags, setFloorTags } from '../game/groundItems';
-import { partyOutlineChosen, setPartyOutline } from './overlay/partyOutline';
+import { partyOutlineChosen } from './overlay/partyOutline';
 import { AUTO_KEY, renderFloorAutoOptions, setAutoPickup } from '../game/floorAuto';
 import { EMOTE } from '../data/emotes';
 import { screenShakeOn, setScreenShake } from '../core/screenShake';
@@ -70,7 +70,7 @@ import { isCoop, isGuest, isHost, runsOthersFight } from '../net/role';
 import { session, partnerInRun } from '../net/session';
 
 import type { RunSummary } from '../game/run';
-import { fairTrainingOpts, readTrainingOpts, type TrainingOpts } from '../types';
+import { readTrainingOpts, type TrainingOpts } from '../types';
 import { setTraceConsent, traceConsent, type TraceConsent } from '../perf/consent';
 import { playStats, setPlayStats } from '../stats/heartbeat';
 import { initProfileTab } from './profileTab';

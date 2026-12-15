@@ -6,7 +6,6 @@ import { spellSeal, warmSeal } from '../../fx/mageSeals';
 import {
   Color, floats, Geometry, LitMaterial, Mesh, Node, UnlitMaterial, Vec3,
 } from '../../engine/api/index.ts';
-import * as shapes from '../../engine/api/shapes/index.ts';
 import { additive } from '../../core/materials';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -29,7 +28,6 @@ import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 
 type Def = Needs<'damage' | 'shards' | 'radius' | 'edge' | 'scatter' | 'chill'>;
-import type { SkillDef } from '../../types';
 import { rand } from '../../util';
 import { queryFoeRadius } from '../../world/foeGrid';
 

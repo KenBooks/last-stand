@@ -119,8 +119,6 @@ function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, 
   c.drawImage(cachedInset(scale, face.nomana, round, radius), 0, 0, size, size);
 }
 
-/** the glyph's shade's strength at its middle (CSS's `c40`: 0x40 of 0xff) */
-const GLYPH_SHADE = 0x40 / 0xff;
 
 /** `colour` at `alpha`, whichever way it's written: a skill's `#rrggbb` or `#rgb`, or the page's `rgb(r, g, b)`, as
  *  a slot's icon reads it back (`faceOf`). With `40` put after it, the page's form threw in `addColorStop`, and the

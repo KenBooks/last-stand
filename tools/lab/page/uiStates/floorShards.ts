@@ -105,8 +105,6 @@ async function throwColumn(lab: Lab, items: Item[], gap: number): Promise<void> 
   }
 }
 
-/** the drop's name by its id, in the drops now on the floor */
-const nameOf = (id: string): string => groundDrops().find((d) => d.id === id)?.item.name ?? '?';
 const idsLeft = (): string[] => groundDrops().map((d) => d.id);
 /** the drops whose shard is on the screen, in the order thrown */
 const idsShown = (): string[] => idsLeft().filter((id) => floorShards().some((s) => s.id === id));

@@ -17,7 +17,7 @@ import { HOUSES } from '../../data/houses';
 import { CUT, RESTOCK_RUNS, STOCKED_FROM, STOCK_RARITIES, TRADED } from '../../data/merchant';
 import { SCHOLAR_DOES } from '../../data/houses/library';
 import {
-  AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, priceTag, RESTOCK_EVERY, SHOP_SPOTS, WARES,
+  AUTO_PLACE, CURIO_WORTH, DECOR, DISPLAY_MOST, priceTag, RESTOCK_EVERY, SHOP_SPOTS, WARES,
 } from '../../data/decor';
 import { INSIGHT_TIP } from './insights';
 import { WAR_TABLE_TIP } from './warTable';

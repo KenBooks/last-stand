@@ -13,7 +13,6 @@ import { mulberry } from '../util';
 
 /** the atlas's size and its cells (columns by rows) */
 const WIDTH = 1024;
-const HEIGHT = 512;
 const COLUMNS = 4;
 const ROWS = 2;
 const CELL = WIDTH / COLUMNS;

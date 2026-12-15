@@ -102,7 +102,7 @@ export function deepstoneAI(e: Enemy): void {
   if (G.time < (e.brain.burning ?? 0)) return;
   const p = e.target;
   if (!p) return;
-  const { dx, dz, dist } = e.toPlayer(), b = e.brain;
+  const { dist } = e.toPlayer(), b = e.brain;
   e.faceTo(p.pos.x, p.pos.z);
   if (e.cd > 0) {
     // (round what stands between by the foes' paths: steered straight at him it wedged between the altar's boulders)

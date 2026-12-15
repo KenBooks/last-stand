@@ -132,8 +132,6 @@ async function settleWith(lab: Lab, tv: TavernKeeper, id: number): Promise<void>
 /** how long a mug collected is given to be washed and shelved before the next (frames) */
 const SETTLE_IN = 2400;
 
-/** frames of `collect` before he's pictured taking the mug: his hand on it */
-const COLLECT_HELD = 18;
 
 /** `views` of him now, framed on his `joint`, the hero hidden */
 function shot(lab: Lab, keeper: Keeper, label: string, views: ('back' | 'left' | 'right' | 'front')[], note: string,

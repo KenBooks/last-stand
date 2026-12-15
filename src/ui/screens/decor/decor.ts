@@ -21,10 +21,10 @@ import { buyDecor, curioWorth, payableFor, payFor, worthOf } from '../../../loot
 import { rarityOf } from '../../../loot/items';
 import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
-import { odoNods, odoTrades } from '../../../entities/models/merchant';
+import { odoNods } from '../../../entities/models/merchant';
 import { lookingAt, sold } from '../../../audio/odo';
 import { itemIconSVG } from '../../itemIcons';
-import { bindTooltip, hideTooltip, itemTooltip } from '../../tooltip';
+import { bindTooltip, itemTooltip } from '../../tooltip';
 import { dialog } from '../../dialogs';
 import { openPanels, renderMenu } from '../../menus';
 import { merchantOpen, showMerchant, showMerchantTab } from '../merchant/merchant';

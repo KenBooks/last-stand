@@ -9,7 +9,7 @@ import { startRun, abandonRun, updateRun, gainLoot, hostLeft } from '../../../sr
 import { hurtPlayer, hitEnemy } from '../../../src/combat/damage';
 import { clearEnemies } from '../../../src/entities/enemy';
 import { loadProfile, saveProfile } from '../../../src/loot/profile';
-import { renderMenu, renderLobbyOptions, selectedWave, selectedTrainingOpts, trainingSelected, pickTrainingOpts } from '../../../src/ui/menus';
+import { renderMenu, renderLobbyOptions, selectedWave, selectedTrainingOpts, trainingSelected } from '../../../src/ui/menus';
 import type { DamageType } from '../../../src/types';
 import { checkWarTable } from './warTable';
 

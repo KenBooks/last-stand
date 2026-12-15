@@ -71,7 +71,7 @@ const COLLAR_RISE = 0.02;
 /** how much looser the collar is than it was cut round the neck (m): the neck swings 8 mm aside in it as he looks to a
  *  side (the rig turns it about joints in front of its middle), and came 3.6 mm out through it */
 const COLLAR_EASE = 0.006;
-const UP = V(0, 1, 0), FWD = V(0, 0, 1);
+const UP = V(0, 1, 0);
 /** where the nock comes to at full draw (the head's mm): at the side of the jaw, low along it, below and in front of the ear, the string
  *  a finger's width off the face, so the arrow and its fletching lie beside the cheek and the beard (on the jaw's skin, the
  *  arrow's last 9 cm went through them), and the string's lower half passes in front of the coat over the bow shoulder

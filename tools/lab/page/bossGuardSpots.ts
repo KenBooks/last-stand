@@ -5,7 +5,7 @@
 // other's mirror through the arena's middle, each on the crypt's paving (its walks' mesh met by a ray straight down),
 // clear of every prop by room for a hero to circle it, and well off the gates.
 import { Raycaster, Vec3 } from './sceneApi.ts';
-import type { Fixture, Lab } from './lab';
+import type { Lab } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import { G } from '../../../src/state';
 import { BIOMES } from '../../../src/data/biomes';

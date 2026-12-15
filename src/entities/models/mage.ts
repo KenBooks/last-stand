@@ -15,7 +15,7 @@ import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, pulse
 import { Sculpt, stripRig, limb, lathe } from './shapes';
 import { bareRings, forearmRolled, ovalTube, wristBent, wristOf } from './wrist';
 import { taperTube, finest, lod, plate, edgeTube, strap, belt, buckle, stud, disc, stitches, gem as gemGeo, Skirt, SkirtLimbs, armOffThigh, scaleUV, type SurfaceFn, type JointPoint } from './armor';
-import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
+import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, type HeadSpec } from './head';
 import { EYE } from './face';
 import { mageHand, wristRelief, wristSkin } from './mageHand';
 import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin, fistReach, fistTurn, fistOn, loosen, seatHeld } from './hands';
@@ -285,7 +285,6 @@ export const buildMage = (): Model => built(mageSteps());
 /** `look`: his head (his look's face and hair; the one picked in the slot in play where none's given). */
 export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const kit = createKit(0x5dffa8);
-  const rng = mulberry(5);
   const tex = (maps: ReturnType<typeof clothMaps>, rep: number, ns = 1) => { const m = pbrMaterialMaps(maps, rep, ns); return { map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, normalScale: m.normalScale }; };
   yield;
   // the coat's felted wool: oxblood, its weave seen up close as the sheet's
@@ -309,7 +308,6 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const piping = kit.std({ color: 0xc0803e, metalness: 0.35, roughness: 0.45 });
   const E = engravedSteel();
   const goldE = kit.std({ color: 0xc9a058, metalness: 1, roughness: 1, map: E.map, normalMap: E.normalMap, roughnessMap: E.roughnessMap });
-  const blackLeather = kit.std({ color: 0x1a1614, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
   yield;
   // the belts' and the harness's brown leather, worn and creased
   const leather = kit.std({ color: 0x5a3820, roughness: 0.75, ...tex(leatherMaps(), 2, 1.8) });
@@ -1258,7 +1256,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   /** through the eyes, the free hand turned about its forearm as it holds Void Lance (rad: thumb up) */
   const FP_HAND_TURN = 0.65;
   /** where the free arm's elbow points when it reaches (out to the left, down and back) */
-  const POLE_L = V(1, -0.7, -0.6), POLE_R = V(-1, -0.7, -0.6);
+  const POLE_L = V(1, -0.7, -0.6);
   /** the lance from both hands (no staff): how far out the hands are held, as a share of the arm's length; how far
    *  each is from the lance's line (m, rig units); how far under the shoulders, as seen and through the eyes; and
    *  how far the trunk leans in behind them (rad) */

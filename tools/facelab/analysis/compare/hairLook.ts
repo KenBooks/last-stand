@@ -9,7 +9,7 @@ import { close, contourArea, contourLength, gaussianBlur, open, outerContours, s
 import { py } from '../format';
 import type { Point } from '../geometry';
 import { Mask } from '../mask';
-import { linspace, mean, percentile, percentiles, range } from '../numeric';
+import { linspace, mean, percentiles, range } from '../numeric';
 import { besideEachOther, type Picture, toHsv } from '../picture';
 import { rescale } from '../resample';
 import { type Comparison, cropBox, OVAL } from './context';

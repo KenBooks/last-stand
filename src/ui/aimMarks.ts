@@ -10,7 +10,7 @@ import { chargeRing } from './chargeMark';
 import type { TextStyle } from './overlay/paint';
 import type { Length } from '../engine/ui';
 import { uiScales } from './scale';
-import { shownIf, shownOnPage } from './kit/shownOnPage';
+import { shownIf } from './kit/shownOnPage';
 
 /** the crosshair's box and its bars' width, at rest and at full draw (px); its colour so */
 const CROSS = 22;

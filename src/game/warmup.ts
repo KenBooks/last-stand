@@ -961,7 +961,7 @@ async function effectsQuartered(loaded: Promise<void>): Promise<void> {
  * nodes a slice a frame, so the lobby never waits for one, and Chrome's cache never served them on a return (the bar
  * was 2.4 s on every visit). A part at a time compiled a few at once, and was slower still. The other heroes' once
  * something asks for them. Their programs are the boot's (`inTurn`): from the lobby on, one compiled but by a
- * warm-up is counted as compiled late (main.ts `markLoaded`).
+ * warm-up is counted as compiled late (`PIPELINES.booting` let go, engine/pipelinesAside.ts).
  */
 export function warmTheRest(left: Promise<void>): { fight: Promise<void>; built: Promise<void>; all: Promise<void> } {
   const behind = async (): Promise<void> => {

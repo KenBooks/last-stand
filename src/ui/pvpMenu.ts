@@ -11,7 +11,7 @@
 // other player to free the spot and spectate instead".
 import { G } from '../state';
 import { BIOMES, BIOME_IDS, type BiomeId } from '../data/biomes';
-import { DUEL_WINS, duelSetup as duel, settleAsks, type DuelAsk, type DuelPart } from '../game/duel';
+import { DUEL_WINS, duelSetup as duel, settleAsks, type DuelAsk } from '../game/duel';
 import { isCoop, isGuest } from '../net/role';
 import { answerAsk, hostsRoom, pickPlace, sendDuelReady, sendDuelSetup } from '../net/session';
 import { sfx } from '../core/audio';

@@ -1262,5 +1262,5 @@ function resetDoing(d: Doing): void {
 
 const _p = new Vec3(), _p2 = new Vec3(), _p3 = new Vec3(), _p4 = new Vec3();
 const _p5 = new Vec3(), _p6 = new Vec3(), _p7 = new Vec3();
-const _q = new Quat(), _q2 = new Quat(), _q3 = new Quat(), _q4 = new Quat();
+const _q = new Quat(), _q2 = new Quat(), _q3 = new Quat();
 const _q5 = new Quat(), _m = new Mat4();

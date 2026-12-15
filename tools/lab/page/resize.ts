@@ -273,7 +273,6 @@ async function checkCanvas(lab: Lab, played: PlayedWindow, rebuilds: Rebuilds,
   const lines: string[] = [];
   const problems: string[] = [];
   const canvas = G.renderer.domElement;
-  const ratio = G.renderer.getPixelRatio();
   const step1 = sizeAt(full, STEPS[0]);
 
   played.resizeTo(step1);

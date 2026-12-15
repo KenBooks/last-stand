@@ -9,8 +9,8 @@
 // (`cutAway`): from above the room is seen as a dollhouse, and over the shoulder the camera's boom stops at the walls
 // (`Room.wall`).
 import {
-  AdditiveBlending, CanvasTexture, Color, DoubleSide, Euler, InstancedMesh, Light, LitMaterial, Mat4, Material, Mesh,
-  Node, PointLight, Quat, Texture, UnlitMaterial, Vec3,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, Light, LitMaterial, Material, Mesh,
+  Node, PointLight, Texture, UnlitMaterial, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import type { TavernKeeper } from './tavernKeeper';
@@ -44,7 +44,7 @@ import {
 } from './candleKit';
 import type { Relief } from './ground';
 import type { Obstacle } from '../types';
-import { lengthSeat, stoolSeat, type Seat } from './seats';
+import { stoolSeat, type Seat } from './seats';
 import { shelfOfBooks, shelveAsOne, type Shelving } from './books';
 
 /** A board of rows the house of records writes on a surface (a ledger's page, a board, a plaque): its title and each

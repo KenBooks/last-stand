@@ -188,7 +188,6 @@ function caughtOf(problems: string[]): string[] {
 
 export async function longPress(lab: Lab, options: LongPressOptions): Promise<Report> {
   const lines = [`the ${G.player.cls.id}, each control held ${HOLD_MS} ms and its long press's menu event sent`];
-  const problems: string[] = [];
   const places: string[] = [];
   if (await inTheYard(lab)) places.push('the village\'s training yard');
   else lines.push('  (not in the village: the run alone)');

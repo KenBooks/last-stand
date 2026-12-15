@@ -212,7 +212,6 @@ async function bankIntoFull(lab: Lab, problems: string[]): Promise<string> {
   G.profile = loadProfile(profile.classId);
   const before = await gridsNow(lab);
   const spoil = { ...makeItem({ slot: 'chest', rarity: 'ultimate', cls: G.player.cls, ilvl: 5 }), id: 'lab-cells-spoil' };
-  const stored = [...G.profile.inventory, ...G.profile.stash];
   const weakestStore: StoreName = 'inventory';
   const weakestCell = before[weakestStore].indexOf(weakest.id);
   const placed = bankItems(G.profile, [spoil]);

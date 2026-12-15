@@ -21,7 +21,7 @@ import { clearEnemies, Enemy, RISE_TIME } from '../../../src/entities/enemy';
 import * as crowd from '../../../src/entities/models/crowd';
 import { Projectile } from '../../../src/combat/projectiles';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
-import { menuStowed, toggleMenuStowed, pauseTab } from '../../../src/ui/menus';
+import { menuStowed, pauseTab } from '../../../src/ui/menus';
 import { openFromLobby } from './uiCoop';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { Player } from '../../../src/entities/player';

@@ -14,7 +14,6 @@ import type { Fixture, Frame, Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { ThrowDef } from '../../../src/types';
-import { G } from '../../../src/state';
 import { ENEMIES } from '../../../src/data/enemies';
 import { Player } from '../../../src/entities/player';
 import { cameraYaw } from '../../../src/core/renderer';

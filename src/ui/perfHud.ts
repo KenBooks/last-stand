@@ -310,7 +310,6 @@ function graphPath(buckets: (number | null)[], top: number): string {
 function draw(now: number): void {
   const s = computeStats(now);
   const info = renderer.info;
-  const size = renderer.getDrawingBufferSize(new Vec2());
   const peak = Math.max(60, ...s.buckets.map((v) => v ?? 0));
   const top = Math.ceil(peak / 30) * 30;
   const set = (k: string, v: string) => { el.querySelector(`[data-p="${k}"]`)!.textContent = v; };

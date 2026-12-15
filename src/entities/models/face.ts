@@ -937,7 +937,7 @@ const beardBack = (y: number): number => lerp(lerp(-12, 30, sm(50, -30, y)), 4, 
  *  to the corners of the mouth, the moustache, under the jaw; never on the lips. `soft` widens its edges
  *  (the beard's volume eases in more gradually than its paint). */
 export function beardAt(ax: number, y: number, z: number, F: FaceShape, soft = 1): number {
-  const axm = ax / (F.mouthW ?? 1), my = mouthY(Math.min(axm, 24));
+  const axm = ax / (F.mouthW ?? 1);
   // the cheek line: high at the sideburns, dropping across the cheek to the moustache
   const cheek = lerp(66, 112, sm(26, 58, ax)) - 8 * sm(40, 80, z) * sm(20, 50, ax);
   const bl = cheek - (F.beardLine ?? 0) * sm(20, 45, ax)

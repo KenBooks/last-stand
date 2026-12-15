@@ -10,7 +10,6 @@ import { LitMaterial, Mesh, Node, Quat, Vec3, Vec2, type Geometry, type Material
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { fineMats, gemCut, part, ring, slab, turned } from '../decorKit';
 
-type P3 = [number, number, number];
 import type { Mats } from '../rooms';
 
 /** the crown's band: its outer radius, height and the wall's thickness (m) */

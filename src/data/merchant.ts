@@ -3,7 +3,6 @@
 // a steep multiple of the one below (a single ascendant pays for many times an epic's price); he sells nothing above
 // legendary, whose fair price a strong inventory can still pay, where an ascendant's or an ultimate's would take more
 // than the inventory's 40 places hold.
-import type { RarityId } from '../types';
 
 /** The rarities he takes: every one, common to ultimate. He sells fewer, common to legendary (`STOCK_RARITIES`): an
  *  ascendant's or an ultimate's fair price is past what 60 pieces can pay. He once dealt in nothing above epic either way (from

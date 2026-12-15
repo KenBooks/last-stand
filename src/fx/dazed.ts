@@ -4,7 +4,6 @@
 import {
   Color, DynamicDrawUsage, Geometry, InstancedAttribute, LookMaterial, Sphere, Vec3, World,
 } from '../engine/api/index.ts';
-import { G } from '../state';
 import { pointScale } from '../core/renderer';
 import { particleQuads } from './particleNodes';
 

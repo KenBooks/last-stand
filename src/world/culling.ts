@@ -250,12 +250,10 @@ export function afterShadows(after: AfterShadows): void {
 /** Whether the work after a shadow map's draw may be let go this time, told whether the draw is a still one
  *  (`skipAfterShadows`). */
 type SkipsAfter = (camera: Camera, still: boolean) => boolean;
-let skipsAfter: SkipsAfter | null = null;
 
 /** `skips` asked before each draw's work after it (`afterShadows`): true lets it go, the maps left as they stand
  *  (`world/shadowsOnMove.ts`: on Low, nothing that moves has). */
 export function skipAfterShadows(skips: SkipsAfter): void {
-  skipsAfter = skips;
 }
 
 

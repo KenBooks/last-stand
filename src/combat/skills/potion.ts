@@ -4,7 +4,6 @@ import { particles, col } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { sfx } from '../../core/audio';
 import type { InstantSkill, Needs } from './types';
-import type { SkillDef } from '../../types';
 import { rand } from '../../util';
 import { G } from '../../state';
 import { PVP } from '../../data/balance';

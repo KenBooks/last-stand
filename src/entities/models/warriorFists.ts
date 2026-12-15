@@ -111,9 +111,6 @@ const BODY = {
   }),
 };
 
-/** a punch over its cast: how far the fist is out (a hair drawn back first, out fast, held on the blow as the skill
- *  lands at 0.5, back to the guard), and the hips' and the chest's turn led a little ahead of it */
-const PUNCH_OUT: Keys = [[0, 0], [0.1, -0.06], [0.42, 0.96], [0.52, 1], [0.6, 0.97], [0.88, 0.08], [1, 0]];
 /** the jab's and the cross's own: neither is wound up (a boxer doesn't tell his punch; the cross sits back onto the
  *  rear hip a hair as the hips start), the fist quickest as it lands, held on the blow a moment and brought back to
  *  the guard slower than it went. Eased in and out alike, it was a piston pushed out and pulled back. */
@@ -192,7 +189,7 @@ const LINE = tunable('fistLines', { guard: [-0.9, 0, -0.35], punch: [1, 0, 0] })
 const sided = (line: readonly number[], left: boolean): number[] => (left ? [-line[0], line[1], line[2]] : [...line]);
 
 const _mid = new Vec3(), _at = new Vec3(), _sh = new Vec3(), _far = new Vec3();
-const _cam = new Vec3(), _pole = new Vec3(), _near = new Vec3();
+const _cam = new Vec3(), _pole = new Vec3();
 const _from = new Vec3();
 const _sq = new Quat(), _eq = new Quat();
 
@@ -335,15 +332,6 @@ function strikeWrist(j: Joints, left: boolean, shoulder: Vec3, reach: number, ou
 const _strike = new Vec3(), _way = new Vec3(), _reach = new Vec3(), _trial = new Vec3();
 const _keepS = new Quat(), _keepE = new Quat();
 
-/** The point of the line from `near` to `far` that lies `reach` from `shoulder`, the further one, into `out`; false
- *  where the line passes beyond the reach. */
-function onReach(near: Vec3, far: Vec3, shoulder: Vec3, reach: number, out: Vec3): boolean {
-  const way = _cam.subVectors(far, near).normalize(), back = _at.subVectors(near, shoulder);
-  const b = back.dot(way), c = back.lengthSq() - reach * reach, d = b * b - c;
-  if (d < 0) return false;
-  out.copy(near).addScaledVector(way, -b + Math.sqrt(d));
-  return true;
-}
 
 /**
  * The trunk behind a punch at `k` of its cast, out `out` of the way (`lead`: the jab, else the cross): the hips first,

@@ -4,7 +4,6 @@
 import { streams } from '../../fx/mageStreams';
 import { spellSeal, warmSeal } from '../../fx/mageSeals';
 import { Vec3 } from '../../engine/api/index.ts';
-import { G } from '../../state';
 import { spawnProjectile } from '../projectiles';
 import { hitEnemy } from '../damage';
 import { igniteEnemy, BURN_TICK } from '../burn';

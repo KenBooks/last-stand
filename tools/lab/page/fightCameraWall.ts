@@ -4,7 +4,6 @@
 // wall, its back seen from beyond and him behind it; the boom kept off the village's walls alone ("lets not dissolve
 // for outer walls in both biomes, makes no sense... lets move closer to player"). `canary` lets the boom stand behind
 // the wall, as it did.
-import { Vec3 } from './sceneApi.ts';
 import type { Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { boomStandsBehind } from '../../../src/core/renderer';

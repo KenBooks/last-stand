@@ -75,7 +75,7 @@ import { chase, fx } from './enemyAI';
 import type { Enemy } from './enemy';
 import type { Player } from './player';
 import type { Obstacle } from '../types';
-import { KICK, NO_SIZE, STAKES, STAKE_LENGTH } from './models/stag';
+import { NO_SIZE, STAKES, STAKE_LENGTH } from './models/stag';
 import { lowerProp, meshLook, raiseProp, setPropLife, type Prop } from '../world/destructible';
 
 const S = STAG;
