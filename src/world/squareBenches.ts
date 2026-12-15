@@ -4,7 +4,11 @@ import type { Obstacle } from '../types';
 import { boxWithUV } from './props';
 import { lengthSeat, type Seat } from './seats';
 
-const places = [[-4.65, 4.65], [6.44, 1.18]] as const;
+// Follow each bend of the curb so both back feet stay on the cobbles, clear of the signpost to the east.
+const places = [
+  { x: -5.22, z: 5.87, yaw: 2.42 },
+  { x: 7.23, z: 1.44, yaw: -1.99 },
+] as const;
 
 export function squareBenches(scene: Node, oak: Material, obstacles: Obstacle[]): Seat[] {
   const board = (w: number, h: number, d: number, x: number, y: number, z: number) =>
@@ -20,8 +24,7 @@ export function squareBenches(scene: Node, oak: Material, obstacles: Obstacle[])
   }
   const geometry = mergeGeometries(parts);
   for (const part of parts) part.dispose();
-  return places.map(([x, z]) => {
-    const yaw = Math.atan2(-x, -z);
+  return places.map(({ x, z, yaw }) => {
     const mesh = new Mesh(geometry, oak);
     mesh.name = 'fountain bench';
     mesh.castShadow = mesh.receiveShadow = true;
