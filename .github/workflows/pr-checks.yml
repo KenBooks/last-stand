@@ -100,6 +100,10 @@ jobs:
       - name: Test the fight service's headroom
         run: npm run fight:test
 
+      # The fight service's image builds this at deploy: a swap missing an export the fight imports fails it there.
+      - name: Build the fight service
+        run: npm run fight:build
+
       - name: Type-check and build
         run: npm run build
 
