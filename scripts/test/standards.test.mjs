@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assetProblem, isBinary } from '../standards/assets.mjs';
+import { deadPaths, pathsIn, treeOf } from '../standards/notePaths.mjs';
 import { isNote, MOST, sizeProblem } from '../standards/notesSize.mjs';
 import { readsShaders, reversedSmoothsteps, templateLiterals } from '../standards/shaders.mjs';
 import { entriesOf, lineProblems, playerSees, prProblems } from '../standards/whatsNew.mjs';
@@ -76,6 +77,32 @@ test('shaders: a .wgsl file is read whole; built and test files aren\'t read', (
 test('shaders: template literals are found past strings, comments and nested expressions', () => {
   const parts = templateLiterals("const q = '`'; // `\nconst t = `a${f({ b: `c` })}d`;").map((part) => part.text);
   assert.deepEqual(parts, ['a', 'c', 'd']);
+});
+
+test('note-paths: paths in backticks are read; patterns, placeholders, Bulwark\'s and built files aren\'t', () => {
+  const text = [
+    'See `src/game/run.ts:42`, `game/run.ts`, and `models/head.ts`.',
+    'Not paths: `npm run lab`, `a.b`, `foes/<foe>.ts`, `src/*.ts`, `gpu/draw.rs`, `dist/sw.js`, `out/check/x.json`.',
+  ].join('\n');
+  assert.deepEqual(pathsIn(text).map((found) => `${found.line} ${found.path}`),
+    ['1 src/game/run.ts', '1 game/run.ts', '1 models/head.ts']);
+});
+
+test('note-paths: a path is read from the root, the note\'s folder, src, or as a tail of one', () => {
+  const tree = treeOf(['src/game/run.ts', 'src/entities/models/head.ts', 'src/ui/AGENTS.md', 'src/ui/kit/press.ts']);
+  const text = '`src/game/run.ts` `game/run.ts` `kit/press.ts` `models/head.ts` `src/ui/kit/`';
+  assert.deepEqual(deadPaths({ note: 'src/ui/AGENTS.md', text, tree, baseText: text, baseTree: tree }), []);
+});
+
+test('note-paths: a path that died in this tree, or is new and names nothing, fails; old history may stay', () => {
+  const baseTree = treeOf(['src/ui/AGENTS.md', 'src/ui/menu.ts', 'src/ui/kit/press.ts']);
+  const tree = treeOf(['src/ui/AGENTS.md', 'src/ui/kit/press.ts']);
+  const baseText = 'The menu: `ui/menu.ts`. Once `server/previews/` (in git\'s history).';
+  const text = `${baseText}\nNew: \`ui/merchant.ts\`.`;
+  const found = deadPaths({ note: 'src/ui/AGENTS.md', text, tree, baseText, baseTree });
+  assert.deepEqual(found.map((dead) => dead.line), [1, 2]);
+  assert.match(found[0].message, /`ui\/menu\.ts` names no file/);
+  assert.match(found[1].message, /`ui\/merchant\.ts`/);
 });
 
 test('notes-size: a note may cross the limit never, and grow past it never', () => {
