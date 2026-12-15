@@ -95,7 +95,7 @@ fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {
   let rz = (-sp.x * sy + sp.z * cy) * scale;
   let ry = sp.y * scale;
   // Analytic ground-slope foot conformity: feet track local terrain grade while torso stays upright.
-  let footWeight = smoothstep(0.75, 0.0, p.y);
+  let footWeight = 1.0 - smoothstep(0.0, 0.75, p.y);
   let slopeShift = (slope.x * rx + slope.y * rz) * footWeight;
 
   (*v).position = vec3f(pos.x + rx, pos.y + ry + slopeShift, pos.z + rz);

@@ -1,0 +1,37 @@
+// Binary files only where the root AGENTS.md's "Everything is procedural" lets them be, each under its folder's
+// size: a binary file is one with a zero byte in its first 8000, as git judges it. A new kind of asset is the owner's
+// choice: it goes in `ALLOWED` with the line of the AGENTS.md that allows it.
+
+const KB = 1024;
+
+/** where binary files may be, why, and the most bytes one may take (null: another check's, or no limit) */
+export const ALLOWED = [
+  { where: /^docs\//, why: 'screenshots in docs', most: 512 * KB },
+  { where: /^public\//, why: 'the page\'s own files, served as they are', most: 256 * KB },
+  { where: /^src\/audio\/music\//, why: 'the music (npm run check:music holds its files)', most: null },
+  { where: /^src\/core\/photos\//, why: 'the photos a map recipe takes its colours from (a few hundred KB)',
+    most: 512 * KB },
+  { where: /^src\/engine\/pkg(-webgl)?\//, why: 'the Rust engine\'s build', most: null },
+  { where: /^src\/ui\/gear(-[a-z]+|Portraits)\.webp$/, why: 'the painted gear sheets (#1415)', most: 256 * KB },
+  { where: /^src\/ui\/portraits\//, why: 'the painted party portraits (192 px WebP)', most: 32 * KB },
+  { where: /^src\/ui\/skillArt\//, why: 'the painted skill icons (384 px WebP, 12 to 46 KB)', most: 64 * KB },
+  { where: /^src\/world\/pictures\//, why: 'the pictures the owner approved for a room', most: 256 * KB },
+];
+
+/** Whether the first bytes of a file are a binary file's. */
+export function isBinary(head) {
+  return head.includes(0);
+}
+
+/** A binary file's problem, or null. */
+export function assetProblem(file, size) {
+  const place = ALLOWED.find((allowed) => allowed.where.test(file));
+  if (!place) {
+    return 'a binary file where none may be: the game is procedural, its few binary assets in the folders the ' +
+      'root AGENTS.md allows (a new kind is the owner\'s choice, added to scripts/standards/assets.mjs)';
+  }
+  if (place.most !== null && size > place.most) {
+    return `${Math.ceil(size / KB)} KB, over ${place.most / KB} KB for ${place.why}`;
+  }
+  return null;
+}
