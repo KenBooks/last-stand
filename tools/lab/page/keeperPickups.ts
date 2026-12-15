@@ -121,7 +121,7 @@ const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
 const depth = (into: number) => (into > 0 ? `${cm(into)} into` : `${cm(-into)} from`);
 
 /** His body against the seats over one mug's round: the deepest any part went into one, and where. */
-class SeatWatch {
+export class SeatWatch {
   deepest = -Infinity;
   at = '';
   frames = 0;
@@ -224,7 +224,7 @@ function roomAlong(x: number, z: number, dx: number, dz: number): number {
 
 /** him from whichever side has the more room, 45 degrees down, his feet, the bench and the table's edge in the frame,
  *  the hero hidden */
-function fromAbove(lab: Lab, keeper: Keeper): Tile[] {
+export function fromAbove(lab: Lab, keeper: Keeper): Tile[] {
   const turn = keeper.root.rotation.y, mine = keeper.root.position, facing = G.player.facing;
   const left = { x: Math.cos(turn), z: -Math.sin(turn) }, ahead = { x: Math.sin(turn), z: Math.cos(turn) };
   const toLeft = roomAlong(mine.x, mine.z, left.x, left.z), toRight = roomAlong(mine.x, mine.z, -left.x, -left.z);
@@ -241,7 +241,7 @@ function fromAbove(lab: Lab, keeper: Keeper): Tile[] {
 
 /** him from his left and right at a player's distance, each as far off as the room lets it stand, the hero hidden
  *  (the views go by the hero's facing) */
-function fromHisSides(lab: Lab, keeper: Keeper): Tile[] {
+export function fromHisSides(lab: Lab, keeper: Keeper): Tile[] {
   const at = keeper.root.getWorldPosition(new Vec3()).setY(SEEN_AT), facing = G.player.facing;
   const turn = keeper.root.rotation.y, mine = keeper.root.position;
   G.player.facing = turn;

@@ -188,6 +188,10 @@ export interface KeeperPose {
   speed: number;
   /** how far he leans over (0 upright, 1 bent over a table), and how far he crouches (0 standing, 1 down on his heels) */
   bend: number; crouch: number;
+  /** How far the pelvis comes forward over planted feet while bracing at a bench (m). */
+  weightForward?: number;
+  /** Rest the free arm beside his hip as he wipes in place. */
+  wipingInPlace?: boolean;
   /** what he looks at (world), or ahead */
   look: Vec3 | null;
   /** the velocity the brain is taking him to (m/s, his room's x and z: 0 standing), told to his legs before they
@@ -361,8 +365,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   const gait = new FolkGait(j);
   const legs = gait.legs;
   const legsOf = [
-    { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, s: 1 },
-    { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, s: -1 },
+    { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, s: 1, at: new Vec3() },
+    { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, s: -1, at: new Vec3() },
   ] as const;
   let ragTucked = false;
 
@@ -371,7 +375,37 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   /** each arm's swing as last eased (`easeSwing`) */
   const swingWas = [0, 1].map(() => ({ qs: new Quat(), qe: new Quat(), seen: false }));
   const footAt = new Vec3(), legPole = new Vec3(), roomQ = new Quat();
-  const footQ = new Quat(), kneeQ = new Quat(), X_AXIS = V(1, 0, 0);
+  const footQ = new Quat(), kneeQ = new Quat();
+
+  /** Rock over both ankles with the knees nearly straight. Feeding the travel into the gait made
+   *  it raise his heels and fold a knee through the bench. Keep the foot placements and turns it
+   *  solved at rest, and limit hip height by the leg that has further to reach. */
+  function braceOverFeet(forward: number): void {
+    const straighten = smooth(clamp(forward / 0.15, 0, 1));
+    j.root.getWorldQuaternion(roomQ).invert();
+    for (const { ankle, at } of legsOf) ankle.getWorldPosition(at);
+    function roomToRise({ thigh, at }: typeof legsOf[number]): number {
+      const delta = thigh.getWorldPosition(footAt).sub(at).applyQuaternion(roomQ);
+      const length = lerp(delta.length(), P.thighL + P.shinL - 0.002, straighten);
+      const height = Math.sqrt(Math.max(0, length ** 2 - delta.x ** 2 - (delta.z + forward) ** 2));
+      return height - delta.y;
+    }
+    // When one foot stopped a little ahead of the other, let that hip rise. Holding the
+    // pelvis level would push the bent knee of the nearer leg through the seat.
+    const across = j.thighL.position.x - j.thighR.position.x;
+    const roll = clamp((roomToRise(legsOf[0]) - roomToRise(legsOf[1])) / across, -0.24, 0.24);
+    j.hips.rotation.z += roll;
+    j.spine.rotation.z -= roll;
+    const rise = Math.min(roomToRise(legsOf[0]), roomToRise(legsOf[1]));
+    j.body.position.z += forward;
+    j.body.position.y += rise;
+    for (const { thigh, knee, ankle, s, at } of legsOf) {
+      ankle.getWorldQuaternion(footQ);
+      legPole.set((0.12 + 0.48 * straighten) * s, 0, 1);
+      reachArm(thigh, knee, P.thighL, P.shinL, j.hips.worldToLocal(at), legPole, -1);
+      ankle.quaternion.copy(knee.getWorldQuaternion(kneeQ).invert().multiply(footQ));
+    }
+  }
   /** each hand's goal eased towards where it's sent (a step's goal changes at once: the hand doesn't), and how far
    *  the arm is its goal's rather than his walk's swing */
   const eased = [new Vec3(), new Vec3()], easedSet = [false, false], weight = [0, 0], blendOf = [0, 0];
@@ -633,6 +667,11 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // still did, his hand reaching for the broom from that swing)
     j.shoulderL.rotation.z += ARMS_PAST_BELLY;
     j.shoulderR.rotation.z -= ARMS_PAST_BELLY;
+    if (p.wipingInPlace && !p.left) {
+      // Let the arm hang down against his slight forward lean, with a soft elbow.
+      j.shoulderL.rotation.x -= 0.105;
+      j.elbowL.rotation.x -= 0.14;
+    }
     // (his arms' swing eased from the last frame's: the heroes' walk swings an arm by its thigh as the leg IK last placed
     // it, and his thighs held still for a few frames then caught up, a hair either way frame to frame, so his free hand
     // stood still, then stuttered back and forth, Victor's review of #1062: "His left arm is shaking", `lab tavern`)
@@ -664,6 +703,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       }
     } else gait.standOrWalk(standing);
     gait.plant(dt, p.goal ?? null);
+    if (p.weightForward) braceOverFeet(p.weightForward);
     // (the canary's straight legs: his knees locked after the gait has placed them)
     if (KEEPER_GAIT.flat && speed > 0.3) { j.kneeL.quaternion.identity(); j.kneeR.quaternion.identity(); }
     j.root.updateMatrixWorld(true);

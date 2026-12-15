@@ -70,7 +70,7 @@ Workflow).
   turns on the spot: slowed only to his slowest bend's 0.42 m/s he looped out 0.3 m, and in one course of the day his
   hand jumped 6.2 cm a frame, his broom went 6.6 cm into his thigh and his ankle 5.7 cm into a stool (`lab tavern
   --parts turnback`). A bench is kept off by its footprint as drawn (`rooms.ts`'s `bench` names it and sets
-  `footprint`; `benchFootprints`): his stand for a mug keeps 28.5 cm off it (`BENCH_STAND`), and his ways 25 cm
+  `footprint`; `benchFootprints`): his stand for a mug keeps 33 cm off it (`BENCH_STAND`), and his ways 25 cm
   (`BENCH_WALK`, a box of the way-finding's). Out of easy reach of a mug he leans on his right hand, laid flat on the
   table's edge out to his right (`BRACE_OUT`), never within 45 cm of the mug (`BRACE_FROM_MUG`: round a round table
   it came beside the reaching hand, and both read as going to the mug together), bent by how far out it's laid as
@@ -82,12 +82,19 @@ Workflow).
   knee went 0.9 cm into one (`lab tavern --parts pickups`). A near half turn on the spot goes the way round that
   keeps his front off the seats (`HALF_TURN`, `roomierWay`), and by a seat he eases his middle off it as he turns
   (`shuffleOff`, `KNEE_SWING`): either way round his knees sweep the same circle, and run on from the touch part his
-  knee went 2.9 cm into the long table's bench turning to walk off its east side, the shorter way; his stand off a
-  bench is 29.5 cm (`BENCH_STAND`: at 28.5 his ankle went 0.8 cm into it leaning in there, his palm 7.4 to 7.8 cm off
-  its place now, of 8). `lab tavern --parts broomback` waits for a mug a part before left in his hand to be shelved
+  knee went 2.9 cm into the long table's bench turning to walk off its east side, the shorter way. Even at 29.5 cm
+  his ankle could catch the east bench by 1.1 cm on the last step.
+  `lab tavern --parts broomback` waits for a mug a part before left in his hand to be shelved
   before it asks its first sweep. Canaries: `KEEPER_BAR_WIPE.nonstop`, `KEEPER_BROOM.lowerFloats`, `KEEPER_ROUTES.oneWay`,
   `KEEPER_TURNS`' `arcBack` and `shortTurn`, `KEEPER_PICKUP`'s `benchMiddles` and `braceFist`, and keeper.ts's
   `KEEPER_FIST_SEAT`. `lab tavern` (`page/barWipe.ts`, `page/keeperChoreHands.ts`, `page/keeperGait.ts`).
+- `tavernKeeper.ts`: for the long table's far mug he shifts his weight onto the bracing hand (`BENCH_REACH`).
+  `keeper.ts`'s `braceOverFeet` keeps the gait's ankle positions and lets the hip over the nearer foot rise.
+  Holding the pelvis level pushed one knee 8.6 cm into the bench. `lab tavern --looks --moments carry`
+  reads the reach from his hips (71 cm) and reports his stance separately (102 cm), with 3.9 cm to spare
+  at the knee over the pickup. Let his weight settle before the grip. With the shift still finishing, his
+  palm was 11 cm off target at `longTable-east-middle`. Keep the last bar or table coordinates through the lift. The mug ledger
+  has no position once he takes it. The free arm rests closer to his side only in `attendStep`.
 - `tavernKeeper.ts`: tidying the bottles (#960, "the bartender's bottle-cleaning animation"), he wipes real ones: the
   front row's on the bottom shelf within his reach before his right shoulder (`BOTTLE_REACH`, 6 cm to his left to 20
   to his right of where he stands; there are two there, wiped in turn), his rag's place at the side of each towards

@@ -186,6 +186,9 @@ const BRACE_FROM_MUG = 0.45;
  *  0.6 of his bend and lean together, so 1.5 with his lean's most is some 70 degrees, as a man leans across a bench;
  *  at 0.85 his planted hand hung 6 to 8 cm over the table at the long table's sides) */
 const BRACE_BEND = { from: 0.4, to: 0.9, least: 0.65, most: 1.5 };
+/** Over a bench the feet must stay well back. Transfer weight onto the planted palm before lifting
+ *  the mug, then rock back over the feet before walking away. Distances in metres, time in seconds. */
+const BENCH_REACH = { easy: 0.7, shift: 0.31, duration: 2 };
 /** his lower hand on the broom's handle: the least it's down from his top hand (m), and the most its grip is from his
  *  right shoulder (m: his arm a little bent short of its whole length, 0.66 to the fist's axis), and how fast its place along
  *  the handle follows (per s). Sent `SWEEP_HOLD.apart` down the handle wherever that was, the handle crossing to his
@@ -442,8 +445,9 @@ const BENCH_WALK = 0.25;
  *  his right knee touched the bench, 0.9 cm in, as he turned to walk off from the long table's east side: at 0.285,
  *  0.9 cm clear through every pickup, his palm 7.7 cm short; after round 10, his day run on from the touch part,
  *  his left ankle went 0.8 cm into the long table's bench at its east side's middle as he leaned in for the mug, his
- *  palm 5.9 cm short there: at 0.295) */
-const BENCH_STAND = 0.295;
+ *  palm 5.9 cm short there. At 0.295 his last step or turn into place still caught the bench by 1.1 cm.
+ *  With the weight transfer onto his bracing hand he can stand the full knee swing and its margin away.) */
+const BENCH_STAND = KNEE_SWING + KNEE_ROOM;
 /** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
@@ -1156,10 +1160,13 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // (on the bar, stood a hand's width along it so the mug is at his left hand: square behind it, his left forearm
     // crossed his belly to take it, `lab tavern`)
     const spot: Spot = onBar ? behindBar(p0.z - MUG_ASIDE, REACH_X) : KEEPER_PICKUP.intoTable ? { ...PLACES.longTable, x: p0.x, z: p0.z } : tableStand(p0.x, p0.z);
-    const live = () => ledger.get(id).place as { at: string; x: number; z: number; y?: number };
+    // Keep the actual pickup point (including a mug drawn in along the bar). Once in his hand
+    // the ledger only says 'keeper', so it no longer supplies coordinates for the lift.
+    let pickup = p0;
     const where = () => {
-      const p = live();
-      return V(p.x, (onBar ? BAR.top : p.y ?? 0.76) + MUG.foot, p.z);
+      const p = ledger.get(id).place;
+      if (p.at === 'bar' || p.at === 'table') pickup = p;
+      return V(pickup.x, (onBar ? BAR.top : pickup.y ?? 0.76) + MUG.foot, pickup.z);
     };
     // (from a table, bent as far as the mug's reach asks and no further, his free hand braced on the table's edge where he
     // leans in: bent 0.6 whatever the reach, his free arm hung out limp with its palm turned out, from Victor's review)
@@ -1188,6 +1195,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     // stood beyond a bench's middle, the edge 0.9 m off, his trunk goes over some 70 degrees, as a man leans across one.
     // Laid on the bench's seat there instead, his hand hung 28 cm over it, a crouch he never makes)
     const leanOn = braceAt && !KEEPER_PICKUP.braceFist ? Math.hypot(braceAt.x - spot.x, braceAt.z - spot.z) : 0;
+    const shift = top?.hx && leanOn ? clamp(reach - BENCH_REACH.easy, 0, BENCH_REACH.shift) : 0;
     const bend = onBar || KEEPER_PICKUP.pickBentOver ? (onBar ? 0.2 : 0.6)
       : Math.max(lerp(PICK_BEND.least, PICK_BEND.most, smooth(clamp((reach - PICK_BEND.from) / (PICK_BEND.to - PICK_BEND.from), 0, 1))),
         leanOn ? lerp(BRACE_BEND.least, BRACE_BEND.most, smooth(clamp((leanOn - BRACE_BEND.from) / (BRACE_BEND.to - BRACE_BEND.from), 0, 1))) : 0);
@@ -1199,8 +1207,19 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       return { at: palm, flat: W(x - nx, y + BRACE_PALM, z - nz).sub(palm) };
     };
     return [...(onBar ? [] : walkOut(spot)), walkTo(spot), ...(onBar ? drawIn(id, spot) : []), {
-      name: 'collect', spot, dur: TASK.collect,
-      pose: (k) => ({ bend, look: W(...where().toArray()), left: inHand === id ? mugHold(W(...where().toArray()).add(V(0, 0.15 * smooth(k * 2 - 1), 0))) : mugGrip(W(...where().toArray())), right: brace() }),
+      name: 'collect', spot, dur: shift ? BENCH_REACH.duration : TASK.collect,
+      pose: (k) => {
+        const back = smooth(clamp((k - 0.55) / 0.45, 0, 1));
+        // Finish the shift before take-up so both hands can settle as his chest comes to rest.
+        const weightForward = shift * smooth(clamp((k - 0.04) / 0.3, 0, 1)) * (1 - back);
+        const at = W(...where().toArray());
+        const lift = at.clone().add(V(0, 0.15 * smooth(clamp(k * 2 - 1, 0, 1)), 0));
+        if (shift && back > 0) lift.lerp(ahead(0.34, 1.16, 0.17), back);
+        const left = inHand === id ? mugHold(lift) : mugGrip(at);
+        // Keep enough bend to lay the palm flat even when both legs straighten together.
+        const leaning = shift ? (bend - weightForward * 1.1) * (1 - back) : bend;
+        return { bend: leaning, weightForward, look: at, left, right: shift && k > 0.72 ? null : brace() };
+      },
       at: [[0.5, () => takeUp(id, ['bar', 'table'])]],
       reachFor: () => W(...where().toArray()),
     }, ...(onBar ? [] : walkBack())];
@@ -1781,7 +1800,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
         // the top, nothing was seen in it, "cant see the thing he is wiping with", Kenneth's round 5)
         // (his other hand at his side as he waits: pressed flat on the bar beside the cask it read stiff, Kenneth's round 6)
         const left = KEEPER_FREE_HAND.leftOnBar ? { at: ahead(0.4, BAR.top + 0.04, 0.24) } : null;
-        return { bend: 0.1 + 0.05 * amp, look, right: KEEPER_RAG.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left };
+        return { bend: 0.1 + 0.05 * amp, look, right: KEEPER_RAG.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left, wipingInPlace: true };
       },
     };
   }
