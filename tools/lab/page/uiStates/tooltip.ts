@@ -3,7 +3,9 @@ import { drawnAt } from '../../../../src/ui/kit/press';
 import { G } from '../../../../src/state';
 import { hideTooltip, itemTooltip, itemTooltipHTML, showTooltipAt } from '../../../../src/ui/tooltip';
 import { makeItem } from '../../../../src/loot/items';
-import type { Steps } from '../uiKit';
+import { curioNameOf, trophyCardOf } from '../../../../src/ui/trophyCard';
+import { uiScales } from '../../../../src/ui/scale';
+import { caught, type Steps } from '../uiKit';
 
 /** where the tooltip is opened, as shares of the window (the mouse over the lobby's left panel) */
 const TOOLTIP_AT = { x: 0.18, y: 0.3 };
@@ -48,15 +50,45 @@ const STATE: Steps = {
     if (!card || !name || !card.w || name.x + name.w > card.x + card.w + 1 || name.h < card.w * 0.11)
       throw new Error('long equipped item name did not wrap inside its card');
   },
+  async check(canary, lab) {
+    // Leaving the cabinet hides the tooltip. Its panel can still carry the trophy's lines into a curio's name.
+    const at = { clientX: innerWidth * TOOLTIP_AT.x, clientY: innerHeight * TOOLTIP_AT.y };
+    showTooltipAt(trophyCardOf('cantor', 3), at);
+    await lab.step(3);
+    const trophy = document.querySelector('#tooltip [data-boss="cantor"]');
+    if (!trophy) throw new Error('missing Cantor trophy');
+    const before = drawnAt(trophy);
+    if (!before?.h) throw new Error('Cantor trophy was never drawn');
+    hideTooltip();
+    await lab.step(2);
+    const globe = curioNameOf('globe');
+    showTooltipAt(globe, at);
+    const label = document.querySelector('#tooltip [data-curio="globe"]');
+    if (!label || label.textContent !== 'Brass Globe') throw new Error('missing Brass Globe label');
+    if (canary) label.prepend(trophy.cloneNode(true));
+    await lab.step(3);
+    const after = drawnAt(label);
+    if (!after?.h) throw new Error('Brass Globe label was never drawn');
+    return {
+      lines: [`  Cantor trophy ${Math.round(before.h)}px high, Brass Globe ${Math.round(after.h)}px`],
+      problems: after.h > 32 * uiScales.ui ? ['Brass Globe still draws the trophy card'] : [],
+    };
+  },
+  canary: caught({ name: 'Brass Globe', what: 'the trophy left over the curio name' }),
   async pictures(lab) {
+    // Include the old card's area. The page's own box always fits the name, even with the old lines still drawn.
+    const box = document.getElementById('tooltip')!.getBoundingClientRect();
+    const label = await lab.screen('curio-after-trophy', ['Brass Globe after the Cantor'], {
+      x: box.x - 12, y: box.y - 12, width: 660 * uiScales.ui, height: 240 * uiScales.ui,
+    });
     const cls = G.player.cls;
     const other = G.profile.equipped.weapon;
-    if (!other) return [];
+    if (!other) return [label];
     const item = makeItem({ cls, slot: 'weapon', rarity: 'epic', ilvl: 7 });
     showTooltipAt(itemTooltipHTML(item, other, cls),
       { clientX: innerWidth * TOOLTIP_AT.x, clientY: innerHeight * TOOLTIP_AT.y });
     await lab.step(4);
-    return [await lab.screen('item-comparison', ['candidate and worn weapon'], '#tooltip')];
+    return [label, await lab.screen('item-comparison', ['candidate and worn weapon'], '#tooltip')];
   },
   close: hideTooltip,
 };

@@ -106,6 +106,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1447 Odo sports a curled moustache, brocade waistcoat and plumed hat',
   '2026-12-14 1448 Odo moves more naturally as he works and greets you in his shop',
   '2026-12-14 1450 Fog drifts across the arena in Limited Vision',
+  '2026-12-14 1451 Curios no longer show details from the last trophy you looked at',
   '2026-12-14 1452 Odo’s shop now has its own music',
   '2026-12-14 1453 Invisible Threat foes are harder to spot between attacks',
   '2026-12-14 1455 Limited Vision fog stays in place as you switch views',
