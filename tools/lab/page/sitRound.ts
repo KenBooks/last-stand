@@ -18,8 +18,6 @@ const BESIDE_INSIDE = 0.1;
 /** how long he has to have sat by (s), and how often his way there is noted for a start he didn't sit from (frames) */
 const SAT_BY = 15;
 const PATH_EVERY = 30;
-/** frames E may take to set him off */
-const KEY_TAKES = 2;
 
 /** What the sit's private state reads, for saying why he didn't sit. */
 interface SitInside {

@@ -278,7 +278,7 @@ function card(id: DecorId, here: SpotId, shown: Arrangement, copies: number, key
  *  saying it's done. */
 function plan(here: SpotId, id: DecorId, shown: Arrangement): { word: string; line: string; done: string } {
   const there = shown.get(here) ?? null;
-  const name = curioNamed(id), Name = curioNamed(id, true);
+  const Name = curioNamed(id, true);
   const at = (slotCopies(G.profile).get(id) ?? 1) > shownCopies(shown, id) ? null : elsewhere(id, shown, here);
   if (!there && at) {
     return { word: 'Place here', line: `${Name} moves here from ${spotSaid(at)}.`, done: `${Name} moved here.` };

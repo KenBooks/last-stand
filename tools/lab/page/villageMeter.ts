@@ -57,7 +57,7 @@ export async function dummyLabelsFade(lab: Lab, canary: boolean): Promise<Lights
     const counted = meter.burst.hits;
     await lab.step(1);
     const leaving = await stepTo(lab, meter, OUT_OF_YARD);
-    const back = await stepTo(lab, meter, inside);
+    await stepTo(lab, meter, inside);
     const { hits, total } = meter.burst;
     lines.push(`a dummy's readout: in ${entering.jump.toFixed(2)} a frame at most, ended ${entering.end.toFixed(2)}; `
       + `out ${leaving.jump.toFixed(2)}, ended ${leaving.end.toFixed(2)}; hits ${counted}, back in ${hits} (${total})`);

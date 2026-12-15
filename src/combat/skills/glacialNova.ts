@@ -1,6 +1,5 @@
 // Glacial Nova: freezing burst around the caster.
 import { flakeSpikes, spellSeal, warmSeal } from '../../fx/mageSeals';
-import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
 import { shockwave, groundFlash, iceSpikes } from '../../fx/effects';
@@ -11,7 +10,6 @@ import { addShake } from '../../core/renderer';
 import { sfx } from '../../core/audio';
 import type { InstantSkill, Needs } from './types';
 import { blastCorpses } from '../../entities/corpse';
-import type { SkillDef } from '../../types';
 import { rand } from '../../util';
 import { tunable } from '../../core/tuning';
 import { queryFoeRadius } from '../../world/foeGrid';

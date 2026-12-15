@@ -17,7 +17,6 @@ import { askRoomShot, roomFrame, roomMapKey, roomMapped } from './roomMinimap';
 import { paintMap, paintRim, REF_W } from './minimapBackdrop';
 import { glidedAcross, MINIMAP_VIEW, MINIMAP_ZOOM, zoomGliding } from './minimapZoom';
 import { forgetRoomShot } from './roomShot';
-import type { RoomId } from '../data/houses';
 import { state as props } from '../world/destructible';
 import { villageTrees } from '../world/villageTreesSeen';
 import { minimapNight } from './villageMinimapNight';

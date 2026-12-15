@@ -17,7 +17,7 @@ import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
 import { faceCamera, viewMode } from '../../../src/core/renderer';
 import {
-  focusOf, holdMeadowFromAbove, moveMeadowFocus,
+  focusOf, moveMeadowFocus,
 } from '../../../src/world/meadow';
 import { ONE_GRASS } from '../../../src/world/meadowOne';
 import { drawFrame, type Canvas } from './light';

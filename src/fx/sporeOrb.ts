@@ -5,7 +5,7 @@ import { Color, LookMaterial, Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
 import { particles, col } from './particles';
-import { effectLook, num, rgb, effectShader } from '../engine/effects';
+import { effectLook, rgb, effectShader } from '../engine/effects';
 
 const geo = shapes.sphere(1, 20, 14);
 /** one per colour (same program); their time moves together */

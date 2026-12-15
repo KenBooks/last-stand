@@ -23,8 +23,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { G } from '../../state';
 import { on } from '../../events';
 import { addEffect, shockwave } from '../../fx/effects';
-import { debris, smokePuff } from '../../fx/particles';
-import { rubble } from '../../fx/rubble';
+import { debris } from '../../fx/particles';
 import { sfx } from '../../core/audio';
 import { addShake } from '../../core/renderer';
 import { additive } from '../../core/materials';
@@ -46,7 +45,6 @@ import { Readiness } from './readiness';
 import { entry } from '../strikes';
 import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
-import type { SkillDef } from '../../types';
 import type { Obstacle } from '../../types';
 
 type Def = Needs<'range' | 'wall'>;

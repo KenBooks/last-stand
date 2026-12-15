@@ -141,7 +141,7 @@ import { framesUncapped, runFrames } from './core/frameLoop';
 import { pacedStep } from './core/framePace';
 import { caughtUp, frameCatchesUp, holdTicks, stepTo, tickDue, tickTo, ticksHeld, TICK_LOOK_MS } from './core/steadySteps';
 import { updateLowLife } from './core/lowLife';
-import { markLoaded, programsCompiledInGame } from './core/shaders';
+import { programsCompiledInGame } from './core/shaders';
 import { BIOMES, BIOME_IDS } from './data/biomes';
 import { CLASS_IDS } from './data/classes/index';
 import { loadingStep, loadingDone, loadingFailed, loadingLeft, lobbyLaidOut, prepareExit, seeThroughLoading } from './ui/loading';
@@ -501,9 +501,6 @@ async function boot() {
   // stood in pieces for the lobby's first second)
   await barPiecesReady();
   readyMinimap();
-  // (from here a program not made by a warm-up is a hitch: marked once the fight's were warm, a new build's lobby, its
-  // fight cold till Start, had the perf report count every program late, `lab programs --cold`)
-  markLoaded();
   loadingDone(() => {
     revealed = true;
     if (firstVisit) performance.mark('hall revealed', {

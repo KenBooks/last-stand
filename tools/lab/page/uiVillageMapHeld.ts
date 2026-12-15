@@ -44,7 +44,7 @@ import type { DarkFrames } from './uiSkinDark';
 import type { SkinDark } from './uiSkinDark';
 import type { TouchFound } from './uiTouch';
 import {
-  handTurns, THUMB_TWIST_CANARY, turnsLine, turnsProblems, WRIST_RANGE_CANARY,
+  handTurns, turnsLine, turnsProblems,
 } from './uiVillageMapTurns';
 import type { HandTurns, Side } from './uiVillageMapTurns';
 

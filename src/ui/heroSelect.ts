@@ -13,7 +13,7 @@ import { saveSlot } from '../loot/saveSlots';
 import { spendPress, wasPressed } from '../core/input';
 import { sfx } from '../core/audio';
 import { outline } from './overlay/outline';
-import { openHall, closeHall, dragHall, dropHall, focusHall, frameHall, hallAlong, hallFocus, hallHeroes, hallOpen, hallShot } from '../game/hall';
+import { openHall, closeHall, dragHall, dropHall, focusHall, frameHall, hallAlong, hallFocus, hallHeroes, hallOpen } from '../game/hall';
 import { makeSkillSlot } from './hud';
 import { hideTooltip } from './tooltip';
 import { renderAttributes } from './attributes';

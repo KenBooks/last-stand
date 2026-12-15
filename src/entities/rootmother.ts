@@ -65,7 +65,7 @@ import { rand, randInt } from '../util';
 import { spawnEnemy } from './spawner';
 import { claimBeat, openWeak, telegraphed, telegraphTime } from './bossKit';
 import { bossHooks } from './bossHooks';
-import { chase, fx } from './enemyAI';
+import { fx } from './enemyAI';
 import { VINE, coilRound, layVine, liftVine, releaseFrom, type LyingVine } from './throws';
 import { BRANCH_LENGTH, NO_SIZE } from './models/rootmother';
 import { cageDue, caged, tickCage } from './rootCage';

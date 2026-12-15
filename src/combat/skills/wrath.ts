@@ -5,7 +5,6 @@
 // `FRENZY.quake` the slam cracks the ground and throws the foes round it back. Cast only with a stack or more.
 import { warBurst, warCharge } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
-import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { shockwave, groundFlash, crackDecal } from '../../fx/effects';
 import { scorchMark } from '../../fx/marks';
@@ -14,7 +13,6 @@ import { rand } from '../../util';
 import { flash } from '../../fx/lights';
 import { addShake, kickFov } from '../../core/renderer';
 import { sfx } from '../../core/audio';
-import { blastCorpses } from '../../entities/corpse';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
 import { FRENZY, POUNCE } from '../../data/balance';
 import { leapSpeed } from './pounce';

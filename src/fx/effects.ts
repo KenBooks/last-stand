@@ -15,7 +15,7 @@ import { rand } from '../util';
 import { groundHeight } from '../world/ground';
 import { tunable } from '../core/tuning';
 import { scorchMark } from './marks';
-import type { Effect, XYZ } from '../types';
+import type { Effect } from '../types';
 
 /** Positions accept any {x, z} with optional y (ground height). */
 type Pos = { x: number; y?: number; z: number };

@@ -4,7 +4,7 @@
 // (`src/headless/swap/`). The fight's state is the game's own (`G` and its modules'), one fight to a thread: a server
 // runs a room in a worker of its own.
 import './page';
-import { Node, PerspectiveCamera, Vec3, World, ring } from '../engine/api/index.ts';
+import { Node, PerspectiveCamera, Vec3, World } from '../engine/api/index.ts';
 import { G } from '../state';
 import { spawnEnemy } from '../entities/spawner';
 import { updateEnemies } from '../entities/enemy';

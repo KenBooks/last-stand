@@ -11,7 +11,7 @@ import type { HollisQuestApi } from '../../../src/game/hollisQuest';
 import { G } from '../../../src/state';
 import { saveProfile } from '../../../src/loot/profile';
 import { villageObject } from '../../../src/game/village';
-import { talkAnswerable, talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { enterRoom } from '../../../src/game/rooms';
 import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';

@@ -28,7 +28,7 @@ import { heldLook } from './shotsHeld';
 import { skipHeld, skipShown } from './sceneSkip';
 import { cueMusic, musicClock, musicReady, type MusicWanted } from '../core/music';
 import { stoneSounds } from '../core/sounds/stone';
-import { burst, debris, smokePuff } from '../fx/particles';
+import { burst, debris } from '../fx/particles';
 import { flash, release, type LightSlot } from '../fx/lights';
 import { RIM_CRYSTALS, RIM_ORDER } from '../data/sunkenTrials';
 import type { PoseName, PoseNow } from '../entities/scenePose';

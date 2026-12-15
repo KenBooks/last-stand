@@ -1,5 +1,5 @@
 // Odo's face builds on the ranger's worker sculpt. Keep the eye sockets on their pivots and the ears on the skull.
-import { Geometry, Mesh, Vec3, mergeGeometries } from '../../engine/api/index.ts';
+import { Geometry, Mesh, mergeGeometries } from '../../engine/api/index.ts';
 import { clamp, mulberry, smooth } from '../../util';
 import { hairCard, HEAD_MM, toGroup, type Head } from './head';
 

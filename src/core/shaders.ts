@@ -4,7 +4,6 @@
 import { AHEAD, LATE_PIPELINES, PIPELINES, pipelinesReady } from '../engine/pipelinesAside';
 import { Camera, Material, Node, Texture, World } from '../engine/api/index.ts';
 
-let loaded = false;
 /** The engine's pipelines first asked for in play, each described, for the perf report: the engine draws the game,
  *  and three's renderer, its host alone, compiles no program (`engine/pipelinesAside.ts`). */
 export const lateCompiles: string[] = LATE_PIPELINES;
@@ -12,15 +11,10 @@ export const lateCompiles: string[] = LATE_PIPELINES;
 /** Programs that failed to link on this device, each with the driver's word on it: WebGL's, so none now. */
 export const shaderErrors: string[] = [];
 
-/** whether the warm-up behind the lobby is on (game/warmup.ts warmTheRest): its programs are the boot's */
-let behind = false;
 export function behindTheLobby(on: boolean): void {
-  behind = on;
   PIPELINES.behind = on;
 }
 
-/** Call once loading is done; later compiles are counted as in-game hitches. */
-export function markLoaded(): void { loaded = true; }
 /** The engine's pipelines first asked for in play, once the loading screens were done with (each a thing left out
  *  of frames while it compiles, the GPU's process busy with it). */
 export const programsCompiledInGame = (): number => PIPELINES.late;

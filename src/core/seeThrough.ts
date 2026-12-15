@@ -6,7 +6,6 @@ import {
   OneMinusSrcAlphaFactor, Side, SrcAlphaFactor, Uniform, UnlitMaterial, Vec2, Vec3, Vec4, ZeroFactor,
 } from '../engine/api/index.ts';
 import { HALL, TERRACE } from '../data/village';
-import { DOOR_ROW, DOOR_SOFT, HIS_ROW, SIGHT, SIGHT_LOOK } from './sight';
 import { onWholeView, wholeView } from './wholeView';
 import { tunable } from './tuning';
 

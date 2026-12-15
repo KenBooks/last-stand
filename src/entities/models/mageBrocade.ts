@@ -3,7 +3,7 @@
 // placket and shoulder borders. Mirror the same stitches on the other half.
 import { Attribute, type Geometry, type Material, type Mesh, type Texture, Vec3 } from '../../engine/api/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas, wool } from '../../core/textures';
-import { clamp, lerp, smooth, TAU } from '../../util';
+import { clamp, smooth, TAU } from '../../util';
 import { plate } from './armor';
 import type { Joints } from './rig';
 import { Sculpt } from './shapes';

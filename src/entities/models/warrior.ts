@@ -10,17 +10,17 @@ import { leather as leatherMaps, mail as mailMaps, cloth as clothMaps, steel as 
 import { engravedSteel, projectUV, steelRegion } from '../../core/engraving';
 import { footToFloor, freeHands, onFloor, restHands, satBy, sitPose, type RestTurn } from './sit';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, heroFall, pulse, ramp, reachArm, groundFeet, runShareOf, disposeGeometries } from './rig';
-import { Sculpt, stripRig, limb, lathe, fighterWrapSteps } from './shapes';
+import { Sculpt, stripRig, lathe, fighterWrapSteps } from './shapes';
 import { buildTrousers, type TrouserCut } from './trousers';
 import { ovalTube, wristBent, wristOf } from './wrist';
 import { FurSway } from './furSway';
 import { LegIK, IK } from './ik';
-import { fitArm, solveArm, type ArmResult, recall, remembered, type ArmMemory } from './armIK';
+import { fitArm, solveArm, recall, remembered, type ArmMemory } from './armIK';
 import { bodyShape, clampWrist, GRIPPED_FLEXION, twistAngle } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
 import { backcloth, fittings, guardHairs, sun } from './warriorDress';
-import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
+import { taperTube, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
 import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, seatHeld, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
@@ -44,7 +44,7 @@ import {
 import type { Hand } from './hands';
 import { reachForGrip } from './colossusHands';
 import {
-  TWO_REST, TWO_FORE_CUT, TWO_FORE_ROW, TWO_BACK_CUT, TWO_OUTS, twoRestOf, ONE_FORE_CUT, ONE_FORE_ROW, ONE_BACK_CUT, ONE_BACK_OUT,
+  TWO_FORE_CUT, TWO_FORE_ROW, TWO_BACK_CUT, TWO_OUTS, twoRestOf, ONE_FORE_CUT, ONE_FORE_ROW, ONE_BACK_CUT, ONE_BACK_OUT,
   CUT_TURN, TWO_CUT_TURN, DUAL_CUT, DUAL_CUT_TURN,
   ONE_POWER,
   TWO_SPINS, TWO_POWERS, TWO_SMITES,
@@ -229,7 +229,7 @@ const BARE_CUFF = -0.204;
 /** how far (rad) a fist's forearm is turned about its length to the fist's knuckles through the eyes: a forearm turns
  *  its hand over about 170 degrees from palm up to palm down (`rollForearm`) */
 const FOREARM_ROLL = 1.4;
-const _er = new Vec3(), _ed = new Vec3(), _ef = new Vec3(), _tf = new Vec3();
+const _er = new Vec3(), _ed = new Vec3(), _ef = new Vec3();
 const _rf = new Vec3(), _lf = new Vec3();
 /** the way a move through the eyes turns each one-hander's flat (the right's, the left's), and where a swing puts each
  *  elbow (the view's, from the shoulder: viewSwing.ts `swingAt`) */
@@ -2209,7 +2209,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   const _pickReach = [new Quat(), new Quat(), new Quat()];
   const _pickButt = new Vec3(), _pickWay = new Vec3(), _pickQ = new Quat();
   const _carryButt = new Vec3(), _carryQ = new Quat(), _pickFist = new Vec3();
-  const _pickPole = new Vec3(), _pickUp = new Vec3(0, 1, 0), _pickFeet = new Vec3();
+  const _pickPole = new Vec3(), _pickUp = new Vec3(0, 1, 0);
   const squatAxis = new Vec3(), squatKnee = new Vec3(), squatBoot = new Quat(), squatTurn = new Quat();
   /** On a turn the trailing knee can point inward. Open it around the hip-to-ankle
    *  line so the forearm can reach inside, keeping both the boot's plant and its heading. */
@@ -2243,10 +2243,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // review "a snap, not a lift")
   const _floorHands: SitHands = { ...TWO_FLOOR_HANDS, before: 3.6, turn: _floorTurn };
   const _lean = new Vec3(), _leanWay = new Vec3();
-  const _inverseRoot = new Mat4();
   const _pathEnd = new Vec3(), _pathEnd2 = new Vec3(), _pathPole = new Vec3();
   const _fistWas = new Quat(), _fistNow = new Quat(), _rootTurn = new Quat();
-  const _portHand = new Vec3(), _besideAt = new Vec3(), _besidePole = new Vec3();
+  const _besidePole = new Vec3();
   /** What a two-hander's own shape asks of its rest: how far its far end's line stands over the floor by a fire and when
    *  stood (a sword's point goes into the ground), how far out it lies by a fire, and how far his fist slides down the
    *  handle as he sits (a sword's stops at the guard: past it, he held the blade), how far ahead of him it stands, where its handle ends, how far it slants across his palm stood there, and how far out to his side it's lowered. */
@@ -3459,7 +3458,6 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         const w = ramp(k, 0, 0.12);
         const lift = ramp(k, 0, o.lift), blow = ramp(k, o.from, o.to);
         const shake = (1 - blow) * lift * Math.sin(t * 45) * o.shake;
-        const flat = ramp(k, o.from - 0.05, o.from);
         if (blow > 0) chopTail = 1;
         if (two && held) {
           // (a two-hander's from its guard, by its upper hand, the lower following on its grip)

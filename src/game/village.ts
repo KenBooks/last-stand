@@ -7,12 +7,12 @@ import { Box3, Color, Frustum, Mat4, Maths, Node, Ray, Raycaster, Vec2, Vec3 } f
 import { RUST } from '../engine';
 import { seeFrom, seenShareAt, sightWalls } from '../core/sight';
 import {
-  columnsKeepAllDepth, fadeHallDoor, fadeWhole, HALL_WALL_KINDS, type HallWallKind, columnsSeen, hallSightCone,
+  columnsKeepAllDepth, fadeHallDoor, fadeWhole, type HallWallKind, columnsSeen, hallSightCone,
   propsLeftWhole, ROOF_GHOST_ABOVE,
 } from '../core/seeThrough';
 import { G } from '../state';
 import { RUN } from '../data/balance';
-import { CAMPFIRE, VILLAGE_OBJECTS, YARD, worldToYard, type VillageObject } from '../data/village';
+import { CAMPFIRE, VILLAGE_OBJECTS, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
@@ -1239,7 +1239,7 @@ export function holdHallWallsNone(held: boolean): void {
 let roofFade = 0, beamFade = 0, columnFade = 0, sightCone = 0, doorFade = 0;
 // (over about a second, as an eye takes a change in: "it should fade in/out over 1 sec (all changes to it)"; at 8, a
 // third of one, a wall went and came as he stepped across the edge of what it hides)
-const CUT_AWAY_GHOST = 0.72, CUT_AWAY_FADE = 3, CUT_AWAY_NONE = 0.01;
+const CUT_AWAY_FADE = 3, CUT_AWAY_NONE = 0.01;
 /** whether a harness has the fog's eye cross the hall's door's line with him, as it did (`sightEyeZ`) */
 let doorLineAtOnce = false;
 

@@ -2,7 +2,7 @@
 // (`placesAlone`), and each foe as it first steps stripped of what it draws alone (`cutNewFoes`): its geometry's
 // drawn attributes, and its rigid parts that nothing names. `cutNothing` turns every cut off: `lab fight` fights a room
 // so beside its twin, and the two must come to the same fight (what's cut was never read).
-import { Geometry, Mesh, Node, SkinnedMesh, normals } from '../engine/api/index.ts';
+import { Geometry, Mesh, Node, SkinnedMesh } from '../engine/api/index.ts';
 import { G } from '../state';
 import type { Biome } from '../world/props';
 import type { Enemy } from '../entities/enemy';

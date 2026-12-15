@@ -62,7 +62,7 @@ import { setDrapeAfar } from './models/armor';
 import { countDown, countHealed, countTaken } from '../game/stats';
 import { ownColour } from '../net/heroColour';
 import type { HeroColourId } from '../data/heroColours';
-import type { ActionState, CastAnim, CastHands, ClassDef, DamageType, DerivedStats, FightStats, Gear, HeldStyle, Model, Profile, SitHands, SitState, SkillDef, SkillKey, Struck } from '../types';
+import type { ActionState, CastAnim, CastHands, ClassDef, DamageType, FightStats, Gear, HeldStyle, Model, Profile, SitHands, SitState, SkillDef, SkillKey, Struck } from '../types';
 import type { Enemy } from './enemy';
 import { walkPath } from '../world/walkPath';
 import { lineClear } from '../world/navigation';

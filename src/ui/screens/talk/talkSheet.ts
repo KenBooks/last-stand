@@ -6,7 +6,7 @@
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
-import { FRAME, INK, INK_DIM, WELL, alpha } from '../../kit/theme';
+import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
 import { safeInsets } from '../../kit/safeArea';
 import { columnOf } from '../../savesGrid';
 import { uiScales } from '../../scale';

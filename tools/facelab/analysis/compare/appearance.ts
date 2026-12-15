@@ -16,7 +16,7 @@ import { besideEachOther, Picture, toLab } from '../picture';
 import { resize, rescale } from '../resample';
 import { type Comparison, cropBox, eyeCentre, OVAL } from './context';
 import {
-  type AppearanceFrame, cropWindow, morph, oursThroughFrame, regions, up, windowBox, ZM,
+  type AppearanceFrame, cropWindow, morph, oursThroughFrame, regions, windowBox, ZM,
 } from './frame';
 
 /** A region's colour on both: CIELAB means and the spread of its lightness. */

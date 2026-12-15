@@ -14,7 +14,6 @@
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import * as hall from '../../../src/game/hall';
-import { pressHeld } from './holdPress';
 import { sfx } from '../../../src/core/audio';
 import { makeItem } from '../../../src/loot/items';
 import type { WeaponStyle } from '../../../src/loot/loadout';

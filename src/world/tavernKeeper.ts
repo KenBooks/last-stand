@@ -827,11 +827,6 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     thing.quaternion.setFromUnitVectors(V(0, 1, 0), down);
     thing.position.set(foot.x, 0, foot.z).addScaledVector(down, -length);
   };
-  /** the way a tool leans in its corner, its +y down to its foot (world) */
-  const leanOf = (tool: 'broom' | 'poker'): Vec3 => {
-    const [foot, top] = tool === 'broom' ? [V(BROOM_AT.x - 0.18, 0, BROOM_AT.z), V(BROOM_AT.x + 0.06, 1.42, BROOM_AT.z)] : [V(POKER_AT.x, 0, POKER_AT.z + 0.12), V(POKER_AT.x, 0.86, POKER_AT.z - 0.12)];
-    return W(...foot.toArray()).sub(W(...top.toArray())).normalize();
-  };
   /** the broom as his hand holds it: the broom itself within, slid along its handle so his fist is at its top as he
    *  sweeps and near its middle as he carries it (`broomGrip`, eased), and leaning in its corner at its top */
   const broom = new Node();
@@ -1000,11 +995,6 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     return W(me.x + Math.sin(f) * fwd + Math.cos(f) * side, y, me.z + Math.cos(f) * fwd - Math.sin(f) * side);
   };
   const towards = (from: { x: number; z: number }, to: { x: number; z: number }) => Math.atan2(to.x - from.x, to.z - from.z);
-  /** a way in the world from his own facing: `fwd` ahead, `up`, `side` to his left */
-  const dirAhead = (fwd: number, up: number, side: number): Vec3 => {
-    const f = me.facing;
-    return W(Math.sin(f) * fwd + Math.cos(f) * side, up, Math.cos(f) * fwd - Math.sin(f) * side).sub(W(0, 0, 0)).normalize();
-  };
   // (along the bar's whole length behind it: held to the back counter's, a mug near the bar's far end lay at his right
   // and his left hand crossed his belly for it, `lab tavern`)
   const behindBar = (z: number, x: number = PLACES.tap.x): Spot => ({ x, z: clamp(z, BEHIND_BAR_FROM, BAR.to + 0.1), facing: -Math.PI / 2 });
@@ -1807,7 +1797,6 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       },
     };
   }
-  const inBar = (p: { x: number; z: number }) => p.x > BAR.x + BAR.half && p.z < BAR.to + 0.5;
 
   // --- the step under way: walked along its route, or done at its spot ---
   function begin(s: Step): void {

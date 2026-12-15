@@ -113,7 +113,6 @@ const standFor = (lab: Lab, foe: Enemy) => async (at: [number, number]): Promise
   faceCamera(facing);
   settleCamera(G.player.pos);
 };
-const FACING_IT = 5.5;
 /** the attacks pictured: each one's name, the turn that brings it in the Guardian's bag (`deepstoneAI`: the bag's next is
  *  `turn + 1`), its warning (s), when after its warning it's pictured landing (s), the view it's seen in (from above
  *  for what lies on the floor, and the beam: over his shoulder it's seen down its length, a white blot over him), and

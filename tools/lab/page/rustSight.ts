@@ -1,7 +1,7 @@
 // `lab rustcheck`'s checks of the fog over what the hero can't see, as the Rust engine draws it (`src/engine/
 // sightFog.ts`, Bulwark's watch.rs): what is no surface is gone there. From play: "smoke above campfire should
 // disappear instantly once it moves into fog of war".
-import { Mesh, Node, Raycaster, Vec3 } from './sceneApi.ts';
+import { Vec3 } from './sceneApi.ts';
 import type { Clip, Lab } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
@@ -26,22 +26,7 @@ const EDGE = 0.9;
 /** the share of the pixels round a glow that it must change to count as shown */
 const SHOWN_SHARE = 0.03;
 
-const ray = new Raycaster();
 
-/** Whether nothing of the scene's meshes stands between the camera and `place` (a roof over it, a wall before it). */
-function clearFromCamera(place: Vec3): boolean {
-  const from = G.camera.getWorldPosition(new Vec3());
-  const toward = place.clone().sub(from);
-  const far = toward.length();
-  ray.set(from, toward.normalize());
-  ray.far = far - GLOW.wide;
-  const solid: Node[] = [];
-  G.scene.traverseVisible((object) => {
-    const mesh = object as Mesh;
-    if (mesh.isMesh && !mesh.userData.particles) solid.push(mesh);
-  });
-  return ray.intersectObjects(solid, false).length === 0;
-}
 
 /** A place round the hero seen by `wanted` of it (0 unseen, 1 seen) and well within the screen, or null. */
 function placeSeen(wanted: number, tried: Vec3[] = []): Vec3 | null {

@@ -39,8 +39,6 @@ const OUT_OF_WALL = 1.5;
 const PAST_WALL = 5;
 const IN_THE_HALL = 4;
 const BESIDE_DOOR = 3;
-/** how far further back from the door the hall's floor is read (m), and how far off a cottage's end (m) */
-const BACK_OF_PORTICO = 4;
 const JUST_OUT = 0.8;
 
 /** A place read from a stand, and which way it should come out. */

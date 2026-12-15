@@ -9,10 +9,8 @@
 // shop alone shown. (What was shown at each of its renders was read off three's `scene.onBeforeRender`; under the
 // engine a warm-up hands its place's draws to the engine and renders nothing on the page, VictorZakharov/last-stand
 // #973, so the check after it is what's left.)
-import type { Node } from './sceneApi.ts';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
-import { BIOME_IDS } from '../../../src/data/biomes';
 import { outsideOf, type RoomId } from '../../../src/data/houses';
 import { enterRoom } from '../../../src/game/rooms';
 import { placeSwaps } from '../../../src/game/warmup';
@@ -33,14 +31,6 @@ const ROOM: RoomId = 'merchant';
 const DOOR_FRAMES = 600;
 const SETTLE = 15;
 
-/** Every place that may stand where the player is, each with its name: the village, each battleground built, the
- *  hall of heroes' room, each house's room. */
-function everyPlace(): { name: string; group: Node }[] {
-  const biomes = BIOME_IDS.filter((id) => G.arena.biomeBuilt(id)).map((id) => ({ name: id, group: G.arena.groupOf(id) }));
-  const rooms = Object.values(G.arena.rooms ?? {}).map((room) => ({ name: `room ${room.id}`, group: room.group }));
-  return [{ name: 'village', group: G.arena.groupOf('village') }, ...biomes, { name: 'hall', group: G.arena.hallGroup },
-    ...rooms];
-}
 
 /** `swap` drawn by the game's own warm-up. */
 async function drawnWith(swap: Swap | undefined): Promise<void> {

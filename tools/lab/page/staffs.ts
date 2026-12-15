@@ -18,12 +18,10 @@
 // most and grace and its chain's bonus away, which its checks must catch, and has the lance drain from the first
 // frame it's held, as it did before #1204, which the lance's opening must catch.
 import { Vec3 } from './sceneApi.ts';
-import type { Fixture, Frame, Lab, Pictured, Report } from './lab';
+import type { Fixture, Frame, Lab, Report } from './lab';
 import { boxOf } from './lab';
 import type { InstantSkill } from '../../../src/combat/skills/types';
 import type { Enemy } from '../../../src/entities/enemy';
-import type { Player } from '../../../src/entities/player';
-import type { SkillDef } from '../../../src/types';
 import { G } from '../../../src/state';
 import { putAway } from '../../../src/perf/consent';
 import { input } from '../../../src/core/input';

@@ -5,7 +5,7 @@
 // handful of draws), on the room's materials and a few of its own, all shown with the room and so warmed with it. No
 // light is added (the room keeps its ten): the hanging lanterns' panes glow by themselves.
 import {
-  CatmullRom3, Color, Geometry, LitMaterial, Material, Mesh, Node, Vec2, Vec3,
+  Color, Geometry, LitMaterial, Material, Mesh, Node, Vec2, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { HOUSES } from '../data/houses';

@@ -3,7 +3,7 @@
 // calls, objects and triangles, what it couldn't draw by its kind, and its boot.
 import type { Fixture, Lab, Report } from './lab';
 import { BIOMES, type BiomeId } from '../../../src/data/biomes';
-import { faceCamera, overCanvasLeftOut, type ViewMode } from '../../../src/core/renderer';
+import { faceCamera, type ViewMode } from '../../../src/core/renderer';
 import { outlinedLook } from '../../../src/ui/overlay/outline';
 import { drawnLabels } from '../../../src/ui/overlay/layer';
 import { G } from '../../../src/state';

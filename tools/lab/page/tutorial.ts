@@ -232,15 +232,6 @@ export async function tutorial(lab: Lab, options: TutorialOptions): Promise<Repo
     moments.push(await lab.screen(`tutorial-${step}`));
     return true;
   };
-  /** Frames run with `frame`'s input until `step` is ticked. */
-  const until = async (step: TutorialStepId, frame?: () => { keys?: string[]; m0?: boolean; m2?: boolean; aim?: Vec3 }): Promise<void> => {
-    try {
-      await lab.until(() => tutorialStep()?.id !== step, STEP_FRAMES, `${step} was never ticked`, frame);
-    } catch (error) {
-      problems.push((error as Error).message);
-    }
-    await lab.step(SHOW_FRAMES, REST);
-  };
   const keyOf = (impl: string): SkillKey | undefined => SKILL_KEYS.find((key) => p.skillAt(key)?.def.impl === impl);
   /** A skill's key held (on touch its button) while `held` frames run with the aim on `aim`. */
   const hold = async (key: SkillKey, aim: Vec3, done: () => boolean, limit: number): Promise<void> => {

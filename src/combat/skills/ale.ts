@@ -17,8 +17,6 @@ import type { Player } from '../../entities/player';
 /** how near the local hero a partner drinks for his game to play the sounds (m) */
 const HEARD_WITHIN = 10;
 
-/** whether `player` still drinks the ale (a stagger or his leaving cuts it short, and its sounds with it) */
-const drinking = (player: Player): boolean => !!player.casting?.skill.def.ale;
 /** how often a beat to come is looked for (s) */
 const BEAT_EVERY = 1 / 30;
 

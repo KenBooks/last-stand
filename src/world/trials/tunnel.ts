@@ -389,11 +389,6 @@ function mortarStrip(at: number, top: number, middle: number, wide: number, long
   return g;
 }
 
-/** The crack's half width at x along the west leg (m): the passage's, drawn in to the crack's as it closes. */
-function crackHalf(x: number): number {
-  const crack = x < CRACK_FROM ? ease(CRACK_FROM, CRACK_TO, x) : 0;
-  return ARCH.half + (CRACK.half - ARCH.half) * crack;
-}
 
 /** the walls either side of the stair up: a course's height and a block's length (m), the coping's thickness and how
  *  far it overhangs the wall's faces (m) */

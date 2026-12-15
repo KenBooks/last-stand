@@ -18,7 +18,7 @@ let replaying = false;
 /** true while a creature's geometry comes from the cache: skip building any geometry by hand */
 export const skipping = (): boolean => replaying;
 
-const _v = new Vec3(), _n = new Vec3(), _b = new Vec3(), _t = new Vec3();
+const _v = new Vec3(), _n = new Vec3(), _t = new Vec3();
 
 /**
  * A tube along `pts` (a Catmull-Rom curve through them) whose radius follows `radius(t)`, t 0..1 from
@@ -707,7 +707,6 @@ export class Sculpt {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(_m);
     if (geo.index) geo.dispose();
     // (a piece may give its own blend, b's share at each vertex: a `skinK` attribute)
-    const own = g.attributes.skinK as Attribute | undefined;
     // (vertex colours kept for a material that uses them: they merge only with pieces of that material, which carry them too)
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && (k !== 'color' || !(mat as LitMaterial).vertexColors)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', floats(new Float32Array(g.attributes.position.count * 2), 2));

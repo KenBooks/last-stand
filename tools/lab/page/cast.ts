@@ -535,7 +535,7 @@ function plantFailed(frames: FrameCells[], frameTime: number): Failed {
 export async function cast(lab: Lab, options: CastOptions): Promise<Report> {
   const scene = await castScene(lab, options);
   putAway();
-  const { key, def } = scene;
+  const { def } = scene;
   const hero = G.player;
 
   const frameTime = window.__labClock.frame / 1000;

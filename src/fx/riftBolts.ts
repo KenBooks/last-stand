@@ -9,7 +9,7 @@ import { AdditiveBlending, Color, DoubleSide, LookMaterial, Material, Mesh, Vec3
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
 import { nearGlow } from '../core/materials';
-import { effectLook, effectShader, num, rgb, FX_PLAIN_VERTEX } from '../engine/effects';
+import { effectLook, effectShader, rgb, FX_PLAIN_VERTEX } from '../engine/effects';
 import { particles, col, burst, smokePuff, debris } from './particles';
 import { shockwave } from './effects';
 import { scorchMark } from './marks';

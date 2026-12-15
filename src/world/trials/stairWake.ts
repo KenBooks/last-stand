@@ -16,10 +16,9 @@
 // Built in the stair's frame (world/trials/stair.ts: x across, y up from the ground, -z down the stair). Every glow is
 // the glyphs' kind of material (unlit, additive, near-dimmed), whose pipeline the village has made already.
 import {
-  AdditiveBlending, Color, DoubleSide, Mesh, Node, UnlitMaterial, Vec3, type Geometry, type Material,
+  AdditiveBlending, Color, DoubleSide, Mesh, Node, UnlitMaterial, Vec3, type Material,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { CHAMBER } from '../../data/sunkenTrials';
 import { nearGlow } from '../../core/materials';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';

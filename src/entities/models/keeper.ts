@@ -23,7 +23,6 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
 import { cloth as clothMaps, oiled as oiledMaps, leather as leatherMaps, wool as woolMaps, pbrMaterialMaps } from '../../core/textures';
 import { buildHumanoid, reachArm, resetPose, type Joints } from './rig';
-import { footShape } from './ik';
 import { type LegIK } from './ik';
 import { FolkGait, FOLK_STANCE_HALF } from './folkGait';
 import { speakingMouth } from './speakingMouth';
@@ -373,7 +372,6 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   let ragSeen = false;
   // (his feet as his boots have them: the sole under the ankle, the toe ahead and the heel behind)
   j.root.updateMatrixWorld(true);
-  const sole = footShape(j.ankleL, j.root);
   const gait = new FolkGait(j);
   const legs = gait.legs;
   const legsOf = [

@@ -28,7 +28,7 @@ import type { RoomId } from '../data/houses';
 import { STONE } from '../data/houses/trials';
 import { CHAMBER } from '../data/sunkenTrials';
 import {
-  darkenFrame, faceCamera, frameDarkened, settleCamera, showOverlays, showPanels, stageCamera, type Shot,
+  darkenFrame, faceCamera, settleCamera, showOverlays, showPanels, stageCamera, type Shot,
 } from '../core/renderer';
 import { SceneCamera } from './sceneCamera';
 import { skipHeld, skipShown } from './sceneSkip';

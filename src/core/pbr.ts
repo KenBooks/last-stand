@@ -113,10 +113,6 @@ function cellCobbles(): PBRData {
 // unit the tile is counted in (a block's length, a slab's size, a furrow's width), which the material's repeat
 // sizes on the surface; its colours are darkened to the arena's (a biome's light was set for its maps' albedo).
 
-/** a cell's sdf colour (sRGB 0..1) scaled by `k` */
-const shade = (rgb: readonly [number, number, number], k: number, o: PBRSample): void => {
-  o.r = clamp(rgb[0] * k, 0, 1); o.g = clamp(rgb[1] * k, 0, 1); o.b = clamp(rgb[2] * k, 0, 1);
-};
 /** where a relief's low places take its joints' colour: sdf's 1 - smoothstep(0.05, 0.35, height) */
 const inJoint = (h: number): number => 1 - smoothstep(0.05, 0.35, h);
 

@@ -4,7 +4,7 @@
 // village is the heaviest place to draw, and a house seen open from it would add its inside to every frame there.
 // A room's frame: x across it, z from its back wall (-) to its door (+), its middle at the origin, its floor at 0.
 import { FOE_ENTRIES, type EnemyId } from './enemies';
-import { COTTAGES, type Spot, type VillageObject } from './village';
+import { COTTAGES, type VillageObject } from './village';
 import { TROPHY_PLACES } from './houses/records';
 
 /** The houses' ids, each declared by its file in data/houses/ (`declare module '../houses'`): a new house is a file

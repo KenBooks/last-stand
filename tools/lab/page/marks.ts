@@ -183,7 +183,6 @@ export async function marks(lab: Lab, options: MarksOptions): Promise<Report> {
   showBiome(options.biome);
   const at = OPEN;
   if (!POOL) return decalsAlone(lab, skill, options.at ?? PICTURED_AT, at, stand, options.gear);
-  const { MARKS, MARK_TUNE } = POOL;
   // (by the step the canary is the box at the ground under its middle alone, as main laid it)
   // (set only then: main's marks have no `follow`, and lay as it 0)
   const followed: Record<string, number[]> = stand === 'step' && options.canary ? { 'marks.follow': [0] } : {};
