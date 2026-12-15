@@ -207,7 +207,7 @@ export const CLASS_NOTES: Record<string, ClassNote> = {
       voidLance: 'Slow to move while channelling: start it from a safe spot.',
       glacialNova: 'Cast it as they reach you, then walk away or hit them while frozen.',
       maelstrom: 'It pulls: cast it so it rolls through the pack.',
-      hollowStar: 'Throw it into the thick of a pack: it takes the nearest first, whatever still fits. Elites and big foes fill it fast. It never takes a boss, but tears at one twice as hard.',
+      hollowStar: 'Aim at the middle of a tight pack. The nearest enemies that fit are swallowed first. Large enemies and elites use up more space. Bosses resist the pull but take double damage.',
       blink: 'Hold to pick the spot. Nothing hits you on the way, so blink through attacks.',
       potion: 'You can move while drinking.',
     },

@@ -104,11 +104,11 @@ const mage: ClassDef = {
     {
       // (listed before Maelstrom, which stays a new bar's 3: `defaultLoadout` takes the last skill a key lists)
       key: '3', impl: 'hollowStar', name: 'Hollow Star',
-      desc: 'Open a black hole for 3.5 seconds. It pulls enemies within 9 metres inward, killing the closest and damaging the rest. It can swallow 15 enemies. Large enemies count as 3 and elites as 4. Bosses stay in place and take double damage. The cooldown continues between waves.',
+      desc: 'Open a black hole for 3.5 seconds. It pulls in enemies within 8.5 metres and swallows up to 12 ordinary enemies, closest first. Large enemies count as 3 and elites as 4. The rest take damage. Bosses stay in place and take double damage. The cooldown continues between waves.',
       tags: ['arcane'], cost: 120, cooldown: 60, keepsCooldown: true, castTime: 0.6, aimed: true,
       // (damage a second to what it doesn't swallow; radius its pull's reach, duration its time open)
-      damage: 220, radius: 9, duration: 3.5, pull: 6,
-      swallow: { most: 15, large: 3, elite: 4, boss: 2 },
+      damage: 220, radius: 8.5, duration: 3.5, pull: 6,
+      swallow: { most: 12, large: 3, elite: 4, boss: 2 },
       icon: { glyph: '◉', color: '#b48cff' },
     },
     {

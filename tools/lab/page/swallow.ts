@@ -99,8 +99,8 @@ function before(ahead: number): Vec3 {
 }
 
 /** The foes risen round where the hole will open, held there. */
-async function standFoes(lab: Lab, middle: Vec3): Promise<Followed[]> {
-  const followed = STANDS.map((stand) => {
+async function standFoes(lab: Lab, middle: Vec3, stands = STANDS): Promise<Followed[]> {
+  const followed = stands.map((stand) => {
     const spot = middle.clone().add(new Vec3(Math.sin(stand.turn) * stand.off, 0, Math.cos(stand.turn) * stand.off));
     const foe = lab.spawnFoe(stand.kind, spot, stand.elite ? { hero: true } : {});
     return { label: stand.label, foe, spot, size: 1, own: 0, poses: [] as Pose[], done: false };
@@ -212,13 +212,13 @@ function judge(one: Followed): { line: string; problems: string[] } {
 }
 
 /** The hole cast at the foes stood round its aim, with him set up afresh: the foes followed, and where it's aimed. */
-async function castAtFoes(lab: Lab, options: SwallowOptions): Promise<{ followed: Followed[]; aim: Vec3 }> {
+async function castAtFoes(lab: Lab, options: SwallowOptions, stands = STANDS): Promise<{ followed: Followed[]; aim: Vec3 }> {
   // (through the eyes the hole goes where the crosshair is, metres past the foes: cast over the shoulder, at its aim)
   await lab.setup({ at: SPOT, facing: FACING, view: options.view === 'first' ? 'third' : options.view });
   bindKnown('hollowStar');
   const skill = skillNamed('hollowStar');
   const aim = before(AIM_AHEAD);
-  const followed = await standFoes(lab, aim);
+  const followed = await standFoes(lab, aim, stands);
   G.player.energy = G.player.stats.maxEnergy;
   G.player.cooldowns.clear();
   await lab.step(1, () => pressing(skill.key, aim, true), () => hold(followed));
@@ -316,7 +316,21 @@ export async function swallow(lab: Lab, options: SwallowOptions): Promise<Report
     .join('\n');
   const problems = judged.flatMap((each) => each.problems);
   if (casts.length !== 1 || !audio || Math.abs(audio.duration - 4) > 0.05) problems.push('expected one four-second black hole sound');
-  if (!options.canary) return { text, problems, moments: [...moments, ...await screensOfFall(lab, options)] };
+  if (!options.canary) {
+    moments.push(...await screensOfFall(lab, options));
+    // Keep two extra ordinary foes inside catch range through the whole cast.
+    const limit = skillNamed('hollowStar').def.swallow!.most;
+    const pack = Array.from({ length: limit + 2 }, (_, i) => ({
+      label: 'husk', kind: 'husk' as const, elite: false, off: 3, turn: i * 2 * Math.PI / (limit + 2),
+    }));
+    const cast = await castAtFoes(lab, options, pack);
+    await lab.step(CATCH_FRAMES, () => ({ aim: cast.aim }), () => hold(cast.followed));
+    const taken = cast.followed.filter(({ foe }) => foe.swallowed).length;
+    const alive = cast.followed.filter(({ foe }) => foe.alive).length;
+    const line = 'Pack of ' + pack.length + ' husks, swallowed ' + taken + ', alive ' + alive;
+    if (taken !== limit || alive !== 2) problems.push(line + ', expected ' + limit + ' swallowed and two alive');
+    return { text: text + '\n' + line, problems, moments };
+  }
   const caught = problems.some((problem) => problem.includes('while') && problem.includes('from the core'));
   return {
     text: `${text}\ncanary: far foes drawn out by the clock ${caught ? 'caught' : 'missed'}`,

@@ -675,6 +675,31 @@ function traced(a: AnimState['action']): number {
 export const buildDeepstone = (): Model => buildGuardian('deepstone');
 export const buildSentinel = (): Model => buildGuardian('sentinel');
 
+/** Lead with the left gauntlet and keep the striking hand cocked. The swing follows
+ * the planted feet, with the forearms trailing the shoulders on the backswing. */
+function guardStance(j: ReturnType<typeof buildHumanoid>, st: AnimState, deepstone: boolean, left: number, right: number): void {
+  const a = st.action;
+  // Hand the joints back to the authored attack at wind-up, and catch the recovery.
+  const w = !a ? 1 : a.name === 'dormant' ? 0 : a.name === 'wake' ? smooth(ramp(a.t, WAKE.rise, WAKE.settle))
+    : 1 - smooth(ramp(a.t, 0, Math.min(0.18, (a.hit ?? 0.5) * 0.55))) * (1 - smooth(ramp(a.t, 0.78, 1)));
+  if (!w) return;
+  const breath = Math.sin(st.t * 0.9) * (1 - st.move);
+  const turn = (deepstone ? 0.16 : 0.22) + 0.04 * breath;
+  j.chest.rotation.y -= turn * w;
+  j.neck.rotation.y += turn * w;
+  j.spine.rotation.x += (0.09 - 0.04 * st.move) * w;
+  j.neck.rotation.x -= 0.06 * w;
+  const lead = j.shoulderL.rotation, rear = j.shoulderR.rotation;
+  lead.x += ((deepstone ? -0.42 : -0.53) + 0.42 * left - 0.06 * breath - lead.x) * w;
+  lead.y -= (0.61 - 0.15 * left) * w;
+  lead.z += (0.23 - lead.z) * w;
+  rear.x += (0.1 + 0.48 * right + 0.05 * breath - rear.x) * w;
+  rear.y += (0.29 - 0.17 * right) * w;
+  rear.z += (-0.26 - rear.z) * w;
+  j.elbowL.rotation.x += (-1.24 + 0.14 * left - 0.06 * breath - j.elbowL.rotation.x) * w;
+  j.elbowR.rotation.x += (-0.96 + 0.19 * right + 0.05 * breath - j.elbowR.rotation.x) * w;
+}
+
 function buildGuardian(kind: Guardian): Model {
   const C = GUARDIANS[kind], deepstone = kind === 'deepstone';
   const kit = createKit(DEEPSTONE_LIGHT);
@@ -1132,7 +1157,8 @@ function buildGuardian(kind: Guardian): Model {
     // legs jumped a sixth of a stride a frame, which read as glitching)
     const steps = GUARDIAN_WALK.snap, cycle = steps > 0 ? Math.round(st.phase / (Math.PI * 2 / steps)) * (Math.PI * 2 / steps) : st.phase;
     // (a heavy stride, round 18: shorter, its thighs swung less far)
-    walkCycle(j, cycle, st.move, { stride: deepstone ? 0.3 : 0.33, knee: 0.45, arm: deepstone ? 0.2 : 0.16, bob: deepstone ? 0.03 : 0.025 });
+    const arm = deepstone ? 0.2 : 0.16;
+    const swing = walkCycle(j, cycle, st.move, { stride: deepstone ? 0.3 : 0.33, knee: 0.45, arm, bob: deepstone ? 0.03 : 0.025 });
     // (its weight: the body sinking onto each foot as it lands and rolling over it, the chest turning against the
     // hips, leaning into the walk)
     const roll = Math.sin(cycle), m = st.move;
@@ -1146,6 +1172,7 @@ function buildGuardian(kind: Guardian): Model {
     j.shoulderR.rotation.z += -0.26;
     j.elbowL.rotation.x += -0.25;
     j.elbowR.rotation.x += -0.25;
+    guardStance(j, st, deepstone, swing.forearmL / arm, swing.forearmR / arm);
     let lifted = false, glowSlit = 1, legW = 1, awake = 1;
     if (a) {
       if (a.name === 'dormant' || a.name === 'wake') {
@@ -1200,10 +1227,12 @@ function buildGuardian(kind: Guardian): Model {
       } else if (a.name === 'beam') {
         // its chest thrown open, arms spread back, the helm bowed to aim its eyes; held through the burn
         const w = ramp(k, 0, h * 0.6) * (1 - ramp(k, 0.92, 1));
-        j.shoulderL.rotation.z += 0.7 * w;
-        j.shoulderR.rotation.z += -0.7 * w;
-        j.shoulderL.rotation.x += 0.4 * w;
-        j.shoulderR.rotation.x += 0.4 * w;
+        j.shoulderL.rotation.z += 0.38 * w;
+        j.shoulderR.rotation.z -= 0.45 * w;
+        j.shoulderL.rotation.x += 0.57 * w;
+        j.shoulderR.rotation.x += 0.48 * w;
+        j.elbowL.rotation.x -= 0.75 * w;
+        j.elbowR.rotation.x -= 0.95 * w;
         j.spine.rotation.x += -0.22 * w;
         j.neck.rotation.x += 0.28 * w;
         glowSlit = 1 + 3 * ramp(k, 0, h) + 2 * (k >= h ? 1 - ramp(k, 0.85, 1) : 0);
