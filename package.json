@@ -11,6 +11,7 @@
     "check:engine": "node scripts/engine-pkg.mjs",
     "check:three": "node scripts/three-imports.mjs",
     "check:hubs": "node scripts/hubs.mjs",
+    "check:images": "node scripts/server-images.mjs",
     "check:kit": "node scripts/kit-usage.mjs",
     "check:music": "node tools/music/check.mjs",
     "check:pages": "node scripts/check-pages-build.mjs",
