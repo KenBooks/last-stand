@@ -28,7 +28,7 @@ const LAB_STREAM = 'tools/lab/node/commands/musicstream.mjs';
 
 /** Every rule of the standard, in a line each (the music's AGENTS.md says why each is the rule). */
 export const RULES = {
-  tracks: 'every track in TRACKS has its MP3 and its chunks\' folder with chunks.json',
+  tracks: 'every track in TRACKS or FILM_CUES has its MP3 and its chunks\' folder with chunks.json',
   files: 'src/audio/music holds the tracks\' MP3s, their folders and their chunks alone: no orphan, no stray file',
   pieces: 'no piece (a WAV, FLAC or AIFF) is committed anywhere in the repository',
   layout: `chunks.json is make's layout: Opus's ${CHUNK_RATE} Hz, a pad of ${PAD} s and a fade of ${FADE} s, ` +
@@ -60,6 +60,7 @@ export interface Finding {
 export interface MusicTree {
   root: string;
   tracks: Record<string, TrackDef>;
+  cues?: readonly string[];
 }
 
 
@@ -68,6 +69,7 @@ export function checkFiles(tree: MusicTree): Finding[] {
   const findings: Finding[] = [];
   findings.push(...checkFolder(tree));
   for (const id of Object.keys(tree.tracks)) findings.push(...checkTrack(tree, id));
+  for (const id of tree.cues ?? []) findings.push(...checkTrack(tree, id, true));
   findings.push(...checkReadme(tree), ...checkLab(tree));
   return findings;
 }
@@ -96,7 +98,7 @@ export function readManifest(root: string, id: string): ChunkManifest | null {
 function checkFolder(tree: MusicTree): Finding[] {
   const findings: Finding[] = [];
   const dir = join(tree.root, MUSIC_DIR);
-  const ids = new Set(Object.keys(tree.tracks));
+  const ids = new Set([...Object.keys(tree.tracks), ...(tree.cues ?? [])]);
   for (const id of ids) {
     if (!existsSync(join(dir, `${id}.mp3`))) {
       findings.push(finding('tracks', `${id}.mp3`, 'missing: the whole track, played where Opus can\'t be decoded'));
@@ -146,25 +148,26 @@ function checkChunkFiles(tree: MusicTree, id: string): Finding[] {
 }
 
 /** Every rule of one track's own files. */
-function checkTrack(tree: MusicTree, id: string): Finding[] {
+function checkTrack(tree: MusicTree, id: string, cue = false): Finding[] {
   const findings: Finding[] = [];
   const manifest = readManifest(tree.root, id);
-  const mp3 = checkMp3(tree, id, manifest);
+  const mp3 = checkMp3(tree, id, manifest, cue);
   findings.push(...mp3);
   if (!manifest) {
     const exists = existsSync(join(tree.root, MUSIC_DIR, id, 'chunks.json'));
     if (exists) findings.push(finding('layout', `${id}/chunks.json`, 'not JSON'));
     return findings;
   }
-  const layout = checkLayout(id, manifest);
+  const layout = checkLayout(id, manifest, cue);
   findings.push(...layout);
   if (layout.length) return findings;
-  findings.push(...checkLoop(tree.tracks[id], id, manifest), ...checkChunks(tree.root, id, manifest));
+  if (!cue) findings.push(...checkLoop(tree.tracks[id], id, manifest));
+  findings.push(...checkChunks(tree.root, id, manifest, cue));
   return findings;
 }
 
 /** `layout`: the manifest as make writes it. */
-function checkLayout(id: string, manifest: ChunkManifest): Finding[] {
+function checkLayout(id: string, manifest: ChunkManifest, cue: boolean): Finding[] {
   const file = `${id}/chunks.json`;
   const wrong = (message: string) => [finding('layout', file, message)];
   if (manifest.rate !== CHUNK_RATE) return wrong(`its rate is ${manifest.rate}, not Opus's ${CHUNK_RATE}`);
@@ -176,6 +179,19 @@ function checkLayout(id: string, manifest: ChunkManifest): Finding[] {
     return wrong('its loop and chunks must be [from, to] pairs of frames');
   }
   const [start, end] = manifest.loop;
+  if (cue) {
+    if (start !== end || end <= 0) return wrong('a film cue must have an empty loop at its end');
+    // once() may slide speech joins up to 250 ms either side of the shorter grid to avoid quiet breaths.
+    const cuts = manifest.chunks;
+    const even = spans(0, end, CHUNK_RATE);
+    const speech = spans(0, end, CHUNK_RATE, CHUNK_SECONDS - 0.5);
+    const grid = even.length === cuts.length ? even : speech;
+    const slack = grid === even ? 0 : CHUNK_RATE / 4;
+    if (cuts.length !== grid.length || cuts.at(-1)?.[1] !== end || cuts.some(([from, to], i) =>
+      from !== (i ? cuts[i - 1][1] : 0) || to <= from || to - from > CHUNK_SECONDS * CHUNK_RATE ||
+      Math.abs(from - grid[i][0]) > slack)) return wrong('invalid film cue cuts or duration');
+    return [];
+  }
   const laid = [...spans(0, start, CHUNK_RATE), ...spans(start, end, CHUNK_RATE)];
   const same = laid.length === manifest.chunks.length &&
     laid.every((span, index) => span[0] === manifest.chunks[index][0] && span[1] === manifest.chunks[index][1]);
@@ -204,10 +220,10 @@ function checkLoop(track: TrackDef, id: string, manifest: ChunkManifest): Findin
 }
 
 /** `opus`, `opus-rate`: each chunk's header and its bytes for the music it holds. */
-function checkChunks(root: string, id: string, manifest: ChunkManifest): Finding[] {
+function checkChunks(root: string, id: string, manifest: ChunkManifest, cue: boolean): Finding[] {
   const findings: Finding[] = [];
   const [start, end] = manifest.loop;
-  const length = start === end ? end : end + manifest.pad;
+  const length = cue || start === end ? end : end + manifest.pad;
   let bytes = 0;
   let frames = 0;
   manifest.chunks.forEach((span, index) => {
@@ -251,7 +267,7 @@ function opusProblem(data: Uint8Array): string | null {
 }
 
 /** `mp3`, `mp3-rate`, `mp3-length`: the whole track's header against the standard and its loop. */
-function checkMp3(tree: MusicTree, id: string, manifest: ChunkManifest | null): Finding[] {
+function checkMp3(tree: MusicTree, id: string, manifest: ChunkManifest | null, cue: boolean): Finding[] {
   const file = `${id}.mp3`;
   const path = join(tree.root, MUSIC_DIR, file);
   if (!existsSync(path)) return [];
@@ -274,6 +290,12 @@ function checkMp3(tree: MusicTree, id: string, manifest: ChunkManifest | null): 
   const kbps = kbpsOf(data.length, seconds);
   if (kbps < MP3_KBPS.least || kbps > MP3_KBPS.most) {
     findings.push(finding('mp3-rate', file, `${kbps.toFixed(1)} kbps, not ${MP3_KBPS.least} to ${MP3_KBPS.most}`));
+  }
+  if (cue) {
+    if (manifest && isPair(manifest.loop) && Math.abs(seconds - manifest.loop[1] / CHUNK_RATE) > LENGTH_SLACK) {
+      findings.push(finding('mp3-length', file, 'the cue duration differs from its Opus chunks'));
+    }
+    return findings;
   }
   const loopEnd = tree.tracks[id].loop[1];
   const once = tree.tracks[id].once;

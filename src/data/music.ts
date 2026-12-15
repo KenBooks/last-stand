@@ -8,6 +8,9 @@ export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | '
 /** Music heard inside Odo's Wares, with the village waiting at the door. */
 export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
 
+/** Played to the picture clock by filmTrack, outside the looping background playlist. */
+export const FILM_CUES = ['golden-medallion', 'hollis-voice'] as const;
+
 export interface TrackDef {
   /** where it loops (s): from just past the crossfade into the loop to as far past where the music comes back
    *  (`npm run music -- make` says both), so both sides of the seam are the same samples of the piece, whatever
