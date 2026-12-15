@@ -1,0 +1,105 @@
+// The same village frame with different daylight. Like photo mode, refresh the light without advancing the clock.
+import { START_SPOTS } from '../../../src/data/village';
+import { heldHour, holdHour } from '../../../src/game/clock';
+import { G } from '../../../src/state';
+import { NOON } from '../../../src/world/village';
+import { tileOf } from './hallGlow';
+import type { Lab, Pictured, Report } from './lab';
+import { drawFrame, lightLine, lightOf } from './light';
+import { viewBy } from './villageHallCull';
+import { standAt } from './villageShots';
+
+/** Which extra frames to draw at each spot. */
+export interface DaylightOptions {
+  palettes: boolean;
+  canary: boolean;
+}
+
+type Daylight = typeof NOON;
+
+// The village before the daylight lift. Keep the reference independent of the game's tuning.
+const BEFORE: Daylight = {
+  fog: 0xb4cce0, sky: [0.16, 0.38, 0.78], hemi: 0xd8e8ff, ground: 0x4a5a28, hemiI: 1.45,
+  light: 0xfff4e2, lightI: 4, env: 0.75, adapt: 2.3,
+};
+
+// Only these pictures vary the palette. Nothing here is shipped with the game.
+const ALTERNATIVES: Record<string, Daylight> = {
+  linen: {
+    ...BEFORE, fog: 0xc5dbea, sky: [0.20, 0.46, 0.88], hemi: 0xeaf4ff, ground: 0xa19876, hemiI: 2.2,
+    light: 0xfff2d9, lightI: 4.25,
+  },
+  honey: {
+    ...BEFORE, fog: 0xf5dcb6, sky: [0.30, 0.46, 0.75], hemi: 0xffedce, ground: 0xc49050, hemiI: 2.35,
+    light: 0xffd793, lightI: 5.5,
+  },
+  alpine: {
+    ...BEFORE, fog: 0xafdcff, sky: [0.10, 0.40, 1], hemi: 0xbedfff, ground: 0x869ec2, hemiI: 2.65,
+    light: 0xe6f6ff, lightI: 4.6,
+  },
+  peach: {
+    ...BEFORE, fog: 0xffd6c8, sky: [0.42, 0.43, 0.83], hemi: 0xffddda, ground: 0xc78b77, hemiI: 2.55,
+    light: 0xffd4bc, lightI: 5.1,
+  },
+  mint: {
+    ...BEFORE, fog: 0xb2e8d9, sky: [0.12, 0.58, 0.77], hemi: 0xd2ffed, ground: 0x89af77, hemiI: 2.15,
+    light: 0xf5ffe7, lightI: 4.1,
+  },
+  lilac: {
+    ...BEFORE, fog: 0xdad4fc, sky: [0.29, 0.32, 0.86], hemi: 0xd8d5ff, ground: 0xb38ab9, hemiI: 2.7,
+    light: 0xffefd5, lightI: 4.3,
+  },
+  buttercup: {
+    ...BEFORE, fog: 0xe6eed1, sky: [0.19, 0.52, 0.78], hemi: 0xfff9d0, ground: 0xbabd70, hemiI: 2.45,
+    light: 0xffeba4, lightI: 5,
+  },
+};
+
+/** Apply the palette exactly as the village does at the held hour. */
+function lit(lab: Lab, palette: Daylight) {
+  Object.assign(NOON, palette);
+  G.arena.update(0, G.time);
+  return drawFrame(lab);
+}
+
+const brighter = (mean: number, before: number) => mean > before * 1.02;
+
+/** Measure each palette on the same frame, keeping the canary out of the pictures. */
+export async function compareDaylight(lab: Lab, options: DaylightOptions): Promise<Report> {
+  const game = { ...NOON };
+  const hour = heldHour();
+  const palettes = { before: BEFORE, game, ...(options.palettes ? ALTERNATIVES : {}) };
+  const moments: Pictured[] = [];
+  const lines: string[] = [];
+  const problems: string[] = [];
+  await lab.setup({ view: 'third' });
+  try {
+    for (const place of ['square', 'cottages', 'overhead']) {
+      const spot = START_SPOTS[place === 'cottages' ? 1 : 0];
+      await standAt(lab, ...spot.at, spot.facing, 12);
+      if (place === 'overhead') await viewBy(lab, 'top');
+      if (G.arena.place !== 'village' || heldHour() !== 12) throw new Error('Expected the village at noon');
+      drawFrame(lab);
+      let reference = 0;
+      for (const [name, palette] of Object.entries(palettes)) {
+        const label = place + '-' + name;
+        const frame = lit(lab, palette);
+        const light = lightOf(frame);
+        if (!(light.mean > 0)) problems.push(label + ' has no light');
+        if (name === 'before') reference = light.mean;
+        else if (!brighter(light.mean, reference)) problems.push(label + ' barely changed or became darker');
+        lines.push(label + ' ' + lightLine(light));
+        moments.push({ label, tiles: [tileOf(place, frame)], notes: [] });
+      }
+      if (options.canary) {
+        const dark = lightOf(lit(lab, { ...BEFORE, hemiI: 0.1, lightI: 0.2 }));
+        if (brighter(dark.mean, reference) || dark.mean >= reference) problems.push(place + ' missed a dim noon');
+      }
+      Object.assign(NOON, game);
+    }
+  } finally {
+    Object.assign(NOON, game);
+    holdHour(hour);
+  }
+  return { text: lines.join('\n'), problems, moments };
+}

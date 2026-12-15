@@ -24,6 +24,7 @@ import {
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import type { SightDoor, SightRoof, SightWall } from '../core/sight';
+import { tunable } from '../core/tuning';
 import {
   CAMPFIRE, CAMPFIRE_LOGS, CHEST, CHRONICLE, COTTAGES, DAY, ENTRANCES, GAP_HALF, HALL, NOTICE, PORTICO, RACK, STEP_RISE, TERRACE, YARD, exitPlace, portalPlace,
   type Cottage, type Spot,
@@ -206,7 +207,12 @@ const COINS_LEAST = 3;
 // (a bright moonlit night, a golden evening, a clear spring day)
 const NIGHT = { fog: 0x1c2640, sky: [0.02, 0.03, 0.08] as RGB, hemi: 0x6a7cb8, ground: 0x18201a, hemiI: 1.0, light: 0xbcccff, lightI: 1.4, env: 0.32, adapt: 1 };
 const TWILIGHT = { fog: 0xc89a80, sky: [0.16, 0.2, 0.42] as RGB, hemi: 0xd8b49a, ground: 0x3a3418, hemiI: 1.0, light: 0xffaa60, lightI: 2.8, env: 0.5, adapt: 1.5 };
-const NOON = { fog: 0xb4cce0, sky: [0.16, 0.38, 0.78] as RGB, hemi: 0xd8e8ff, ground: 0x4a5a28, hemiI: 1.45, light: 0xfff4e2, lightI: 4.0, env: 0.75, adapt: 2.3 };
+// Lift shaded timber and faces with skylight and reflected light, easing the direct sun a little.
+export const NOON = tunable('villageDay', {
+  fog: 0xdfe6ed, sky: [0.44, 0.60, 0.86] as RGB,
+  hemi: 0xf3f8ff, ground: 0xc6c0b5, hemiI: 2.95,
+  light: 0xfffaf2, lightI: 3.65, env: 0.75, adapt: 2.3,
+});
 /** how far the key light (the sun, or by night the moon) stands from the middle, along its way (m) */
 const SKY_LIGHT_FAR = 42;
 /** the sun's highest (rad over the horizon, at noon), and the moon's */
