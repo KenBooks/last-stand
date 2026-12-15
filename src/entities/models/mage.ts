@@ -1137,7 +1137,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   const staff = joint(j.handR, 0, -0.05, 0.02);
   const STAFF_PITCH = 1.25, STAFF_R = 0.026;
   staff.rotation.x = STAFF_PITCH;
-  const GRIP = 0.44;
+  const GRIP = 0.41; // leave 1.06 m below the fist, as on the Spire
   // The ferrule already reaches the ground. Lengthen the wood above the grip and carry the
   // whole head with its crystal so the prongs still clear the orbiting splinters.
   const fullStaff = joint(staff), woodBase = -0.52 - GRIP, fullFoot = woodBase - 0.13;
@@ -1497,7 +1497,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       // Give the lower end room past the knee when he turns across his planted foot.
       j.shoulderR.rotation.z -= 0.15 * carry;
       j.shoulderR.rotation.y -= 0.3 * carry;
-      j.handR.rotation.y -= 0.19 * carry;
+      // Cant the long shafts a little farther out at the boot on a cross-step.
+      j.handR.rotation.y += (staffFoot < -1 ? 0.05 : -0.19) * carry;
       j.handR.rotation.x += 0.24 * staffRun * carry;
     }
     // (a floor sit turns the staff in all three axes: the standing grip put back before it is posed again)

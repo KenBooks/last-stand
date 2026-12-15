@@ -13,8 +13,8 @@ export default {
   help: 'the hero pictured in the states the player sees, from the game\'s views and close up, with each arm\'s '
     + 'load and posture beside them: tools/lab/out/sheets/<tag>/sheet.png',
   options: {
-    film: { kind: 'switch', help: 'film a two-second walk in profile at 30 fps instead of making a sheet' },
     states: { kind: 'list', usage: 'a,b', default: 'stand,walk', help: 'the states: stand, walk, full, cast' },
+    film: { kind: 'switch', help: 'film a two-second walk in profile at 30 fps instead of making a sheet' },
     views: {
       kind: 'list',
       usage: 'a,b',

@@ -144,7 +144,7 @@ export const STATES: Record<string, State> = {
     const { holdHour } = await import('../../../src/game/clock');
     await lab.abandonRun();
     lab.wield(fixture);
-    const [x, z] = fixture.at ?? [-3, -3.8];
+    const [x, z] = fixture.at ?? [-3, -3.25]; // clear the fountain and finish before the steps
     lab.player.walkTo = null;
     lab.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
     const pace = 1.65;
