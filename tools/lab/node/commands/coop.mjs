@@ -103,6 +103,7 @@ export default {
         + 'hero-fire alone: a hit on a partner in a run, the room\'s share of it taken on his own game, both ways; '
         + 'swarm alone: a dense wave with host-only Bulwark physics, guest copies, hits, kills and loot; '
         + 'hidden-host alone: a wave started on worker ticks while the host is hidden; '
+        + 'wordwatch alone: each seat at the tavern table plays, with --party 4 for rival teams; '
         + 'tavern-recovery alone: joining with a mug held, then its holder disconnecting; '
         + 'server alone: a run\'s fight on our server (the room\'s third party), the host\'s game its guest; '
         + 'tavern alone: the keeper and his mugs as the host rules them, a guest served, '

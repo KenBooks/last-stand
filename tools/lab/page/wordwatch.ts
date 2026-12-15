@@ -4,7 +4,35 @@ import { FAMILIES } from '../../../src/data/wordwatch';
 import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules';
 import { approach, cells, part, sitDown } from './uiStates/wordwatch';
 import { drawnCanvas } from './pixels';
-import { middleOf, type Lab, type Pictured, type Report } from './lab';
+import { boxOf, middleOf, type Lab, type Pictured, type Report } from './lab';
+import { SCREENS } from './decorMenuText';
+
+async function layouts(lab: Lab, problems: string[], moments: Pictured[]): Promise<void> {
+  const was = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
+  const sizes = [...SCREENS.map(s => s.screen), { width: 384, height: 832, ratio: 3 }, { width: 360, height: 740, ratio: 3 }];
+  await lab.reduceMotion(true);
+  for (const size of sizes) {
+    await lab.showOn(size);
+    await lab.step(6);
+    const name = size.width + 'x' + size.height;
+    const top = boxOf(part('top')), bottom = boxOf(part('bottom'));
+    for (const card of cells()) {
+      const b = boxOf(card);
+      if (b.left < -1 || b.right > innerWidth + 1 || b.top < top.bottom - 1 || b.bottom > bottom.top + 1
+          || b.width < 35 || b.height < 35) problems.push(name + ' card out of reach');
+    }
+    if (size.width === 384 || size.width === 844) {
+      await lab.tap(middleOf(part('rules')));
+      await lab.step(8);
+      if (part('cover').classList.contains('hidden')) problems.push(name + ' rules did not open on tap');
+      moments.push(await lab.screen('rules-' + name));
+      part('back').click();
+      await lab.step(4);
+      moments.push(await lab.screen('table-' + name));
+    }
+  }
+  await lab.showOn(was);
+}
 
 function checkDeals(canary: boolean, problems: string[]): void {
   for (const size of [2, 3, 4]) {
@@ -83,6 +111,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     part('back').click();
     await take(26);
     if (!part('score').textContent?.includes('2/8')) problems.push('Pair did not score');
+    if (!options.film) await layouts(lab, problems, moments);
   } finally {
     lab.drawing = drawing;
     await lab.reduceMotion(true);

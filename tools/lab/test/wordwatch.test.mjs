@@ -1,0 +1,63 @@
+// The table's pure rules, including what reaches each player before and after a reveal.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules.ts';
+
+const game = n => deal(['Ash', 'Brook', 'Clay', 'Dawn'].slice(0, n).map(name => ({ id: name, name })));
+const clue = { kind: 'clue', word: 'Autumn', count: 1 };
+const pick = (d, seal) => ({ kind: 'pick', index: d.cards.findIndex(c => !c.shown && c.seal === seal) });
+function act(d, action) {
+  assert.ok(play(d, d.seats[actor(d)].id, d.revision, action));
+}
+
+test('the key only reaches the two keepers and does not ride on a face-down card', () => {
+  const d = game(4);
+  assert.throws(() => view(d, 'outside'));
+  for (const seat of [0, 2]) assert.equal(view(d, d.seats[seat].id).cards.filter(c => c.seal).length, 25);
+  act(d, clue);
+  act(d, pick(d, 'moon'));
+  for (const seat of [1, 3]) {
+    const sent = view(d, d.seats[seat].id);
+    assert.equal(sent.cards.filter(c => 'seal' in c).length, 1);
+    assert.ok(sent.cards.filter(c => !c.shown).every(c => Object.keys(c).sort().join() === 'shown,word'));
+    assert.equal('pairs' in sent, false);
+  }
+  assert.equal(actor(d), 2);
+});
+
+test('wrong player, stale, duplicate and invalid moves do not change the deal', () => {
+  const d = game(3), prior = structuredClone(d);
+  assert.equal(play(d, 'Brook', 0, clue), false);
+  for (const word of [d.cards[0].word, 'two words', '']) assert.equal(play(d, 'Ash', 0, { ...clue, word }), false);
+  assert.deepEqual(d, prior);
+  act(d, { ...clue, count: 3 });
+  const first = pick(d, 'sun');
+  act(d, first);
+  assert.equal(play(d, 'Brook', 2, first), false);
+  assert.equal(play(d, 'Brook', 1, pick(d, 'sun')), false);
+  act(d, { kind: 'pass' });
+  act(d, clue);
+  assert.equal(actor(d), 2);
+});
+
+test('the second crow costs the team who turned it the game', () => {
+  const d = game(4);
+  for (let i = 0; i < 2; i++) {
+    act(d, clue);
+    act(d, pick(d, 'crow'));
+  }
+  assert.match(d.result, /Sun wins/);
+  assert.equal(play(d, 'Clay', d.revision, clue), false);
+});
+
+test('the watch ends at dawn or on finding the eighth Sun, and the Wisp can finish', () => {
+  const d = game(2);
+  for (let i = 0; i < 6; i++) {
+    act(d, clue);
+    act(d, pick(d, 'fog'));
+  }
+  assert.match(d.result, /Dawn/);
+  const solo = game(1);
+  for (let i = 0; i < 8; i++) act(solo, pick(solo, 'sun'));
+  assert.equal(solo.result, 'Sun wins');
+});
