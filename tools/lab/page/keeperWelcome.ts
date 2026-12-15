@@ -149,6 +149,13 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     await record();
   }
   if (talkOpen() || eye.distanceTo(G.camera.position) < 0.1) problems.push('Never returned to play');
+  if (!send) {
+    // Keep the same light and poses as the return shot, close enough to see the ear roots and collars.
+    const head = G.arena.rooms!.tavern.keeper!()!.joints.head;
+    const at = head.localToWorld(new Vec3(0, 0.055, 0));
+    moments.push(lab.picture('keeper', ['left', 'right', 'back'], [], { at, distance: 0.51 }));
+    moments.push(lab.picture('guest', ['back', 'right'], [], { focus: 'head', distance: 0.48 }));
+  }
   if (send) lines.push(`${index} frames at 30 fps`);
   if (options.canary) delete G.profile.talk?.keeper;
   await useByE(lab, keeper, problems);

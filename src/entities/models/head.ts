@@ -15,7 +15,7 @@ import { Sculpt } from './shapes';
 import { clamp, lerp, mulberry } from '../../util';
 import { faceCanvases, faceGrid, readCtx2d } from '../../core/textures';
 import { createKit, kitCopy } from '../../core/materials';
-import { FACES, LOOKS, EYE, origin, eyeOpening, headGrid, gridSize, headSDF, gridDir, scalp, hairline, PLAIN_SKIN, beardLift, mouthY, neckSeam, neckCord, throatGrain, type FaceId, type FaceShape, type HeadGrid } from './face';
+import { FACES, LOOKS, EYE, origin, eyeOpening, headGrid, gridSize, headSDF, gridDir, scalp, hairline, rangerNapeRise, PLAIN_SKIN, beardLift, mouthY, neckSeam, neckCord, throatGrain, type FaceId, type FaceShape, type HeadGrid } from './face';
 import { HERO_LOOKS, lookDef, looksOf, type HairStyle, type HeroLookDef } from '../../data/heroLooks';
 import type { MaterialKit } from '../../types';
 import { built } from './steps';
@@ -720,7 +720,10 @@ function capGeometry(g: HeadGrid, who: FaceId, loose: boolean, cropped: boolean)
     pos[k * 3] = q.x; pos[k * 3 + 1] = q.y; pos[k * 3 + 2] = q.z;
     uv[k * 2] = i / g.nu * 6; uv[k * 2 + 1] = j / g.nv * 3;
     keep[k] = sc > 0.85 ? 1 : 0;
-    if (cropped && sc > 0.5 && y < EYE.y + (F.mageFeatures ? 61 : 32) && ha > 0.95) roots.push(k);
+    // Keep the ranger's short tufts rooted in the dark hair. Isolated tips below
+    // the last full row of the cap stood out as triangles on the back of the neck.
+    const inCrop = F.rangerFeatures && ha > 2 ? inside(0) > 12 + rangerNapeRise(Math.abs(x)) : sc > 0.5;
+    if (cropped && inCrop && y < EYE.y + (F.mageFeatures ? 61 : 32) && ha > 0.95) roots.push(k);
   }
   const idx: number[] = [];
   for (let j = 0; j < g.nv; j++) for (let i = 0; i < g.nu; i++) {
@@ -1330,7 +1333,7 @@ function earSeat(F: FaceShape, sx: number): (v: number, u: number) => number {
  * head at the ear canal, its top tilted back and its back edge standing off the head.
  */
 function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
-  const folded = F.mageFeatures || F.warriorFeatures || F.rangerFeatures;
+  const folded = F.mageFeatures || F.warriorFeatures || F.rangerFeatures || F.earFolds;
   const rd = F.earRound ?? 0, sc = F.earScale ?? 1;
   // (more rings for a rim rolled round, more steps round a rounded outline: over one its edge was a step, round 40 a
   // polygon)
@@ -1349,7 +1352,9 @@ function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
     const out1 = h + back * Math.sin(flare), u2 = u1 + (u1 < 0 ? back * (1 - Math.cos(flare)) : 0);
     // (a seated ear's front edge, the rim's root and the flap before the canal, grows out of the cheek: sunk into it)
     const root = F.earIn === undefined ? 0 : 4 * sm(-2, 10, u2);
-    return toGroup(s * (seat(v1, u2) + Math.max(floor, 4 - (F.earIn ?? 0) - root + out1)), 97 + v1, u2, out);
+    // The bowl needs clearance, but the front of Bertram's rim must meet the cheek.
+    const depth = Math.max(F.earFolds ? floor - root : floor, 4 - (F.earIn ?? 0) - root + out1);
+    return toGroup(s * (seat(v1, u2) + depth), 97 + v1, u2, out);
   };
   const front: number[] = [], backP: number[] = [], v = new Vec3(), cf: number[] = [], cb: number[] = [];
   for (let j = 0; j <= nr; j++) {
