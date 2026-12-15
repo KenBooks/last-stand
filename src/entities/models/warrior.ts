@@ -3605,7 +3605,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // Savage Fists: the lead hand's jab, then the rear hand's cross, over the guard. A shield on the other arm:
         // every punch is the right hand's, the shield held
         aw = 1;
-        fistPunch(j, k, a.form !== 3 && side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0);
+        fistPunch(j, k, a.form !== 3 && side > 0 && !shield.visible, still, t, fp, shield.visible, a.draw ?? 0, a.boltY);
       } else if (a.name === 'rampage') {
         // Rampage: a flurry of punches thrown as he walks on, the lead hand's and the rear's in turn
         aw = 1; fistRampage(j, a.beat ?? 0, still, t, fp);

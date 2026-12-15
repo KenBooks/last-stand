@@ -282,7 +282,7 @@ export function fistGuard(j: Joints, w: number, t: number, eyes: boolean, shield
 
 /** Where a punch lands, into `out` (the body's frame): straight out along the middle line from the shoulder, a little
  *  short of the arm's length; through the eyes just under the crosshair. */
-function punchAt(j: Joints, left: boolean, eyes: boolean, out: Vec3): Vec3 {
+function punchAt(j: Joints, left: boolean, eyes: boolean, out: Vec3, boltY?: number): Vec3 {
   const shoulder = left ? j.shoulderL : j.shoulderR, seenAs = left ? PUNCH_EYES.jab : PUNCH_EYES.cross;
   const reach = (j.P.upperL + j.P.foreL) * (eyes ? seenAs.reach : FIST.reach);
   // (the middle line first: `between` works in `_sh` too, and read before it the punch was measured from the other
@@ -290,6 +290,13 @@ function punchAt(j: Joints, left: boolean, eyes: boolean, out: Vec3): Vec3 {
   if (!eyes) from(between(j, _mid), PUNCH_AT, out);
   j.body.worldToLocal(shoulder.getWorldPosition(_sh));
   if (eyes) return strikeWrist(j, left, _sh, reach, out);
+  if (boltY !== undefined) {
+    // Aim at the low bolt instead of chin height. The knuckles reach beyond the wrist.
+    out.z = _sh.z + reach;
+    j.body.localToWorld(out);
+    out.y = boltY;
+    j.body.worldToLocal(out);
+  }
   return out.sub(_sh).setLength(reach).add(_sh);
 }
 
@@ -382,7 +389,7 @@ export function fistStance(j: Joints, w: number): void {
  * he stands; `shielded`: a shield on the left arm, which keeps its own pose (every punch is then the right hand's).
  */
 export function fistPunch(
-  j: Joints, k: number, lead: boolean, still: number, t: number, eyes: boolean, shielded = false, charge = 0,
+  j: Joints, k: number, lead: boolean, still: number, t: number, eyes: boolean, shielded = false, charge = 0, boltY?: number,
 ): void {
   trunkBehind(j, k, lead, still, eyes);
   // (held to charge, `charge` of the way: the fist drawn back along its line past the guard and the chest wound back
@@ -416,7 +423,7 @@ export function fistPunch(
     const w = Math.max(smooth(pull), smooth(Math.min(1, Math.abs(out) * (out < 0 ? 10 : 3))));
     place(j, lead, _from, w, true, seenAs.flare * over, BACK.elbow * smooth(pull));
   } else {
-    place(j, lead, punchAt(j, lead, eyes, _far), Math.max(0, out), eyes, 0.6 * over);
+    place(j, lead, punchAt(j, lead, eyes, _far, boltY), Math.max(0, out), eyes, 0.6 * over);
     if (pull > 0) place(j, lead, chamberAt(j, lead, _far), smooth(pull), false, 0, BACK.elbow);
   }
   const turned = smooth(Math.min(1, Math.max(0, out) * 1.4)), line = lead ? fistLine.L : fistLine.R;
