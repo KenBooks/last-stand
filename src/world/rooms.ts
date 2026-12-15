@@ -10,7 +10,7 @@
 // (`Room.wall`).
 import {
   AdditiveBlending, CanvasTexture, Color, DoubleSide, LitMaterial, Material, Mesh,
-  Node, PointLight, Texture, UnlitMaterial, Vec3,
+  Node, PointLight, Texture, UnlitMaterial, Vec2, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import type { TavernKeeper } from './tavernKeeper';
@@ -835,8 +835,21 @@ export { barrel } from './barrel';
 
 /** A tankard at (x, y, z). */
 export function tankard(g: Node, M: Mats, x: number, y: number, z: number, metal = false): void {
-  drum(g, 0.045, 0.05, 0.13, x, y, z, metal ? M.brass : M.oak, 10).castShadow = false;
-  const handle = new Mesh(shapes.torus(0.035, 0.009, 4, 10, Math.PI), metal ? M.brass : M.iron);
+  // Decorative tankards keep their wide foot and handle, distinct from the keeper's playable mugs.
+  const turn = (profile: number[][], material: Material) => {
+    const mesh = new Mesh(shapes.lathe(profile.map(([r, h]) => new Vec2(r / 1000, h / 1000)), 20), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  turn([[0, 0], [47, 0], [48, 3], [48, 14], [44, 107], [44, 126], [46, 128], [44, 130],
+    [41, 130], [40, 128], [40, 120]], metal ? M.brass : M.oak);
+  turn([[40, 120], [44, 7], [0, 7]], M.dark);
+  const binding = metal ? M.pewter : M.iron;
+  turn([[47, 2], [50, 3], [50, 8], [49, 10], [49, 16], [47, 17]], binding);
+  turn([[43, 105], [46, 106], [46, 114], [43, 115]], binding);
+  const handle = new Mesh(shapes.torus(0.035, 0.009, 8, 14, Math.PI), binding);
   handle.position.set(x + 0.05, y + 0.07, z);
   handle.rotation.z = -Math.PI / 2;
   g.add(handle);

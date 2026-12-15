@@ -41,6 +41,7 @@ async function mugPictures(lab: Lab): Promise<Pictured['tiles']> {
     const mug = buildMug(kit);
     setMugBrew(mug, brew);
     setMugFill(mug, 1);
+    mug.rotation.y = Math.PI / 2; // The serving face points down -X at the bar, towards +Z here.
     mug.position.set((i - 1) * 0.13, 0, 0);
     scene.add(mug);
     return mug;
@@ -65,12 +66,14 @@ export async function ales(lab: Lab, options: { canary: boolean }): Promise<Repo
   if (!tv) return { text: 'no keeper', problems: ['the tavern has no keeper seated'], moments };
 
   // --- the talk: every beer offered, every reply within the window ---
+  // This check orders at the counter. keeperwelcome covers the hero's first visit and its 21 s film.
+  (G.profile.talk ??= {}).keeper = { visits: 1, heard: ['start'] };
   await stand(lab, him.stand, Math.PI / 2);
   await lab.step(120);
   await useByE(lab, him, problems);
   await lab.until(talkAnswerable, WAIT, 'ales: his lines never all showed');
   // (the lab's slow boot offers a performance report over the screen: out of the pictures)
-  document.getElementById('perf-ask')?.remove();
+  document.getElementById('perf-ask')?.classList.add('hidden');
   const card = document.getElementById('talk')!;
   const replies = [...card.querySelectorAll('.tk-reply')];
   lines.push(`replies: ${replies.map((r) => r.textContent).join(' | ')}`);
