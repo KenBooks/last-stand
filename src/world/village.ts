@@ -12,6 +12,7 @@
 // off (world/wall.ts outlines), so feet climb the steps one by one; its wall is what's built (`wallShape` 'free'). Its
 // light follows the hour (`daylight`, a uniform's change: nothing compiles), and as a biome it has 10 point lights, two
 // casting the still shadows (the hall's braziers).
+import { RUST } from '../engine';
 import { rustLook } from '../engine/custom';
 import { pavingLook } from '../engine/looks/paving';
 import { LanternPools } from '../engine/looks/lanternPools';
@@ -869,7 +870,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   scene.add(campfireGroup);
   const campfire = buildBonfire(campfireGroup, CAMPFIRE[0], CAMPFIRE[1], null, M.logs, updaters, false);
   campfireGroup.add(fireRing(CAMPFIRE[0], CAMPFIRE[1], M.fireStones));
-  campfire.light.decay = 2 + CAMPFIRE_LIGHT.soft;
+  // WebGL2 evaluates the full point light directly. Match the softer pool from WebGPU's light cache.
+  campfire.light.decay = 2 + (RUST.backend === 'webgl2' ? CAMPFIRE_LIGHT.webglSoft : CAMPFIRE_LIGHT.soft);
   // (a renderer that bakes its still lights reads it by a strength of its own, its flames' swell and its hour:
   // engine/lightCache.ts `StillLight`)
   campfire.light.userData.still = { side: 'apart', full: BONFIRE_LIGHT * CAMPFIRE_LIGHT.by };
@@ -1021,7 +1023,7 @@ const CAMPFIRE_BY_DAY = 0.3;
  *  further out (`by`): at a bonfire's, the warrior's skin beside it at midnight burned 0.91% of his figure (at most
  *  0.9%, `lab village --only heroBesideFire`), and dimmed to pass it, its red on the ground fell under
  *  `campfireBurns`'s floor */
-const CAMPFIRE_LIGHT = { soft: 40, by: 1.5 };
+const CAMPFIRE_LIGHT = { soft: 40, webglSoft: 58, by: 1.5 };
 const dayness = (hour: number): number => Maths.smoothstep(sunHeight(hour), -0.12, 0.35);
 
 const _a = new Color(), _b = new Color();
