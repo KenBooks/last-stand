@@ -29,7 +29,7 @@ import { addDoorway, cullByDoorways } from './doorways';
 import { buildCrypt, buildCryptSteps } from './crypt';
 import { buildForest } from './forest';
 import type { Obstacle } from '../types';
-import { sortColumnsAsOne, villageSteps, type Village } from './village';
+import { sortColumnsAsOne, villageDaylight, villageSteps, type Village } from './village';
 import { builtInSlices } from '../entities/models/steps';
 import { buildHeroHall } from './heroHall';
 import { buildRooms, roomBuilt } from './houses';
@@ -394,6 +394,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     get biome() { return biome; },
     /** the place shown: the village (the lobby), or the run's biome */
     get place(): PlaceId { return shown; },
+    get villageDaylight(): number { return shown === 'village' ? villageDaylight(hour) : 0; },
     get obstacles() { return room ? rooms[room].obstacles : active.obstacles; },
     /** what a hero sits on (a house's room's while it's shown, none while the hall is) */
     get seats(): readonly Seat[] { return hallShown ? [] : room ? rooms[room].seats : active.seats ?? []; },

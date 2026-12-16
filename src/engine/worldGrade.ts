@@ -15,11 +15,17 @@ const tones = {
 };
 
 /** Photo mode owns the same controls while open. */
-export function worldGrade(grade: Grade, place: PlaceId): Grade {
+export function worldGrade(grade: Grade, place: PlaceId, daylight: number): Grade {
   if (!grade.look || grade.look.on) return grade;
   const { vignette, ...tone } = tones[place];
+  // Ease out the warm moonlight treatment in sunlight. Reduce the intensity of the
+  // halo independently of the Bloom option, which still controls its render passes.
+  const bloom = grade.look.bloom * (1 - 0.58 * daylight);
+  tone.exposure *= 1 - 0.045 * daylight;
+  tone.saturation += 0.17 * daylight;
+  tone.filterMix *= 1 - 0.72 * daylight;
   return {
     ...grade, vignette,
-    look: { ...grade.look, on: true, ...tone, filterLo: shadows, filterHi: highlights },
+    look: { ...grade.look, on: true, ...tone, bloom, filterLo: shadows, filterHi: highlights },
   };
 }
