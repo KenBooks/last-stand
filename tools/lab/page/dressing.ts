@@ -17,6 +17,7 @@ import { builtRoom } from './roomFrame';
 
 export interface DressingOptions {
   canary: boolean;
+  film: boolean;
 }
 
 /** A close-up: its label, where it's framed and from how far, the hero's view it's taken in. */
@@ -144,6 +145,10 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
   await viewAs(lab, 'third');
   builtRoom('tavern').group.updateMatrixWorld(true);
   const room = builtRoom('tavern').group;
+  if (options.film) {
+    const { finchFilm } = await import('./finchFilm');
+    return finchFilm(lab, room);
+  }
   const moments = await pictured(lab);
   moments.push(...await pictureHeld(lab));
   const held = heldCandles(room);

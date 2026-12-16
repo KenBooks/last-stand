@@ -99,6 +99,20 @@ export function tileOf(image: ImageData, view: string): Tile {
   return { view, png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
 }
 
+/** The same camera as a close-up, sampled once per film frame. JPEG keeps
+ * the full set small enough to return to the lab's encoder in one pass. */
+export function filmFrame(lab: Lab, aim: Aim): string {
+  const hero = G.player.obj.visible;
+  const restore = aimed(aim);
+  try {
+    G.player.obj.visible = false;
+    return canvasOf(drawnNow(lab)).toDataURL('image/jpeg', 0.95).split(',')[1];
+  } finally {
+    G.player.obj.visible = hero;
+    restore();
+  }
+}
+
 /** Each of `aims` drawn as the player would see it from there, the hero hidden, as one moment. */
 export function shot(lab: Lab, label: string, notes: string[], aims: Record<string, Aim>): Pictured {
   const hero = G.player.obj.visible;

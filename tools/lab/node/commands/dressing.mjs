@@ -1,4 +1,7 @@
 // `npm run lab -- dressing`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
@@ -10,6 +13,7 @@ export default {
     + 'close up and as the player stands in the room',
   help: 'the tavern\'s mantel, herbs, bottles, lanterns and shelves: read and pictured',
   options: {
+    film: { kind: 'switch', help: 'film Pip singing and hopping in the tavern, with stereo audio' },
     canary: {
       kind: 'switch',
       help: 'plant a fault in each reading, each of which must be found',
@@ -17,10 +21,25 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('dressing', { canary: Boolean(options.canary) });
+    return side.command('dressing', { canary: Boolean(options.canary), film: Boolean(options.film) });
   },
   // (its moments written: the close-ups and the room)
   finish(results, options, session) {
+    if (options.film) {
+      const dir = session.outFor('dressing');
+      mkdirSync(dir, { recursive: true });
+      return results.map(([side, report]) => {
+        if (report.problems.length) return asText(report);
+        const base = join(dir, side.filePrefix + 'hearthfinch');
+        writeFileSync(base + '.wav', Buffer.from(report.wav, 'base64'));
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(report.fps),
+          '-vcodec', 'mjpeg', '-i', 'pipe:0', '-i', base + '.wav', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+          '-c:v', 'libx264', '-threads', '2', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+          '-b:a', '160k', '-movflags', '+faststart', base + '.mp4'],
+        { input: Buffer.concat(report.frames.map(frame => Buffer.from(frame, 'base64'))), timeout: 25000 });
+        return side.name + ': ' + report.text + '\n' + base + '.mp4';
+      }).join('\n');
+    }
     return textWithMoments(results, session.outFor('dressing'), session.browser);
   },
   textOf: asText,
