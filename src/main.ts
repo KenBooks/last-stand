@@ -1167,7 +1167,7 @@ function heroSelectClosed() {
   if (G.mode !== 'menu') return;
   restyleHero();
   spawnDummies();
-  showMenu(true);
+  showMenu(true, 'hall');
   enterPendingRoom();
 }
 

@@ -780,7 +780,18 @@ export class HeroAsOne {
   /** A newly built hero offstage. Make and hand over a slot at a time, leaving his pieces alone until
    *  the first real draw checks the signatures again. No holder or shadow casters in the live scene. */
   *prepareSlots(): Generator<SkinnedMesh, void, undefined> {
-    if (!HERO_AS_ONE.on || !HERO_AS_ONE.keep || this.obj.parent || this.slots.length) return;
+    if (!HERO_AS_ONE.on || !HERO_AS_ONE.keep || this.obj.parent) return;
+    if (this.slots.length) {
+      // The simplifier can finish after a spare's build. Catch up before the hall opens, without
+      // remaking the slots or replacing a caster whose indices are already current.
+      const dv = shadowDetailVersion(), whole = shadowsWhole();
+      for (const slot of this.slots) {
+        if (slot.indexWhole === whole && (slot.indexSettled || slot.indexVersion === dv)) continue;
+        this.refreshSlot(slot, dv, whole);
+        if (slot.shadowOnly) yield slot.mesh;
+      }
+      return;
+    }
     for (const slot of this.slotsFor([])) {
       this.slots.push(slot);
       this.refreshSlot(slot, shadowDetailVersion(), shadowsWhole());

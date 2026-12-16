@@ -550,18 +550,24 @@ async function hall(page, ms) {
   await page.evaluate(markPhase, 'on the screen');
   await page.waitForTimeout(ms / 10);
   await page.evaluate(markPhase, 'choosing');
-  const other = await page.evaluate(otherHero);
+  const current = await page.evaluate(chosenClass);
+  const other = await page.evaluate(otherHero, current);
   await page.evaluate(focusHero, other);
   await tap(page, 'Enter');
   await page.waitForFunction(heroesGone, null, { timeout: HEROES_MS });
+  if (await page.evaluate(chosenClass) !== other) throw new Error(`stalls: hall: failed to switch to ${other}`);
   await page.waitForTimeout(ms / 10);
-  return [`walked into the hall by the map, and chose the ${other} on its screen`];
+  return [`walked into the hall by the map, and switched from the ${current} to the ${other}`];
 }
 
-/** A hero's tab on the hero selection screen other than the one it opened on. (Run in the page.) */
-const otherHero = () => {
+/** The fresh profile uses slot one. The tab in focus can be a different hero as the dais opens. */
+const chosenClass = () => document.cookie.match(/(?:^|; *)last-stand-class=([^;]+)/)?.[1];
+
+/** Another playable class, even if its tab is already in focus. (Run in the page.) */
+const otherHero = (current) => {
   const tabs = [...document.querySelectorAll('#heroes .hs-tabs [data-c]')];
-  const other = tabs.find((tab) => !tab.classList.contains('on') && !tab.classList.contains('active')) ?? tabs[0];
+  if (!tabs.some((tab) => tab.dataset.c === current)) throw new Error('stalls: hall: missing current class');
+  const other = tabs.find((tab) => tab.dataset.c !== current);
   return other.dataset.c;
 };
 

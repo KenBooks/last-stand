@@ -4,6 +4,8 @@
   walks to the dais via the village map and chooses a different hero. Use the shared map walk and
   tab helper for the engine-drawn controls. A browser click on the mirrored map label timed out
   behind the canvas. Check both sides of the phase boundary, as the first draw can end in either.
+  For J7ZE-JYG5 add `--hero warrior --return`. Verify the saved class on both sides of Enter.
+  The hero he faces can already be the mage, and picking a different tab then can choose Stay.
 
 - `--scenario openings --variants qualityVerylow --view third --scale 1.25 --seconds 5 --listed 35 --js`
   opens Pause, Inventory and the Guide from one boot, then walks to the stash and hall. Those last two

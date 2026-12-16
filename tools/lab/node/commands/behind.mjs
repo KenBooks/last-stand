@@ -12,13 +12,14 @@ export default {
     + 'opened and another hero chosen, building none; and none of the guide\'s pictures made with the guide never '
     + 'opened',
   options: {
+    pick: { kind: 'switch', help: 'just choose another hero from the warm lobby and open his bag' },
     canary: { kind: 'switch', help: 'plant faults the measure must catch: all built in one frame, spares let go, the '
         + 'guide\'s pictures started unopened' },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('behind', { canary: Boolean(options.canary) });
+    return side.command('behind', { canary: Boolean(options.canary), pick: Boolean(options.pick) });
   },
   textOf: asText,
   problemsOf: problemsIn,
