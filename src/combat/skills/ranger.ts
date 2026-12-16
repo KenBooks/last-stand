@@ -34,6 +34,7 @@ import type { Player } from '../../entities/player';
 import { yardBinds, yardClearance } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
 import { queryFoeBox } from '../../world/foeGrid';
+import { foesWithin, outlineTargets } from './targetOutline';
 
 const _loosedFoes: Enemy[] = [];
 /** Blend to the safe origin over the last half metre of horizontal clearance. */
@@ -258,14 +259,19 @@ const warmArrows = (): Node[] => [arrowMesh(), ...warmStuck(), new Mesh(streakGe
 const PREVIEW_DT = 1 / 60;
 const _a = new Vec3(), _b = new Vec3(), _w = new Vec3(), _c = new Vec3(), _wn = new Vec3();
 const _tip = new Vec3();
+/** the foes a shot through foes passes in a step of its preview, and how far along the step each */
+const _through: [Enemy, number][] = [];
 
 
 /**
  * The path an arrow loosed now would fly (as `fly` and the projectile's own collisions have it): from `origin` along
  * `dir` at `v`, falling, until it sticks in the ground, meets a prop it doesn't clear or the arena's edge, or (unless it
- * goes on through them) a foe. Returns its points and where it strikes (null if it only runs out).
+ * goes on through them) a foe. Returns its points and where it strikes (null if it only runs out); the foes it would
+ * strike are added to `struck` (the one it ends in, or every one a shot through foes passes).
  */
-function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: boolean): { pts: Vec3[]; end: Vec3 | null } {
+function flightPath(
+  origin: Vec3, dir: Vec3, v: number, radius: number, pierce: boolean, struck: Set<Enemy>,
+): { pts: Vec3[]; end: Vec3 | null } {
   const pts = [origin.clone()], pos = _a.copy(origin), vel = _w.copy(dir).multiplyScalar(v), passed = new Set<Obstacle>();
   const contact = (end: Vec3) => {
     pts.push(end);
@@ -278,15 +284,19 @@ function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: 
     const ahead = _e.copy(vel).setLength(ARROW / 2);
     _c.set(px, py, pz).add(ahead);
     _b.copy(pos).add(ahead);
-    let first = Infinity;
-    if (!pierce) {
-      for (const en of G.enemies) {
-        // (struck as the arrow strikes: a rival of his own side passed through, a partner by friendly fire not)
-        if (!en.alive || en.invulnerable || !en.struckBy(G.player)) continue;
-        const hit = strikesWithPoint(en, _tip.set(px, py, pz), pos, ARROW / 2, radius * 0.5);
-        if (hit >= 0) first = Math.min(first, hit);
-      }
-      if (first <= 1) return contact(new Vec3().lerpVectors(_c, _b, first));
+    let first = Infinity, firstFoe: Enemy | null = null;
+    _through.length = 0;
+    for (const en of G.enemies) {
+      // (struck as the arrow strikes: a rival of his own side passed through, a partner by friendly fire not)
+      if (!en.alive || en.invulnerable || !en.struckBy(G.player)) continue;
+      const hit = strikesWithPoint(en, _tip.set(px, py, pz), pos, ARROW / 2, radius * 0.5);
+      if (hit < 0 || hit > 1) continue;
+      if (pierce) _through.push([en, hit]);
+      else if (hit < first) { first = hit; firstFoe = en; }
+    }
+    if (firstFoe) {
+      struck.add(firstFoe);
+      return contact(new Vec3().lerpVectors(_c, _b, first));
     }
     const low = _b.y - radius * 0.5, tx = _b.x - _c.x, tz = _b.z - _c.z;
     let propEnd: Vec3 | null = null;
@@ -300,6 +310,8 @@ function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: 
       first = k;
       propEnd = surface;
     }
+    // (a shot through foes strikes those it passes before a prop stops it)
+    for (const [en, hit] of _through) if (hit < first) struck.add(en);
     if (propEnd) return contact(propEnd);
 
     // Ground, water and walls follow the flight update, as they do in fly().
@@ -340,15 +352,28 @@ function swingPreviewCeiling(player: Player, origin: Vec3, target: Vec3): number
   return limit;
 }
 
+/** the foes a drawn shot's preview would strike, and those its bloom would take */
+const _struck = new Set<Enemy>(), _bloomed: Enemy[] = [];
+/** a foe a bloom takes (snarebloom.ts's `bloom`: the stand-ins of partners and heroes aside) */
+const bloomTakes = (foe: Enemy): boolean => foe.alive && !foe.ally && !foe.standIn && foe.spawning <= 0 && !foe.buried;
+
 /** The aim preview of a drawn shot on the local hero's own screen: each arrow's path if it were loosed now
- *  (no weaker than the least draw, as it would leave), shown through `fx/aimLaser`. */
-function previewShot(player: Player, def: BowDef, k: number, radius: number, pierce: boolean): void {
+ *  (no weaker than the least draw, as it would leave), shown through `fx/aimLaser`, and the foes it would strike
+ *  outlined in red (`bloom`: those within that radius of where the first arrow ends too, Snarebloom's vines). */
+function previewShot(player: Player, def: BowDef, k: number, radius: number, pierce: boolean, bloom = 0): void {
   if (!player.local) return;
   const target = player.shotAim, origin = loosedFrom(player, target).clone();
   const v = arrowSpeed(def, Math.max(k, def.minDraw ?? 0));
   const { yaw, pitch } = releaseAngles(origin, target, v);
   const paths = [];
-  for (let i = 0; i < def.missiles; i++) paths.push(flightPath(origin, shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch), v, radius, pierce));
+  _struck.clear();
+  for (let i = 0; i < def.missiles; i++) {
+    const dir = shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch);
+    paths.push(flightPath(origin, dir, v, radius, pierce, _struck));
+  }
+  const end = paths[0]?.end;
+  if (bloom > 0 && end) for (const foe of foesWithin(end.x, end.z, bloom, bloomTakes, _bloomed)) _struck.add(foe);
+  outlineTargets(_struck);
   showLaser(paths, player.bowAimHandoff || player.bowAtContact, swingPreviewCeiling(player, origin, target));
 }
 
@@ -408,8 +433,8 @@ export const SHORT_DRAW = 'less drawn short';
 
 /** A drawn shot as it's held: where it would fly, its arrowhead's glint at full draw and the bow's sounds (`radius`
  *  the arrow's, `pierce` a shot through foes). */
-export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.22, pierce = false): void {
-  previewShot(player, def, k, radius, pierce);
+export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.22, pierce = false, bloom = 0): void {
+  previewShot(player, def, k, radius, pierce, bloom);
   drawGlint(player, k, def.impl === 'snarebloom' ? 0xb4ff68 : def.missiles > 1 ? 0x60ffcd : GLINT);
   drawSound(player, def, k);
 }

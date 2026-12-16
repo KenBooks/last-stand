@@ -21,6 +21,7 @@ import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 import type { Enemy } from '../../entities/enemy';
 import { queryFoeRadius } from '../../world/foeGrid';
+import { foesWithin, outlineTargets } from './targetOutline';
 
 const _strawFoes: Enemy[] = [];
 
@@ -67,7 +68,7 @@ interface Preview {
   glows: [UnlitMaterial, number][]; ready: Readiness;
 }
 let preview: Preview | null = null;
-const _straw = new Color(STRAW);
+const _straw = new Color(STRAW), _drawn: Enemy[] = [];
 
 function previewFor(): Preview {
   if (preview) return preview;
@@ -100,6 +101,11 @@ function showStand(player: Player, def: Def, target: Vec3 | null, dt: number): v
   lay(p.spotG, pos.x, pos.z, 0.05, SPOT_R);
   p.body.position.set(pos.x, groundHeight(pos.x, pos.z), pos.z);
   p.body.rotation.set(0, facingFrom(player, pos), 0);
+  // (the foes it would call off him outlined red: its cast's own test, by their middles)
+  if (player.local) {
+    const calls = (e: Enemy): boolean => lurable(e) && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < def.radius;
+    outlineTargets(foesWithin(pos.x, pos.z, def.radius, calls, _drawn));
+  }
   p.reach.position.set(pos.x, 0, pos.z);
   p.reach.scale.set(def.radius, 1, def.radius);
   lay(p.reachG, pos.x, pos.z, 0.05, def.radius);

@@ -158,7 +158,7 @@ const snarebloom: InstantSkill = {
       + `${def.snare.least} to ${def.snare.most} s by the draw`;
     return [{ per: 'arrow', base: def.damage, least: 0, type: 'physical', note }];
   },
-  charging(player, def, k) { chargingShot(player, def as Def, k); },
+  charging(player, def, k) { chargingShot(player, def as Def, k, undefined, false, (def as Def).radius); },
   cast(player, rawDef, target, power) {
     const def = rawDef as Def, from = loosing(player, def, target, power), pull = from.pull;
     const damage = def.damage * pull ** (def.drawCurve ?? 2), knock = (def.knock ?? 0) * pull;
