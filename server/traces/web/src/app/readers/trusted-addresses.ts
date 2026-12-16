@@ -3,13 +3,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { errorText, ownerHeaders, trustedUrl, trustedAddressUrl } from '../core/api';
 import { TrustedList } from '../core/models';
-import { When } from '../shared/when';
+import { TrustedRow } from './trusted-row';
 
 /** The addresses never held to an address's own daily limits (trusted.mjs): added here, or in Dokci's
  *  LS_TRACES_TRUSTED (shown, changed only there). The owner's own address is offered as they read the page. */
 @Component({
   selector: 'app-trusted-addresses',
-  imports: [When],
+  imports: [TrustedRow],
   template: `
     <h2>Trusted addresses</h2>
     <p class="sub">Public IPs whose games aren't held to the daily limits on performance reports (10 a day), bug reports
@@ -25,18 +25,17 @@ import { When } from '../shared/when';
       <button type="submit">Trust address</button>
     </form>
     <table>
-      <thead><tr><th>Address</th><th>Whose</th><th>Added</th><th></th></tr></thead>
+      <thead>
+        <tr><th>Address</th><th>Whose</th><th>Added</th><th>Last seen</th>
+          <th class="num" title="the last 24 hours / 7 days / 30 days">Perf reports 24h / 7d / 30d</th>
+          <th class="num" title="the last 24 hours / 7 days / 30 days">Bug reports 24h / 7d / 30d</th><th></th></tr>
+      </thead>
       <tbody>
         @for (a of list()?.addresses ?? []; track a.address) {
-          <tr>
-            <td class="code">{{ a.address }}</td>
-            <td data-k="whose">{{ a.note || '-' }}</td>
-            <td data-k="added"><app-when [at]="a.added" /></td>
-            <td class="num"><button type="button" (click)="remove(a.address)">Remove</button></td>
-          </tr>
+          <tr [appTrustedRow]="a" (remove)="remove($event)"></tr>
         }
-        @for (a of list()?.fromSetting ?? []; track a) {
-          <tr><td class="code">{{ a }}</td><td class="dim" colspan="3">Dokci's LS_TRACES_TRUSTED (changed there)</td></tr>
+        @for (a of list()?.fromSetting ?? []; track a.address) {
+          <tr [appTrustedRow]="a"></tr>
         }
       </tbody>
     </table>
@@ -54,7 +53,6 @@ import { When } from '../shared/when';
     input { flex: 0 1 240px; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line);
       border-radius: 6px; padding: 8px 10px; font: inherit; }
     input:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
-    td button { margin-top: 0; padding: 4px 12px; }
     code { font-family: ui-monospace, Consolas, monospace; }
   `,
 })
@@ -66,7 +64,7 @@ export class TrustedAddresses {
   protected readonly yoursUntrusted = computed(() => {
     const list = this.list();
     if (!list?.yours) return '';
-    const known = list.addresses.some((a) => a.address === list.yours) || list.fromSetting.includes(list.yours);
+    const known = list.addresses.some((a) => a.address === list.yours) || list.fromSetting.some((a) => a.address === list.yours);
     return known ? '' : list.yours;
   });
 

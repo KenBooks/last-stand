@@ -351,6 +351,7 @@ async function upload(req, res) {
     write(db, () => keepLine(meta));
     log('trace', code, `${body.length} B`, meta.commit, meta.scene, meta.why);
     if (diskUsed() > settings.diskMax) await prune();
+    trusted.sent(addressOf(req), 'trace');
     return answer(res, 201, { code }, headers);
   } finally {
     uploading--;
@@ -379,7 +380,9 @@ async function reportUpload(req, res) {
     try { json = JSON.parse(body.toString('utf8')); } catch { return answer(res, 400, 'not JSON', headers); }
     const checked = reports.check(json);
     if (checked.error) return answer(res, 400, checked.error, headers);
-    return answer(res, 201, { code: await reports.keep(checked.report, checked.picture) }, headers);
+    const code = await reports.keep(checked.report, checked.picture);
+    trusted.sent(addressOf(req), 'report');
+    return answer(res, 201, { code }, headers);
   } finally {
     uploading--;
   }
@@ -637,7 +640,7 @@ export async function start(port, overrides = {}) {
     handle(req, res).catch((e) => { log('error', e); if (!res.headersSent) answer(res, 500, 'error'); else res.end(); });
   });
   http.requestTimeout = 30_000;
-  const timer = setInterval(() => { void prune(); void reports.prune(); void stats.prune(); }, PRUNE_EVERY);
+  const timer = setInterval(() => { void prune(); void reports.prune(); void stats.prune(); trusted.prune(); }, PRUNE_EVERY);
   timer.unref();
   const store = db;
   http.on('close', () => {

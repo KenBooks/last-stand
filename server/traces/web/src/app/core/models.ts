@@ -122,9 +122,21 @@ export interface MadeReader {
   token: string;
 }
 
-/** An address never held to the daily limits, added in the dashboard. */
-export interface TrustedAddress {
+/** How many a trusted address sent over the last 24 hours, 7 days and 30 days, of traces and of bug reports. */
+export interface TrustedSends {
+  trace: [number, number, number];
+  report: [number, number, number];
+}
+
+/** A trusted address of Dokci's setting (LS_TRACES_TRUSTED): when it last sent, and how much. */
+export interface SettingAddress {
   address: string;
+  lastSeen: string | null;
+  sends: TrustedSends;
+}
+
+/** An address never held to the daily limits, added in the dashboard. */
+export interface TrustedAddress extends SettingAddress {
   note: string;
   added: string;
 }
@@ -132,6 +144,6 @@ export interface TrustedAddress {
 /** The dashboard's trusted addresses, Dokci's (LS_TRACES_TRUSTED), and the address the page is read from. */
 export interface TrustedList {
   addresses: TrustedAddress[];
-  fromSetting: string[];
+  fromSetting: SettingAddress[];
   yours: string;
 }
