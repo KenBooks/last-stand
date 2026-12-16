@@ -59,6 +59,42 @@ function turnedBox(): Mesh {
 
 const forward = (): Raycaster => new Raycaster(new Vec3(0, 0, 0), new Vec3(0, 0, -1));
 
+test('a short ray stops before the box without reading triangles, even inside the world sphere', () => {
+  const geometry = threeBox();
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
+  const mesh = new Mesh(geometry, new UnlitMaterial());
+  mesh.position.set(0.5, 0, -3);
+  mesh.scale.set(4, 1, 0.5);
+  const indices = geometry.index!;
+  const get = indices.getX.bind(indices);
+  let reads = 0;
+  indices.getX = (at) => {
+    reads++;
+    return get(at);
+  };
+  const ray = forward();
+  ray.far = 2.49;
+  assert.deepEqual(ray.intersectObject(mesh), []);
+  assert.equal(reads, 0);
+
+  // The face is 5 local units away, exactly 2.5 m in world space. Keep equality at both ends of the span.
+  ray.near = ray.far = 2.5;
+  const hits = ray.intersectObject(mesh);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].distance, 2.5);
+  assert.ok(reads > 0);
+});
+
+test('a ray starting inside a loose bounding box can hit a triangle before the box exit', () => {
+  const mesh = turnedBox();
+  mesh.geometry.computeBoundingBox();
+  mesh.geometry.boundingBox!.expandByScalar(10);
+  const ray = forward();
+  ray.far = 4;
+  sameHits(ray.intersectObject(mesh), [FRONT], mesh);
+});
+
 test('a ray meets a turned box\'s front face alone where its material draws the front', () => {
   const box = turnedBox();
   sameHits(forward().intersectObject(box), [FRONT], box);

@@ -4,7 +4,7 @@
 // The meshes' classes are read by their flags, never imported: they import this file.
 import type { Attribute, Geometry } from '../geometry/index.ts';
 import { BackSide, FrontSide, type Material } from '../material/index.ts';
-import { Mat4, Ray, Sphere, Vec2, Vec3 } from '../math/index.ts';
+import { type Box3, Mat4, Ray, Sphere, Vec2, Vec3 } from '../math/index.ts';
 import type { InstancedMesh } from './instanced.ts';
 import type { Mesh } from './mesh.ts';
 import type { Hit, HitFace, Raycaster } from './raycaster.ts';
@@ -14,6 +14,7 @@ const scratchSphere = new Sphere();
 const scratchLocalRay = new Ray();
 const scratchNearRay = new Ray();
 const scratchSphereAt = new Vec3();
+const scratchBoxAt = new Vec3();
 const scratchInverse = new Mat4();
 const scratchInstance = new Mat4();
 const scratchInstanceWorld = new Mat4();
@@ -50,7 +51,7 @@ export function raycastMesh(mesh: Mesh, raycaster: Raycaster, hits: Hit[]): void
     scratchSphere.copy(sphere).applyMatrix4(mesh.matrixWorld);
     if (!raycaster.ray.intersectsSphere(scratchSphere)) return;
     const ray = localRay(mesh.matrixWorld, raycaster);
-    if (!ray.intersectsBox(box)) return;
+    if (!reachesBox(ray, box, mesh.matrixWorld, raycaster)) return;
     castTriangles({ mesh, world: mesh.matrixWorld, raycaster, ray, hits, vertex: pose });
     return;
   }
@@ -72,8 +73,21 @@ function castPlaced(mesh: Mesh, world: Mat4, raycaster: Raycaster, hits: Hit[]):
     if (scratchNearRay.origin.distanceToSquared(scratchSphereAt) > span * span) return;
   }
   const ray = localRay(world, raycaster);
-  if (geometry.boundingBox && !ray.intersectsBox(geometry.boundingBox)) return;
+  if (geometry.boundingBox && !reachesBox(ray, geometry.boundingBox, world, raycaster)) return;
   castTriangles({ mesh, world, raycaster, ray, hits, vertex: plainVertex(geometry) });
+}
+
+/**
+ * A short step can reach a wide mesh's sphere but end before its box. Compare the entry in world metres since
+ * transforming the ray normalizes its direction. From inside, intersectBox gives the exit, past a possible hit.
+ */
+function reachesBox(ray: Ray, box: Box3, world: Mat4, raycaster: Raycaster): boolean {
+  const entry = ray.intersectBox(box, scratchBoxAt);
+  if (!entry) return false;
+  if (raycaster.far === Infinity || box.containsPoint(ray.origin)) return true;
+  // Leave contacts at the far end to the exact triangle test, even with roundoff in the inverse transform.
+  const limit = raycaster.far + 1e-8 * Math.max(1, raycaster.far);
+  return entry.applyMatrix4(world).distanceToSquared(raycaster.ray.origin) <= limit * limit;
 }
 
 /** The ray in the space `world` places, into a shared ray. */
@@ -153,8 +167,9 @@ function castTriangles(cast: Cast): void {
 /** The triangles from index `start` to `end` tested by `material`'s side. */
 function castRun(cast: Cast, material: Material, materialIndex: number, start: number, end: number,
   corner: (at: number) => number): void {
+  const side = material.side;
   for (let i = start; i < end; i += 3) {
-    const hit = castTriangle(cast, material, corner(i), corner(i + 1), corner(i + 2));
+    const hit = castTriangle(cast, side, corner(i), corner(i + 1), corner(i + 2));
     if (!hit) continue;
     hit.faceIndex = Math.floor(i / 3);
     hit.face!.materialIndex = materialIndex;
@@ -167,14 +182,13 @@ function castRun(cast: Cast, material: Material, materialIndex: number, start: n
  * `checkGeometryIntersection` (a back side's triangle wound the other way, the uv and the normal weighed by the
  * point's barycentric weights, the normal turned toward the ray).
  */
-function castTriangle(cast: Cast, material: Material, a: number, b: number, c: number): Hit | null {
+function castTriangle(cast: Cast, side: Material['side'], a: number, b: number, c: number): Hit | null {
   cast.vertex(a, scratchCornerA);
   cast.vertex(b, scratchCornerB);
   cast.vertex(c, scratchCornerC);
-  const met = material.side === BackSide
+  const met = side === BackSide
     ? cast.ray.intersectTriangle(scratchCornerC, scratchCornerB, scratchCornerA, true, scratchMet)
-    : cast.ray.intersectTriangle(scratchCornerA, scratchCornerB, scratchCornerC, material.side === FrontSide,
-      scratchMet);
+    : cast.ray.intersectTriangle(scratchCornerA, scratchCornerB, scratchCornerC, side === FrontSide, scratchMet);
   if (met === null) return null;
   scratchWorldMet.copy(scratchMet).applyMatrix4(cast.world);
   const raycaster = cast.raycaster;
