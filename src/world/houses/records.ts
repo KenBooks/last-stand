@@ -10,6 +10,7 @@ import { LEDGER, TROPHY_PLACES, WAR_TABLE_AT } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 import { buildRoomParchment } from '../parchments';
 import { movable } from '../furniture';
+import { deskFrame, stoolTrim } from '../homeCarving';
 import { deliveryCases } from '../deliveryCases';
 import { buildWarTable } from '../warTable';
 import { recordsDesk } from '../recordsDesk';
@@ -542,9 +543,12 @@ export function* build(group: Node): Generator<void, Built<RecordsBuilt>, undefi
   movable(b, id, 'writing', node => {
     table(node, M, hx - 0.65, DESK, 0.7, 1.1, obstacles, 0.76);
     recordsDesk(node, M, hx - 0.65, DESK);
+    deskFrame(node, hx - .65, DESK, true);
   });
   movable(b, id, 'clerk', node => {
-    b.seats.push(stoolSeatOf(stool(node, M, hx - 1.35, DESK, 0.5), hx - 1.35, DESK));
+    const seat = stool(node, M, hx - 1.35, DESK, 0.5);
+    stoolTrim(seat.group, hx - 1.35, DESK, true);
+    b.seats.push(stoolSeatOf(seat, hx - 1.35, DESK));
   });
   // (the lights by the front: on the side walls by it, as the front wall is cut away from above and a lantern on it
   // would hang in the air)
