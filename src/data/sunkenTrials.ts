@@ -124,7 +124,7 @@ export const TRIALS: Record<string, TrialOf> = {
   ranger: {
     title: 'The Trial of the Patient Eye',
     guardian: 'the Deepstone Guardian and its sentinels',
-    says: 'Tap to send a seeking arrow, or hold to aim its first strike.',
+    says: 'Aim at your first foe. The arrow seeks the rest.',
   },
   warrior: {
     title: 'The Trial of the Unbroken Line',

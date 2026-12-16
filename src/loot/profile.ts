@@ -17,6 +17,7 @@ import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insight
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
 import { seedPr1130Trials } from './pr1130Trials'; // PR 1130's test progress: to remove, unbind these lines only
 import { seedPr1286Skills, takePr1286Roster } from './pr1286Skills'; // PR 1286's test skills
+import { seedPr1492Seeker } from './pr1492Seeker';
 import { resetPr1286Quest } from './pr1286Reset'; // PR 1286's reset: to remove, unbind these lines only
 import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, swapCells, type Cells, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
@@ -163,6 +164,7 @@ export function loadProfile(classId: string): Profile {
   // their rewards before the first class switch. Ordinary loads never create other heroes.
   const roster = takePr1286Roster();
   const current = loadOne(classId);
+  if (seedPr1492Seeker(current)) saveProfile(current);
   for (const id of roster) {
     const hero = id === classId ? current : loadOne(id);
     if (!hero.saved) saveProfile(hero);

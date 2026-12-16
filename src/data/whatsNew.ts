@@ -132,6 +132,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1488 Smoother WebGPU startup and village frame rate',
   '2026-12-16 1489 Campfire light is softer on the mage’s face and staff',
   '2026-12-16 1490 Splintering Bolt causes less stutter when it hits',
+  '2026-12-16 1492 Seeker follows your aim before it hunts for more foes',
   '2026-12-16 1494 Ranger skills outline the foes they’d hit; Hailfletch’s area is clearer',
   '2026-12-16 1495 Fixed periodic clicks during music and cutscene playback',
   '2026-12-16 1497 Fight intros and Trials scenes play once per save slot, on any device',
