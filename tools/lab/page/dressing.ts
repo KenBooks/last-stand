@@ -140,9 +140,11 @@ function geometryOf(root: Node): string {
 export async function dressing(lab: Lab, options: DressingOptions): Promise<Report> {
   await toVillage(lab);
   lab.drawing = true;
+  // Settle the view outside for the film, so we capture Pip's first call and hop.
+  if (options.film) await viewAs(lab, 'third');
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'dressing: the tavern never opened');
-  await viewAs(lab, 'third');
+  if (!options.film) await viewAs(lab, 'third');
   builtRoom('tavern').group.updateMatrixWorld(true);
   const room = builtRoom('tavern').group;
   if (options.film) {

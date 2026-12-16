@@ -24,9 +24,9 @@ function camera(t: number, cage: Node): Aim {
     const u = 0.5 - 0.5 * Math.cos(Math.PI * t / 2.2);
     return view(0, 0.37 + 0.104 * u, -0.47 + 0.47 * u, 0.14 - u * 0.07, 2.24 - 0.92 * u, 52 - 3 * u);
   }
-  if (t < 3.82) return view(-0.11, 0.39, 0.43 - 0.26 * (t - 2.2), 0.14, 0.262, 72);
+  if (t < 3.82) return view(-0.11, 0.39, 0.32 - 0.36 * (t - 2.2), 0.17, 0.257, 79);
   if (t < 5.45) return view(0, 0.42, 0, 0.078, 0.96, 38);
-  if (t < 7) return view(0.109, 0.393, -0.58 + 0.16 * (t - 5.45), 0.22, 0.264, 74);
+  if (t < 7) return view(0.109, 0.393, -0.78 + 0.44 * (t - 5.45), 0.25, 0.268, 78);
   return view(0, 0.47, 0.06 * (t - 7), 0.05, 1.28 + (t - 7) * 0.16, 51);
 }
 
@@ -50,7 +50,7 @@ async function soundtrack(cues: Cue[]): Promise<string> {
 export async function finchFilm(lab: Lab, room: Node): Promise<Report & { frames: string[]; fps: number; wav: string }> {
   const cage = room.getObjectByName('Hearthfinch cage'), pip = cage?.getObjectByName('Pip');
   if (!cage || !pip) throw new Error('dressing: missing hearthfinch');
-  await stand(lab, [4.09, 2.73], -2.35);
+  await stand(lab, [3.51, 3.45], 1.54);
   const frames: string[] = [], cues: Cue[] = [], problems: string[] = [];
   const old = hearthfinch.sing, drawing = lab.drawing;
   lab.drawing = false;

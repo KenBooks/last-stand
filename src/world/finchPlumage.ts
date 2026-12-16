@@ -3,13 +3,14 @@
 // the breast and shoulders. Each moving part merges into one coloured mesh.
 import { Color, floats, type Geometry, LitMaterial, Node, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
+import { featherCoat, layCoat } from './finchCoat';
 import { carving } from './chessKnight';
 import { part } from './decorKit';
 import { keepApart } from './rooms';
 
 type XYZ = [number, number, number];
 const ink = 0x112032, deep = 0x103956, teal = 0x057e89, lagoon = 0x1fbcb1;
-const pearl = 0xffedbb, honey = 0xec8c25, copper = 0xad441b;
+const pearl = 0xffedbb, honey = 0xec8c25;
 
 function joint(parent: Node, name: string, x = 0, y = 0, z = 0): Node {
   const node = new Node();
@@ -58,33 +59,21 @@ export function plumage(cage: Node, perch: number) {
   const bill = joint(head, 'finch bill', 0, 0, 48);
   const tail = joint(body, 'finch tail', 0, 37, -89);
   const crest = joint(head, 'finch crest', 0, 48, -4);
-  skin(body, carving([
+  const coat = featherCoat();
+  part(body, layCoat(carving([
     [0, -8, -13, 0, 0], [0, -4, -10, 23, 41], [0, 6, -11, 42, 70],
     [0, 22, -18, 54, 93], [0, 37, -21, 62, 107], [0, 54, -12, 66, 103],
     [0, 72, 1, 64, 92], [0, 89, 16, 58, 74], [0, 103, 26, 51, 59],
     [0, 118, 34, 43, 44], [0, 133, 35, 26, 29], [0, 138, 34, 0, 0],
-  ], 32), (x, y, z) => {
-    if (z < -47 || z < Math.abs(x) * 0.7 - 12) return y > 48 ? teal : deep;
-    if (y < 13 || y < 27 - Math.abs(x) * 0.32) return pearl;
-    if (y > 95) return copper;
-    return y < 38 ? 0xf5bc62 : honey;
-  });
+  ], 32), 32, false), coat).castShadow = false;
   // A pale eyebrow, dark eye stripe and cream cheek follow the surface of the skull.
-  skin(head, carving([
+  part(head, layCoat(carving([
     [0, -37, 1, 0, 0], [0, -29, 5, 35, 39], [0, -19, 6, 45, 47],
     [0, -10, 6, 50, 53], [0, -5, 5, 52, 55], [0, 3, 4, 53, 56],
     [0, 14, 1, 54, 57], [0, 20, 0, 53, 56], [0, 25, -2, 52, 53],
     [0, 30, -3, 49, 51], [0, 36, -6, 46, 47], [0, 45, -9, 39, 39],
     [0, 52, -11, 27, 26], [0, 56, -12, 14, 16], [0, 57, -12, 0, 0],
-  ], 36), (x, y, z) => {
-    const stripe = y - 0.14 * z;
-    if (z < -30) return y > 8 ? teal : deep;
-    if (stripe > 25) return y > 42 ? lagoon : teal;
-    if (stripe > 19) return z > -19 ? 0x89f2d9 : teal;
-    if (stripe > -2 || (z > 41 && y > -7)) return ink;
-    if (Math.abs(x) > 24 && z > -19 && stripe > -23) return pearl;
-    return z > 14 ? 0xed7821 : deep;
-  });
+  ], 36), 36, true), coat).castShadow = false;
   // Upper mandible arches over a shorter lower jaw. The hinge stays at the gape.
   skin(head, carving([[0, 4, 44, 18, 11], [0, 5, 56, 17, 10], [0, 4, 67, 12, 7],
     [0, 1, 78, 6, 4], [0, -4, 86, 0, 0]], 12, Math.PI / 2),
@@ -96,11 +85,6 @@ export function plumage(cage: Node, perch: number) {
       [0.88 - 0.12 * Math.abs(k), k * 0.137, 0], k === 0 ? honey : teal, lagoon, k === 0 ? 0xffbb37 : deep, -0.21);
     vane(tail, [k * 6, -Math.abs(k) * 1.8, 0], 155 - Math.abs(k) * 15, 11,
       [0, k * 0.073, 0], deep, teal, k === 0 ? pearl : lagoon);
-  }
-  // Short throat feathers overlap the bib, each with a buff margin.
-  for (let i = -3; i <= 3; i++) {
-    vane(body, [i * 10, 97 + Math.abs(i), 88 - i * i * 0.94], 22 - Math.abs(i) * 2,
-      7.6, [-1.88, 0, i * 0.09], copper, honey, 0xf9ac47, -0.05);
   }
   const wings = [-1, 1].map(s => {
     // Glints sit in front of the iris, the entire eye closes at the lid line.
@@ -127,12 +111,12 @@ export function plumage(cage: Node, perch: number) {
     // scalloped coverts shingle over their roots on the folded wing.
     for (let j = 0; j < 8; j++) {
       const length = 173 - j * 10;
-      vane(fan, [s * 10, -j * 3, -5], length, 11, [-0.136 - j * 0.066, 0.08 * s, s * 1.37],
+      vane(fan, [s * 10, -j * 3, -5], length, 11, [-0.136 - j * 0.066, -0.04 * s, s * 1.37],
         ink, j < 4 ? 0x397e92 : deep, j < 3 ? 0x52c6bd : 0x326080);
     }
     for (let row = 0; row < 3; row++) for (let j = 0; j < 6 - row; j++) {
       vane(wing, [s * (21 + 2 * row), 3 - j * 4, 2 + row * 6], 103 - 21 * row - j * 5, 12,
-        [-0.08 - j * 0.126, s * 0.066, s * 1.42], row ? teal : deep, lagoon, row === 1 ? pearl : teal);
+        [-0.08 - j * 0.126, -s * 0.026, s * 1.42], row ? teal : deep, lagoon, row === 1 ? pearl : teal);
     }
     return { wing, fan };
   });

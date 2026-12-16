@@ -32,9 +32,10 @@ export default {
         if (report.problems.length) return asText(report);
         const base = join(dir, side.filePrefix + 'hearthfinch');
         writeFileSync(base + '.wav', Buffer.from(report.wav, 'base64'));
+        // Solo preview without the tavern mix. Lift the quiet calls for playback only.
         execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(report.fps),
           '-vcodec', 'mjpeg', '-i', 'pipe:0', '-i', base + '.wav', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
-          '-c:v', 'libx264', '-threads', '2', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+          '-c:v', 'libx264', '-threads', '2', '-crf', '20', '-pix_fmt', 'yuv420p', '-af', 'volume=10dB', '-c:a', 'aac',
           '-b:a', '160k', '-movflags', '+faststart', base + '.mp4'],
         { input: Buffer.concat(report.frames.map(frame => Buffer.from(frame, 'base64'))), timeout: 25000 });
         return side.name + ': ' + report.text + '\n' + base + '.mp4';
