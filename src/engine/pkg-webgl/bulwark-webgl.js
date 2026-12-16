@@ -1059,10 +1059,11 @@ export class Engine {
         }
     }
     /**
-     * No outline from the next frame on.
+     * Outline style `style` drawn no more, from the next frame on.
+     * @param {number} style
      */
-    no_outline() {
-        wasm.engine_no_outline(this.__wbg_ptr);
+    no_outline_style(style) {
+        wasm.engine_no_outline_style(this.__wbg_ptr, style);
     }
     /**
      * Where the page writes each record drawn on a node's glow (`plan::GLOW`: its light times one and this), a float
@@ -1131,6 +1132,44 @@ export class Engine {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
+    }
+    /**
+     * Instances of mesh `mesh`'s draws that count their own (a crowd's) outlined from the next frame on, six
+     * numbers each: the instance's number, its style, and where its sphere stands (x, y, z) and its radius, which
+     * the engine culls it by and frames the outline round. None: none of that mesh's.
+     * @param {number} mesh
+     * @param {Float32Array | number[]} outlined
+     */
+    outline_instances(mesh, outlined) {
+        const val2 = +mesh;
+        const ptr0 = passArrayF32ToWasm0(outlined, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.engine_outline_instances(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    /**
+     * Node `node` and everything under it outlined in `style` (0 to 3) from the next frame on, wherever the
+     * camera sees it; a style past 3 (`u32::MAX`), not outlined.
+     * @param {number} node
+     * @param {number} style
+     */
+    outline_node(node, style) {
+        wasm.engine_outline_node(this.__wbg_ptr, node, style);
+    }
+    /**
+     * Outline style `style` (0 to 3) from the next frame on: `red`, `green`, `blue` as the screen shows them, at
+     * `opacity` (0 to 1), its line `line` screen pixels wide and its soft glow reaching `glow` past it. What's
+     * outlined in a style is named by `outline_node`, `outline_instances`, or its records' flags (`OUTLINED`,
+     * `ALSO_OUTLINED` with the style's bits, plan.rs). The engine finds where on the screen it is.
+     * @param {number} style
+     * @param {number} red
+     * @param {number} green
+     * @param {number} blue
+     * @param {number} opacity
+     * @param {number} line
+     * @param {number} glow
+     */
+    outline_style(style, red, green, blue, opacity, line, glow) {
+        wasm.engine_outline_style(this.__wbg_ptr, style, red, green, blue, opacity, line, glow);
     }
     /**
      * The overlay's atlas made `side` pixels square, cleared, if it isn't so already.
@@ -1340,6 +1379,17 @@ export class Engine {
      */
     ready_material_layers(material, skinned, raw, apart) {
         wasm.engine_ready_material_layers(this.__wbg_ptr, material, skinned, raw, apart);
+    }
+    /**
+     * A material's pipeline that draws it into the outline's mask by its own vertices (a look's hook, a draw that
+     * counts its instances: a crowd's), made ahead of its first outline, for a mesh that's `skinned` or not and
+     * draws its instances itself (`raw`) or not.
+     * @param {number} material
+     * @param {boolean} skinned
+     * @param {boolean} raw
+     */
+    ready_material_outline(material, skinned, raw) {
+        wasm.engine_ready_material_outline(this.__wbg_ptr, material, skinned, raw);
     }
     /**
      * A material's pipeline at a quarter of the scene's pixels where it's drawn straight onto the screen, made
@@ -1760,24 +1810,6 @@ export class Engine {
      */
     set_node_parent(id, parent) {
         wasm.engine_set_node_parent(this.__wbg_ptr, id, parent);
-    }
-    /**
-     * An outline from the next frame on round the records the page flags `OUTLINED`: in `red`, `green`, `blue`
-     * (as the screen shows them) at `strength`, its line `line` screen pixels wide and its glow reaching `glow`,
-     * drawn within the box `x`, `y`, `width`, `height` (screen pixels from the top left).
-     * @param {number} red
-     * @param {number} green
-     * @param {number} blue
-     * @param {number} strength
-     * @param {number} line
-     * @param {number} glow
-     * @param {number} x
-     * @param {number} y
-     * @param {number} width
-     * @param {number} height
-     */
-    set_outline(red, green, blue, strength, line, glow, x, y, width, height) {
-        wasm.engine_set_outline(this.__wbg_ptr, red, green, blue, strength, line, glow, x, y, width, height);
     }
     /**
      * What's over the scene drawn (the edges, the outline, the labels, the panels), or left out
@@ -2608,6 +2640,26 @@ export class SwarmKept {
      */
     kind_mid_ptr(kind) {
         const ret = wasm.swarmkept_kind_mid_ptr(this.__wbg_ptr, kind);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} kind
+     * @param {boolean} far
+     * @returns {number}
+     */
+    kind_outlined_len(kind, far) {
+        const ret = wasm.swarmkept_kind_outlined_len(this.__wbg_ptr, kind, far);
+        return ret >>> 0;
+    }
+    /**
+     * Where a kind's outlined instances of its near or far buffer are (`Engine::outline_instances`'s six numbers
+     * each: a foe's flags name its style, `swarm::kept::OUTLINE_SHIFT`), and how many numbers.
+     * @param {number} kind
+     * @param {boolean} far
+     * @returns {number}
+     */
+    kind_outlined_ptr(kind, far) {
+        const ret = wasm.swarmkept_kind_outlined_ptr(this.__wbg_ptr, kind, far);
         return ret >>> 0;
     }
     kind_reset_counts() {
@@ -4174,7 +4226,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_6748(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_6761(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -4592,7 +4644,7 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1964, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_6720);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_6733);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0) {
@@ -4655,14 +4707,14 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_6748(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_6748(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_6761(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_6761(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_6720(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_6733(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_6720(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_6733(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

@@ -15,6 +15,7 @@ import type { Enemy } from './enemy';
 import type { SwarmKept } from '../engine/pkg/bulwark';
 import { rustCalls, rustMemory } from '../engine/rustCalls';
 import { SWARM_CLIPS } from './models/swarmClips';
+import { crowdMembers } from '../engine/outlined';
 
 // Must match the flags in Bulwark's swarm/kept/mod.rs
 export const SC_FLAG_MOVES = 1 << 1;
@@ -29,6 +30,14 @@ export const SC_FLAG_ELIGIBLE_FEATURED = 1 << 10;
 export const SC_FLAG_PACK_SWARM = 1 << 11;
 export const SC_FLAG_DAMP_GROUND_Y = 1 << 12;
 export const SC_FLAG_PARTICIPATE_SEP = 1 << 13;
+/** where a foe's outline style (one more than it, 0 none) sits in its flags: Bulwark's `swarm::kept::OUTLINE_SHIFT` */
+const SC_OUTLINE_SHIFT = 16;
+
+/** The flags that ask the kept crowd to outline `e` as it packs it, in the style the page named it in. */
+function outlineFlags(e: Enemy): number {
+  const style = crowdMembers.get(e.id);
+  return style === undefined ? 0 : (style + 1) << SC_OUTLINE_SHIFT;
+}
 
 export const SC_OUT_IN_VIEW = 1 << 0;
 export const SC_OUT_FEATURED = 1 << 1;
@@ -214,6 +223,14 @@ export function swarmCoreMidCount(kindId: number): number {
 
 export function swarmCoreFarCount(kindId: number): number {
   return core && kindId >= 0 ? core.kind_far_count(kindId) : 0;
+}
+
+/** The instances of kind `kindId`'s near or far draw the kept crowd outlined as it packed them (six numbers each),
+ *  or null; a view of the engine's memory, read before the next call into it. */
+export function swarmCoreOutlined(kindId: number, far: boolean): Float32Array | null {
+  if (!core || !memory) return null;
+  const length = core.kind_outlined_len(kindId, far);
+  return length ? new Float32Array(memory.buffer, core.kind_outlined_ptr(kindId, far), length) : null;
 }
 
 export function swarmCoreMidView(kindId: number, bankFloats: number): Float32Array | null {
@@ -446,7 +463,7 @@ export function stepAndPackSwarmCore(
         | (e.radius >= TRAMPLES_FROM ? SC_FLAG_TRAMPLES : 0)
         | (e.pooled && !e.boss && !e.guard ? SC_FLAG_ELIGIBLE_FEATURED : 0)
         | (e.pooled && !e.hasRig && !e.corpse && e.spawning <= 0 && !e.tossed ? SC_FLAG_PACK_SWARM : 0);
-      v.flags[slot] = flags;
+      v.flags[slot] = flags | outlineFlags(e);
       if (!e.swarmFxClean) {
         v.looks.fill(0, slot * 4, slot * 4 + 4);
         v.clip[slot] = 0;
@@ -499,7 +516,7 @@ export function stepAndPackSwarmCore(
       e.writeSwarmFxToSlot(v.looks, v.clip, v.clipT, slot);
       e.swarmFxClean = false;
     }
-    v.flags[slot] = f;
+    v.flags[slot] = f | outlineFlags(e);
   }
 
   // Copy camera frustum planes (6 * 4 = 24 floats)

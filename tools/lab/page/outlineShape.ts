@@ -12,15 +12,17 @@ import { TUNE } from '../../../src/engine/globals';
 import { outline, type OutlineTarget } from '../../../src/ui/overlay/outline';
 
 /** The engine's outline, where the commit has one: an A/B's other side may be drawn by three, whose outline pass
- *  reads `outline`'s own state (a named import of a module that commit hasn't got stops its page loading). */
-type EngineOutline = { outlineForEngine: (next: null) => void };
+ *  reads `outline`'s own state (a named import of a module that commit hasn't got stops its page loading); one
+ *  outline (`outlineForEngine(null)`) before the engine's styles (`noOutlines`). */
+type EngineOutline = { noOutlines?: () => void; outlineForEngine: (next: null) => void };
 const ENGINE_OUTLINE = Object.values(import.meta.glob<EngineOutline>('../../../src/engine/outlined.ts',
   { eager: true }))[0];
 
 /** The outline taken away for the frames drawn next, the engine's as well as the game's. */
 function outlineTakenAway(): void {
   outline(null);
-  ENGINE_OUTLINE?.outlineForEngine(null);
+  if (ENGINE_OUTLINE?.noOutlines) ENGINE_OUTLINE.noOutlines();
+  else ENGINE_OUTLINE?.outlineForEngine(null);
 }
 import type { Node } from './sceneApi.ts';
 

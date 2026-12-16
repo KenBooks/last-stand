@@ -15,6 +15,7 @@ import { perfClock } from '../core/perfClock';
 import { shownPlace, shownPointLights } from '../core/webgpu';
 import { Core, MAX_MAP, RECORD } from './core';
 import { Geometries } from './geometry';
+import { lookOf } from './custom';
 import { Ahead } from './ahead';
 import { LampShadows } from './lampShadows';
 import { AHEAD } from './pipelinesAside';
@@ -167,6 +168,12 @@ export class Bridge {
     tape.frame(records, bones, globals, clear, Float32Array.from(engine.drawn_bodies()));
   }
 
+  /** `mesh`'s geometry's id in the engine, by the attribute its look places it by (0: none yet). */
+  private meshIdOf(mesh: Mesh): number {
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    return this.geometries.geometryId(mesh.geometry, material ? lookOf(material)?.position : undefined, mesh);
+  }
+
   /** `mesh`'s records in this frame alone (a lamp's casters, an outline). */
   private addMesh(mesh: Mesh): void {
     this.draws.recordNow(mesh);
@@ -271,7 +278,7 @@ export class Bridge {
     stats.casters = this.draws.casters;
     stats.arms = this.draws.arms;
     // (what the page outlines, its records again beside the frame's for the outline's mask alone)
-    if (!core.tape) writeOutlined(core, (mesh) => this.draws.recordNow(mesh, true));
+    if (!core.tape) writeOutlined(core, (mesh) => this.draws.recordNow(mesh, true), (mesh) => this.meshIdOf(mesh));
     if (this.watched) this.watch(this.watched);
     // (the light cache is read by a pixel's place in the world: put out for a scene apart, as the lamps are)
     const apart = world !== G.scene;

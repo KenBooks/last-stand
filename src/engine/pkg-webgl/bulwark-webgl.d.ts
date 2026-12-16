@@ -317,9 +317,9 @@ export class Engine {
      */
     low_cells_marked(): Uint32Array;
     /**
-     * No outline from the next frame on.
+     * Outline style `style` drawn no more, from the next frame on.
      */
-    no_outline(): void;
+    no_outline_style(style: number): void;
     /**
      * Where the page writes each record drawn on a node's glow (`plan::GLOW`: its light times one and this), a float
      * a record by its id. Drawing a record may move it.
@@ -351,6 +351,24 @@ export class Engine {
      * how many nodes are held.
      */
     nodes_drawn(): Float32Array;
+    /**
+     * Instances of mesh `mesh`'s draws that count their own (a crowd's) outlined from the next frame on, six
+     * numbers each: the instance's number, its style, and where its sphere stands (x, y, z) and its radius, which
+     * the engine culls it by and frames the outline round. None: none of that mesh's.
+     */
+    outline_instances(mesh: number, outlined: Float32Array | number[]): void;
+    /**
+     * Node `node` and everything under it outlined in `style` (0 to 3) from the next frame on, wherever the
+     * camera sees it; a style past 3 (`u32::MAX`), not outlined.
+     */
+    outline_node(node: number, style: number): void;
+    /**
+     * Outline style `style` (0 to 3) from the next frame on: `red`, `green`, `blue` as the screen shows them, at
+     * `opacity` (0 to 1), its line `line` screen pixels wide and its soft glow reaching `glow` past it. What's
+     * outlined in a style is named by `outline_node`, `outline_instances`, or its records' flags (`OUTLINED`,
+     * `ALSO_OUTLINED` with the style's bits, plan.rs). The engine finds where on the screen it is.
+     */
+    outline_style(style: number, red: number, green: number, blue: number, opacity: number, line: number, glow: number): void;
     /**
      * The overlay's atlas made `side` pixels square, cleared, if it isn't so already.
      */
@@ -454,6 +472,12 @@ export class Engine {
      * A material's pipelines as a layer of which the nearest alone is drawn, made ahead of its first draw.
      */
     ready_material_layers(material: number, skinned: boolean, raw: boolean, apart: boolean): void;
+    /**
+     * A material's pipeline that draws it into the outline's mask by its own vertices (a look's hook, a draw that
+     * counts its instances: a crowd's), made ahead of its first outline, for a mesh that's `skinned` or not and
+     * draws its instances itself (`raw`) or not.
+     */
+    ready_material_outline(material: number, skinned: boolean, raw: boolean): void;
     /**
      * A material's pipeline at a quarter of the scene's pixels where it's drawn straight onto the screen, made
      * ahead of its first draw (`Gpu::ready_material_quarter`).
@@ -627,12 +651,6 @@ export class Engine {
      * A node moved under another.
      */
     set_node_parent(id: number, parent: number): void;
-    /**
-     * An outline from the next frame on round the records the page flags `OUTLINED`: in `red`, `green`, `blue`
-     * (as the screen shows them) at `strength`, its line `line` screen pixels wide and its glow reaching `glow`,
-     * drawn within the box `x`, `y`, `width`, `height` (screen pixels from the top left).
-     */
-    set_outline(red: number, green: number, blue: number, strength: number, line: number, glow: number, x: number, y: number, width: number, height: number): void;
     /**
      * What's over the scene drawn (the edges, the outline, the labels, the panels), or left out
      * (`Gpu::set_over_drawn`).
@@ -915,6 +933,12 @@ export class SwarmKept {
     kind_far_ptr(kind: number): number;
     kind_mid_count(kind: number): number;
     kind_mid_ptr(kind: number): number;
+    kind_outlined_len(kind: number, far: boolean): number;
+    /**
+     * Where a kind's outlined instances of its near or far buffer are (`Engine::outline_instances`'s six numbers
+     * each: a foe's flags name its style, `swarm::kept::OUTLINE_SHIFT`), and how many numbers.
+     */
+    kind_outlined_ptr(kind: number, far: boolean): number;
     kind_reset_counts(): void;
     kind_set_far_enabled(kind: number, enabled: boolean): void;
     len(): number;
@@ -1149,7 +1173,7 @@ export interface InitOutput {
     readonly engine_keep_over: (a: number, b: number) => void;
     readonly engine_kept: (a: number) => number;
     readonly engine_low_cells_marked: (a: number, b: number) => void;
-    readonly engine_no_outline: (a: number) => void;
+    readonly engine_no_outline_style: (a: number, b: number) => void;
     readonly engine_node_drawn_glows: (a: number) => number;
     readonly engine_node_locals: (a: number) => number;
     readonly engine_node_matrices: (a: number) => number;
@@ -1157,6 +1181,9 @@ export interface InitOutput {
     readonly engine_node_shown: (a: number) => number;
     readonly engine_node_worlds: (a: number) => number;
     readonly engine_nodes_drawn: (a: number, b: number) => void;
+    readonly engine_outline_instances: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_outline_node: (a: number, b: number, c: number) => void;
+    readonly engine_outline_style: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly engine_overlay_atlas: (a: number, b: number) => void;
     readonly engine_overlay_paint: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly engine_overlay_repack: (a: number, b: number, c: number, d: number) => void;
@@ -1180,6 +1207,7 @@ export interface InitOutput {
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_apart: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly engine_ready_material_outline: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_quarter: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_sharp: (a: number, b: number, c: number) => void;
     readonly engine_records: (a: number, b: number) => number;
@@ -1221,7 +1249,6 @@ export interface InitOutput {
     readonly engine_set_mesh_vertices: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly engine_set_node_drawn_flags: (a: number, b: number, c: number) => void;
     readonly engine_set_node_parent: (a: number, b: number, c: number) => void;
-    readonly engine_set_outline: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly engine_set_over_drawn: (a: number, b: number) => void;
     readonly engine_set_particles_quarter: (a: number, b: number) => void;
     readonly engine_set_plain_maps: (a: number, b: number) => void;
@@ -1301,6 +1328,8 @@ export interface InitOutput {
     readonly swarmkept_kind_far_ptr: (a: number, b: number) => number;
     readonly swarmkept_kind_mid_count: (a: number, b: number) => number;
     readonly swarmkept_kind_mid_ptr: (a: number, b: number) => number;
+    readonly swarmkept_kind_outlined_len: (a: number, b: number, c: number) => number;
+    readonly swarmkept_kind_outlined_ptr: (a: number, b: number, c: number) => number;
     readonly swarmkept_kind_reset_counts: (a: number) => void;
     readonly swarmkept_kind_set_far_enabled: (a: number, b: number, c: number) => void;
     readonly swarmkept_len: (a: number) => number;
@@ -1381,8 +1410,8 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_6720: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_6748: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_6733: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_6761: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -18,6 +18,7 @@ import { heroColour } from '../data/heroColours';
 import { isCoop } from '../net/role';
 import { ping, pings, foeAimed, foeAt, foeNear, updatePings, pingShown, type Ping, type PingKind } from '../game/ping';
 import { outline } from './overlay/outline';
+import { foeOutline } from '../combat/skills/targetOutline';
 import { Label, ORDER } from './overlay/layer';
 import { drawText, measure, OUTLINE, type TextStyle } from './overlay/paint';
 import { onLayout, onScreenOrEdge, project } from './floaters';
@@ -175,7 +176,7 @@ export function updatePingInput(dt: number, allowed: boolean): void {
   }
   // (Quarry Mark's aim outlines its own foe)
   const foe = would?.foe ?? null;
-  if (foe && !G.player.aiming && foe.ensureRig()) { outline(foe.obj, PING_OUTLINE); outlined = true; }
+  if (foe && !G.player.aiming) { outline(foeOutline(foe), PING_OUTLINE); outlined = true; }
   else if (outlined) { if (!G.player.aiming) outline(null); outlined = false; }
   previewing = would;
   hint(would ? (would.foe ? 'foe' : 'spot') : null);

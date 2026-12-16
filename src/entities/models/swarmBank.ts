@@ -9,6 +9,7 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { SWARM_MAPS, SWARM_MAX_SLOTS, attachSwarmLook, type SwarmPaletteEntry } from '../../engine/looks/swarm';
 import { G } from '../../state';
+import { clearCrowdOutlines, crowdMembers, outlineCrowdInstance, outlineCrowdInstances } from '../../engine/outlined';
 import { groundSlope } from '../../world/ground';
 import { asOneSwarmData } from './bodyAsOne';
 import { swarmFoeIndex, swarmFarFoeIndex, detailSettled, tickDetail } from './shadowDetail';
@@ -18,7 +19,7 @@ import { additive, type KitLooks } from '../../core/materials';
 import { mapMeanLinear } from '../../core/textures';
 import {
   isSwarmCoreActive, isSwarmCoreFrameActive, pushSwarmCoreInstance, registerSwarmCoreKind,
-  setSwarmCoreKindFarEnabled, swarmCoreFarCount, swarmCoreFarView, swarmCoreMidCount, swarmCoreMidView,
+  setSwarmCoreKindFarEnabled, swarmCoreFarCount, swarmCoreFarView, swarmCoreMidCount, swarmCoreMidView, swarmCoreOutlined,
 } from '../swarmCoreBridge';
 import {
   ATTACK_FRAMES, ATTACK_START, DEAD_FRAMES, DEAD_START, IDLE_FRAMES, IDLE_START, SLAM_FRAMES, SLAM_START, THROW_FRAMES,
@@ -870,8 +871,31 @@ export function swarmWarmMeshes(type: string): Node[] {
   return [kind.mesh, kind.farMesh, ensureAuraMesh(1)];
 }
 
+/** The instance a foe of `kind` is about to be written as, outlined in `style` (engine/outlined.ts): its number in
+ *  its tier's draw, and the sphere round it, for the engine to frame its outline by. */
+function outlineInstance(kind: SwarmKind, far: boolean, style: number, x: number, y: number, z: number,
+  scale: number): void {
+  const core = isSwarmCoreFrameActive() && kind.coreKindId >= 0;
+  const midAt = core ? swarmCoreMidCount(kind.coreKindId) : kind.count;
+  const farAt = core ? swarmCoreFarCount(kind.coreKindId) : kind.farCount;
+  if (!kind.geo.boundingSphere) kind.geo.computeBoundingSphere();
+  const sphere = kind.geo.boundingSphere!;
+  const mesh = far ? kind.farMesh : kind.mesh;
+  const middle = y + sphere.center.y * scale;
+  outlineCrowdInstance(mesh, far ? farAt : midAt, style, x, middle, z, sphere.radius * scale);
+}
+
+/** The instances of `kind` the kept crowd outlined as it packed them, told with the rest of the frame's. */
+function outlinePacked(kind: SwarmKind): void {
+  const near = swarmCoreOutlined(kind.coreKindId, false);
+  if (near) outlineCrowdInstances(kind.mesh, near);
+  const far = swarmCoreOutlined(kind.coreKindId, true);
+  if (far) outlineCrowdInstances(kind.farMesh, far);
+}
+
 /** Resets per-frame active counts for all baked swarm kinds and instanced elite auras. */
 export function beginSwarmFrame(): void {
+  clearCrowdOutlines();
   const coreReady = isSwarmCoreActive();
   for (const kind of kinds.values()) {
     if (!kind) continue;
@@ -974,6 +998,8 @@ export function pushSwarmFoe(
 
   // O(1) lookup of prebaked static terrain gradient (zero per-frame finite-difference groundHeight probes).
   groundSlope(x, z, _slope);
+  const outlined = enemyId ? crowdMembers.get(enemyId) : undefined;
+  if (outlined !== undefined) outlineInstance(kind, useFar, outlined, x, y, z, scale);
 
   if (isSwarmCoreFrameActive() && kind.coreKindId >= 0) {
     pushSwarmCoreInstance(
@@ -1036,6 +1062,7 @@ export function endSwarmFrame(): void {
     if (!kind.paletteReady) refreshKindPalette(kind);
     if (!kind.simplified || !kind.farSimplified) trySimplifyKind(kind);
     const midCount = coreFrame && kind.coreKindId >= 0 ? swarmCoreMidCount(kind.coreKindId) : kind.count;
+    if (coreFrame && kind.coreKindId >= 0) outlinePacked(kind);
     const farCount = coreFrame && kind.coreKindId >= 0 ? swarmCoreFarCount(kind.coreKindId) : kind.farCount;
     kind.geo.instanceCount = midCount;
     kind.mesh.visible = midCount > 0;

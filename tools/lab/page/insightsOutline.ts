@@ -8,7 +8,7 @@ import { drawFrame, type Canvas } from './light';
 import { holdAdaptation } from '../../../src/core/renderer';
 import { TUNE } from '../../../src/engine/globals';
 import { outline } from '../../../src/ui/overlay/outline';
-import { outlineForEngine } from '../../../src/engine/outlined';
+import { noOutlines } from '../../../src/engine/outlined';
 import { uiScales } from '../../../src/ui/scale';
 
 /** by how much of white a channel moves for a pixel to be the line's (its soft glow past it moves less) */
@@ -91,7 +91,7 @@ export function outlineRead(lab: Lab, where: string, lines: string[], problems: 
   try {
     const lined = steadyFrame(lab);
     outline(null);
-    outlineForEngine(null);
+    noOutlines();
     const plain = steadyFrame(lab);
     seen = lineOf(lined, plain, devicePixelRatio);
   } finally {

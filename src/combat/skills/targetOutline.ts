@@ -5,7 +5,7 @@
 // let go. One outline shows at a time (ui/overlay/outline.ts): this takes it while it has foes to show and gives it
 // back as it has none, as a ping's and the downed heroes' do.
 import { addEffect } from '../../fx/effects';
-import { outline, outlinedLook } from '../../ui/overlay/outline';
+import { outline, outlinedLook, type OutlineTarget } from '../../ui/overlay/outline';
 import { queryFoeRadius } from '../../world/foeGrid';
 import type { Node } from '../../engine/api/index.ts';
 import type { Enemy } from '../../entities/enemy';
@@ -16,13 +16,25 @@ const RED = 0xff3030;
 /** whether targets are outlined at all (`lab targets --canary` turns it off, which its measure must catch) */
 export const TARGET_OUTLINE = { on: true };
 
-/** the roots outlined now: a list kept the same while its foes are, so nothing is made again each frame */
-let shown: Node[] = [];
+/** the targets outlined now: a list kept the same while its foes are, so nothing is made again each frame */
+let shown: OutlineTarget[] = [];
 /** whether a preview named its foes since the watch last looked, and whether the watch is on */
 let named = false;
 let watching = false;
 
-const ours = (): boolean => shown.length > 0 && outlinedLook()?.root === shown[0];
+/** each foe's outline target as its crowd draws it, kept so the same is given frame after frame */
+const crowdTargets = new WeakMap<Enemy, OutlineTarget>();
+
+/** What outlines `foe` as it's drawn now: its rig's meshes, or, drawn by its kind's crowd, its instance there (named
+ *  by its id: no rig is borrowed to outline it). */
+export function foeOutline(foe: Enemy): Node | OutlineTarget {
+  if (foe.hasRig) return foe.obj;
+  let target = crowdTargets.get(foe);
+  if (!target) crowdTargets.set(foe, target = { root: foe.obj, crowd: foe.id });
+  return target;
+}
+
+const ours = (): boolean => shown.length > 0 && outlinedLook()?.root === shown[0].root;
 
 /** The outline let go, if it's ours. */
 function letGo(): void {
@@ -51,26 +63,35 @@ function watch(): void {
   });
 }
 
+const _roots: Node[] = [];
+const _ids: number[] = [];
+
 /** This frame's targets of the local hero's held skill, outlined at `strength` (0 to 1); none: no outline. */
 export function outlineTargets(foes: Iterable<Enemy>, strength = 1): void {
   if (!TARGET_OUTLINE.on) return;
   named = true;
   watch();
-  const roots: Node[] = [];
+  _roots.length = 0;
+  _ids.length = 0;
   for (const foe of foes) {
-    if (foe.alive && foe.ensureRig()) roots.push(foe.obj);
+    if (!foe.alive) continue;
+    // (a foe drawn by its kind's pose-banked crowd is named to the crowd by its id: no rig is borrowed for it)
+    const inCrowd = !foe.hasRig;
+    _roots.push(foe.obj);
+    _ids.push(inCrowd ? foe.id : -1);
   }
-  if (!roots.length || strength <= 0) {
+  if (!_roots.length || strength <= 0) {
     letGo();
     return;
   }
-  const same = roots.length === shown.length && roots.every((root, i) => root === shown[i]);
-  if (!same) shown = roots;
+  const same = _roots.length === shown.length
+    && shown.every((target, i) => target.root === _roots[i] && (target.crowd ?? -1) === _ids[i]);
+  if (!same) shown = _roots.map((root, i) => (_ids[i] >= 0 ? { root, crowd: _ids[i] } : { root }));
   outline(shown, RED, strength);
 }
 
 /** The foes outlined as targets now (tools/lab reads them). */
-export const targetsOutlined = (): readonly Node[] => (ours() ? shown : []);
+export const targetsOutlined = (): readonly Node[] => (ours() ? shown.map((target) => target.root) : []);
 
 const _near: Enemy[] = [];
 

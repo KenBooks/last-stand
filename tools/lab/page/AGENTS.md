@@ -212,15 +212,13 @@ See [Trials and skill notes](../../../docs/agents/trials-modules.md#lab-checks) 
   off its hold), where each hand is sent and the frame's task. Read so, the jar's faults were four different ones in
   turn (the shelf's nudge, a jar beside the one taken, the jar's turn swapped as it was taken, the reach a few
   centimetres short), each found by its line.
-- `outlineShape.ts`, `outlines.ts`: `lab outlines` holds every kind of outline the game draws (the hall's hero, the
-  hero in the village, a foe, a seat by the campfire) to the thing's silhouette, read from frames drawn at one moment
-  with no outline, the thing shown and hidden: read with the outline drawn, its glow round the line went as the thing
-  did and was taken for it, and every outline read 100% inside on three's commit too. Deep inside is the silhouette
-  all round a line pixel within 5 px: by rays meeting the thing within 14, the gaps between his legs and his arm and
-  body, which the line rightly fills, read 10% of his outline. The engine's outline is taken away through its own
-  call where the commit has it (`import.meta.glob`), and a frame left with magenta in it throws. Its canaries: his
-  head alone outlined (13% inside), and his outline read against his head alone (92% far): his neighbour on the dais
-  outlined with him went unseen, off the screen.
+- `outlineShape.ts`, `outlines.ts`: `lab outlines` holds every kind of outline (its cases: the file's header) to the
+  thing's silhouette, read from frames drawn at one moment with no outline, the thing shown and hidden: read with the
+  outline drawn, its glow went as the thing did and was taken for it, every outline 100% inside on three's commit
+  too. Deep inside is the silhouette all round a line pixel within 5 px: by rays within 14, the gaps between his legs
+  and his arm and body read 10% of his outline. The engine's outline is taken away through its own call where the
+  commit has it (`import.meta.glob`). A crowd's husks stand towards the arena's middle (ahead of him half stood in
+  the wall and read 51% far); seats are said, not judged, deep inside (the fire ring's stones, a bench's slats).
 - `pagePaints.ts`: every state of `lab ui` says what the page still paints itself (`page paints: N (...)`), each
   outermost element shown that paints words, a fill, a border, a shadow or a picture outside the kit's
   `.kit-mirror` and `.kit-ghost`: what is left to move onto the engine (#973), main's new UI among it. Any is a
