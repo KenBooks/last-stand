@@ -104,7 +104,7 @@ import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } f
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
 import { hallHeroes, hallOpen, hallReady, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
-import { buildBehind } from './game/behind';
+import { behindBudget, buildBehind, noteFrameRoom } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
 import { initUIScale } from './ui/scale';
@@ -945,7 +945,6 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
  *  its panels out of the way (practice), or anywhere with the bag open where the bar is its skill bar (`barInBag`).
  *  Every cast is real, the bag open or not: costs and cooldowns as in a run (from play: "lets remove free casting
  *  option... all casts will always be real"). */
-let webglBehindTick = 0;
 let practising = false;
 let bagBar = false;
 function syncPractice() {
@@ -1549,20 +1548,12 @@ function update(dt: number): void {
   updateHall(dt);
   stepFaces(dt);
   // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
-  // once the lobby's warm-ups behind it are done, not on top of them. Let the lobby settle first and pace building
-  // gently so background slices don't push 144 Hz frames past 6.9 ms)
-  if (G.mode === 'menu' && !hallOpen() && !isWarming()) {
-    if (RUST.backend !== 'webgl2') {
-      if (G.time >= 2.5) {
-        queueHeroesBehind();
-        queueHallBehind();
-        if (++webglBehindTick % 2 === 0) buildBehind(0.5);
-      }
-    } else if (G.time >= 5) {
-      queueHeroesBehind();
-      queueHallBehind();
-      if (++webglBehindTick % 4 === 0) buildBehind(1);
-    }
+  // once the lobby's warm-ups behind it are done, not on top of them. Let the lobby settle first, then build in the
+  // room its frames leave, `behindBudget`, so background slices don't push 144 Hz frames past 6.9 ms)
+  if (G.mode === 'menu' && !hallOpen() && !isWarming() && G.time >= (RUST.backend !== 'webgl2' ? 2.5 : 5)) {
+    queueHeroesBehind();
+    queueHallBehind();
+    buildBehind(behindBudget());
   }
   perfLap('hall');
   updateGround(dt);
@@ -1780,6 +1771,7 @@ function frame(timestamp: number): void {
   framePart('render');
   bugReportAfterRender();
   perfSplit(t1 - t0, perfClock.now() - t1);
+  noteFrameRoom(rawDt * 1000, perfClock.now() - t0);
   endInputFrame();
   framePartsEnd();
   perfEndFrame();

@@ -35,6 +35,31 @@ export const behindFrame = { ms: 0, pieces: 0, longest: 0, slowest: '' };
  *  main's 129 (`npm run stalls -- --scenario boot`) */
 let owed = 0;
 
+/** How much of a frame the queue may take, by the room the frame leaves (`behindBudget`): the device's fastest frame
+ *  of late less the page's own work and `margin` (ms), at most `BEHIND.ms` and at least `least`. A fixed share was
+ *  paced to 0.25 ms a frame for the 144 Hz lobby (#1488, a19f451), and the queue never ended: `lab behind` still
+ *  building after 1200 frames, the spares never begun, so a hero chosen was built whole in the click. `fall` is how
+ *  fast the fastest frame of late forgets a faster one (a share a frame), `smooth` the page's work's. */
+export const SLACK = { margin: 1, least: 0.25, fall: 0.02, smooth: 0.1 };
+/** the fastest frame of late and the page's work a frame less the building, smoothed (ms; 0: none noted yet), and
+ *  the building done since the last frame was noted */
+const room = { fastest: 0, work: 0, built: 0 };
+
+/** A frame's interval and the page's whole work in it (ms), noted as it ends: the building it held is taken off. */
+export function noteFrameRoom(intervalMs: number, workMs: number): void {
+  const work = Math.max(0, workMs - room.built);
+  room.built = 0;
+  if (!(intervalMs > 0)) return;
+  room.fastest = room.fastest ? Math.min(intervalMs, room.fastest + (intervalMs - room.fastest) * SLACK.fall)
+    : intervalMs;
+  room.work = room.work ? room.work + (work - room.work) * SLACK.smooth : work;
+}
+
+/** This frame's share for the queue (ms): what its fastest frames leave the page's work, `SLACK`'s bounds. */
+export function behindBudget(): number {
+  return Math.min(BEHIND.ms, Math.max(SLACK.least, room.fastest - room.work - SLACK.margin));
+}
+
 /** `steps` queued as `key` (once: a key queued already is left as it is), `done` given what it builds. */
 export function buildLater<T>(key: string, steps: Generator<void, T, undefined>, done: (built: T) => void): void {
   if (queued(key)) return;
@@ -135,6 +160,7 @@ export function buildBehind(budgetMs = BEHIND.ms): void {
     job.piece++;
   }
   behindFrame.ms = perfClock.now() - start;
+  room.built += behindFrame.ms;
   owed = Math.max(0, behindFrame.ms - budgetMs);
   if (behindFrame.longest >= SLOW_PIECE_MS) {
     recorder.mark(`behind the lobby: ${behindFrame.slowest} took ${Math.round(behindFrame.longest)} ms`);
