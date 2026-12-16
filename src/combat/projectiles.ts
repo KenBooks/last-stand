@@ -118,6 +118,8 @@ export interface ProjectileOpts {
   aimedAt?: Enemy | null;
   /** test the whole flight segment: fast, narrow arrows otherwise skip small targets at low frame rates */
   swept?: boolean;
+  /** Whether to trace beyond a circle hit to classify a headshot. Skills ignoring onHead can opt out. */
+  predictHead?: boolean;
   /** it hits only a foe it's level with (an arrow on its arc flies over heads): one whose body it meets, as drawn,
    *  before its point goes into the ground in front of it */
   level?: boolean;
@@ -180,6 +182,7 @@ export class Projectile {
   readonly homing: number;
   private aimedAt: Enemy | null;
   readonly swept: boolean;
+  private readonly predictHead: boolean;
   readonly level: boolean;
   readonly point: number;
   readonly pierce: boolean;
@@ -221,6 +224,7 @@ export class Projectile {
     this.homing = o.homing ?? 0;
     this.aimedAt = o.aimedAt ?? null;
     this.swept = !!o.swept;
+    this.predictHead = o.predictHead ?? true;
     this.level = !!o.level;
     this.point = o.point ?? 0;
     this.pierce = !!o.pierce;
@@ -466,7 +470,7 @@ export class Projectile {
     if (circle < 0 || e.ducked > 0) return body;
     // (struck in its circle before its body is met this step, where its line goes on through the body says whether
     // it's a headshot: Lancewood Shot, which strikes by its circle, struck no head)
-    if (body < 0) this.headOnAhead(e);
+    if (body < 0 && this.predictHead) this.headOnAhead(e);
     return body < 0 ? circle : Math.min(body, circle);
   }
 
