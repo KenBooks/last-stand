@@ -15,7 +15,10 @@ const arc = 1.128, radius = 512 * arc / Math.PI;
 let mask: LitMaterial | undefined;
 function face() {
   if (mask) return mask;
-  const canvas = canvasOf(1024), c = ctx2d(canvas), rand = noise(113);
+  // (drawn in a 1024 square's units at half that: the face is a hand's width across, and at 1024 its 5.3 MB on the
+  // GPU and its paint were most of the owl's build, 76 ms of one task on this PC)
+  const canvas = canvasOf(512), c = ctx2d(canvas), rand = noise(113);
+  c.scale(.5, .5);
   c.translate(512, 512);
   c.fillStyle = '#a77950'; c.fillRect(-512, -512, 1024, 1024);
   // Mottled grey above the cinnamon nape, with little white-tipped black spots.
@@ -70,7 +73,8 @@ function face() {
     c.lineWidth = .8 + rand();
     c.beginPath(); c.moveTo(x * 1.045, y * 1.045); c.lineTo(x * length + 4 * rand(), y * length); c.stroke();
   }
-  return mask = new LitMaterial({ map: textureFromCanvas(canvas, true), roughness: .99 });
+  // (its disc painted near white, tinted down to a white feather's 0.7 or so, as the breast is: joineryBirds.ts)
+  return mask = new LitMaterial({ map: textureFromCanvas(canvas, true), color: 0xd9d0c2, roughness: .99 });
 }
 
 export function owlHead(head: Node) {

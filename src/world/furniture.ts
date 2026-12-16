@@ -61,6 +61,9 @@ export function cabinet(b: Build, id: FurnitureId): void {
 
 export const furnitureNode = (id: FurnitureId) => pieces.get(id)!.node;
 
+/** Whether `id`'s piece has nothing left to build (or the room isn't built): `game/furnitureAhead.ts` builds the rest. */
+export const unpacked = (id: FurnitureId): boolean => !pieces.get(id)?.unpack;
+
 /** Called before capturing a preview's shadow casters and when applying a saved placement. */
 export function unpackFurniture(id: FurnitureId): void {
   const piece = pieces.get(id)!;

@@ -25,6 +25,7 @@ import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
 import { altCursorAt, altCursorOn, pointOf } from '../ui/altCursor';
 import { approach, want } from './warm';
+import { furnitureNear, furnitureWhileHeld } from './furnitureAhead';
 import { stands, walkLength } from '../world/walkPath';
 import { completeStep } from './training';
 import { HALL, TERRACE, inHall } from '../data/village';
@@ -689,6 +690,7 @@ export function updateVillage(dt = 0): void {
 /** The door `o` held at, a frame: a hold begun by a press of E or the touch Use button there, or a click or a tap on
  *  it, let go before it's full, nothing; held `HOLD_TO_USE` through. */
 function holdAt(o: VillageObject, dt: number): void {
+  if (o.into) furnitureNear(o.into);
   const byPointer = clickedDoor === o;
   const down = isDown('e') || touchHeld || byPointer;
   // (no door is held through a cutscene, which holds him: E held to skip the ruins' waking went on as the stair's
@@ -707,6 +709,8 @@ function holdAt(o: VillageObject, dt: number): void {
   held += dt;
   // (its house's room built and handed to the engine as the hold goes, a few pieces a frame: game/roomsAhead.ts)
   if (o.into) roomWhileHeld(o.into);
+  // (the Homestead's furniture built by its worker as the hold goes too: game/furnitureAhead.ts)
+  if (o.into) furnitureWhileHeld(o.into);
   if (held < holdToUse) return;
   heldOn = null;
   held = 0;

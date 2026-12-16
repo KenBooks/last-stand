@@ -14,7 +14,9 @@ const dyes = [
 const rolls = new Map<number, LitMaterial>();
 function woven(style: number) {
   if (rolls.has(style)) return rolls.get(style)!;
-  const cloth = canvasOf(1024, 640), c = ctx2d(cloth);
+  // (drawn in 1024 by 640's units at half that: 5 mm a texel over a rug seen from the room's camera)
+  const cloth = canvasOf(512, 320), c = ctx2d(cloth);
+  c.scale(.5, .5);
   const [field, shade, gold, cream, accent] = dyes[style];
   c.translate(512, 320);
   c.fillStyle = field;

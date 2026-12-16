@@ -5,6 +5,7 @@ import { disposeFurnitureModel, furnitureKey, furnitureModel, furnitureView } fr
 import { drawnNow } from '../../guide/portraitDraw';
 import { handedOver } from '../../guide/portraits';
 import { drawnAt } from '../../kit/press';
+import { onClaimPress } from '../../kit/scroll';
 import { curioPicture } from '../../curioPictureSheet';
 import type { Painted } from '../../kit/sheet';
 
@@ -91,8 +92,17 @@ export function stepTurntable(id?: FurnitureId, shelf?: HTMLElement, dt = 0) {
   if (active.ready && !sceneApart.take) sceneApart.take = render;
 }
 
+/** Whether a press at `e` lands on the turnable picture: it turns the piece, and scrolls nothing under it. */
+function onPicture(e: PointerEvent | WheelEvent): boolean {
+  if (!(e instanceof PointerEvent) || !active || active.shelf || e.button) return false;
+  const rect = drawnAt(holder());
+  if (!rect?.w) return false;
+  return e.clientX >= rect.x && e.clientX <= rect.x + rect.w && e.clientY >= rect.y && e.clientY <= rect.y + rect.h;
+}
+
 export function bindTurntable() {
   const target = holder();
+  onClaimPress(onPicture);
   target.addEventListener('pointerdown', e => {
     if (!active || active.shelf || drag || e.button) return;
     const rect = drawnAt(target);

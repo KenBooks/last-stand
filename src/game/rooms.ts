@@ -36,6 +36,7 @@ import { arrangementOf, furnitureOf, turnsOf } from '../loot/decor';
 import { support } from './furniture';
 import { homeDecor, showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
+import { furnitureLeft } from './furnitureAhead';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
 import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
@@ -222,11 +223,17 @@ async function compiled(progress: Progress): Promise<void> {
   }
 }
 
-/** `go` once house `id`'s scene is ready to show (`roomComing`): at once where it is. */
+/** `go` once house `id`'s scene is ready to show (`roomComing`) and the Homestead's owned furniture built: at once
+ *  where they are. What the door's hold didn't build of the furniture is built under a bar of its own. */
 function withRoom(id: RoomId, go: () => void): void {
+  const furnished = (): void => {
+    const left = furnitureLeft(id, painted);
+    if (left) void readyingWhile(`Opening ${HOUSES[id].name}`, () => left).then(go);
+    else go();
+  };
   const coming = roomComing(id);
-  if (coming) void coming.then(go);
-  else go();
+  if (coming) void coming.then(furnished);
+  else furnished();
 }
 
 /** Every house's room built and readied, its folk seated, no bar, and every room kept (the lab's boot, which readies

@@ -112,6 +112,7 @@ import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } f
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
 import { hallHeroes, hallOpen, hallReady, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
+import { queueFurnitureAhead } from './game/furnitureAhead';
 import { behindBudget, buildBehind, noteFrameRoom } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
@@ -1588,6 +1589,7 @@ function update(dt: number, draw = true): void {
     if (G.mode === 'menu' && !hallOpen() && !isWarming() && G.time >= (RUST.backend !== 'webgl2' ? 2.5 : 5)) {
       queueHeroesBehind();
       queueHallBehind();
+      queueFurnitureAhead();
       buildBehind(behindBudget());
     }
   }

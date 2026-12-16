@@ -28,6 +28,12 @@ test('suggests the option or command meant', () => {
   assert.throws(() => parseCommandLine(['sheet', '--zzz']), /takes no --zzz; it takes --states/);
 });
 
+test('reads a list\'s name* as every choice starting so, each once', () => {
+  const { states } = parseCommandLine(['ui', '--states', 'furnitureRecital*,furnitureRecital']).options;
+  assert.deepEqual(states, ['furnitureRecital', 'furnitureRecitalFilm', 'furnitureRecitalHands']);
+  assert.throws(() => parseCommandLine(['ui', '--states', 'zzz*']), /none starts zzz\*/);
+});
+
 test('reads a screen, its pixel ratio 1 when left out', () => {
   assert.deepEqual(parseCommandLine(['sheet', '--screen', '1280x720@3']).options.screen,
     { width: 1280, height: 720, ratio: 3 });

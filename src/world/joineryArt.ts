@@ -251,8 +251,12 @@ function tartan(c: Pen) {
 }
 
 export function textile(kind: Print | 'velvet' | 'feather' | 'hide' | 'silver') {
-  const side = kind === 'map' ? 1536 : kind === 'chart' ? 1024 : 512;
+  // (the map and the chart drawn in their old units at half that: 1536 by 768 and 1024 square were 6.3 and 5.6 MB
+  // on the GPU, finer than a print a metre across is ever seen)
+  const units = kind === 'map' ? 1536 : kind === 'chart' ? 1024 : 512;
+  const side = units > 512 ? units / 2 : units;
   const canvas = canvasOf(side, kind === 'map' ? side / 2 : side), c = ctx2d(canvas);
+  c.scale(side / units, side / units);
   if (kind === 'woven') tapestry(c);
   else if (kind === 'chart') seaChart(c);
   else if (kind === 'sail') sailcloth(c);

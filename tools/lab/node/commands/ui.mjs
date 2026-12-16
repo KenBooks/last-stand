@@ -11,6 +11,8 @@ import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 export const UI_STATES_DIR = join(REPO, 'tools', 'lab', 'page', 'uiStates');
 /** a state module's place in the run, its `order: n` line (page/uiKit.ts `Steps`) */
 const ORDER_LINE = /^\s*order:\s*(\d+),?\s*$/gm;
+/** a state module's own screen, its `screen: 'WxH@ratio'` line (page/uiKit.ts `Steps`) */
+const SCREEN_LINE = /^\s*screen:\s*'(\d+)x(\d+)@([\d.]+)',?\s*$/m;
 /**
  * how long one state's work on the page may take, ms (`LAB_UI_STATE_TIMEOUT_MS` sets another): a state took about
  * 50 s alone with its page's boot, a lent laptop runs some 2.5 times slower, and the longest states (`floorDespawn`'s
@@ -51,8 +53,42 @@ export function uiStatesIn(folder) {
   return states.map((state) => state.name);
 }
 
+/**
+ * The screens the UI's states in `folder` are pictured on, by their names, where a state names its own
+ * (`screen: '960x544@1'`): those were said in the states' header comments alone, and run at the boot's
+ * 1920x1080 the furniture's films made a message too large for the browser to send (ERR_STRING_TOO_LONG).
+ */
+export function uiStateScreensIn(folder) {
+  const screens = new Map();
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.ts'))) {
+    const line = readFileSync(join(folder, file), 'utf8').match(SCREEN_LINE);
+    if (!line) continue;
+    const [width, height, ratio] = line.slice(1).map(Number);
+    screens.set(basename(file, '.ts'), { width, height, ratio });
+  }
+  return screens;
+}
+
+/**
+ * The report of state `state` run on `side` with `command`, or where it threw, a report saying so with what it threw
+ * as its problem: one state's throw ended the whole run, and a run of the 30 furniture and arrange states lost
+ * every other state's report to the barn owl's.
+ */
+async function stateReport(side, state, command) {
+  try {
+    return await side.command('ui', command, stateLimit(state));
+  } catch (error) {
+    const said = error instanceof Error ? error.message : String(error);
+    return { text: `${state}: threw: ${said}`, problems: [`${state}: ${said}`], moments: [] };
+  }
+}
+
 /** the UI's states `ui` pictures, in the order it runs them: the lobby's, then the run's (page/uiStates) */
 export const UI_STATES = uiStatesIn(UI_STATES_DIR);
+/** the states' own screens, by their names (`uiStateScreensIn`) */
+const UI_STATE_SCREENS = uiStateScreensIn(UI_STATES_DIR);
+/** the screen a page is booted on (side.mjs `CONTEXT_OPTIONS`), put back after a state on a screen of its own */
+const BOOT_SCREEN = { width: 1920, height: 1080, ratio: 1 };
 
 /** `lab ui`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -67,7 +103,7 @@ export default {
       kind: 'list',
       usage: 'a,b',
       choices: UI_STATES,
-      help: 'the states (every one by default): lobby, tooltip, glow (the stash\'s items lit for a hovered item\'s '
+      help: 'the states (every one by default; `furniture*` every state starting so): lobby, tooltip, glow (the stash\'s items lit for a hovered item\'s '
         + 'slot, pictured at set moments of its loops, each of which must animate only what the compositor moves), '
         + 'loading (the loading screen put back over the lobby: its GitHub link within the window, over no other '
         + 'control; help and pause check theirs too), '
@@ -146,7 +182,11 @@ export default {
       for (const state of states) {
         const hdr = Boolean(options.hdr);
         const command = { state, hdr, cost: Boolean(options.cost), canary, reports: service?.url, tune, wear };
-        const report = await side.command('ui', command, stateLimit(state));
+        // (a state's own screen where none is given: `--screen` and `--screens` picture every state on theirs)
+        const own = options.screen || options.screens ? undefined : UI_STATE_SCREENS.get(state);
+        if (own) await side.showOn(own);
+        const report = await stateReport(side, state, command);
+        if (own) await side.showOn(BOOT_SCREEN);
         const read = state === 'bugReport' ? await checkReportSent(report, service, canary) : report;
         reports.push(withAsks(read, state, side.production.take(), canary));
       }

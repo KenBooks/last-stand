@@ -82,6 +82,32 @@ place, never at the end.
   the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
 - `uiFullScreen` also checks the `?keyboardLock=0` comparison with a lock-capable browser spy: no lock call, fullscreen remains available, and browser-owned Escape still opens pause. The lab never engages a real native keyboard hook; passing it cannot rule out a native Chrome input delay.
 - `uiFullScreen` checks both manual fullscreen controls at the activating pointer event and their click. The auto listener must make no request on either control; the control makes exactly one. Keep each touch phase's request count relative to the start of that phase, because earlier manual requests are counted by the same spy.
+- `uiFurnitureExhibits.ts`: `lab ui --states furnitureExhibits` (960x960@1): every class's weapons in the glass
+  case, the suit on the stand and the rack as a guest's snapshot shows them, each exhibit's box inside the glass;
+  its canary scales the case's exhibits by half again.
+- `uiFurnitureKit.ts`: what the furniture's states share (`furnitureState`: Odo's list opened and checked, the
+  part run, the profile put back). The furniture's parts are states of their own, chosen by name
+  (`--states furnitureRecital`), never by the screen's exact size: each state's first line names the screen its
+  pictures were made at, and a layout reads the screen's shape alone (landscape, or upright for touch). Its
+  canaries hold a part's own state off every frame (`lab.beforeFrame`): a piece stored (`pieceHidden`, through
+  `userData.stored`: the rooms show and hide every piece each frame, so `visible` set once is undone), the shop's
+  clock held short of a delivery (`clockShort`) or stopped (`clockHeld`).
+- `uiFurnitureOrder.ts`: the order played from Odo's list (`furniture`, and `furnitureDirections`, `Arrival`,
+  `Tour`, `Showcase`, `OrderFilm` for what each follows past it); `film` turns the preview over 60 frames and
+  pictures every receipt, the rest turn it in a frame.
+- `uiFurniturePieces.ts`: each piece placed alone and pictured (`gallery`: still, perched, checked to stand, seat
+  and hold its exhibits, or filmed), used by `furniturePieces`, `Catalogue`, `Guild`, `Loft`,
+  `Details` and `Garden`.
+- `uiFurnitureRecital.ts`: the spinet played (`furnitureRecital`, `RecitalFilm`, `RecitalHands`); its canary
+  takes the spinet's stool for a plain seat (`Player.sits` is his idle sitting alone: turned off, E still sat).
+- `uiFurnitureRooms.ts`: the room's finishes (`furnitureLoft`), the stairs' rails filmed and each style checked
+  shown alone (`furnitureRailings`, canary: every rail shown), the aviaries' birds (`furnitureBirds`; filmed by
+  `BirdsFilm` and `OwlFilm`: the three filmed in one state passed the most a state's pictures can send back,
+  `ERR_STRING_TOO_LONG`) and the stash chest moved (`furnitureCatalogue`).
+- `uiFurnitureShop.ts`: the shop's order preview and armour stand (`furnitureShop`) and two fragile curios'
+  delivery (`furnitureFragile`).
+- `uiFurnitureStill.ts`: the still poured, the cup carried and drunk (`furnitureStill`, filmed by
+  `furnitureStillFilm`); its canary stops his walk every frame.
 - `uiGearBetween.ts`, `uiStates/gearBetween.ts`: the bar and the choice are read against the bag's panel only where
   the game stands them beside it (`barLayout` in `src/ui/menus.ts`: panels side by side, played with the mouse), and
   only there are their canaries planted (`gearCanariesCaught`). On a short screen with the mouse (832x384) the panel
@@ -109,6 +135,11 @@ place, never at the end.
   the owner's phone. The canary widens the choice past the window, its overlaps tagged so a real one can't pass it.
 - `uiInspect.ts`: Inspect is opened before touch mode is entered, by a tap on its own dialog's corner
   (`CORNER_IN`): the tap at a fixed point that came first landed on the world after the village states.
+- `uiKit.ts`: a state that needs a screen of its own names it (`Steps.screen`, `screen: '960x544@1'`, one line
+  `node/commands/ui.mjs` reads from its text), and `ui` puts the page on it for that state alone where `--screen`
+  and `--screens` give none, then back on the boot's. Said in its header comment alone, a run of the furniture's
+  films at the boot's 1920x1080 sent the lab a message too large for Node to read (ERR_STRING_TOO_LONG), its
+  server stopped. `--states furniture*` names every state starting so (`expandPrefixes` in `node/options.mjs`).
 - `uiKit.ts`: a canary must reach what the engine draws. Ten were unseen at 832x384, nine at 1920x1080 too, each
   planted on the page's out-of-sight copy of a panel the kit draws (`.kit-mirror`: 1 px, laid out strictly, never
   wrapping) or read before a frame had drawn it: a width, a height, a `translate` or a `top` the kit never reads.

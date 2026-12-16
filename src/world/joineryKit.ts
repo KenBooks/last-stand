@@ -8,7 +8,10 @@ import { textile, artwork } from './joineryArt';
 function materials() {
   const prints = new Map<string, LitMaterial>();
   function print(name: Parameters<typeof artwork>[0]) {
-    if (!prints.has(name)) prints.set(name, artwork(name));
+    if (!prints.has(name)) {
+      prints.set(name, artwork(name));
+      madePrints.add(name);
+    }
     return prints.get(name)!;
   }
   const timber = (color: number) => new LitMaterial({ ...pbrMaterialMaps(wood(), [1, 1], .34), color, roughness: .59 });
@@ -56,6 +59,27 @@ function materials() {
 export type Paint = ReturnType<typeof materials>;
 let paints: Paint | undefined;
 export const paint = () => paints ??= materials();
+
+/** each of the kit's materials made so far, by its name in `paint()` (the prints as they're asked for) */
+let names: Map<LitMaterial, keyof Paint> | undefined;
+/** The name in `paint()` of the kit's material `m`, if it's one: the furniture's worker sends it by that, and the
+ *  page uses its own (world/furniturePack.ts). Reads only what's made: a print never asked for isn't made by this. */
+export function kitKeyOf(m: LitMaterial): keyof Paint | undefined {
+  if (!paints) return undefined;
+  const found = names?.get(m);
+  if (found) return found;
+  names = new Map();
+  const kit = paints as unknown as Record<string, unknown>;
+  for (const key of Object.keys(kit) as (keyof Paint)[]) {
+    const own = Object.getOwnPropertyDescriptor(kit, key);
+    // (a print's getter is read only once its print is made: its material is in `prints` then)
+    if (own?.get && !madePrints.has(key)) continue;
+    names.set(kit[key] as LitMaterial, key);
+  }
+  return names.get(m);
+}
+/** the prints made so far (their names in `paint()`) */
+const madePrints = new Set<string>();
 export const sides = [-1, 1];
 export const tau = 2 * Math.PI;
 

@@ -3,6 +3,7 @@ import { LitMaterial, Mesh, Node } from '../engine/api/index.ts';
 import { CATALOGUE, designs, type Design } from '../data/joinery';
 import { keepApart, mergeRoom, type Build } from './rooms';
 import { pavilionSound } from './pavilionSound';
+import { takeBuilt } from './furnitureWorker';
 import { cabinet, movable } from './furniture';
 import { chairSeat } from './seats';
 import { bouquet, notes, orrery, paint, soft } from './joineryKit';
@@ -25,24 +26,19 @@ const makers = {
   rack, weaponCase: reliquary, armour, spinet, loom, wheel, voyager: ship, chart, orrery: celestial, kettle, oven, pantry, rose, lantern, chaise,
 };
 
-function make(root: Node, id: Design, live?: { b: Build; owner: Node }) {
+/** a placed piece's animation: its moving parts posed for its age (s) */
+export type Animate = (age: number) => unknown;
+
+/** `id`'s maker under `root`: its animation, if it moves, and a chair's seat */
+function make(root: Node, id: Design, live = false): { animate?: Animate; seat?: Mesh } {
   const base = new Node();
   root.add(base);
   base.userData.mergeWithin = true;
-  const animate = makers[id](base, paint(), !!live);
-  if (live && animate) {
-    // The updater belongs to the room, never a disposable shop portrait. Register only on first placement.
-    const owner = live.owner;
-    const hear = id === 'aviary' || id === 'macaw' || id === 'blueTit' || id === 'barnOwl'
-      ? pavilionSound(owner, id) : undefined;
-    let age = 0;
-    live.b.updaters.push(dt => {
-      if (!owner.visible) { hear?.(age, 0); return; }
-      age += dt;
-      animate(age);
-      hear?.(age, dt);
-    });
-  }
+  const animate = makers[id](base, paint(), live) as Animate | undefined;
+  return { animate: animate || undefined, seat: seatOf(root, id) };
+}
+
+function seatOf(root: Node, id: Design): Mesh | undefined {
   if (id === 'lancet') return soft(root, paint().oak, 0, .471, .021, .624, .067, .664, .017);
   if (id === 'hart') return soft(root, paint().oak, 0, .477, .028, .612, .066, .641, .019);
   if (id === 'thorn') return soft(root, paint().peacock, 0, .477, .037, .611, .136, .656, .058);
@@ -74,12 +70,16 @@ export function showroomPiece(id: Design): Node {
   return root;
 }
 
-// Build the static parts once on first placement (also for a guest seeing a saved layout).
-// Merge before attaching to the movable root. Each tabletop needs its own visibility switch.
-function unpack(root: Node, id: Design, b: Build) {
+/** A placed piece of `id` built and merged under a node of its own (here, or in the furniture's worker:
+ *  world/furnitureBuild.worker.ts), its seat marked (`userData.joinerySeat`). Merged before it's attached to the
+ *  movable root; each tabletop keeps its own switch. */
+export function builtPiece(id: Design): { contents: Node; animate?: Animate } {
   const contents = new Node();
-  const seat = make(contents, id, { b, owner: root });
-  if (seat) keepApart(seat);
+  const { animate, seat } = make(contents, id, true);
+  if (seat) {
+    keepApart(seat);
+    seat.userData.joinerySeat = true;
+  }
   const y = CATALOGUE[id].top;
   if (y) for (const [index, build] of [notes, bouquet, (g: Node) => orrery(g, 1, 0)].entries()) {
     const top = new Node();
@@ -90,7 +90,42 @@ function unpack(root: Node, id: Design, b: Build) {
     keepApart(top, true);
   }
   mergeRoom(contents);
-  for (const child of [...contents.children]) root.add(child);
+  return { contents, animate };
+}
+
+/** each placed piece's clock put back to its start, by the piece's node */
+const restarts = new WeakMap<Node, () => void>();
+
+/** `owner`'s animation started again from its first age: a harness reads a bird's moves over a stretch of its cycle,
+ *  and a piece's clock runs on from state to state (tools/lab/page/uiFurnitureRooms.ts: read from 7.8 s on, after
+ *  another state's film, the owl neither stretched nor called). */
+export function restartAnimation(owner: Node): void {
+  restarts.get(owner)?.();
+}
+
+/** The updater of a placed piece's animation and its birds' songs: the room's, never a shop portrait's, registered
+ *  on its first placement alone. */
+function animateIn(b: Build, owner: Node, id: Design, animate: Animate): void {
+  const hear = id === 'aviary' || id === 'macaw' || id === 'blueTit' || id === 'barnOwl'
+    ? pavilionSound(owner, id) : undefined;
+  let age = 0;
+  restarts.set(owner, () => { age = 0; });
+  b.updaters.push(dt => {
+    if (!owner.visible) { hear?.(age, 0); return; }
+    age += dt;
+    animate(age);
+    hear?.(age, dt);
+  });
+}
+
+// Build the static parts once on first placement (also for a guest seeing a saved layout): built by the
+// furniture's worker where it has (world/furnitureWorker.ts), else here.
+function unpack(root: Node, id: Design, b: Build): Mesh | undefined {
+  const built = takeBuilt(id) ?? builtPiece(id);
+  let seat: Mesh | undefined;
+  built.contents.traverse((part) => { if (part.userData.joinerySeat) seat = part as Mesh; });
+  for (const child of [...built.contents.children]) root.add(child);
+  if (built.animate) animateIn(b, root, id, built.animate);
   return seat;
 }
 

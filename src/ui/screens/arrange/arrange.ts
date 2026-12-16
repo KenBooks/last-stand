@@ -5,6 +5,7 @@ import { furnishing, furnitureIds, type FurnitureId, type Layout, type Placement
 import { inOwnHouseRoom, visiting } from '../../../game/home';
 import { fitsLoft, level, position, problem } from '../../../game/furniture';
 import { roomHere, writeHome } from '../../../game/rooms';
+import { onClaimPress } from '../../kit/scroll';
 import { closedFrom } from '../../../game/village';
 import { plansOf, rememberPlan, restorePlan, planSlots } from '../../../loot/decor';
 import { furnitureOf, keepFurniture, ordersOf } from '../../../loot/decor';
@@ -112,9 +113,10 @@ function close(save = false): void {
   leaveView();
   if (allowed()) {
     if (save && slot === saveSlot()) keepFurniture(G.profile, layout());
-    writeHome();
     forgetRoomShot();
   }
+  // (closed from anywhere, a run's start or a slot's switch too: the room is drawn as saved, never left as the draft)
+  writeHome();
   history.length = 0;
   root().classList.add('hidden');
   closedFrom();
@@ -491,10 +493,14 @@ screen({
     addEventListener('blur', () => { stopShelf(); pointer = hover = null; if (drag || orbit) select(null); });
     addEventListener('resize', () => { if (arranging()) { frameHouse(angle); refresh(); } });
     let nextWheel = 0;
+    // (the wheel over the open shelf pages it alone: told to the engine as well, it scrolled the aside under it)
+    onClaimPress(e => e instanceof WheelEvent && arranging() && !more().classList.contains('hidden')
+      && !actions().classList.contains('hidden'));
     addEventListener('wheel', e => {
       if (!arranging() || !e.deltaY || e.ctrlKey) return;
       if (!more().classList.contains('hidden')) {
-        if (actions().classList.contains('hidden') || e.timeStamp < nextWheel) return;
+        if (actions().classList.contains('hidden')) return;
+        if (e.timeStamp < nextWheel) return;
         page += Math.sign(e.deltaY);
         nextWheel = e.timeStamp + 210;
         refresh();

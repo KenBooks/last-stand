@@ -85,6 +85,26 @@ function screenFrom(text) {
   return screen.width > 0 && screen.height > 0 && screen.ratio > 0 ? screen : null;
 }
 
+/**
+ * The list's `items` with each that ends in `*` put as every one of `choices` starting with what comes before
+ * it (`furniture*`: every furniture state), in the choices' order, each once; undefined for an item no choice
+ * matches, named in `unmatched`. A run of a family of states named by hand left some out.
+ */
+export function expandPrefixes(items, choices) {
+  const expanded = [];
+  for (const item of items) {
+    if (!item.endsWith('*')) {
+      expanded.push(item);
+      continue;
+    }
+    const start = item.slice(0, -1);
+    const matched = choices.filter((choice) => choice.startsWith(start));
+    if (matched.length === 0) return { unmatched: item };
+    expanded.push(...matched);
+  }
+  return { items: [...new Set(expanded)] };
+}
+
 /** A number written in full (`12`, `-0.5`), or NaN: Number() also takes '', ' ' and '0x10'. */
 function numberFrom(text) {
   return /^\s*-?(\d+\.?\d*|\.\d+)(e-?\d+)?\s*$/i.test(text) ? Number(text) : NaN;
@@ -114,9 +134,12 @@ function readValue(name, spec, text) {
     case 'list': {
       const items = text.split(',').map((item) => item.trim()).filter(Boolean);
       if (items.length === 0) throw wrong('a comma-separated list');
-      const unknown = items.find((item) => spec.choices && !spec.choices.includes(item));
+      if (!spec.choices) return items;
+      const { items: named, unmatched } = expandPrefixes(items, spec.choices);
+      if (unmatched !== undefined) throw wrong(`some of ${spec.choices.join(', ')} (none starts ${unmatched})`);
+      const unknown = named.find((item) => !spec.choices.includes(item));
       if (unknown !== undefined) throw wrong(`some of ${spec.choices.join(', ')}${suggestion(unknown, spec.choices)}`);
-      return items;
+      return named;
     }
     case 'number': {
       const value = numberFrom(text);

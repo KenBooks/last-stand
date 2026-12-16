@@ -6,8 +6,11 @@ const finishes = new Map<number, PBRCanvases>();
 export function inlaidFloor(kind: number): PBRCanvases {
   const saved = finishes.get(kind);
   if (saved) return saved;
-  const maps = { albedo: canvasOf(1024), normal: canvasOf(1024), rough: canvasOf(1024) };
+  // (drawn in a 1024 square's units at half that: laid at 0.5 a metre, 4 mm a texel, where 1024 was 2 mm and its
+  // three maps 16.7 MB on the GPU a finish, 12 MB more kept here)
+  const maps = { albedo: canvasOf(512), normal: canvasOf(512), rough: canvasOf(512) };
   const c = ctx2d(maps.albedo), n = ctx2d(maps.normal), r = ctx2d(maps.rough);
+  for (const pen of [c, n, r]) pen.scale(.5, .5);
   const random = mulberry(843);
   const wood = floorboards().albedo;
   c.fillStyle = '#36251f'; n.fillStyle = '#8080ff'; r.fillStyle = '#acacac';

@@ -35,6 +35,11 @@ export interface Steps {
   order: number;
   /** pictured in a run, which is set up before the first such state (the rest are the lobby's) */
   inRun?: boolean;
+  /**
+   * the screen it's pictured on where `--screen` gives none, `WxH@ratio` (`node/commands/ui.mjs` reads it from
+   * the module's text, one `screen: '...'` line, and puts the page on it for this state alone)
+   */
+  screen?: string;
   open(lab: Lab): unknown;
   close(lab: Lab): unknown;
   held?: Frame;

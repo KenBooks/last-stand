@@ -151,9 +151,13 @@ function coffer(g: Node, m: Paint) {
 
 // Fired glass with a lead outline around each cut. Draw one sector at a time, in wheel coordinates.
 let stained: LitMaterial | undefined;
+/** the glass's picture's side (px) */
+const GLASS = 384;
 function roseGlass() {
   if (stained) return stained;
-  const tile = canvasOf(768), c = ctx2d(tile);
+  // (drawn in a 768 square's units at half that, `GLASS` a side: 3 MB on the GPU at 768)
+  const tile = canvasOf(GLASS), c = ctx2d(tile);
+  c.scale(GLASS / 768, GLASS / 768);
   c.translate(384, 384);
   c.fillStyle = '#20151d';
   c.fillRect(-384, -384, 768, 768);
@@ -208,10 +212,13 @@ function roseGlass() {
     c.moveTo(0, 23); c.quadraticCurveTo(38, 67, 0, 111); c.quadraticCurveTo(-38, 67, 0, 23);
     fire('#246677', '#fff6be', 68, 44);
   }
-  const pixels = c.getImageData(0, 0, 768, 768);
-  for (let y = 0; y < 768; y++) for (let x = 0; x < 768; x++) {
-    const v = 1 + .09 * Math.cos(x * .35 + Math.sin(y * .27)) + .08 * Math.sin(.73 * y + Math.cos(x * .87));
-    for (let k = 0; k < 3; k++) pixels.data[(y * 768 + x) * 4 + k] *= v;
+  const pixels = c.getImageData(0, 0, GLASS, GLASS);
+  // (the ripple in the old 768's units, so it lies on the glass as it did)
+  const unit = 768 / GLASS;
+  for (let y = 0; y < GLASS; y++) for (let x = 0; x < GLASS; x++) {
+    const u = x * unit, w = y * unit;
+    const v = 1 + .09 * Math.cos(u * .35 + Math.sin(w * .27)) + .08 * Math.sin(.73 * w + Math.cos(u * .87));
+    for (let k = 0; k < 3; k++) pixels.data[(y * GLASS + x) * 4 + k] *= v;
   }
   c.putImageData(pixels, 0, 0);
   const map = textureFromCanvas(tile, true);
