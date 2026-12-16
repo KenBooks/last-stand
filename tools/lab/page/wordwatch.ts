@@ -73,17 +73,19 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
   canvas.height = innerHeight;
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const drawing = lab.drawing;
+  let checkSlot: (() => void) | undefined;
+  const reaches: string[] = [];
   async function take(frames: number, name?: string): Promise<void> {
     if (!options.film) {
-      await lab.step(frames * 3);
+      await lab.step(frames * 3, undefined, checkSlot);
       if (name) moments.push(await lab.screenNow(name));
       return;
     }
     for (let i = 0; i < frames; i++) {
       lab.drawing = false;
-      await lab.step(2);
+      await lab.step(2, undefined, checkSlot);
       lab.drawing = true;
-      await lab.step(1);
+      await lab.step(1, undefined, checkSlot);
       const { left, top, width, height } = frameRect();
       ctx.drawImage(drawnCanvas(), left, top, width, height, 0, 0, canvas.width, canvas.height);
       const png = canvas.toDataURL('image/png');
@@ -100,23 +102,47 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     if (!words) throw Error('No Wisp clue at the table');
     const targets = cells().filter(c => words.includes(c.ariaLabel!));
     if (targets.length !== 2) throw Error('Wisp did not name two cards');
-    for (const [index, card] of targets.entries()) {
+    // Always exercise the reported top-centre crossing and the longest diagonal,
+    // regardless of which targets the Wisp happened to draw.
+    const picks = new Set([...targets, cells()[2], cells()[0]]);
+    for (const [index, card] of Array.from(picks).entries()) {
+      const slot = cells().indexOf(card);
+      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + slot)!;
+      const home = paper.getWorldPosition(new Vec3()), at = new Vec3();
+      let drift = 0;
+      checkSlot = () => {
+        paper.getWorldPosition(at);
+        drift = Math.max(drift, Math.hypot(at.x - home.x, at.z - home.z));
+      };
+      if (options.canary && slot === 2) {
+        // Reproduce a slide toward the card below, then restore it before drawing.
+        const z = paper.position.z;
+        paper.position.z += .08;
+        checkSlot();
+        paper.position.z = z;
+        if (drift <= .0001) problems.push('Missed the sliding card canary');
+        drift = 0;
+      }
       await lab.mouseTo(middleOf(card));
       await take(8);
       await lab.clickOn(card);
       await take(11, 'reach' + index);
-      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + cells().indexOf(card))!;
       const hands = G.player.model.hands!;
       const misses = [hands.L, hands.R].map(h => {
         const d = h.f[0];
         const pad = d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * .42, 0));
         pad.y -= d.r * h.vis.getWorldScale(new Vec3()).x;
-        return paper.worldToLocal(pad).length();
+        return pad.distanceTo(paper.getWorldPosition(at));
       });
-      if (Math.min(...misses) > .028) problems.push('Reader missed card by ' + Math.round(Math.min(...misses) * 1000) + ' mm');
+      const miss = Math.min(...misses);
+      if (miss > .028) problems.push('Reader missed slot ' + slot + ' by ' + Math.round(miss * 1000) + ' mm');
       await take(18, 'shown' + index);
+      checkSlot = undefined;
+      if (drift > .0001) problems.push('Card left slot ' + slot + ' by ' + Math.round(drift * 1000) + ' mm');
+      reaches.push('Slot ' + slot + ' · drift ' + Math.round(drift * 1000) + ' mm · fingertip ' + Math.round(miss * 1000) + ' mm');
       if (G.player.chessPose) problems.push('Reach still owns the seated pose');
-      if (!card.ariaLabel?.includes('Sun, revealed')) problems.push('Word missed by click');
+      if (!card.ariaLabel?.includes(index < 2 ? 'Sun, revealed' : ', revealed')) problems.push('Word missed by click');
+      if (index === 1 && !part('score').textContent?.includes('2/8')) problems.push('Pair did not score');
     }
     for (const page of ['drinks', 'react']) {
       await lab.clickOn(part(page));
@@ -130,12 +156,11 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     await take(56, 'rules');
     part('back').click();
     await take(26);
-    if (!part('score').textContent?.includes('2/8')) problems.push('Pair did not score');
     if (!options.film) await layouts(lab, problems, moments);
   } finally {
     lab.drawing = drawing;
     await lab.reduceMotion(true);
     part('leave').click();
   }
-  return { text: 'Checked 2, 3 and 4 seats, private views, turns and two Wisp picks.', problems, moments };
+  return { text: 'Checked 2, 3 and 4 seats, private views, turns and two Wisp picks.\n' + reaches.join('\n'), problems, moments };
 }

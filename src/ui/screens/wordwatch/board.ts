@@ -13,6 +13,9 @@ import { G } from '../../../state';
 import { actor, type Card, type View } from './rules';
 
 const W = 0.91, H = 0.54, high = 1.34;
+// Fit the far diagonal within a seated reader's reach. Match the camera to
+// the physical print so the overhead layout and all 25 hit cells stay put.
+const printScale = .82;
 const pitch = W / SIDE, depth = H / SIDE;
 const x = (i: number) => (i % SIDE - 2) * pitch, z = (i: number) => (Math.floor(i / SIDE) - 2) * depth;
 const tones = { sun: '#a53c13', moon: '#0c527e', fog: '#484039', crow: '#50205e' };
@@ -156,6 +159,7 @@ function makeBoard() {
   const group = new Node();
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => makeCard(i));
   group.add(frame(W, H), ...cards.map(c => c.paper));
+  group.scale.setScalar(printScale);
   const t = TABLES.partyTable;
   group.position.set(t.x, t.top + 0.019, t.z);
   return { group, cards };
@@ -230,7 +234,7 @@ export function focusTable(cut = false): void {
     return;
   }
   const pos = room.localToWorld(new Vec3(table.x, table.top + 0.019 + high, table.z + (current ? 0.001 : 0.58)));
-  const fov = 360 / Math.PI * Math.atan((current ? W : 1.38) * innerHeight / grid().w / (2 * high));
+  const fov = 360 / Math.PI * Math.atan((current ? W * printScale : 1.38) * innerHeight / grid().w / (2 * high));
   stageCamera({ pos, look, fov, ease: still() ? 0 : 0.65, straight: true }, still());
 }
 
@@ -259,14 +263,10 @@ export function animateCards(): void {
     const k = u * u * (3 - 2 * u), lift = Math.sin(Math.PI * u);
     const raised = i === over && !hit && !current.cards[i].shown ? 0.012 : 0;
     c.paper.position.set(0.31 * (1 - k) + x(i) * k, 0.004 + (24 - i) * 0.0033 * (1 - k)
-      + lift * 0.105 + bend * 0.04 + raised, 0.169 * (1 - k) + z(i) * k);
-    if (hit && reach) {
-      const a = Math.min(1, t / .39, (1 - t) / .4);
-      const slide = a * a * (3 - 2 * a);
-      c.paper.position.addScaledVector(reach.slide, slide);
-      c.paper.position.y += Math.sin(Math.PI * slide) * .043 + slide * .001;
-    }
-    c.paper.rotation.set(-0.22 * lift + bend * 0.53, (1 - k) * 0.24 + Math.sin(i) * lift * 0.25, 0.09 * lift);
+      + lift * 0.105 + bend * 0.012 + raised, 0.169 * (1 - k) + z(i) * k);
+    // A tap stays in its deal slot. Keep the lift small enough that perspective
+    // cannot push a corner across the gap into the next row.
+    c.paper.rotation.set(-0.22 * lift + bend * 0.16, (1 - k) * 0.24 + Math.sin(i) * lift * 0.25, 0.09 * lift);
   }
   if (t >= 1 && tapping >= 0) {
     reach?.release();
