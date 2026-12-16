@@ -507,10 +507,14 @@ function layFlat(knee: Node, ankle: Node, share: number, left: boolean): void {
  *  joints, and a hero's meshes (most of what's under him) are made again as the scene is drawn, or as he ends his pose.
  *  Each whole walk took about 0.25 ms of a frame, up to 8 a frame as a ranger shoots. */
 export function updateJoints(root: Node): void {
-  if (root.matrixAutoUpdate) root.updateMatrix();
-  if (root.parent) root.matrixWorld.multiplyMatrices(root.parent.matrixWorld, root.matrix);
-  else root.matrixWorld.copy(root.matrix);
-  root.matrixWorldNeedsUpdate = false;
+  // (a joint the pose turns is made again as it's read, its writes having marked it (`Node.makeWorld`): made here
+  // whole, every joint twice a walk, the walks were 20% of the ranger's pose on the square, `lab perf --village`.
+  // Made here still: one whose matrix the game writes, or whose world matrix is held, which a read keeps as it was)
+  if (!root.matrixAutoUpdate || !root.matrixWorldAutoUpdate) {
+    if (root.parent) root.matrixWorld.multiplyMatrices(root.parent.matrixWorld, root.matrix);
+    else root.matrixWorld.copy(root.matrix);
+    root.matrixWorldNeedsUpdate = true;
+  }
   const kids = root.children;
   for (let i = 0; i < kids.length; i++) {
     const kid = kids[i];
