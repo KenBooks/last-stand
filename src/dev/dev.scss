@@ -190,12 +190,6 @@ body.profiling :is(#dev-panel, #dev-tab, #dev-fly) { display: none !important; }
 // (while he draws, the chat stays his to use, over the drawing as the badge is: drawn round a thing, he says what it is;
 // its lines still let every touch through, `_chat.scss`)
 body.dev-drawing :is(#chat, #btn-chat) { z-index: 61; }
-// (with the panel open, the chat and its touch button stand right of it, as the lobby's panels put it right of theirs:
-// at the screen's left edge they lay over its controls)
-$dev-panel-width: min(360px * var(--ui, 1), 100vw);
-body.dev-open {
-  #chat { left: calc(#{$dev-panel-width} + 14px); max-width: calc(100vw - #{$dev-panel-width} - 28px); }
-  #chat.open { width: min(hud(360px), calc(100vw - #{$dev-panel-width} - 28px)); }
-  &.touch #chat.open { width: min(touch(320px), calc(100vw - #{$dev-panel-width} - 28px)); }
-  #btn-chat { left: calc(#{$dev-panel-width} + 8px); }
-}
+// (with the panel open, the chat and its touch button stand right of it: the engine draws them, told the panel's
+// reach by `keepChatBeside` in panel.ts; at the screen's left edge they lay under it, and a tap on the button was
+// the panel's)

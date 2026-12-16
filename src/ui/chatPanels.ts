@@ -44,6 +44,18 @@ const BACK = 0.15;
 const BUTTON = 44;
 const BUTTON_TOP = 118;
 const BUTTON_LEFT_CSS = 10;
+/** the gaps kept right of a panel down the window's left edge (css px): the chat's and its button's */
+const BESIDE_GAP_CSS = 14;
+const BUTTON_BESIDE_CSS = 8;
+/** how far a panel down the window's left edge reaches (css px), 0 with none: the developer panel's, open */
+let besidePanel: () => number = () => 0;
+
+/** The chat and its touch button stand right of what `reach` says a panel down the window's left edge takes (css
+ *  px, 0 with none: the developer panel's, `dev/panel.ts`). Its stylesheet moved the page's chat clear of it once;
+ *  drawn by the kit, the chat stood under it, its button too, and a tap on the button opened the dev panel's row. */
+export function keepChatBeside(reach: () => number): void {
+  besidePanel = reach;
+}
 
 /** A length of css px as px of the panel's scale. */
 const css = (px: number, scaled: Scaled): number => px / uiScales[scaled];
@@ -199,24 +211,26 @@ function followChat(): void {
   // (in a fight on a desktop, right of the status row's columns where they stand in the corner: `statusRowAt.ts`)
   const own = Math.max(LEFT * uiScales.hud, touch ? 0 : cornerKept(uiScales.hud));
   const moved = own - LEFT * uiScales.hud;
-  const left = (own + safeInsets().left + clearX) / k;
+  const beside = besidePanel();
+  const shift = beside > 0 ? Math.max(0, beside + BESIDE_GAP_CSS - own - safeInsets().left - clearX) : 0;
+  const left = (own + safeInsets().left + clearX + shift) / k;
   const most = touch
-    ? Math.min(MOST_TOUCH, (innerWidth - ROOM_CSS) / k)
-    : Math.min(MOST, (innerWidth - clearX - ROOM_CSS - moved) / k);
+    ? Math.min(MOST_TOUCH, (innerWidth - shift - ROOM_CSS) / k)
+    : Math.min(MOST, (innerWidth - clearX - shift - ROOM_CSS - moved) / k);
   const open = page.classList.contains('open');
   // (where the status row stands in the chat's column, as on a narrow window, the chat keeps clear of it: on touch the
   // row stacks down from the top, so the chat shows the lines that stand under it; on a desktop it stands over the
   // bar, so the chat stands over the row. Both overlapped on a phone, 832x384 at 3.75: `lab ui --states
   // statusManyChat,statusManyChatTouch`)
   const row = statusRowSpan();
-  const beside = CHAT_ROW.keptClear && rowBeside(row, left * k, most * k);
+  const byRow = CHAT_ROW.keptClear && rowBeside(row, left * k, most * k);
   const up = touch ? UP_TOUCH : UP;
-  const over = beside && !touch ? Math.max(up, (innerHeight - row.top + ROW_CLEAR) / k) : up;
+  const over = byRow && !touch ? Math.max(up, (innerHeight - row.top + ROW_CLEAR) / k) : up;
   chat.root.style({
     inset: ['auto', 'auto', over, left], maxWidth: most, width: open ? most : 'auto',
   });
   const wasAtFoot = chat.log.scrolled >= scrollRoom(chat.log) - 1;
-  const room = beside && touch && row.top < innerHeight - up * k ? innerHeight - up * k - row.foot - ROW_CLEAR : Infinity;
+  const room = byRow && touch && row.top < innerHeight - up * k ? innerHeight - up * k - row.foot - ROW_CLEAR : Infinity;
   followLines(chat, page, open, room);
   chat.log.style({ justify: open ? 'start' : 'end', overflow: open ? 'scroll' : 'hidden' });
   chat.log.look({ fill: open ? PANEL : CLEAR, opacity: fadeTo(chat, page, page.classList.contains('idle')),
@@ -259,7 +273,9 @@ function followButton(): void {
   }
   chatButton.root.show(shows);
   if (!shows) return;
-  chatButton.button.style({ inset: [BUTTON_TOP, 'auto', 'auto', css(BUTTON_LEFT_CSS, 'touch')] });
+  const beside = besidePanel();
+  const leftCss = beside > 0 ? beside + BUTTON_BESIDE_CSS : BUTTON_LEFT_CSS;
+  chatButton.button.style({ inset: [BUTTON_TOP, 'auto', 'auto', css(leftCss, 'touch')] });
   const on = page.classList.contains('on');
   chatButton.button.look({ border: on ? accent() : 'rgba(160,124,70,.6)' });
   const colour = accent();

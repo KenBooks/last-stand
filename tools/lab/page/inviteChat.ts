@@ -5,7 +5,7 @@ import { chatLines, chatNote } from '../../../src/net/chat';
 import { session } from '../../../src/net/session';
 import { G } from '../../../src/state';
 import { isTouch } from '../../../src/ui/touch';
-import type { Lab } from './lab';
+import { middleOf as drawnMiddle, type Lab } from './lab';
 
 /** A line as the chat shows it: its kind (`chat-line`, `aside` the agent's, `note` the game's), name, text and tag. */
 export interface ShownLine { kind: string; name: string; text: string; tag: string }
@@ -51,12 +51,13 @@ export function chatState(): ChatState {
   };
 }
 
-/** The middle of the element `selector` names (css px), or throws. */
+/** The middle of the element `selector` names (css px) where the player sees it, or throws: the chat's Send is
+ *  drawn by the engine, its page button out of sight (`.kit-mirror`), and tapped at the page's box the finger
+ *  landed on nothing, the line left in the field (it went out with the next line said, the two run together). */
 function middleOf(selector: string): { x: number; y: number } {
   const element = document.querySelector(selector);
   if (!element) throw new Error(`invite chat: no ${selector}`);
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  return drawnMiddle(element);
 }
 
 /** The open box's line sent as Enter in it sends it: its form's submit (the lab's Enter, from the DevTools protocol,

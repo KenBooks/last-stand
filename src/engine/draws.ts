@@ -225,6 +225,10 @@ export class Draws {
       // (one asked every frame and drawn nowhere now, another place's: asked once it's drawn again. The crypt's fight
       // asked the village's grass, portals and skies every frame)
       if (this.materialWatch.isPolled(material) && !anySeen(use.meshes, seen)) continue;
+      // (a look run before its draw sets its numbers there, and its meshes are written each frame anyway: asked
+      // here, before that, it sent the numbers the last draw left, and a picture drawn apart in the frame's task
+      // (dev/agentSteps.ts) gave the player's frame after it its grass's, 2.2% of it changed, `lab invite`)
+      if (lookOf(material)?.before) continue;
       const stamp = this.materialStamp(material);
       if (stamp === use.stamp && !use.apart) continue;
       use.stamp = stamp;

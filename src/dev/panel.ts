@@ -14,6 +14,8 @@ import { CLASSES } from '../data/classes/index';
 import { ARENA } from '../data/balance';
 import { spawnEnemy } from '../entities/spawner';
 import { basesFor } from '../loot/items';
+import { keepChatBeside } from '../ui/chatPanels';
+import { drawnAt } from '../ui/kit/press';
 import { observePerfHud, perfHudStats, setPerfHudSize, perfHudSize, type PerfHudSize } from '../ui/perfHud';
 import type { ScenePart } from '../perf/sceneParts';
 import { profile, ProfileCancelled, type ProfileOptions } from '../perf/profiler';
@@ -62,6 +64,11 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => panel.querySe
 const options = (list: [string, string][]): string => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 
 export const panelOpen = (): boolean => !panel.classList.contains('hidden');
+/** How far the panel reaches from the window's left edge as the engine draws it (css px), 0 drawn nowhere yet. */
+function panelReach(): number {
+  const box = drawnAt(panel);
+  return box ? box.x + box.w : 0;
+}
 export function togglePanel(open = !panelOpen()): void {
   panel.classList.toggle('hidden', !open);
   observePerfHud(open);
@@ -76,6 +83,9 @@ export function initPanel(h: DevHooks): void {
   panel = document.createElement('div');
   panel.id = 'dev-panel';
   panel.className = 'hidden';
+  // (the chat and its touch button, drawn by the engine, stand right of the panel while it's open)
+  // (where the engine draws it: the page's panel is out of sight, `.kit-mirror`)
+  keepChatBeside(() => (panelOpen() ? panelReach() : 0));
   panel.innerHTML = `
     <div class="dv-head"><b>Dev mode</b><label class="dv-opacity">Opacity <input data-in="opacity" type="range" min="50" max="100" value="95"><output data-out="opacity">95%</output></label></div>
     <div class="dv-row"><button data-act="reset">Reset to loaded scene</button></div>
