@@ -32,6 +32,7 @@ import { rubbleSounds } from '../../../src/core/sounds/rubble';
 import { CHAMBER, CRACK, CRACK_OUT, RUINS, STAIR, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: the crack's lock let go, the stone hidden, its card made wider than the window. */
 export interface TrialsOptions { canary: boolean }
@@ -173,7 +174,7 @@ async function hollisOffers(lab: Lab, moments: Pictured[]): Promise<Found> {
   await stand(lab, door.stand, 0);
   problems.push(...await holdThroughDoor(lab, door, moments, null));
   await lab.until(() => G.arena.room === 'library', DOOR_FRAMES, 'the library\'s door never took him in');
-  const rounds = G.arena.rooms!.library.rounds?.();
+  const rounds = builtRoom('library').rounds?.();
   if (rounds) rounds.hold = true;
   delete G.profile.talk;
   const before = await hollisAt(lab, TRIALS_WAVE - 1, moments);
@@ -288,7 +289,7 @@ async function leaveChamber(lab: Lab, moments: Pictured[], check = true): Promis
 /** `lab trials`. */
 export async function trials(lab: Lab, options: TrialsOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const moments: Pictured[] = [];
   const found: Found[] = [];

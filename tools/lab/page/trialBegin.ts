@@ -30,6 +30,7 @@ import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { frameDarkened } from '../../../src/core/renderer';
 import { isReadying } from '../../../src/game/warm';
 import { trialsOpen } from '../../../src/ui/screens/trials/trials';
+import { builtRoom } from './roomFrame';
 
 /** What `lab trialbegin` is asked. */
 export interface TrialBeginOptions { canary: boolean }
@@ -239,7 +240,7 @@ async function leftByWayBack(lab: Lab, problems: string[]): Promise<string> {
 /** `lab trialbegin`: the fight held till Begin and his arrival, and begun afresh after leaving. */
 export async function trialBegin(lab: Lab, options: TrialBeginOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   await intoChamber(lab);

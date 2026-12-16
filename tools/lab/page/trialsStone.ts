@@ -16,6 +16,7 @@ import { CAMERA } from '../../../src/data/balance';
 import { putAway } from '../../../src/perf/consent';
 import { faceCamera, lookBy, settleCamera, viewPitch } from '../../../src/core/renderer';
 import { trialsOpen } from '../../../src/ui/screens/trials/trials';
+import { builtRoom } from './roomFrame';
 
 /** the frames the stone's light is read over: 6 s at the lab's 60, more than one whole pulse of 0.22 a second */
 const LIGHT_FRAMES = 360;
@@ -96,7 +97,7 @@ function risesOf(series: number[]): number {
 
 /** The stone's group in the chamber's room (named as `world/houses/trials.ts` builds it). */
 function stoneGroup(): Node {
-  const found = G.arena.rooms!.trials.group.getObjectByName('waking stone');
+  const found = builtRoom('trials').group.getObjectByName('waking stone');
   if (!found) throw new Error('lab: trials: the chamber has no "waking stone" named');
   return found;
 }

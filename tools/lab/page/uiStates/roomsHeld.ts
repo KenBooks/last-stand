@@ -7,7 +7,10 @@
 import type { Mesh, Node } from '../../../../src/engine/api/index.ts';
 import { HOUSES, ROOM_IDS, sceneOf, type RoomId } from '../../../../src/data/houses';
 import { enterRoom, leaveRoom } from '../../../../src/game/rooms';
+import { isReadying } from '../../../../src/game/warm';
 import { G } from '../../../../src/state';
+import { perfClock } from '../../../../src/core/perfClock';
+import * as houseBuilds from '../../../../src/world/houses';
 import type { Room } from '../../../../src/world/rooms';
 import { heldNow, ledgerKept, megabytes, sumLine, sumOf } from '../gpuHeld';
 import type { Lab } from '../lab';
@@ -15,8 +18,20 @@ import type { Found, Steps } from '../uiKit';
 
 /** frames stepped in the village before it's read: what lets a room go acts as he walks */
 const SETTLE_FRAMES = 30;
-/** the most frames a house may take to open (its build and pipelines under its bar) */
+/** the most frames a house may take to open (its build and pipelines under its bar, on the browser's time) */
 const OPEN_MOST = 1800;
+/** frames a door is given to begin opening (a bar shown, or the room) before its way in is read as shut */
+const SHUT_AFTER = 10;
+
+/** Frames stepped, the browser let go after each, until `done` (its build and pipelines wait on the browser's time). */
+async function stepUntil(lab: Lab, done: () => boolean, what: string): Promise<void> {
+  for (let frame = 0; frame < OPEN_MOST; frame++) {
+    if (done()) return;
+    await lab.step(1);
+    await window.__labClock.realFrame();
+  }
+  throw new Error(`lab: roomsHeld: ${what} (not within ${OPEN_MOST} frames)`);
+}
 
 /** The rooms built now, each scene once (a house of two rooms is one). */
 function builtScenes(): Room[] {
@@ -54,7 +69,13 @@ async function awayInVillage(lab: Lab): Promise<void> {
   G.player.walkTo = null;
   G.player.place(G.player.spawn, G.player.facing);
   await lab.step(SETTLE_FRAMES);
+  // (a GPU buffer let go is freed only as the page's heap lets its object go: a collection first)
+  await lab.memory();
 }
+
+/** the longest a piece of a house's build may hold the page (ms, by the browser's clock): a section of a house,
+ *  the Homestead's war table the longest (some 390 ms on the 4070 Ti), till the rooms are built in a worker */
+const PIECE_MOST_MS = 600;
 
 /** The houses walked into from the village: one door a scene. */
 const houses = (): RoomId[] => [...new Set(ROOM_IDS.filter((id) => !HOUSES[id].later && !HOUSES[id].from)
@@ -62,13 +83,25 @@ const houses = (): RoomId[] => [...new Set(ROOM_IDS.filter((id) => !HOUSES[id].l
 
 /** Each house walked into, read, left and walked off from, and read again. */
 async function walkHouses(found: Found, lab: Lab): Promise<void> {
+  const timed = (houseBuilds as { PIECES_TIMED?: number[] }).PIECES_TIMED ?? [];
   for (const id of houses()) {
+    timed.length = 0;
     enterRoom(id);
-    await lab.until(() => G.arena.room === id, OPEN_MOST, `lab: roomsHeld: the ${id}'s room never showed`);
+    await lab.step(SHUT_AFTER);
+    // (a way in still shut, the stone chamber's till Hollis's quest begins: nothing opens, and nothing is read)
+    if (G.arena.room !== id && !isReadying()) {
+      found.lines.push(`${HOUSES[id].name}: its way in is shut`);
+      continue;
+    }
+    await stepUntil(lab, () => G.arena.room === id, `the ${id}'s room never showed`);
     await lab.step(2);
     const room = (G.arena.rooms as Partial<Record<RoomId, Room>>)[sceneOf(id)];
     const geometry = room ? megabytes(geometryBytes(room.group)) : '?';
-    found.lines.push(`${ledgerLine(`in the ${HOUSES[id].name}`)}; its geometry ${geometry} MB`);
+    found.lines.push(`${ledgerLine(`in ${HOUSES[id].name}`)}; its geometry ${geometry} MB`);
+    found.lines.push(`  its build: ${timed.length} pieces`);
+    // (the browser's own time: said in a problem alone, a line must read the same on every run)
+    const longest = Math.max(0, ...timed);
+    if (longest > PIECE_MOST_MS) found.problems.push(`${HOUSES[id].name}: a piece of its build held the page ${Math.round(longest)} ms`);
     leaveRoom();
     await awayInVillage(lab);
     found.lines.push(`  ${ledgerLine('left and walked off')}`);
@@ -88,7 +121,14 @@ const STATE: Steps = {
     await awayInVillage(lab);
     found.lines.push(ledgerLine('in the village, away from every door'));
     found.lines.push(`  ${roomsLine()}`);
-    await walkHouses(found, lab);
+    // (the game's slices timed by the browser's clock: on the lab's, standing still within a frame, none ended)
+    const clock = perfClock.now;
+    perfClock.now = window.__labClock.realNow;
+    try {
+      await walkHouses(found, lab);
+    } finally {
+      perfClock.now = clock;
+    }
     return found;
   },
   close() {},

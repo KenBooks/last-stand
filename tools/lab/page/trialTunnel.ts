@@ -38,6 +38,7 @@ import { TUNNEL, TUNNEL_BOUNDS } from '../../../src/world/trials/shape';
 import { chamberSeenFrom } from '../../../src/world/houses/trials';
 import type { Room } from '../../../src/world/rooms';
 import type { PointLight } from '../../../src/engine/api/index.ts';
+import { builtRoom } from './roomFrame';
 
 /** A canary `lab trialtunnel` plants: the room shown round the tunnel, the chamber kept hidden where it's seen, the
  *  caps hidden, the chamber's lights left lit. */
@@ -468,7 +469,7 @@ function judged(along: Along, canary: TunnelCanary | null, lines: string[], prob
 /** The dark round the tunnel read from every way along it; the chamber's boom past the mouth. */
 export async function trialTunnel(lab: Lab, options: TrialTunnelOptions): Promise<Report> {
   await toVillage(lab);
-  const room: Room | undefined = G.arena.rooms?.trials;
+  const room: Room | undefined = builtRoom('trials');
   if (!room) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   const lines: string[] = [];
   const problems: string[] = [];

@@ -144,6 +144,9 @@ function stands(): Stand[] {
   ];
   COTTAGES.forEach((cottage, index) => list.push({ name: `cottage ${index}'s door`, go: (lab) => atDoor(lab, cottage) }));
   for (const house of Object.values(HOUSES)) {
+    // (a room built only as it's first needed and not built: main's side of an A/B builds the Guardian's Deep only as
+    // its trial begins, and the lab's boot readies it from #1502 on)
+    if (house.later && !(G.arena.rooms as Partial<Record<string, unknown>>)[house.id]) continue;
     // (a house of two rooms names each by its room: the Homestead's Hall of Records and living room shared its name,
     // one picture written over the other, and `--only "Records"` found no stand, #1274)
     const name = house.roomName ? `the ${house.roomName} from above` : `the ${house.name}'s room from above`;

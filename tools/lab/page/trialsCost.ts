@@ -21,6 +21,7 @@ import { guardReach } from '../../../src/world/trials/shape';
 import { begun, kept, type Seen } from './trialFight';
 import { TexturesMade } from './texturesMade';
 import { gpuParts, gpuPartsLines } from '../../../src/perf/gpuParts';
+import { builtRoom } from './roomFrame';
 
 /** The device played, as the command line gives it (lab/node/devices.mjs). */
 export interface CostDevice {
@@ -205,7 +206,7 @@ async function deepTimed(lab: Lab, options: TrialsCostOptions, lines: string[], 
 
 export async function trialsCost(lab: Lab, options: TrialsCostOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   const level = quality.qualityLevel();
   const budget = quality.qualityBudget();
   if (options.quality) quality.useQuality(options.quality.level, options.quality.pixels ?? Infinity);

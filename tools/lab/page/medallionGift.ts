@@ -26,6 +26,7 @@ import { wavBytes } from './soundMeasure';
 import { base64Of } from './sound';
 import { drawnCanvas } from './pixels';
 import { frameRect, render } from '../../../src/core/renderer';
+import { builtRoom } from './roomFrame';
 
 /** The subtitles and controls are drawn by the engine. Copy it directly, without asking the browser
  *  to composite and send the whole window through DevTools for every frame. */
@@ -127,7 +128,7 @@ export async function medallionGift(lab: Lab, count: number, canary: boolean,
     await lab.step(1);
     await window.__labClock.realFrame();
   }
-  const room = G.arena.rooms.library, rounds = room.rounds?.();
+  const room = builtRoom('library'), rounds = room.rounds?.();
   if (rounds) rounds.hold = true;
   if (!preview) {
     const him = villageObject('scholar')!;

@@ -10,6 +10,7 @@ import { toVillage } from './village';
 import { DOOR_FRAMES, stand, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
+import { builtRoom } from './roomFrame';
 
 /** Into the library, the hero by its door, Hollis held at his table. */
 export async function intoLibrary(lab: Lab): Promise<string> {
@@ -26,7 +27,7 @@ export async function intoLibrary(lab: Lab): Promise<string> {
 /** `task` begun, followed `frames` frames, each `every`th read: his beat, his speed, and his head, body and travel's
  *  ways (deg, the room's), and where he looks. */
 export async function walkRead(lab: Lab, task: Task, frames: number, every = 10): Promise<string[]> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   rounds.hold = false;
   rounds.begin(task);
@@ -50,7 +51,7 @@ export async function walkRead(lab: Lab, task: Task, frames: number, every = 10)
 /** `task` begun and followed `frames` frames: each frame a joint named `joint` turned more than `most` degrees, with
  *  his beat, his hands' reaches and grip, listed. */
 export async function jumpsRead(lab: Lab, task: Task, frames: number, joint = 'scholar handR', most = 6): Promise<string[]> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   const o = s.root.getObjectByName(joint)!;
   rounds.hold = false;
@@ -69,7 +70,7 @@ export async function jumpsRead(lab: Lab, task: Task, frames: number, joint = 's
 /** `task` begun and followed `frames` frames: each frame any joint of him turned more than `most` degrees, every joint
  *  that did (deg), with his beat and his right hand's aim's reach. */
 export async function allJumps(lab: Lab, task: Task, frames: number, most = 15): Promise<string[]> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   const joints: Node[] = [];
   s.root.traverse((o) => { if (!(o as Mesh).isMesh) joints.push(o); });
@@ -91,7 +92,7 @@ export async function allJumps(lab: Lab, task: Task, frames: number, most = 15):
 /** `task` begun and followed `frames` frames: each frame he walks straight (his body within `straight` degrees of the
  *  way he goes) with his head more than `most` degrees off it, listed with where he looks. */
 export async function headRead(lab: Lab, task: Task, frames: number, most = 12, straight = 8): Promise<string[]> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   rounds.hold = false;
   rounds.begin(task);
@@ -116,7 +117,7 @@ export async function headRead(lab: Lab, task: Task, frames: number, most = 12, 
 /** `times` browses, each frame his right hand turned more than `most` degrees listed with his beat, its aim (where,
  *  its palm and fingers, his frame) and how far it reaches. */
 export async function handJumps(lab: Lab, times: number, most = 12): Promise<string[]> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!, hand = s.root.getObjectByName('scholar handR')!;
   const out: string[] = [], was = new Quat();
   const v = (p: Vec3) => `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`;
@@ -140,7 +141,7 @@ export async function handJumps(lab: Lab, times: number, most = 12): Promise<str
  *  frame) and at which of its rows, with how far he's sat. */
 export async function shoeRead(lab: Lab, task: Task, frames: number): Promise<string[]> {
   const { shoeThroughRobe } = await import('./scholarRounds');
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   rounds.hold = false;
   rounds.begin(task);
@@ -158,7 +159,7 @@ export async function shoeRead(lab: Lab, task: Task, frames: number): Promise<st
 /** What his frame costs the page: his rounds' and his model's update timed by the browser's clock over `frames` frames
  *  of `task` (ms a frame: the mean, the 95th and the slowest), sat and on his feet apart. */
 export async function costRead(lab: Lab, task: Task, frames: number): Promise<string> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   const sat: number[] = [], up: number[] = [];
   const inner = rounds.update.bind(rounds);
@@ -183,7 +184,7 @@ export async function costRead(lab: Lab, task: Task, frames: number): Promise<st
  *  then left there (the live page draws no frame of its own): where his chest is (world) to frame a picture on, the
  *  hero turned as he faces (the lab's close views are the hero's) and stood back by the door. */
 export async function toBeat(lab: Lab, task: Task | null, beat: string, after = 20, sit = -1): Promise<string> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   const s = room.folk!()!, rounds = room.rounds!()!;
   if (task) { rounds.hold = false; rounds.begin(task); }
   let into = 0;
@@ -206,7 +207,7 @@ let hidden: Node[] = [];
 export function studio(lab: Lab, on = true): string {
   void lab;
   if (!on) { for (const o of hidden) o.visible = true; const n = hidden.length; hidden = []; return `shown again: ${n}`; }
-  const room = G.arena.rooms!.library!, s = room.folk!()!;
+  const room = builtRoom('library'), s = room.folk!()!;
   const keep = new Set<Node>();
   s.root.traverse((o) => keep.add(o));
   for (let p: Node | null = s.root; p; p = p.parent) keep.add(p);
@@ -226,7 +227,7 @@ export function studio(lab: Lab, on = true): string {
 /** The hero stood `ahead` m before him and `aside` m to his left (his frame), through the eyes, looking at his
  *  `high` m (for `live picture --views screen`: the game's own camera, the room's walls cut away as in play). */
 export async function eyesOn(lab: Lab, ahead: number, aside: number, high = 1.0): Promise<string> {
-  const room = G.arena.rooms!.library!, s = room.folk!()!;
+  const room = builtRoom('library'), s = room.folk!()!;
   await viewAs(lab, 'first');
   const at = s.root.getWorldPosition(new Vec3());
   const q = s.root.getWorldQuaternion(new Quat());
@@ -251,7 +252,7 @@ export async function eyesOn(lab: Lab, ahead: number, aside: number, high = 1.0)
 /** What the library costs to draw, from where the hero stands by its door, through his eyes: the game renderer's draw
  *  calls and triangles in a frame (its own count, `renderer.info`), and how many books its shelves hold. */
 export async function roomCost(lab: Lab): Promise<string> {
-  const room = G.arena.rooms!.library!;
+  const room = builtRoom('library');
   await viewAs(lab, 'third');
   G.player.place(new Vec3(1.6, 0, 2.5).applyMatrix4(room.group.matrixWorld), Math.PI);
   const drawing = lab.drawing;
@@ -282,7 +283,7 @@ export async function roomCost(lab: Lab): Promise<string> {
  *  held one's, and its spine's map against the held's. */
 export function outRead(lab: Lab): string {
   void lab;
-  const room = G.arena.rooms!.library!, rounds = room.rounds!()!, out = rounds.out;
+  const room = builtRoom('library'), rounds = room.rounds!()!, out = rounds.out;
   if (!out) return 'nothing out';
   const m = new Mat4(), size = new Vec3(), c = new Color();
   out.mesh.getMatrixAt(out.index, m);

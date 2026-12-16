@@ -13,6 +13,7 @@ import { readerOf, standWorld } from '../../../src/game/studyBooks';
 import { study } from '../../../src/world/studyBooks';
 import { viewAs } from './houses';
 import { hollisNeck } from './insightsHold';
+import { builtRoom } from './roomFrame';
 
 /** frames between two pictures (0.25 s at the lab's 60 a second), and the most frames a film runs */
 const EVERY = 15;
@@ -99,7 +100,7 @@ export async function filmStudy(lab: Lab, who: string): Promise<Pictured[]> {
 /** Hollis's browse (a book taken down, read standing and put back) filmed close as the heroes are, at the film's
  *  pace. */
 export async function filmHollis(lab: Lab, lines: string[] = []): Promise<Pictured[]> {
-  const room = G.arena.rooms.library, rounds = room.rounds?.(), scholar = room.folk?.();
+  const room = builtRoom('library'), rounds = room.rounds?.(), scholar = room.folk?.();
   if (!rounds || !scholar) return [];
   const moments: Pictured[] = [];
   // (begun from his table: a round is begun only there)

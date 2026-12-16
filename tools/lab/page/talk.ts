@@ -39,6 +39,7 @@ import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { faceCanary, faceChecked } from './folkFaces';
 import { portraitsSeen } from './folkPortraitsSeen';
 import { pressClose } from './talkClose';
+import { builtRoom } from './roomFrame';
 
 export interface TalkOptions { canary: boolean }
 
@@ -336,7 +337,7 @@ async function checkRecordings<T extends string>(lab: Lab, who: 'odo' | 'bertram
 /** Three chapters per topic. Return between chapters so reopening the card cannot reset the tale. */
 async function bertramVoice(lab: Lab, problems: string[], lines: string[], moments: Pictured[]): Promise<void> {
   const poses = await checkRecordings(lab, 'bertram', bertramLines, bertramRecording, problems, moments);
-  const keeper = G.arena.rooms.tavern.keeper?.()!;
+  const keeper = builtRoom('tavern').keeper?.()!;
   const mouth = keeper.root.getObjectByName('bertram mouth'), jaw = keeper.root.getObjectByName('bertram jaw');
   const moving = () => mouth?.visible && jaw && jaw.rotation.x > 0 && speechPose('bertram').open > 0;
   const greetings = new Set<string>(), replies = new Set<string>();
@@ -383,7 +384,7 @@ async function bertramVoice(lab: Lab, problems: string[], lines: string[], momen
 /** The first greeting is automatic. Check the actual shop rig and a reply after his hands are free,
  *  plus every recording (including the chess reactions) against its own decoded audio clock. */
 async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: Pictured[], canary: boolean): Promise<void> {
-  const o = G.arena.rooms.merchant.odo?.()!;
+  const o = builtRoom('merchant').odo?.()!;
   const mouth = o.root.getObjectByName('odo mouth'), jaw = o.root.getObjectByName('odo jaw');
   const moving = () => mouth?.visible && jaw && jaw.rotation.x > 0 && speechPose('scholar') === rest;
   for (let i = 0; i < 50 && !moving(); i++) { await realWait(16); await lab.step(1); }
@@ -471,7 +472,7 @@ async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[
 /** `lab talk`. */
 export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
   await toVillage(lab);
-  const room = G.arena.rooms?.library;
+  const room = builtRoom('library');
   if (!room) return { text: 'no library: the lobby is not the village', problems: ['no rooms built'] };
   lab.drawing = true;
   const lines: string[] = [];

@@ -64,7 +64,7 @@ function promptOf(at: readonly [number, number]): Label | null {
 
 /** The camera turned behind the hero towards Hollis at his table, so the marker over him is pictured whole. */
 function lookAtHollis(): void {
-  const root = G.arena.rooms?.library?.folk?.()?.root;
+  const root = G.arena.rooms.library?.folk?.()?.root;
   if (!root) return;
   const at = new Vec3();
   root.getWorldPosition(at);

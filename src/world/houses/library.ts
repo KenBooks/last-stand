@@ -428,7 +428,7 @@ function dustingCloth(M: Mats): Mesh {
 }
 
 /** The library: built into `group`. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   const id: RoomId = 'library', b = begin(id, group, 2718), { g, M, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // (its windows lit warm from outside, as an evening's sun)
@@ -438,6 +438,7 @@ export function build(group: Node): Room {
   // (a wall's books shelved apart from the others', so they go with their wall as the camera cuts it away)
   const shelves = { back: shelvingOf(), west: shelvingOf(), east: shelvingOf() };
   const caseHigh = high - 0.35;
+  yield;
   // --- the back wall: cases either side of an alcove with the Codex before it, its name over it, sconces ---
   const back = onWall(g, id, 'back');
   for (const [x, w] of [[-4.5, 1.6], [-2.55, 2.0], [2.55, 2.0], [4.5, 1.6]] as const) bookcase(g, M, shelves.back, back, x, w, caseHigh, rng, b.obstacles);
@@ -469,6 +470,7 @@ export function build(group: Node): Room {
   });
   framed(boards, M, banner, 0, 2.02, 1.1, 1.6);
   for (const sx of [-1, 1]) lantern(back, M, sx * 1.15, 2.55, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 7 });
+  yield;
   // --- the west wall: two cases, the ladder on the first, a scroll rack by the front, a lantern ---
   const west = onWall(g, id, 'west');
   bookcase(g, M, shelves.west, west, -1.4, 2.2, caseHigh, rng, b.obstacles);
@@ -480,6 +482,7 @@ export function build(group: Node): Room {
   buildScrollShelf(west, M, -3.1, mulberry(964), b.obstacles, (along, out) => [-hx + out, -along],
     (top) => { openBook(top, M, 0, 0, 0, 0, 0.36, 7); });
   lantern(west, M, -(hz - 0.45), 2.4, 0, 0, 1, { ...LANTERN, intensity: 8, reach: 8 });
+  yield;
   // --- the east wall: the hearth between two cases, an armchair before it, a lantern by the front ---
   const fireAt = new Vec3(hx, 0, -0.6);
   hearth(g, M, fireAt, -Math.PI / 2, high, b.updaters, b.obstacles);
@@ -494,11 +497,14 @@ export function build(group: Node): Room {
   const chair = armchair(g, M, hx - 1.9, 0.9, CHAIR_TURN), chairAt = { x: hx - 1.9, z: 0.9, r: 0.58, h: 1.1 };
   b.obstacles.push(chairAt);
   b.seats.push(chairSeat(chairAt, CHAIR_TURN, CHAIR.sit, CHAIR.near, [chair.top], [{ root: chair.group }], CHAIR.reach));
+  yield;
   // --- the floor: rugs, the Codex, two reading desks, the globe, stacks of books, the chandelier ---
   rug(g, M, 0, -2.4, 3.2, 2.0, ['#4a1414', '#c09a50', '#1e2a40'], 41);
   rug(g, M, 0, 1.2, 3.6, 2.4, ['#1e2a3a', '#b08a40', '#5a1a14'], 43);
   codex(g, M, b, 0, -hz + 1.6);
+  yield;
   gamesTable(b, 'library');
+  yield;
   const seat = scholarDesk(g, M, b);
   // (the books lying about the room: the reading desk's stack, those on the floor; the shelves' model and spines, from
   // play "These models are not same as books on shelves fix": they were plain leather boxes)
@@ -627,7 +633,9 @@ export function build(group: Node): Room {
   giftMedallion.scale.setScalar(HELD_MEDALLION_SCALE);
   giftMedallion.visible = false;
   seat.desk.add(giftMedallion);
+  yield;
   const vault = buildVault(seat.desk, seat.book, giftMedallion, [gift, held, openHeld, cloth]);
+  yield;
   hollisVault = vault;
   // (the library's study, #964: its reading tables and the books a hero studies a foe from, lit one at a time, and
   // the open ones in his hands: world/studyBooks.ts, game/study.ts; the room's own book models, so the shelves' programs)
@@ -665,6 +673,7 @@ export function build(group: Node): Room {
     held: study.closed[k], openHeld: study.open[k], talk: { at: [0, 0], stand: [0, 0] } as unknown as VillageObject,
     cloth: new Node(), puff: () => undefined, globe: new Node(), openAs: study.openAs[k], ladder: ladderFoot,
   }, as);
+  yield;
   const room = finish(id, b, {
     look: libraryLook(),
     *seatFolk() {

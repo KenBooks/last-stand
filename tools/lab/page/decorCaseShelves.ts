@@ -5,7 +5,6 @@
 // `--canary` leaves a spot's books standing under its piece and stands a piece twice its size.
 import { Box3, Mat4, Node, Vec3, boundsOf, type InstancedMesh } from './sceneApi.ts';
 import type { Lab } from './lab';
-import { G } from '../../../src/state';
 import {
   CASE_CLEAR, DECOR, DECOR_IDS, DISPLAY_SPOTS, HOME_CASES, SPOT_IDS, type DecorId, type SpotId,
 } from '../../../src/data/decor';
@@ -13,6 +12,7 @@ import { homeDecor, showHomeDecor } from '../../../src/world/homeDecor';
 import { shelfBooks } from '../../../src/world/homeFurniture';
 import { shot } from './decorShots';
 import { SETTLE, type Findings } from './decorStand';
+import { builtRoom } from './roomFrame';
 
 /** the west wall's face (the room's x) */
 const WALL_X = -4.6;
@@ -44,7 +44,7 @@ function shownAll(object: Node): boolean {
 
 /** Every book shown in the house of records: each instance's box in the world (the covers' instanced meshes). */
 function booksShown(): Box3[] {
-  const room = G.arena.rooms!.home.group;
+  const room = builtRoom('home').group;
   room.updateMatrixWorld(true);
   const boxes: Box3[] = [];
   const matrix = new Mat4();

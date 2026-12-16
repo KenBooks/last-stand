@@ -29,6 +29,7 @@ import { countedFrame, viewBy } from './villageHallCull';
 import { toVillage } from './village';
 import { cardsRead, cardTextsRead, circletCardRead, hidePlaque, plaquePictures, plaquesRead } from './trophyLabels';
 import { livesRead } from './trophyLives';
+import { builtRoom } from './roomFrame';
 
 /** Select the display checks or the earned trophy lifecycle, and whether to plant a fault. */
 export interface TrophiesOptions {
@@ -255,7 +256,7 @@ async function earnedTrophy(lab: Lab, canary: boolean): Promise<Report> {
   enterRoom('records');
   await lab.until(() => G.arena.room === 'records', DOOR_FRAMES, 'the house of records never opened');
   await lab.step(SETTLE);
-  const places = G.arena.rooms?.records.trophyPlaces?.();
+  const places = builtRoom('records').trophyPlaces?.();
   const place = places?.find((candidate) => candidate.boss === boss);
   if (!places || !place) throw new Error('lab: the records hall has no Colossus trophy place');
   const met = metAt(place).met;
@@ -283,7 +284,7 @@ async function previewHall(lab: Lab, canary: boolean): Promise<Report> {
   lab.drawing = true;
   await lab.until(() => G.arena.room === 'records', DOOR_FRAMES, 'the trophy preview never entered the hall');
   await lab.step(SETTLE);
-  const read = () => G.arena.rooms.records.trophyPlaces!();
+  const read = () => builtRoom('records').trophyPlaces!();
   const problems: string[] = [], moments = [await lab.screen('preview-arrival')];
   for (const boss of Object.keys(TROPHIES)) {
     if (!read().some(p => p.boss === boss && p.shown && p.label)) problems.push(`missing ${boss} on arrival`);
@@ -318,7 +319,7 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
   await lab.until(() => G.arena.room === 'records', DOOR_FRAMES, 'the house of records never opened');
   writeRecords();
   await lab.step(SETTLE);
-  const room = G.arena.rooms!.records;
+  const room = builtRoom('records');
   const read = (): TrophyPlaceShown[] | undefined => room.trophyPlaces?.();
   // (no boss beaten: an empty shield or stand at every place)
   if (read()) {

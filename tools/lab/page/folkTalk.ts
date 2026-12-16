@@ -174,7 +174,7 @@ export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Repo
     if (G.arena.room !== f.room) enterRoom(f.room);
     await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);
     await lab.step(30);
-    const rounds = G.arena.rooms?.library?.rounds?.();
+    const rounds = G.arena.rooms.library?.rounds?.();
     if (rounds && f.room === 'library') rounds.hold = true;
     const him = villageObject(f.id)!;
     await stand(lab, him.stand, Math.PI);

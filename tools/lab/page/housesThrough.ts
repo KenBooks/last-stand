@@ -8,6 +8,7 @@ import { faceCamera, lookBy, settleCamera } from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { groundHeight } from '../../../src/world/ground';
 import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
+import { builtRoom } from './roomFrame';
 
 /** how far in from the wall between the rooms he stands (m), and the frames the view settles for */
 const IN_FROM_WALL = 0.7;
@@ -35,7 +36,7 @@ async function wheel(lab: Lab, notches: number): Promise<void> {
 /** Check the camera actually crossed the opening and neither half started a wall fade. */
 function read(view: string, name: string): Through {
   const eye = G.camera.getWorldPosition(new Vec3());
-  const ghosts = G.arena.rooms!.home.ghostNow();
+  const ghosts = builtRoom('home').ghostNow();
   const line = `home across the opening in ${view}, ${name}: eye at z ${eye.z.toFixed(2)}, hero at z ${G.player.pos.z.toFixed(2)}; `
     + `ghosts ${ghosts.join(', ') || 'none'}`;
   const ceilings = ghosts.filter((side) => side.endsWith('ceiling'));

@@ -3,8 +3,8 @@
 // middle. From Kenneth's play: "position of the stand in the corner needs to be fixed", the lectern jammed into the
 // corner by the cabinet, its book to the wall, its candle's ledge against the cabinet's side.
 import { Box3, Mat4, Vec3, boundsOf, type Mesh, type Node } from './sceneApi.ts';
-import { G } from '../../../src/state';
 import { HOUSES } from '../../../src/data/houses';
+import { builtRoom } from './roomFrame';
 
 /** how far its parts stand off each wall's face and off the cabinet at least (m), how near upright it stands (its up's
  *  dot with the room's), and how near its book faces the room's middle (the dot of their ways along the floor) */
@@ -50,7 +50,7 @@ function toTheCorner(lectern: Node): Mat4 {
 /** The lectern by the scroll shelf off the walls and the cabinet, square to the floor, its book to the room's middle.
  *  The canary reads it as it stood before, in the corner. */
 export function lecternStands(lines: string[], problems: string[], canary: boolean): void {
-  const room = G.arena.rooms.library.group;
+  const room = builtRoom('library').group;
   room.updateWorldMatrix(true, true);
   const lectern = room.getObjectByName('bestiary lectern');
   const top = room.getObjectByName('bestiary lectern top');

@@ -11,6 +11,7 @@ import { choosingAle, pickAle, takeMug, waitingMug } from './takeAle';
 import { drinkChoice } from '../../../src/game/drinkChoice';
 import { closeInspect, inspectOpen, openInspect } from '../../../src/ui/screens/inspect/inspect';
 import type { Lab } from './lab';
+import { builtRoom } from './roomFrame';
 
 /** This game's hero stood at the bar's front, `side` m along it from the keeper's stand, facing it. */
 export function coopTavernStand(_lab: Lab, { side }: { side: number }): void {
@@ -23,7 +24,7 @@ export function coopTavernStand(_lab: Lab, { side }: { side: number }): void {
 /** This game's hero stood at (x, z) of the tavern's own floor (room m), facing `facing`: by a table to put his mug
  *  down on it, or to take one up from it. */
 export function coopTavernStandAt(_lab: Lab, { x, z, facing }: { x: number; z: number; facing: number }): void {
-  const room = G.arena.rooms!.tavern.group;
+  const room = builtRoom('tavern').group;
   G.player.walkTo = null;
   G.player.place(room.localToWorld(new Vec3(x, 0, z)), facing);
 }
@@ -35,7 +36,7 @@ export async function coopTavernPutDown(lab: Lab): Promise<void> {
 
 /** Where mug `id` stands on this game: its place and, on a top, where on it (room m, to a cm). */
 export function coopTavernMug(_lab: Lab, { id }: { id: number }): string {
-  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const tv = G.arena.rooms.tavern?.tavern?.();
   if (!tv) return 'none';
   const p = tv.mugs.get(id).place;
   if (p.at === 'bar' || p.at === 'table') return `${p.at} at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`;
@@ -44,26 +45,26 @@ export function coopTavernMug(_lab: Lab, { id }: { id: number }): string {
 
 /** This game's hero asks the keeper for a beer (as the talk's reply asks), the ale by default. */
 export function coopTavernAsk(_lab: Lab, { brew = 'ale' }: { brew?: BrewId } = {}): void {
-  G.arena.rooms?.tavern?.serveAle?.(G.player, brew);
+  G.arena.rooms.tavern?.serveAle?.(G.player, brew);
 }
 
 /** The beer in mug `id` as this game has it, and the one this game's own hero has drunk for his next run. */
 export function coopTavernBeer(_lab: Lab, { id }: { id: number }): { poured: string; drunk: string } {
-  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const tv = G.arena.rooms.tavern?.tavern?.();
   return { poured: tv ? tv.mugs.get(id).brew ?? 'ale' : 'none', drunk: aleBoost.waiting ? aleBoost.brew : 'none' };
 }
 
 /** This game's hero takes up mug `id` (the nearest waiting one by default) by E, the pointer on it, as a player does
  *  (`takeAle.ts`): this page's frames alone run meanwhile. */
 export async function coopTavernTake(lab: Lab, { id = -1 }: { id?: number } = {}): Promise<void> {
-  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const tv = G.arena.rooms.tavern?.tavern?.();
   if (tv) await takeMug(lab, tv, id >= 0 ? id : waitingMug(tv));
 }
 
 /** This game's pointer held on mug `id` (the nearest waiting one by default) for a moment, E not pressed: its "E Take"
  *  prompt shown, for a picture before the take. Whether a mug waited. */
 export async function coopTavernAim(lab: Lab, { id = -1 }: { id?: number } = {}): Promise<boolean> {
-  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const tv = G.arena.rooms.tavern?.tavern?.();
   const mug = tv && (id >= 0 ? id : waitingMug(tv));
   if (!tv || mug === undefined || mug < 0) return false;
   await lab.step(AIM_FRAMES, () => ({ aim: tv.mugAt(mug) }));
@@ -85,7 +86,7 @@ export function coopTavernDisconnect(): void {
 
 /** A copy of this game's full ledger, including holder, fill and precise position. */
 export function coopTavernLedger() {
-  return G.arena.rooms?.tavern?.tavern?.()?.mugs.snapshot() ?? [];
+  return G.arena.rooms.tavern?.tavern?.()?.mugs.snapshot() ?? [];
 }
 
 /** This game's hero drinks the mug in his hand by E, its choice answered. */
@@ -95,7 +96,7 @@ export async function coopTavernDrink(lab: Lab): Promise<void> {
 
 /** The canary: the host's game keeps the mugs to itself, telling its guests nothing more. */
 export function coopTavernMute(): void {
-  G.arena.rooms?.tavern?.tavern?.().mute();
+  G.arena.rooms.tavern?.tavern?.().mute();
 }
 
 /** What this game shows: each mug's place and fill as one line, the counts, how far into a drink its hero is, the mug
@@ -115,7 +116,7 @@ export interface TavernSeen {
 }
 
 export function coopTavernSeen(): TavernSeen {
-  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const tv = G.arena.rooms.tavern?.tavern?.();
   const c = G.player.casting, drinking = c?.skill.def.ale ? c.t / c.dur : -1;
   if (!tv) return { places: 'none', clean: 0, sum: 0, count: MUG_COUNT, drinking, myMug: -1, partnerDrinking: false, waiting: -1, choosing: false, partnerHolding: false, doing: '', downable: false, at: '', downSaid: '' };
   const me = selfId();
@@ -132,7 +133,7 @@ export function coopTavernSeen(): TavernSeen {
   return {
     places: tv.mugs.mugs.map(place).join(' '), clean: counts.clean, sum: counts.total, count: MUG_COUNT, drinking,
     waiting: waitingMug(tv), choosing: choosingAle(), downable: drinkChoice.downable, downSaid: tv.doing().downSaid,
-    at: (() => { const p = G.arena.rooms!.tavern.group.worldToLocal(G.player.pos.clone()); return `${p.x.toFixed(2)}, ${p.z.toFixed(2)}`; })(),
+    at: (() => { const p = builtRoom('tavern').group.worldToLocal(G.player.pos.clone()); return `${p.x.toFixed(2)}, ${p.z.toFixed(2)}`; })(),
     partnerHolding: tv.mugs.mugs.some((m) => m.place.at === 'hero' && m.place.who !== me && !!m.held),
     doing: `${tv.doing().job}: ${tv.doing().step} at ${tv.keeper()?.root.position.x.toFixed(2)},${tv.keeper()?.root.position.z.toFixed(2)} facing ${tv.keeper()?.root.rotation.y.toFixed(2)}`, myMug: mine?.id ?? -1, partnerDrinking: partners.some((p) => !!p.casting?.skill.def.ale) || partnersInTavern().some((p) => !!p.player.casting?.skill.def.ale),
   };

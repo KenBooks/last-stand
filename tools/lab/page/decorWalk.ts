@@ -5,12 +5,12 @@
 // posts, clear of the place itself, which must be read as walled off.
 import { LitMaterial, Mesh, Node, Vec3, shapes } from './sceneApi.ts';
 import type { Lab } from './lab';
-import { G } from '../../../src/state';
 import { HOUSES, type RoomId } from '../../../src/data/houses';
 import type { Obstacle } from '../../../src/types';
 import { walkFromDoor, type Walked } from './walkable';
 import { shot } from './decorShots';
 import type { Findings } from './decorStand';
+import { builtRoom } from './roomFrame';
 
 /** a place to reach: its name and where the hero stands (the room's frame) */
 export interface Place {
@@ -37,7 +37,7 @@ function ringOf(x: number, z: number): Obstacle[] {
 
 /** The room's floor filled from its door, with the canary's ring round `ringed` if given. */
 function walkedIn(room: RoomId, ringed: Place | null): Walked {
-  const obstacles = G.arena.rooms![room].obstacles;
+  const obstacles = builtRoom(room).obstacles;
   const planted = ringed ? ringOf(ringed.at[0], ringed.at[1]) : [];
   return walkFromDoor(HOUSES[room].half, [...obstacles, ...planted]);
 }
@@ -77,7 +77,7 @@ export function placesReached(lab: Lab, f: Findings, room: RoomId, places: reado
     const way = walked.wayTo(place.at[0], place.at[1]);
     return way ? [way] : [];
   });
-  const group = G.arena.rooms![room].group;
+  const group = builtRoom(room).group;
   const markers = markersOf(group, ways);
   try {
     group.updateMatrixWorld(true);

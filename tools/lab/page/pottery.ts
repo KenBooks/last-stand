@@ -10,6 +10,7 @@ import { partBoxes, stand, viewAs } from './houses';
 import { countedFrame } from './villageHallCull';
 import { toVillage } from './village';
 import { qualityLevel, useQuality } from '../../../src/core/quality';
+import { builtRoom } from './roomFrame';
 
 export interface PotteryOptions {
   canary: boolean;
@@ -242,7 +243,7 @@ export async function pottery(lab: Lab, options: PotteryOptions): Promise<Report
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'pottery: the tavern never opened');
   await viewAs(lab, 'third');
-  const room = G.arena.rooms!.tavern.group;
+  const room = builtRoom('tavern').group;
   room.updateMatrixWorld(true);
   const moments = await pictured(lab);
   const pots = room.getObjectByName(POTTERY);

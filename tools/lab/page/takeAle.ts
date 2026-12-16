@@ -7,6 +7,7 @@ import { drinkChoice } from '../../../src/game/drinkChoice';
 import { cursorRay, input } from '../../../src/core/input';
 import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Frame, Lab } from './lab';
+import { builtRoom } from './roomFrame';
 
 /** Runs `count` frames of the input given (a measure's own stepper, which reads its watch each frame, or the lab's). */
 export type Stepper = (count: number, input: () => Frame) => Promise<unknown>;
@@ -17,7 +18,7 @@ const SETTLE = 45;
 
 /** A full mug waiting on a top within `reach` m of this game's hero (the nearest), or -1. */
 export function waitingMug(tv: TavernKeeper, reach = 1.3): number {
-  const room = G.arena.rooms!.tavern.group;
+  const room = builtRoom('tavern').group;
   const at = room.worldToLocal(G.player.pos.clone());
   let best = -1, nearest = reach;
   for (const mug of tv.mugs.mugs) {

@@ -19,6 +19,7 @@ import { introOn } from '../../../src/game/trialIntro';
 import { wayStep } from '../../../src/game/trialRise';
 import { viewSettled } from '../../../src/core/renderer';
 import type { TrialsQuestApi } from '../../../src/game/trialsQuest';
+import { builtRoom } from './roomFrame';
 
 /** `lab trialcam`'s options: its canary (the scenes' cuts made snaps again, `cameraCanary.unmarked`). */
 export interface TrialCameraOptions { canary: boolean }
@@ -86,7 +87,7 @@ const SCENES: Scene[] = [
 /** Every Trials cutscene's camera, a line each and its problems. */
 export async function trialCamera(lab: Lab, options: TrialCameraOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   await lab.reduceMotion(false);
   const seen: Seen = { lines: [], problems: [], moments: [] };
   const lines: string[] = [], problems: string[] = [], caught: string[] = [];

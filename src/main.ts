@@ -75,7 +75,8 @@ import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import { HOME_CHEST } from './data/houses/home';
-import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
+import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyRoomReady, leaveRoom, onRoomChange, readyEveryRoom, roomHere, updateRooms, writeHome, writeRecords } from './game/rooms';
+import { updateRoomsAhead } from './game/roomsAhead';
 import { inOwnHouseRoom } from './game/home';
 import { closeHomestead, homesteadOpen, showHomestead } from './ui/screens/homestead/homestead';
 import { initVillage, prepareLamps, updateVillage, clearVillageHover, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, offersHomes, holdUse, holdShare } from './game/village';
@@ -432,7 +433,7 @@ async function boot() {
   // dev-only handle for debugging and automated screenshots (stripped from production builds)
   // (every build: the recorder's trace of now, for a harness to keep; it sends nothing, src/perf/AGENTS.md)
   Object.assign(window, { __traceNow: traceNow });
-  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && hallReady() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
+  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && hallReady() && everyBossWarm() && everyBiomeReady() && everyRoomReady(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   const developer = import.meta.env.DEV || (__DEV_TOOLS__ && previewHost());
@@ -1073,7 +1074,7 @@ function labHurry(): void {
   hurry();
   void readyEveryBoss();
   void readyEveryBiome();
-  void seatEveryFolk();
+  void readyEveryRoom();
 }
 
 function clearWorldHover(): void {
@@ -1533,6 +1534,7 @@ function update(dt: number): void {
   updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
+  updateRoomsAhead();
   updateTrial(dt);
   stepPr1286Go(dt); // PR 1286's test shortcut
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts

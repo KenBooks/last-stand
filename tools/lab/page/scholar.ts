@@ -36,6 +36,7 @@ import { DOOR_FRAMES, stand, useByE, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { COWL_GAP_MOST, COWL_INTO_MOST, cowlClearance, gripsSwept, roundsChecked } from './scholarRounds';
 import { INTO_BOOK_MOST, PAGE_FACING, SLEEVES_INTO_BOOK_MOST, bookRead, intoBook, pageFacing, turnedRound } from './bookHold';
+import { builtRoom } from './roomFrame';
 
 export interface ScholarOptions {
   /** the views of the close-ups (`front,left,right,back,above` by default) */
@@ -624,7 +625,7 @@ export function offHero(s: Scholar): number {
 /** `lab scholar`. */
 export async function scholar(lab: Lab, options: ScholarOptions): Promise<Report> {
   await toVillage(lab);
-  const room = G.arena.rooms?.library;
+  const room = builtRoom('library');
   if (!room) return { text: 'no library: the lobby is not the village', problems: ['no rooms built'] };
   lab.drawing = true;
   const lines: string[] = [];

@@ -24,6 +24,7 @@ import { groundHeight } from '../../../src/world/ground';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 import { cardLine, cardOnScreen, cardProblems } from './questCard';
 import { questCardDrawn } from '../../../src/ui/questPanel';
+import { builtRoom } from './roomFrame';
 
 /** What a step of the end found: lines to report, problems, and moments pictured. */
 export interface Found { lines: string[]; problems: string[]; moments: Pictured[] }
@@ -232,7 +233,7 @@ export async function handIn(lab: Lab, hq: HollisQuestApi, canary: boolean): Pro
   }
   out.moments.push(await lab.screen('quest-handin-talk-mark', ['all ten found: the talk mark over Hollis in the library']));
   // (held at his table, where he's talked to across it, so each run is the same)
-  const room = G.arena.rooms!.library;
+  const room = builtRoom('library');
   const rounds = room.rounds?.();
   if (rounds) rounds.hold = true;
   const him = villageObject('scholar')!;

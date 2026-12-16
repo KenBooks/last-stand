@@ -21,6 +21,7 @@ import { curlOf, RELAXED_CURL } from './sceneHands';
 import type { Hand } from '../../../src/entities/models/hands';
 import { holdChamberWake } from '../../../src/game/chamberWake';
 import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
+import { builtRoom } from './roomFrame';
 
 /** Its canaries: the right hand pushed into his thigh, the left shut in a fist. */
 export type WalkHandsCanary = 'thigh' | 'fist';
@@ -268,7 +269,7 @@ function judged(side: 'L' | 'R', read: HandRead, lines: string[], problems: stri
 /** His hands through the waking's walk, and with a canary the fault it plants caught. */
 export async function walkHands(lab: Lab, options: WalkHandsOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const lines: string[] = [];
   const problems: string[] = [];

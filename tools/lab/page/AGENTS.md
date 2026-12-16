@@ -253,7 +253,7 @@ See [Trials and skill notes](../../../docs/agents/trials-modules.md#lab-checks) 
   `shownMaterials.ts` had guessed and ruled out in `perf`. `lab tutorial` says at each step what compiled since
   the last, by mesh. `--canary` hangs a hidden mesh of a look of its own in the library after seating. A cold boot
   (`--cold`) asks for nothing behind the lobby and seats no folk, so the check seats them itself first
-  (`seatEveryFolk`, as the warm boot does, frames run with the browser let go after each) and says so in a line:
+  (`readyEveryRoom`, as the warm boot does, the browser let go after each frame) and says so in a line:
   it failed on every cold run with "not every house's folk are seated" from #1267 until #1269.
 - `practice.ts`: a second cast is a fault only if it fires within the first's cooldown (`COOLDOWN_SLACK`), and the
   line says when each fired and the cooldown it found: the key is held through a drawn shot's draw, and a key held on

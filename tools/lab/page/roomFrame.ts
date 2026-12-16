@@ -4,10 +4,11 @@
 import type { Node } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { ROOM_IDS, roomsOfScene, type RoomId } from '../../../src/data/houses';
+import type { Room } from '../../../src/world/rooms';
 
 /** Room `id`'s own group: its frame (its middle on its floor, its front +z), whatever scene it's drawn in. */
 export function roomGroup(id: RoomId): Node {
-  const room = G.arena.rooms![id];
+  const room = builtRoom(id);
   return room.own?.[id] ?? room.group;
 }
 
@@ -16,10 +17,18 @@ const named = (name: string): boolean => ROOM_IDS.some((id) => name.startsWith(`
 
 /** Which of room `id`'s own walls and its ceiling are cut away now: of 'back', 'front', 'west', 'east', 'ceiling'. */
 export function ownCutNow(id: RoomId): string[] {
-  const room = G.arena.rooms![id];
+  const room = builtRoom(id);
   const cut = room.cutNow();
   if (!room.own) return cut;
   if (roomsOfScene(id)[0] === id) return cut.filter((name) => !named(name));
   const prefix = `${id} `;
   return cut.filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length));
+}
+
+/** House `id`'s room as built, which must be (the lab's boot readies every room: `readyEveryRoom`). Read off the
+ *  built rooms alone, as both sides of an A/B have them. */
+export function builtRoom(id: RoomId): Room {
+  const room = (G.arena.rooms as Partial<Record<RoomId, Room>>)[id];
+  if (!room) throw new Error(`lab: the ${id}'s room isn't built (src/game/roomsAhead.ts builds it as its door is held)`);
+  return room;
 }

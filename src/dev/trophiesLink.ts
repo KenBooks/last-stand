@@ -3,7 +3,7 @@
 // slot, ledger or cloud record is changed. Developer mode alone (a PR's preview, a dev build); `lab trophies
 // --preview` uses it.
 import { TROPHIES } from '../data/houses';
-import { enterRoom, roomHere, writeRecords } from '../game/rooms';
+import { enterRoom, roomHere, seeRecordsBy, writeRecords } from '../game/rooms';
 import { G } from '../state';
 import { heroSelectOpen } from '../ui/heroSelect';
 import { loadingLeft } from '../ui/loading';
@@ -13,15 +13,14 @@ export function startTrophiesLink(): void {
   if (query.get('trophies') !== 'all') return;
 
   // Reopening the ledger, switching heroes and entering the house again all redraw these same mounts.
-  const room = G.arena.rooms.records;
-  const show = room.showRecords!;
-  room.showRecords = records => {
+  // (the house is built as it's first walked into: the records it's shown are seen through this from then on)
+  seeRecordsBy(records => {
     const slain = { ...records.slain };
     for (const boss of Object.keys(TROPHIES) as (keyof typeof TROPHIES)[]) {
       if (!slain[boss]) slain[boss] = 1;
     }
-    show({ ...records, slain });
-  };
+    return { ...records, slain };
+  });
   if (roomHere() === 'records') writeRecords();
   if (query.has('room')) return; // Let a co-op invitation choose where to start.
 

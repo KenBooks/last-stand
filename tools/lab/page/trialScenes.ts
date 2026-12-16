@@ -38,6 +38,7 @@ import { viewSettled } from '../../../src/core/renderer';
 import { goAsLoadedWith } from '../../../src/game/pr1286Go';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { nextSkillEarned, skillEarnedOpen } from '../../../src/ui/screens/skillEarned/skillEarned';
+import { builtRoom } from './roomFrame';
 
 /** `lab trialscenes`' options */
 export interface TrialScenesOptions { gift?: boolean; key?: boolean; canary: boolean; stall: boolean; film: boolean }
@@ -123,9 +124,9 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
   const { lines, problems } = seen;
   await inLibrary(lab);
   const baseHidden = hiddenNow().length;
-  const scholar = G.arena.rooms?.library?.folk?.();
+  const scholar = G.arena.rooms.library?.folk?.();
   const head = scholar?.head;
-  const cache = libraryHearths.get(G.arena.rooms!.library!.group);
+  const cache = libraryHearths.get(builtRoom('library').group);
   const resting = head?.face.geometry;
   const lateBefore = PIPELINES.late;
   takeTheKey();
@@ -182,7 +183,7 @@ async function keyScene(lab: Lab, seen: Seen, canary: boolean, stall: boolean): 
     await lab.step(34);
     if (cache && shut) {
       if (t <= 8.7) {
-        const hand = G.arena.rooms!.library!.folk!()!.hands[1];
+        const hand = builtRoom('library').folk!()!.hands[1];
         const bow = hand.vis.worldToLocal(cache.plain.getWorldPosition(new Vec3()));
         const gap = bow.distanceTo(new Vec3(0.029, -0.103, -0.023));
         if (t >= 7.4) lines.push(`  key bow at ${t}s: ${(gap * 1000).toFixed(1)} mm from grip`);
@@ -441,7 +442,7 @@ async function filmGift(lab: Lab, seen: Seen, boss: Enemy): Promise<void> {
 /** Both scenes read. */
 export async function trialScenes(lab: Lab, options: TrialScenesOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials || !G.arena.rooms?.library) return { text: 'no trials room built', problems: ['no trials room built'] };
+  if (!builtRoom('trials') || !builtRoom('library')) return { text: 'no trials room built', problems: ['no trials room built'] };
   await lab.reduceMotion(false);
   const seen: Seen = { lines: [], problems: [], moments: [] as Pictured[] };
   cameraCanary.unmarked = options.canary;

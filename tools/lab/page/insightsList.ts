@@ -8,10 +8,10 @@ import { realWait, type Lab, type Pictured, boxOf, revealOf, scrollMoreOf } from
 import { wordsCut } from '../../../src/ui/kit/press';
 import { followAll } from '../../../src/ui/kit/sheetDirty';
 import { Vec3 } from './sceneApi.ts';
-import { G } from '../../../src/state';
 import { HOUSES } from '../../../src/data/houses';
 import { cardPlant, foeCardShown } from '../../../src/ui/screens/study/foeCard';
 import { studyListPlant } from '../../../src/ui/screens/study/studySheet';
+import { builtRoom } from './roomFrame';
 
 /** how far past the window's edge a box may be measured and still be in it (css px: the browser's rounding) */
 const EDGE = 1;
@@ -197,7 +197,7 @@ const HANG = { near: 0.03, far: 0.08, square: 0.99 };
 /** The study corner's plate hung flat on the west wall: its picture just proud of the wall's face, facing the room.
  *  The canary moves it 0.3 m off the wall for the reading and back. */
 export function plateHangs(lines: string[], problems: string[], canary: boolean): void {
-  const room = G.arena.rooms.library.group;
+  const room = builtRoom('library').group;
   const plate = room.getObjectByName('foe plate');
   if (!plate) { problems.push('no plate over the scroll shelf'); return; }
   // (a room's still parts make no matrix of their own each frame: made here, as moved)

@@ -21,6 +21,7 @@ import * as renderer from '../../../src/core/renderer';
 import { shot } from './decorShots';
 import { canvasOf } from './pixels';
 import { goInto, SETTLE, standAt, type Findings } from './decorStand';
+import { builtRoom } from './roomFrame';
 
 /** the frames of a turn (a few pieces', the whole pool's), and the degrees the view turns between two (Q held turns it
  *  about as much) */
@@ -82,7 +83,7 @@ function aimRound(at: Vec3, turn: number, view: View): void {
   camera.updateProjectionMatrix();
   camera.lookAt(at);
   camera.updateMatrixWorld();
-  G.arena.rooms.home.cutAway(camera.position);
+  builtRoom('home').cutAway(camera.position);
 }
 
 /** The piece's box on screen (the drawing buffer's pixels from its bottom left), padded, as the camera stands now. */
@@ -143,7 +144,7 @@ function flickerOf(lights: Float32Array[], owns: Uint8Array[]): { flicker: numbe
  *  pipeline yet, and the engine leaves a draw out until it's compiled aside, so plates in one were never drawn. */
 function twoRoomMaterials(): [LitMaterial, LitMaterial] {
   const found: LitMaterial[] = [];
-  G.arena.rooms.home.group.traverse((part) => {
+  builtRoom('home').group.traverse((part) => {
     const mesh = part as Mesh;
     const material = mesh.isMesh ? (mesh.material as LitMaterial) : null;
     if (material?.color && !found.includes(material)) found.push(material);
@@ -207,7 +208,7 @@ function orbitPictured(lab: Lab, id: DecorId, spot: SpotId, at: Vec3, facing: nu
     return new Vec3(Math.sin(turn) * Math.cos(pitch), Math.sin(pitch), Math.cos(turn) * Math.cos(pitch));
   };
   const top = views[0];
-  G.arena.rooms.home.cutAway(at.clone().addScaledVector(from(0, top.pitch), top.distance));
+  builtRoom('home').cutAway(at.clone().addScaledVector(from(0, top.pitch), top.distance));
   const close = { at, distance: 1.2, fov: 30 };
   const aims: Parameters<typeof shot>[3] = {};
   for (const view of views) aims[`from the ${view.name}`] = { at, from: from(0, view.pitch), distance: view.distance, fov: view.fov };

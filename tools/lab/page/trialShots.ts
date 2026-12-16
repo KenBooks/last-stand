@@ -42,6 +42,7 @@ import { cameraStaged, frameDarkened } from '../../../src/core/renderer';
 const BLACK = 0.99;
 import * as stone from '../../../src/world/trials/stone';
 import { readStoneTurns, stoneTurns, turnSaid, turnsLost, turnsWrong, type StoneTurns } from './stoneTurns';
+import { builtRoom } from './roomFrame';
 
 /** The old shots put back, or the shots as they are: where the tree has the canary (an A/B's commit before may not). */
 function holdOldShots(on: boolean): void {
@@ -428,7 +429,7 @@ async function skipped(lab: Lab, seen: Seen): Promise<void> {
 /** The ways to the Trial and back read as shots, and skipped. */
 export async function trialShots(lab: Lab, options: TrialShotsOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const seen: Seen = { lines: [], problems: [], moments: [] };
   await lab.reduceMotion(false);

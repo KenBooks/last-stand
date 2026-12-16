@@ -9,6 +9,7 @@ import { measureBody } from '../../../src/entities/models/anatomy';
 import { stand, useByE } from './houses';
 import { Quat, Vec3, type Node } from './sceneApi.ts';
 import type { Lab, Report, Pictured } from './lab';
+import { builtRoom } from './roomFrame';
 
 // Compare successive drawn frames. A hand can be on the post in every one of them
 // while the elbow (or the wrist about the post) jumps from one solution to another.
@@ -37,7 +38,7 @@ export async function turnHourglass(lab: Lab, canary: boolean, film = false): Pr
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
   enterRoom('records');
   await lab.until(() => G.arena.room === 'records', 300, 'no Homestead');
-  const glass = G.arena.rooms.records.hourglass!, hero = G.player, o = villageObject('hourglass')!;
+  const glass = builtRoom('records').hourglass!, hero = G.player, o = villageObject('hourglass')!;
   const home = glass.pivot.getWorldPosition(new Vec3());
   for (const view of ['top', 'third', 'first'] as const) {
     await lab.useView(view);

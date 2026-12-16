@@ -2,10 +2,10 @@
 // flickered seen from inside (from play: the door's jambs stood half into the wall, their faces in the plaster's).
 // Apart from the door's hold so it reads only what every commit with the houses has (`houses --ab`, a probe on main).
 import { Hit, Material, Mesh, Node, Raycaster, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
-import { G } from '../../../src/state';
 import { HOUSES, type RoomId } from '../../../src/data/houses';
 import { roomGroup } from './roomFrame';
 import { rayChunks } from './rayChunks';
+import { builtRoom } from './roomFrame';
 
 /** how far apart two faces a ray meets may be and still lie in one plane (m), and how alike their facing */
 const SAME_PLANE = 0.0005;
@@ -141,7 +141,7 @@ export interface DoorFaces { line: string; places: number }
 /** No two shown faces round room `id`'s door lie in one plane, from inside and from above (`canary`: a sheet laid in
  *  the frame's face, which must be found). The room is left as it was cut away. */
 export function doorFacesSteady(id: RoomId, canary: boolean): DoorFaces {
-  const room = G.arena.rooms![id];
+  const room = builtRoom(id);
   room.showAll();
   // (from high over the room's middle: its ceiling cut away as from above, the walls left)
   const group = roomGroup(id);

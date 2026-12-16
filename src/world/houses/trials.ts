@@ -271,7 +271,7 @@ const CHAMBER_ISLAND: IslandOpts = {
 };
 
 /** The chamber. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   return buildIsland(group, CHAMBER_ISLAND);
 }
 

@@ -79,6 +79,7 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   const bust = preloadBust();
   const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
+  yield;
   // --- the back wall: the stash's chest in its middle at the nook's front, a candlestand beside it; up in the loft a
   // light over each end, a painting over the bed ---
   const back = onWall(g, id, 'back');
@@ -113,8 +114,10 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   (over.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(back, M, over, 3.35, 3.3, 0.96, 0.72);
   over.write((cx, w, h) => landscape(cx, w, h, 7));
+  yield;
   // --- the middle: a rug before the hearth and the chest ---
   rug(g, M, 0.8, 0.4, 3.0, 2.2, ['#2a3a5a', '#c0a060', '#5a1a16'], 43);
+  yield;
   // --- the west wall: the bookcases round a painting over the round table; the curios lectern by the door ---
   const west = onWall(g, id, 'west');
   const view = writing(M, 512, 640, 1.0, 1.25, true);
@@ -128,6 +131,7 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // between them and the stair, Victor's review)
   for (const kase of HOME_CASES.cases) keepBox(b, -hx, -kase.along - kase.wide / 2, -hx + HOME_CASES.deep + 0.04, -kase.along + kase.wide / 2);
   keepBox(b, -hx, HOME_SHELF.z - HOME_SHELF.wide / 2, -hx + HOME_SHELF.deep + 0.03, HOME_SHELF.z + HOME_SHELF.wide / 2);
+  yield;
   // --- the east wall: the hearth, a reading desk by the door, a chest of drawers in the back corner ---
   const east = onWall(g, id, 'east');
   hearth(g, M, new Vec3(hx, 0, 0.25), -Math.PI / 2, high, b.updaters, obstacles);
@@ -160,11 +164,16 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(g, west, M, obstacles, rng);
   // (the loft, its stair and the nook under it; the room's floor its relief)
+  yield;
   gamesTable(b, 'home');
+  yield;
   const { relief, camera, flight } = buildLoft(b, high);
+  yield;
   const room = finish(id, b, { relief, camera, flight });
   yield;
   yield bust;
+  yield;
   yield* dressHomeDecor(room, M);
+  yield;
   return room;
 }

@@ -44,6 +44,7 @@ import { heardIn, musicCanaryLine, musicLine, villageMusicLine } from './trialMu
 import { CAVE } from '../../../src/data/music';
 import { sentinelBlows, deepstoneSmite } from './trialBlows';
 import { untilOnBrowserTime } from './browserTurns';
+import { builtRoom } from './roomFrame';
 
 /** `lab trialfight`'s options. */
 export interface TrialFightOptions { canary: boolean }
@@ -617,7 +618,7 @@ async function win(lab: Lab, seen: Seen): Promise<void> {
 
 export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const seen: Seen = { lines: [], problems: [], moments: [] };
   seen.lines.push(villageMusicLine(seen.problems));

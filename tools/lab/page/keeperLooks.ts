@@ -15,6 +15,7 @@ import { drinkChoice } from '../../../src/game/drinkChoice';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { stand, viewAs } from './houses';
 import { lookAlong } from './light';
+import { builtRoom } from './roomFrame';
 
 /** A look: when it's taken (the task set and the step he must be on, how many frames into it, or a test of the frame),
  *  and how (the views by his own facing, the point it's framed on over his feet, and how far off). */
@@ -307,7 +308,7 @@ function setBefore(before: boolean): void {
  *  and with his mug in hand the pointer on a bar stool, E on offer for the stool alone (note 9). */
 async function heroMoments(lab: Lab, tv: TavernKeeper, problems: string[], before: boolean): Promise<Pictured[]> {
   const moments: Pictured[] = [];
-  const room = G.arena.rooms!.tavern.group, myId = tavernLink.self() || 'me';
+  const room = builtRoom('tavern').group, myId = tavernLink.self() || 'me';
   await viewAs(lab, 'top');
   const give = async () => {
     const id = tv.mugs.mugs.find((m) => m.place.at === 'shelf')?.id;
@@ -348,7 +349,7 @@ async function heroMoments(lab: Lab, tv: TavernKeeper, problems: string[], befor
 
 /** the tub's middle in the world, on its water */
 function tubAt(): Vec3 {
-  const room = G.arena.rooms!.tavern;
+  const room = builtRoom('tavern');
   return room.group.localToWorld(new Vec3((BACK.front + BACK.wall) / 2, BACK.top + TUB.water, TUB.z));
 }
 
@@ -369,7 +370,7 @@ function standToSee(keeper: Keeper, seen: Seen): number {
   G.player.walkTo = null;
   if (seen.at) {
     const [x, z, facing] = seen.at();
-    const room = G.arena.rooms!.tavern;
+    const room = builtRoom('tavern');
     G.player.place(room.group.localToWorld(new Vec3(x, 0, z)), facing);
     return facing;
   }

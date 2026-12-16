@@ -14,6 +14,7 @@ import { readAtBook } from './insightsWalk';
 import {
   heroSlots, heroSpots, reachableSpots, sourcePlant, standWorld, type Source,
 } from '../../../src/game/studyBooks';
+import { builtRoom } from './roomFrame';
 
 /** the most frames a take is followed for, and the frame the worst place's take is pictured at (as the book leaves) */
 const TAKE_MOST = 1200;
@@ -38,7 +39,7 @@ function everyPlace(): Source[] {
 
 /** where `src`'s book is from its reading place (a shelf's: its height and how far along the floor) */
 function whereSaid(src: Source): string {
-  const hollis = G.arena.rooms.library.folk?.()?.root.getWorldPosition(new Vec3());
+  const hollis = builtRoom('library').folk?.()?.root.getWorldPosition(new Vec3());
   const stand = standWorld(src);
   const byHollis = hollis ? `, Hollis ${Math.hypot(hollis.x - stand.x, hollis.z - stand.z).toFixed(2)} m off` : '';
   const slot = heroSlots()[src.id];
@@ -76,7 +77,7 @@ export async function takesEverywhere(lab: Lab, foe: EnemyId, lines: string[],
   problems: string[]): Promise<Pictured[]> {
   // (Hollis at his table and held there: the game sends no hero where he is, and stood beside him a hero was pushed
   // off his reading place, out of his arm's reach)
-  const rounds = G.arena.rooms.library.rounds?.();
+  const rounds = builtRoom('library').rounds?.();
   if (rounds) {
     await lab.until(() => rounds.doing === 'reading at his table', HOLLIS_SEATED, 'Hollis never sat back down');
     rounds.hold = true;

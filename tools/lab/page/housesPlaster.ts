@@ -14,6 +14,7 @@ import { CAMERA } from '../../../src/data/balance';
 import { HOUSES, ROOM_IDS, roomAt, type RoomId } from '../../../src/data/houses';
 import { DOOR_FRAMES, stand, viewAs } from './houses';
 import { ghostOf } from '../../../src/world/roomGhosts';
+import { builtRoom } from './roomFrame';
 
 /** the plaster's material by its name (`makeMats` in `src/world/rooms.ts`) */
 const PLASTER = 'room plaster';
@@ -85,7 +86,7 @@ interface RoomPlaster { line: string; problems: string[] }
 
 /** Room `id`'s walls read; `canary` slides one face's texture along its wall and tints another, both read as faults. */
 function roomPlaster(id: RoomId, canary: boolean): RoomPlaster {
-  const room = G.arena.rooms![id].group;
+  const room = builtRoom(id).group;
   room.updateMatrixWorld(true);
   const problems: string[] = [];
   const parts: string[] = [];
@@ -141,7 +142,7 @@ export async function wallPictures(lab: Lab, ids: readonly RoomId[], moments: Pi
     // (looking level, as the owner did: the plaster over the openings up to the beams fills the frame)
     lookBy(0, -(CAMERA.third.pitch + WALL_LOOK_UP) / CAMERA.lookSpeed);
     await lab.step(SETTLE);
-    G.arena.rooms![id].cutAway(G.camera.getWorldPosition(new Vec3()));
+    builtRoom(id).cutAway(G.camera.getWorldPosition(new Vec3()));
     moments.push(await lab.screen(`houses-${id}-front-wall`));
     lookBy(0, (CAMERA.third.pitch + WALL_LOOK_UP) / CAMERA.lookSpeed);
   }

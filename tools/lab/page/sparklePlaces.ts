@@ -11,6 +11,7 @@ import type { BiomeId } from '../../../src/data/biomes';
 import type { RoomId } from '../../../src/data/houses';
 import { standIn } from './light';
 import { VILLAGE_SPOT } from './draws';
+import { builtRoom } from './roomFrame';
 
 /** each walk's frames, and how far the camera goes a frame (m): a walk's pace at 60 frames a second */
 export const WALK_FRAMES = 90;
@@ -105,7 +106,7 @@ export async function openPlace(lab: Lab, scene: Scene): Promise<void> {
 /** The group `scene`'s glossy things are read in, its matrices up to date. */
 export function groupOf(scene: Scene): Node {
   const group = scene.kind === 'room'
-    ? G.arena.rooms![scene.room].group
+    ? builtRoom(scene.room).group
     : G.arena.groupOf(scene.kind === 'square' ? 'village' : scene.biome);
   group.updateMatrixWorld(true);
   return group;

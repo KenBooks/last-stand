@@ -55,6 +55,7 @@ import { toVillage } from './village';
 import {
   heroSubject, shotFrame, shotFrameSaid, shotFramesCanary, shotFrameWrong, type ShotSubject, type ShotToRead,
 } from './shotFrames';
+import { builtRoom } from './roomFrame';
 
 /** the least share of the frame the star in the roof must change in its shot (it's some 3 m across, 55 m up) */
 const STAR_SEEN = 0.001;
@@ -489,7 +490,7 @@ async function motionCanary(lab: Lab, canary: MotionCanary): Promise<Report> {
 export async function chamberWake(lab: Lab, options: ChamberWakeOptions): Promise<Report> {
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   await intoChamber(lab);
   await lab.step(SETTLE);
   if (options.rim) {

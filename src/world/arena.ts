@@ -33,9 +33,9 @@ import type { Obstacle } from '../types';
 import { sortColumnsAsOne, villageDaylight, villageSteps, type Village } from './village';
 import { builtInSlices } from '../entities/models/steps';
 import { buildHeroHall } from './heroHall';
-import { buildRooms, roomBuilt } from './houses';
-import { mergeRoom } from './rooms';
-import { scenesOf } from './houseScene';
+import { sceneSteps, stepsOf, type BuildSteps, type RoomBuild } from './houses';
+import { mergeRoom, type Room } from './rooms';
+import { disposeGeometries } from '../entities/models/rig';
 import { sceneOf } from '../data/houses';
 import type { RoomId } from '../data/houses';
 import { restoreProps, state as propState } from './destructible';
@@ -223,38 +223,74 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   // (none of the places moves: a matrix made again each frame marks all under it changed, `standStill` in props.ts)
   hallGroup.matrixAutoUpdate = false;
   scene.add(hallGroup);
-  // (the village's houses walked into, each a room shown in its place: `showRoom`)
-  const rooms = await buildRooms(painted, VILLAGE_SLICE_MS);
-  // (each house's scene once: a house of two rooms is one, both its rooms' ids)
-  const scenes = scenesOf(rooms);
-  for (const r of scenes) {
-    await painted();
+  // (the village's houses walked into, each a room shown in its place: `showRoom`. None is built at boot: a house's
+  // scene is built as it's first wanted, a piece a step (`roomBuild`), and its geometry let go once he's left it and
+  // walked off (`letGoRoom`; #1502, from the owner: "we def should not load all interiors at boot, thats dumb", "we
+  // should only load when player starts holding the E button to enter, it takes about 1sec, thats our time to load
+  // everything, we also have a loading bar": built at boot, every room's 155 MB of geometry was held on the GPU
+  // whether he ever walked in)
+  const rooms: Partial<Record<RoomId, Room>> = {};
+  /** each house's scene built, once (a house of two rooms is one, both its rooms' ids) */
+  const scenes: Room[] = [];
+  /** the builds under way, by their scene's room (`sceneOf`) */
+  const roomBuilds = new Map<RoomId, RoomBuild>();
+  /** House `id`'s scene made ready to show once built (`steps`): its still shadows baked, its casters trimmed, its
+   *  still parts merged, each a step; then hidden in the scene, its lights kept, its rooms' ids its `Room`. */
+  function* roomSteps(id: RoomId): BuildSteps<Room> {
+    const built = yield* sceneSteps(id);
+    const r = built[id]!;
+    yield;
     bakeStaticShadows(r.group);
+    yield;
     trimShadowCasters(r.group, shadowCameraFor(moon, r.look));
+    yield;
     mergeRoom(r.group);
+    yield;
     r.group.visible = false;
     r.group.matrixAutoUpdate = false;
     r.group.updateMatrixWorld(true);
     scene.add(r.group);
-  }
-  /** A room built only as it's first needed (`House.later`: the Guardian's Deep, as a trial begins), its group made
-   *  ready as the boot's rooms are and its lights kept, as a fight's biome's are (`buildBiome`). */
-  async function buildRoom(id: RoomId): Promise<void> {
-    if (rooms[id]) return;
-    await painted();
-    const r = roomBuilt(id);
-    await painted();
-    bakeStaticShadows(r.group);
-    trimShadowCasters(r.group, shadowCameraFor(moon, r.look));
-    mergeRoom(r.group);
-    r.group.visible = false;
-    r.group.matrixAutoUpdate = false;
-    r.group.updateMatrixWorld(true);
-    scene.add(r.group);
-    rooms[id] = r;
+    Object.assign(rooms, built);
     scenes.push(r);
     rigMorePointLights(r.group);
     if (import.meta.env.DEV) checkLights([placeOf('village').group, r.group]);
+    return r;
+  }
+  /** House `id`'s scene's build, one for all who want it: begun now if it isn't built or being built (none once it's
+   *  built). */
+  function roomBuild(id: RoomId): RoomBuild | null {
+    if (rooms[id]) return null;
+    const at = sceneOf(id);
+    let build = roomBuilds.get(at);
+    if (!build) {
+      build = stepsOf(roomSteps(at), () => roomBuilds.delete(at));
+      roomBuilds.set(at, build);
+    }
+    return build;
+  }
+  /** House `id`'s scene built and handed to the engine, if it isn't, its pieces a `pause` apart once a slice of
+   *  `sliceMs` has gone: a room built only as it's first needed (the Guardian's Deep, as a trial begins), a lab's. */
+  async function buildRoom(id: RoomId, pause: () => Promise<void> = painted, sliceMs = VILLAGE_SLICE_MS): Promise<void> {
+    const build = roomBuild(id);
+    if (build) await build.finish(pause, sliceMs);
+    holdRoom(id);
+  }
+  /** House `id`'s scene back in the world's scene, its geometry handed over again as it's met (let go before,
+   *  `letGoRoom`): false where it isn't built. */
+  function holdRoom(id: RoomId): boolean {
+    const r = rooms[id];
+    if (!r) return false;
+    if (!r.group.parent) scene.add(r.group);
+    return true;
+  }
+  /** House `id`'s scene taken out of the world's scene and its geometry let go by the engine (its JavaScript, its
+   *  folk and what they do kept: handed over again as it's held, never built again). Not the one shown. */
+  function letGoRoom(id: RoomId): boolean {
+    const r = rooms[id];
+    if (!r || !r.group.parent || (room && rooms[room] === r)) return false;
+    scene.remove(r.group);
+    disposeGeometries(r.group);
+    return true;
   }
   const roomGroups = scenes.map((r) => r.group);
   // (on WebGPU their point lights are drawn by one rig: its lit pipelines are keyed by its lights' ids)
@@ -312,7 +348,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   /** the house's room standing in the village's stead, if one does (`showRoom`) */
   let room: RoomId | null = null;
   /** what's drawn now in the place's stead, or the place */
-  const shownGroup = (): Node => (room ? rooms[room].group : hallShown ? hallGroup : placeOf(shown).group);
+  const shownGroup = (): Node => (room ? rooms[room]!.group : hallShown ? hallGroup : placeOf(shown).group);
   /** Every place's group built, the hall's room and the houses' rooms: what may stand where the player is. */
   const everyPlace = (): Node[] => [
     ...Object.values(places).map((place) => place!.group), hallGroup, ...scenes.map((r) => r.group),
@@ -396,9 +432,9 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     /** the place shown: the village (the lobby), or the run's biome */
     get place(): PlaceId { return shown; },
     get villageDaylight(): number { return shown === 'village' ? villageDaylight(hour) : 0; },
-    get obstacles() { return room ? rooms[room].obstacles : active.obstacles; },
+    get obstacles() { return room ? rooms[room]!.obstacles : active.obstacles; },
     /** what a hero sits on (a house's room's while it's shown, none while the hall is) */
-    get seats(): readonly Seat[] { return hallShown ? [] : room ? rooms[room].seats : active.seats ?? []; },
+    get seats(): readonly Seat[] { return hallShown ? [] : room ? rooms[room]!.seats : active.seats ?? []; },
     /** every place's and room's seats, shown or not (their outlines warmed at load) */
     allSeats(): Seat[] {
       const inPlaces = (Object.values(places) as { b: Biome }[]).flatMap((p) => p.b.seats ?? []);
@@ -432,7 +468,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     /** spawn gates: {pos, dir (into the arena), pulse()} */
     get portals() { return active.portals; },
     /** the wall as drawn, which bodies walk up to and what flies meets (`world/wall.ts`) */
-    get wall() { return room ? rooms[room].wall : active.wall; },
+    get wall() { return room ? rooms[room]!.wall : active.wall; },
     moon,
     radius: ARENA.radius,
     groundHeight,
@@ -441,7 +477,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     showVillage(on: boolean) {
       // (a run's start takes the hero out of a house's room: the run's biome shown in its stead at once)
       if (!on && room) {
-        rooms[room].group.visible = false;
+        rooms[room]!.group.visible = false;
         room = null;
         emit('roomShown', null);
       }
@@ -470,26 +506,42 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     showRoom(id: RoomId | null) {
       if (id === room) return;
       // (walked from one room of a house into the other: one scene, nothing shown or hidden, the same floor and look)
-      if (id && room && rooms[id] === rooms[room]) {
+      const next = id ? rooms[id] : null;
+      if (id && !next) throw new Error(`arena: the ${id}'s room shown before it's built (roomBuild)`);
+      if (next && room && next === rooms[room]) {
         room = id;
         emit('roomShown', id);
         return;
       }
-      if (room) rooms[room].group.visible = false;
+      if (room) rooms[room]!.group.visible = false;
       room = id;
-      if (!id) { show(shown); emit('roomShown', null); return; }
+      if (!id || !next) { show(shown); emit('roomShown', null); return; }
       for (const k of Object.keys(places) as PlaceId[]) placeOf(k).group.visible = false;
       hallGroup.visible = false;
-      rooms[id].group.visible = true;
-      setRelief(rooms[id].relief);
-      setLook(rooms[id].look);
+      holdRoom(id);
+      next.group.visible = true;
+      setRelief(next.relief);
+      setLook(next.look);
       emit('roomShown', id);
     },
-    /** the houses' rooms as built */
-    rooms,
-    /** whether house `id`'s room is built (one built only as it's first needed: `buildRoom`) */
+    /** the houses' rooms built so far (none at boot: each as it's first wanted, `roomBuild`) */
+    rooms: rooms as Readonly<Partial<Record<RoomId, Room>>>,
+    /** House `id`'s built room, which must be (what runs inside it, a harness's read of a room walked into). */
+    roomOf(id: RoomId): Room {
+      const r = rooms[id];
+      if (!r) throw new Error(`arena: the ${id}'s room isn't built (roomBuild)`);
+      return r;
+    },
+    /** whether house `id`'s room is built */
     roomIsBuilt(id: RoomId): boolean { return Boolean(rooms[id]); },
+    /** whether house `id`'s room is in the world's scene, its geometry the engine's to hold (`letGoRoom`) */
+    roomHeld(id: RoomId): boolean { return Boolean(rooms[id]?.group.parent); },
+    /** every house's scene built so far */
+    get roomScenes(): readonly Room[] { return scenes; },
+    roomBuild,
     buildRoom,
+    holdRoom,
+    letGoRoom,
     /** the village as built: its portals' ways out, its chest */
     village,
     /** The hour the village is lit for (0-24: the player's clock, or a co-op host's). */
@@ -523,7 +575,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       if (import.meta.env.DEV) checkPlaces();
       // (what goes on in the houses whether they're shown or not: the tavern's keeper at his work)
       for (const r of scenes) r.always?.(dt);
-      if (room) rooms[room].update(dt, t);
+      if (room) rooms[room]!.update(dt, t);
       else if (hallShown) hall.update(dt, t); else active.update(dt, t);
       if (shown === 'village' && !hallShown && !room) {
         village.daylight(hour, villageLook);

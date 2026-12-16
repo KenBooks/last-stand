@@ -18,6 +18,7 @@ import { spawnProjectile } from '../../../src/combat/projectiles';
 import { hitEnemy } from '../../../src/combat/damage';
 import { STONE } from '../../../src/data/houses/trials';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
+import { builtRoom } from './roomFrame';
 
 /** `lab guardianwake`'s options. */
 export interface GuardianWakeOptions { canary: boolean }
@@ -179,7 +180,7 @@ async function canaryRun(lab: Lab, seen: Seen): Promise<void> {
 /** Each trigger tried in a trial of its own (and the canary's). */
 export async function guardianWake(lab: Lab, options: GuardianWakeOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const seen: Seen = { lines: [], problems: [], moments: [] as Pictured[] };
   await intoChamber(lab);

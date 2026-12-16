@@ -792,7 +792,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
     };
     send('ctl', welcome, from);
     send('ctl', { t: 'gall', list: groundDrops() }, from);
-    G.arena.rooms?.tavern.tavern?.()?.syncMugs(from);
+    G.arena.rooms.tavern?.tavern?.()?.syncMugs(from);
     send('ctl', duelWordNow(), from);
     send('hello', hello(), from);
     publishColours();
@@ -1383,7 +1383,7 @@ function peerLeft(id: string, heir = ''): void {
   session.peers.delete(id);
   homePeerLeft(id);
   if (role.current === 'host') {
-    G.arena.rooms?.tavern.tavern?.()?.guestLeft(id);
+    G.arena.rooms.tavern?.tavern?.()?.guestLeft(id);
     publishColours();
   }
   // (a guest gone while it readied the run isn't waited for)
@@ -1421,7 +1421,7 @@ function becomeHost(gone: string): void {
     fightServer.answer = 'yes';
   }
   endRoomTrades();
-  G.arena.rooms?.tavern.tavern?.()?.guestLeft(gone);
+  G.arena.rooms.tavern?.tavern?.()?.guestLeft(gone);
   publishColours();
   // (its hello says it's the host: a partner who missed the relay's word takes it from this)
   send('hello', hello());

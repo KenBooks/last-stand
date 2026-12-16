@@ -14,6 +14,7 @@ import { RUN } from '../data/balance';
 import { CAMPFIRE, VILLAGE_OBJECTS, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
+import { roomWhileHeld } from './roomsAhead';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, spendPress, wasPressed, cylinder } from '../core/input';
 import { cameraStaged, setLens, viewMode, viewShare } from '../core/renderer';
@@ -691,6 +692,8 @@ function holdAt(o: VillageObject, dt: number): void {
     if (!heldOn) return;
   }
   held += dt;
+  // (its house's room built and handed to the engine as the hold goes, a few pieces a frame: game/roomsAhead.ts)
+  if (o.into) roomWhileHeld(o.into);
   if (held < holdToUse) return;
   heldOn = null;
   held = 0;

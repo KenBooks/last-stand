@@ -28,6 +28,7 @@ import { stoneToneRead } from './decorTone';
 import { goInto, SETTLE, standAt, type Findings } from './decorStand';
 import { autoAndNames } from './decorAuto';
 import { caseShelvesRead } from './decorCaseShelves';
+import { builtRoom } from './roomFrame';
 
 /** how far a piece's foot may stand off its spot's top, and how far apart two parts may be and still rest one on the
  *  other (m) */
@@ -162,7 +163,7 @@ function pieceRead(f: Findings, p: HomePiece, spot: SpotId, trophyAt: Vec3[]): B
 /** Each piece as the room has it against `want` (the arrangement it should show): shown where it should be and
  *  hidden otherwise, no more than the most shown, and with `rest`, each shown one read where it stands. */
 function piecesRead(f: Findings, want: ReadonlyMap<SpotId, DecorId>, rest: boolean): void {
-  const trophyAt = (G.arena.rooms!.home.trophyPlaces?.() ?? []).map((t) => t.at);
+  const trophyAt = (builtRoom('home').trophyPlaces?.() ?? []).map((t) => t.at);
   const pieces = homeDecor();
   const shown = pieces.filter((p) => p.piece.visible);
   const wantOf = new Map([...want].map(([spot, id]) => [id, spot]));
