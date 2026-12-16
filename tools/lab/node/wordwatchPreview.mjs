@@ -102,15 +102,120 @@ const state = page => page.evaluate(() => {
 
 async function wait(pages, check, name, ms = 10000) {
   const limit = Date.now() + ms;
+  let ready = 0;
   do {
     const all = await Promise.all(pages.map(state));
+    const count = all.filter(s => s.ready).length;
+    if (name === 'Preview open' && count > ready) {
+      ready = count;
+      console.log('Ready', ready, 'of', pages.length);
+    }
     if (check(all)) { console.log(name, 'OK'); return all; }
     await pause(200);
   } while (Date.now() < limit);
   throw Error('Timed out at ' + name);
 }
 
+// Two real players render the scene. Six additional relay clients send normal
+// guest messages and report seated poses, without booting six more GPU engines.
+// Each connection measures its own deal. Never put a keeper's data on a reader.
+function joinStools({ url, names, roles, spots }) {
+  const room = new URL(url);
+  if (room.hostname !== '127.0.0.1' || room.protocol !== 'ws:') throw Error('Local relay required');
+  if (new Set(spots.map(s => s.x.toFixed(1) + '/' + s.z.toFixed(1))).size !== 8) throw Error('Duplicate stool');
+  window.stools ??= [];
+  names.forEach((tag, i) => {
+    const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+    room.search = '?id=' + id;
+    const ws = new WebSocket(room);
+    const send = (ch, d, to) => ws.send(JSON.stringify({ ch, d, to }));
+    const guest = { tag, role: roles[i], key: -1 };
+    window.stools.push(guest);
+    let hello, host, sitting = false, spot;
+    ws.onmessage = event => {
+      const { ch, d, from } = JSON.parse(event.data);
+      if (ch === 'hello' && !d.host && !hello) {
+        hello = { ...d, host: false, tag, slot: -1, col: '' };
+        send('hello', hello);
+      }
+      if (ch === 'ctl' && d.t === 'welcome') {
+        host = from;
+        send('hello', { ...hello, slot: d.slot, col: d.col });
+      }
+      if (ch === 'pl' && from === host && d.rm && d.sw === 1) {
+        send('pl', { ...d, ...spot });
+        if (!sitting) {
+          send('ctl', { t: 'watchPlay', kind: 'sit', round: '' }, host);
+          sitting = true;
+        }
+      }
+      if (ch === 'ctl' && d.t === 'watchSeats' && d.seats) {
+        const seat = d.seats.find(s => s.id === id);
+        if (!seat) return;
+        guest.chair = seat.chair;
+        spot = spots[seat.chair];
+        if (d.seats.length === 8 && !guest.claimed) {
+          guest.claimed = true;
+          send('ctl', { t: 'watchPlay', kind: 'claim', role: guest.role, round: '' }, host);
+        }
+      }
+      if (ch === 'ctl' && d.t === 'watchBoard' && d.game.cards.length === 25) {
+        guest.key = d.game.cards.filter(c => 'seal' in c).length;
+      }
+    };
+  });
+}
+
+async function fullTable(reader, keeper, socketUrl) {
+  const pages = [reader, keeper];
+  await wait(pages, list => list.every(s => s.peers === 1), 'Initial party');
+  await Promise.all(pages.map(p => p.evaluate(() => window.__pr1468.enter())));
+  await wait(pages, list => list.every(s => s.here === 1), 'Initial party at table', 24000);
+  for (const p of pages) await p.evaluate(() => window.__pr1468.sit());
+  await wait(pages, list => list.every(s => s.seated && s.guided && s.score.includes('2 / 4')), 'First two seated', 16000);
+  // Keep socket clients on a separate blank page at the local origin.
+  const guests = await reader.context().newPage();
+  const spots = await reader.evaluate(() => window.__pr1468.spots());
+  await guests.route('**/wordwatch-guests', route => route.fulfill({ contentType: 'text/html', body: '<title>Wordwatch guests</title>' }));
+  await guests.goto(new URL('/wordwatch-guests', reader.url()).href);
+  await guests.evaluate(joinStools, { url: socketUrl, spots, names: tags.slice(2, 4), roles: [2, 3] });
+  await wait(pages, list => list.every(s => s.score.includes('4 / 4')), 'Four stools');
+  await click(reader, 'look');
+  await pause(1800);
+  await reader.screenshot({ path: join(out, 'four-room.png') });
+  await click(reader, 'resume');
+  await click(reader, 'limit', 4);
+  await wait(pages, list => list.every(s => s.score.includes('4 / 8')), 'Host opens extra seats');
+  await guests.evaluate(joinStools, { url: socketUrl, spots, names: tags.slice(4), roles: [1, 0, 2, 3] });
+  await wait(pages, list => list.every(s => s.peers === 7 && s.here === 7 && s.score.includes('8 / 8')), 'Eight seated', 18000);
+  await click(reader, 'role', 1);
+  await click(keeper, 'role', 0);
+  await wait([reader], ([s]) => s.canDeal, 'Two per role');
+  await pause(850);
+  await reader.screenshot({ path: join(out, 'eight-roles.png') });
+  await click(reader, 'go');
+  const deals = await wait(pages, list => list.every(s => s.cards.length === 25 && s.cards.every(Boolean)), 'Rendered deals');
+  assert.deepEqual(deals.map(s => s.cards.filter(c => c.includes(',')).length), [0, 25]);
+  await guests.waitForFunction(() => window.stools.every(g => g.key >= 0), null, { timeout: 8000 });
+  const seats = await guests.evaluate(() => window.stools);
+  assert.deepEqual(seats.map(s => s.chair).sort(), [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(seats.map(s => s.key), [25, 0, 0, 25, 25, 0]);
+  console.log('Eight private deals OK');
+  await pause(2650);
+  await reader.screenshot({ path: join(out, 'eight-board.png') });
+  await click(reader, 'look');
+  await pause(1350);
+  await reader.screenshot({ path: join(out, 'eight-room.png') });
+  await reader.mouse.move(576, 360);
+  await reader.mouse.down();
+  await reader.mouse.move(576, 462, { steps: 4 });
+  await reader.mouse.up();
+  await pause(700);
+  await reader.screenshot({ path: join(out, 'eight-overhead.png') });
+}
+
 export async function localTable() {
+  const deadline = Date.now() + 109000;
   const { build, preview: serve } = await import('vite');
   const { startRelay } = await import('../../../server/relay/relay.mjs');
   process.env.BUILD_PREVIEW = '1';
@@ -121,41 +226,36 @@ export async function localTable() {
     const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
     const relay = await startRelay({ port: 0, origins: origin, log: () => {} });
     try {
-      return await liveGame(origin + '/?at=wordwatch-lab&bootPace=0&server=ws://127.0.0.1:' + relay.address().port, 8);
+      return await liveGame(origin + '/?at=wordwatch-lab&bootPace=0&server=ws://127.0.0.1:' + relay.address().port, 8, deadline);
     } finally { relay.close(); }
   } finally { await site.close(); }
 }
 
-export async function liveGame(url = preview, size = 4) {
+export async function liveGame(url = preview, size = 4, deadline = Date.now() + 117000) {
   mkdirSync(out, { recursive: true });
   useLocalTemp(out);
   const browser = await launchBrowser();
   const pages = [];
-  const timer = setTimeout(() => { console.error('Live preview time budget'); void browser.close(); }, 117000);
+  const timer = setTimeout(() => { console.error('Preview time budget'); void browser.close(); }, deadline - Date.now());
   const sockets = new Set(), errors = [];
+  let localRoom;
   let clips, first, end;
   try {
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < (size === 8 ? 2 : 4); i++) {
       const context = await browser.newContext({ viewport: size === 8 && i ? { width: 640, height: 400 } : i < 2 ? { width: 1152, height: 720 } : { width: 760, height: 480 } });
       await context.addCookies(Object.entries({ 'last-stand-class': ['mage','ranger','warrior','mage'][i % 4],
         'last-stand-biome': 'forest', 'last-stand-quality': size === 4 && i < 2 ? 'high' : 'low' }).map(([name, value]) => ({ name, value, url })));
       await context.addInitScript(noCapture);
-      // Leave the GPU for clients still loading. The native clock, input and sockets
-      // keep running. No throttling on either side of the live film.
-      if (size === 8) await context.addInitScript(() => {
-        const frame = window.requestAnimationFrame.bind(window);
-        window.requestAnimationFrame = callback => frame(t => {
-          if (!window.__pr1468) callback(t);
-          else setTimeout(() => frame(callback), 90);
-        });
-      });
       if (i < 2) await context.addInitScript(listen);
       // These are temporary test profiles. Decline slow-load reports rather than exposing a popup in the film.
       await context.addInitScript(() => localStorage.setItem('last-stand-perf-traces',
         JSON.stringify({ consent: 'off', refusals: 0, sent: [] })));
       const page = await context.newPage();
       page.on('pageerror', e => { errors.push(e.message); console.log('Page', i, e.message.slice(0, 180)); });
-      page.on('websocket', ws => { if (ws.url().startsWith(size === 8 ? 'ws://127.0.0.1:' : 'wss://')) sockets.add(i); });
+      page.on('websocket', ws => {
+        if (ws.url().startsWith('ws://127.0.0.1:') && ws.url().includes('/room/')) localRoom = ws.url();
+        if (ws.url().startsWith('wss://')) sockets.add(i);
+      });
       pages.push(page);
     }
     const { FAMILIES } = await import('../../../src/data/wordwatch.ts');
@@ -163,41 +263,17 @@ export async function liveGame(url = preview, size = 4) {
     console.log('Booting isolated pages on', new URL(url).host);
     await Promise.all(pages.map(p => p.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })));
     await lowerProcesses(browser);
-    await wait(pages, list => list.every(s => s.ready), 'Preview open', size === 8 ? 94000 : 68000);
+    await wait(pages, list => list.every(s => s.ready), 'Preview open', size === 8 ? deadline - Date.now() - 30000 : 68000);
     await Promise.all([reader, keeper].map(p => p.keyboard.press('Shift')));
     await reader.evaluate(() => window.__pr1468.host());
     const code = await reader.evaluate(() => window.__pr1468.state().code);
     assert.ok(code, 'No private room');
-    for (let i = 1; i < 4; i++) {
+    for (let i = 1; i < pages.length; i++) {
       await pages[i].evaluate(([room, name]) => window.__pr1468.join(room, name), [code, tags[i]]);
       await wait([pages[i]], ([s]) => s.status === 'joined', 'Joined ' + tags[i]);
     }
     if (size === 8) {
-      await wait(pages.slice(0, 4), list => list.every(s => s.peers === 3), 'Initial party');
-      await Promise.all(pages.slice(0, 4).map(p => p.evaluate(() => window.__pr1468.enter())));
-      await wait(pages.slice(0, 4), list => list.every(s => s.here === 3), 'Initial party at table');
-      await reader.evaluate(() => window.__pr1468.sit());
-      await click(reader, 'limit', 4);
-      await wait([reader], ([s]) => s.score.includes('/ 8'), 'Host opens extra seats');
-      for (let i = 4; i < size; i++) {
-        await pages[i].evaluate(([room, name]) => window.__pr1468.join(room, name), [code, tags[i]]);
-        await wait([pages[i]], ([s]) => s.status === 'joined', 'Joined ' + tags[i]);
-        if ((await state(pages[i])).room !== 'tavern') await pages[i].evaluate(() => window.__pr1468.enter());
-      }
-      await wait(pages, list => list.every(s => s.peers === 7 && s.here === 7), 'Eight at the tavern', 20000);
-      assert.equal(sockets.size, 8);
-      for (const p of pages.slice(1)) await p.evaluate(() => window.__pr1468.sit());
-      const all = await wait(pages, list => list.every(s => s.seated && s.guided && s.score.includes('8 / 8')), 'Eight seated', 16000);
-      assert.equal(new Set(all.map(s => s.x.toFixed(1) + '/' + s.z.toFixed(1))).size, 8);
-      for (const [i, role] of [1, 0, 2, 3, 1, 0, 2, 3].entries()) await click(pages[i], 'role', role);
-      await wait([reader], ([s]) => s.canDeal, 'Two per role');
-      await reader.screenshot({ path: join(out, 'eight-roles.png') });
-      await click(reader, 'go');
-      const deals = await wait(pages, list => list.every(s => s.cards.length === 25 && s.cards.every(Boolean)), 'Eight deals');
-      assert.deepEqual(deals.map(s => s.cards.filter(c => c.includes(',')).length), [0,25,25,0,0,25,25,0]);
-      await click(reader, 'look');
-      await pause(2600);
-      await reader.screenshot({ path: join(out, 'eight-room.png') });
+      await fullTable(reader, keeper, localRoom);
       assert.deepEqual(errors, []);
       return 0;
     }

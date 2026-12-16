@@ -6,6 +6,9 @@ import { G } from '../state';
 import { loadingLeft } from '../ui/loading';
 import { heroSelectOpen } from '../ui/heroSelect';
 import { aleBoost } from '../game/aleBoost';
+import { tableSeat } from '../world/wordwatchSeats';
+import { seatSpot } from '../world/seats';
+import { TABLES } from '../data/tavern';
 
 export function startPr1468(): void {
   const local = location.hostname === '127.0.0.1';
@@ -18,6 +21,11 @@ export function startPr1468(): void {
       leave: leaveRoom,
       enter: () => enterRoom('tavern'),
       sit: () => goUse(villageObject('wordwatch')!),
+      spots: () => Array.from({ length: 8 }, (_, i) => {
+        const table = TABLES.partyTable;
+        const { x, z, yaw, hip, foot } = seatSpot(tableSeat(i)!, table.x, table.z, G.player.radius)!;
+        return { x, z, f: yaw, sh: hip, sf: foot };
+      }),
       state: () => ({
         ready: G.mode === 'menu' && !heroSelectOpen() && !G.arena.hallShown,
         code: session.code, status: session.status, error: session.error, room: roomHere(),

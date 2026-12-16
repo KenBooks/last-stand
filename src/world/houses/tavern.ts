@@ -158,6 +158,7 @@ export function build(group: Node): Room {
       entry: { x: sx - dz * 0.25, z: sz + dx * 0.25 } };
     registerStool(k, seat, chair.group);
     if (k < 4) b.seats.push(seat);
+    else keepApart(chair.group); // No interaction outline to protect it from the room's static merge.
   }
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
   TOP_THINGS.length = 0;

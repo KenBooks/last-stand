@@ -3,7 +3,6 @@
 import { LitMaterial, Mesh, Node, UnlitMaterial } from '../../../engine/api/index.ts';
 import { box, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
-import { lettered } from '../../../core/lettered';
 
 export function frame(w: number, h: number): Node {
   const width = w + .066, height = h + .066;
@@ -78,7 +77,9 @@ export function frame(w: number, h: number): Node {
   const base = new Node();
   const rail = new Mesh(box(width, .016, height), new LitMaterial({ color: 0x592914 }));
   rail.position.y = -.010;
-  const face = new Mesh(plane(width, height), lettered(new UnlitMaterial({ map: textureFromCanvas(canvas) })));
+  // Only cards carry lettering. The sharp pass orders faces by their centres,
+  // so a marked cloth would paint over the far rows in an angled view.
+  const face = new Mesh(plane(width, height), new UnlitMaterial({ map: textureFromCanvas(canvas) }));
   face.rotation.x = -Math.PI / 2;
   face.position.y = -.001;
   base.add(rail, face);

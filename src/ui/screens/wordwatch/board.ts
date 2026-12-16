@@ -163,7 +163,7 @@ export function setLook(view: Perspective): void {
   orbit = view !== 'board';
   yaw = 0;
   tilt = view === 'angle' ? 1.03 : 0.75;
-  distance = view === 'angle' ? 1.43 : 2.7;
+  distance = view === 'angle' ? 1.43 : 3.2;
   focusTable();
 }
 

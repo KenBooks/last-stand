@@ -5,6 +5,7 @@ Use the round table by the Ember & Oak hearth. Keep its top clear for the deal. 
 ## Notes by module
 
 - `board.ts` retains 25 procedural prints at 320 × 190. Board and the kit's hit cells share grid(). Tilt and Room orbit with the grid turned off. Reduce motion skips the stack and the reach. Only a publicly revealed seal can trigger its sound. Stow resting mugs while seated and leave the ledger intact.
+- `frame.ts`: keep the felt out of the sharp lettering pass. It sorts by face centre, so the cloth covered the far rows at low resolution in Room view. Check the full table with lab wordwatchpreview --eight (two browser clients, six lightweight socket guests).
 - `panels.ts` explains seats, turns and seals. The two team columns must keep role order so a host can play as either reader. The scrollable rules body keeps the tabs and return button in reach.
 - `rules.ts` draws from data/wordwatchWords.ts. Keep each word unique, short and plausible in the village. The Wisp's clue families use the larger deck for decoys. A reader gets the words and revealed seals alone.
 - `table.ts` assigns a stool independently of role. Open seats 5–8 from the private host's seat picker. Each role can have a second player. They alternate by team turn. The first Sun keeper shuffles and projects a separate view for each recipient. Retry the first view after a late seating message. Invalidate the deal on departure. Never broadcast the key or a seed. Check eight clients with lab wordwatchpreview --eight.
