@@ -245,13 +245,13 @@ async function dragIn(lab: Lab, place: string, options: ResizeDragOptions): Prom
       await lab.step(1);
       await window.__labClock.realFrame();
     }
+    if (options.parts) parts = new DragParts();
+    const still = await stillFrames(lab, heard, from, parts);
+    await Promise.all(pending.splice(0));
+    TEXTURES.forgetHeld();
     const sets = sculptedSets().sets;
     const sculpted = sculptedMoving();
     const styled = styledMoving();
-    if (options.parts) parts = new DragParts();
-    const still = await stillFrames(lab, heard, from, parts);
-    TEXTURES.forgetHeld();
-    await Promise.all(pending.splice(0));
     let drag: DragFrame[];
     let hand: HandFrame[] | null = null;
     let scaleBefore = uiScales.hud;
@@ -264,7 +264,6 @@ async function dragIn(lab: Lab, place: string, options: ResizeDragOptions): Prom
     }
     await Promise.all(pending.splice(0));
     const after = { ...await standsAfter(lab), unfitted: canvasUnfitted() };
-    const flicker = await watch.read(lab, place);
     const held = TEXTURES.stillHeld(HELD_NAMED);
     const named = counted?.lines(drag.length, SENDERS_NAMED) ?? [];
     const stretches = ['still', ...new Set(drag.map((frame) => `dragged at the HUD's ${frame.scale}`))];
@@ -275,6 +274,9 @@ async function dragIn(lab: Lab, place: string, options: ResizeDragOptions): Prom
     const read = {
       place, still, drag, after, scaleBefore, setsMade, movingMade, movingStyled, paced: options.hand,
     };
+    // The flicker check resizes the window again for every sample. Those settled sizes can each
+    // make a new set of artwork and new textures, so finish the drag's counts before replaying them.
+    const flicker = await watch.read(lab, place);
     return { ...read, senders: named, parts: partLines, hand, held, flicker };
   } finally {
     parts?.stop();

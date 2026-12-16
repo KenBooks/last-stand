@@ -62,10 +62,15 @@ light in the air's summed grid too (`volume summed`, `gpu/volume.rs`), which lea
 own drag named it. A line names what the drag made and still held as its last size stood, by label and format
 (`stillHeld`): one size's, 17 targets, the air's grid, the depth and its pyramid.
 
+The drag's counts start after the still frames and end once the final size settles. Read them before the flicker
+check replays its samples. Each of those 20 extra stops can make another set of bar pieces and replace the
+textures held at the end of the drag (#1361). The steady drag itself may show at most three sets.
+
 **Each dragged frame is held to its size once it has stood** (`page/resizeFlicker.ts`; from play on #1242's first
 push: "its not even remotely smooth, cause its flickering", "inventory tries to relayout itself in 4 columns", "skill
 bar flickers"). Every third frame of the drag the bottom bar's panels and the lobby's are read as drawn, with the
-bar's pixels; after the drag the window is put on each of those sizes again, stepped past the scene's own wait for
+bar's pixels (the visible row, excluding the empty margins of its full-width parent). A drag with no bar
+samples fails. After the drag the window is put on each of those sizes again, stepped past the scene's own wait for
 the size to stand (`framesToStand` in `page/dragCounts.ts`: 19 frames, `HELD_SCENE.standsMs` and 4 more; stepped 8,
 133 ms, a size "stood" with the scene still held, and a held frame was held to a held frame), the canvas checked
 fitted to the window, and a problem names each panel standing more than 1.5 px from where it stands then (`OFF_PX`), and more than 3% of the bar's pixels drawn
@@ -73,15 +78,20 @@ otherwise (`BAR_APART`: no pixel within 1 px of it in the stood frame within 40 
 till the size stands, a shade softer, passes), with the bar's panels that differ most. The inventory's first row is
 counted in every frame (5 cells on a desktop). `--bag` drags the village with the inventory open; `--film` keeps a
 picture of each frame, of each size stood and of the bar dragged over stood where it differs, in
-`tools/lab/out/resize`. Both faults it found were in every frame: the inventory laid out from boxes of the scale
+`tools/lab/out/resize`. Copy the frame to a small canvas before the browser presents it and encode it asynchronously.
+Reading the full canvas and encoding a PNG synchronously delayed the GPU completion callback on every filmed
+frame, inflating the reported wait. The bar comparison still reads its pixels at full resolution.
+Both faults it found were in every frame: the inventory laid out from boxes of the scale
 before, and the whole UI drawn at the canvas's ratio before the frame's resize (`docs/agents/ui-resize.md`).
 
 `--canary` (`page/resizeDragCanaries.ts`) plants, in each place: every text painted again at each new scale (the
 atlas emptied at a new ratio, `atlasPlant.emptyAtRatio` in `src/ui/overlay/layer.ts`), every texture the page lets
 go kept (its `destroy` skipped, as wgpu's dropped textures were), the scene's targets made at every size
 (`heldScene.on` 0), and the UI laid out on the canvas's width before the frame's resize (`RESIZE_AHEAD.ratio` in
-`src/ui/kit/panel.ts`); with `--bag`, where the bag is open, the panels written at a new scale after the frame's
-ticks read their boxes (`RESIZE_AHEAD.rescale`): each must be found, 9 of 9 with `--bag`.
+`src/ui/kit/panel.ts`). Use the previous layout width too, since the old ratio alone can leave the bar centred.
+The canary also sculpts bar pieces and writes the page's scales during the drag, for 12 faults across both
+places. With `--bag` it also writes the panels at a new scale after the frame's ticks read their boxes
+(`RESIZE_AHEAD.rescale`).
 
 ## `--hand`
 

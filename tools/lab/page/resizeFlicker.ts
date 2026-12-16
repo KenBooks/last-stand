@@ -12,7 +12,7 @@ import { drawnFor } from '../../../src/ui/kit/press';
 import type { Panel } from '../../../src/ui/kit/panel';
 import { canvasUnfitted, framesToStand } from './dragCounts';
 import { boxOf, type Lab, type Pictured, type Screen } from './lab';
-import { canvasOf, readOpaque, type Area } from './pixels';
+import { drawnCanvas, readOpaque, type Area } from './pixels';
 
 /** a panel's box as drawn (css px) */
 interface Box { x: number; y: number; w: number; h: number }
@@ -119,7 +119,7 @@ export class FlickerWatch {
   private readonly samples: Sample[] = [];
   private readonly sizes: string[] = [];
   private readonly rows: number[] = [];
-  private readonly film: Pictured[] = [];
+  private readonly film: (Pictured | Promise<Pictured>)[] = [];
 
   /** `filmed`: the place a film of the frames is kept under (null: none kept) */
   constructor(private readonly filmed: string | null) {}
@@ -140,6 +140,7 @@ export class FlickerWatch {
    *  last). */
   async read(lab: Lab, place: string): Promise<FlickerRead> {
     const offStood: string[] = [];
+    if (!this.samples.some((sample) => sample.bar)) offStood.push(`${place}: no visible bottom bar sampled`);
     const standFrames = Math.max(STAND_FRAMES, framesToStand());
     for (const sample of this.samples) {
       await lab.showOn(sample.size);
@@ -160,7 +161,7 @@ export class FlickerWatch {
       if (bar && stood) this.film.push(barPair(`${this.filmed} ${sizeOf(sample)} bar`, sample.bar!.image, stood));
     }
     const rows = rowsLine(place, this.sizes, this.rows);
-    return { offStood, rowsShort: rows ? [rows] : [], film: this.film };
+    return { offStood, rowsShort: rows ? [rows] : [], film: await Promise.all(this.film) };
   }
 }
 
@@ -169,8 +170,10 @@ const sizeOf = (sample: Sample): string => `${sample.size.width}x${sample.size.h
 
 /** The bottom bar's pixels as just drawn (none where it isn't seen). */
 function barPixels(): BarPixels | null {
-  const bar = barRoot();
-  const box = bar?.seen ? bar.rect() : null;
+  // The root spans the window. Compare the row itself so empty space on either side
+  // cannot dilute a shift in the artwork below BAR_APART.
+  const element = document.getElementById('bottombar');
+  const box = element && barRoot()?.seen ? drawnFor(element)?.rect() : null;
   if (!box || box.w < 1 || box.h < 1) return null;
   const area = { left: Math.floor(box.x), top: Math.floor(box.y), width: Math.ceil(box.w), height: Math.ceil(box.h) };
   return { area, image: readOpaque(area) };
@@ -292,15 +295,22 @@ function barPair(label: string, dragged: ImageData, stood: ImageData): Pictured 
   return { label, tiles: [tile], notes: ['dragged over stood'] };
 }
 
-/** The frame just drawn, shrunk to a picture `FILM_WIDTH` across, under `label`. */
-function filmed(label: string): Pictured {
-  const whole: Area = { left: 0, top: 0, width: innerWidth, height: innerHeight };
-  const image = canvasOf(readOpaque(whole));
+/** Copy the frame now, while the WebGPU canvas is still readable. A full-size readback and synchronous
+ *  PNG encoding here blocked the GPU completion callback and counted filming time as a GPU stall. */
+async function filmed(label: string): Promise<Pictured> {
   const shrunk = document.createElement('canvas');
   shrunk.width = FILM_WIDTH;
   shrunk.height = Math.round((FILM_WIDTH * innerHeight) / innerWidth);
-  shrunk.getContext('2d')!.drawImage(image, 0, 0, shrunk.width, shrunk.height);
-  const png = shrunk.toDataURL('image/png');
+  shrunk.getContext('2d', { alpha: false })!.drawImage(drawnCanvas(), 0, 0, shrunk.width, shrunk.height);
+  const png = await new Promise<string>((resolve, reject) => {
+    shrunk.toBlob((blob) => {
+      if (!blob) return reject(new Error(`resize: could not encode ${label}`));
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsDataURL(blob);
+    }, 'image/png');
+  });
   const tile = { view: 'screen' as const, png, width: shrunk.width, height: shrunk.height };
   return { label, tiles: [tile], notes: [] };
 }

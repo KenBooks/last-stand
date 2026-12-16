@@ -925,6 +925,7 @@ let lastScreen = '';
  *  the panels at a new scale ahead of the frame's ticks (`rescaleAhead`), `ratio` lays them out on the canvas's
  *  width as the frame will draw it (`pixelsWide`) */
 export const RESIZE_AHEAD = { rescale: true, ratio: true };
+let previousLayoutWidth = 0;
 
 /** The canvas's pixels across as this frame draws it: it's resized in the frame's draw, after the panels, and read
  *  off the canvas the panels took the window's ratio as the width before over the window now, so every frame of a
@@ -982,12 +983,16 @@ function refreshPanels(shown: boolean): void {
   const screen = screenNow();
   if (!screen) return;
   const across = pixelsWide(canvas);
-  uiScreen(innerWidth, innerHeight, across / Math.max(1, innerWidth));
+  // The canary needs the previous layout width as well. A stale pixel ratio alone can
+  // leave the bar centred in today's window and never exercise the flicker check.
+  const width = RESIZE_AHEAD.ratio ? innerWidth : previousLayoutWidth || innerWidth;
+  if (!RESIZE_AHEAD.ratio) previousLayoutWidth = innerWidth;
+  uiScreen(width, innerHeight, across / Math.max(1, width));
   showLayers(screen, shown);
   // (shown again after a draw apart, which faded it out: `hidePanels`)
   screen.look({ opacity: 1 });
   const ratio = G.renderer.getPixelRatio();
-  const screenKey = `${innerWidth}x${innerHeight}@${across}`;
+  const screenKey = `${width}x${innerHeight}@${across}`;
   const screenChanged = screenKey !== lastScreen;
   lastScreen = screenKey;
   const scalesChanged = ratio !== lastRatio || scalesMoved();

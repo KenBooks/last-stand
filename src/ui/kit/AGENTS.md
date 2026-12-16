@@ -264,7 +264,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   is laid out at the ratio the frame will draw at** (`pixelsWide`, `RESIZE_AHEAD.ratio`: `canvasWidthNext` in
   `engine/index.ts`): the panels are refreshed before the frame's draw resizes the canvas, and its width before
   over the window's new width drew every panel scaled and moved for that frame (the skill bar's flicker in a drag,
-  #1236). `lab resize --drag --bag --canary` plants both (`docs/agents/ui-resize.md`).
+  #1236). `lab resize --drag --bag --canary` plants both (`docs/agents/ui-resize.md`). The canary keeps the
+  previous layout width for one frame too. The canvas ratio alone no longer reliably moves the bar (#1361).
 - **A frame can be asked to paint every text, however many** (`paintWhole` in `kitCounts.ts`, for the frame
   about to be painted): asked where a whole screen's pictures change at once, by `refreshPanels` when the atlas
   was emptied (`atlasRepacks.emptied`: full of slots given back, or too small) and by the bottom bar as its pieces
@@ -334,7 +335,9 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   room takes none (its backdrop's beneath), so its link, arrows, names and Back each say so.
 - **A picture of the page's SVG loads on the browser's time** (`svgArt`): the trees follow again as it loads, and
   the lab waits for any still loading before picturing the screen (`picturesLoaded`, `lab.screen`): a tree at rest
-  never drew the hero's name or the arrows.
+  never drew the hero's name or the arrows. Each round of `lab.screen` gives pictures 30 seconds of browser time
+  to load. On timeout, `stillLoading` names the pending fonts, SVGs and worker jobs so a stuck request can be
+  traced to its source (#1268).
 - **An element's coming in is its rule's `enters`** (CSS's `animation: name time curve` whose `from` sets an
   opacity or a `translate`: the modals' `pop`, the save slots' `sv-in`, the hero's card's `hs-in`, the loadout's
   book): played as the element takes the rule or shows again, on CSS's curves, the tree following on while it plays
