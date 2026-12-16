@@ -18,6 +18,7 @@ import { toVillage } from './village';
 import { DOOR_FRAMES, stand, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { SCHOLAR_DOES } from '../../../src/data/houses/library';
+import { builtRoom } from './roomFrame';
 
 /** the tasks pictured, in order */
 // (dusting only while his data has it)
@@ -83,7 +84,7 @@ function closeHim(lab: Lab, s: Scholar, label: string, note: string, views: View
 /** `close` taken with the room's walls and furniture hidden for it (the floor, him and what he holds kept, and with
  *  `shelves` its shelved books): at a case or by a wall, the views behind him stood inside them, and their pictures were black */
 function inTheOpen(s: Scholar, close: () => Pictured, shelves = false): Pictured {
-  const room = G.arena.rooms!.library!, keep = new Set<Node>(), hidden: Node[] = [];
+  const room = builtRoom('library'), keep = new Set<Node>(), hidden: Node[] = [];
   s.root.traverse((o) => keep.add(o));
   for (const name of ['library held book', 'library open held book', 'library dusting cloth', 'library globe']) room.group.getObjectByName(name)?.traverse((o) => keep.add(o));
   const box = new Box3(), size = new Vec3();
@@ -103,7 +104,7 @@ const placeOf = (o: Node) => o.getWorldPosition(new Vec3());
 
 export async function scholarMoments(lab: Lab, outfit = false): Promise<Report> {
   await toVillage(lab);
-  const room = G.arena.rooms?.library;
+  const room = builtRoom('library');
   if (!room) return { text: 'no library: the lobby is not the village', problems: ['no rooms built'] };
   await viewAs(lab, 'third');
   const door = villageObject('libraryDoor')!;

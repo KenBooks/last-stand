@@ -16,6 +16,7 @@ import { doorGlowNow, holdDoorGlowOff } from '../../../src/game/doorGlow';
 import { endFlight, takeFlight } from './perfFly';
 import { standAt } from './draws';
 import { LOOKS, insideOf, lookAt, outsideOf, wholeDoor, type DoorSide } from './doorsLook';
+import { builtRoom } from './roomFrame';
 
 const HOURS = [12, 0];
 /** how many times brighter a lit leaf's median must read than the leaf held dark, and the most its brightest pixels
@@ -47,7 +48,7 @@ function heroBy(o: VillageObject, side: 'outside' | 'inside', id: RoomId, across
     G.player.place(new Vec3(x, groundHeight(x, z), z), 0);
     return;
   }
-  G.player.place(G.arena.rooms[id].group.localToWorld(new Vec3(x, 0, z)), 0);
+  G.player.place(builtRoom(id).group.localToWorld(new Vec3(x, 0, z)), 0);
 }
 
 /** What `doors --glow` read: a line a door's side and hour, its problems, its pictures, its canary. */

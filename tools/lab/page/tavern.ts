@@ -70,6 +70,7 @@ import { footShape, type FootShape } from '../../../src/entities/models/ik';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { tavernTouch } from './tavernTouch';
 import { boostThroughRun } from './keeperBoostRun';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: the ale made a cast he may walk through; `--looks`: him pictured from Kenneth's angles alone. */
 export interface TavernOptions {
@@ -263,7 +264,7 @@ class Watch {
     this.held.read(this.tv, keeper, now);
     this.limbs.read(keeper, keeper.root.parent!, now);
     // (named with who placed his feet then: his footwork's phase, or his walk and how long its way was)
-    this.gait.read(this.tv, keeper, G.arena.rooms!.tavern.seats, `${now} (${this.tv.doing().foot})`);
+    this.gait.read(this.tv, keeper, builtRoom('tavern').seats, `${now} (${this.tv.doing().foot})`);
     this.shirt.read(keeper, now);
     this.cloth.read(keeper, keeper.root.parent!, this.tv.doing().step, now, this.tv.doing().broom);
     this.choreHands.read(this.tv, keeper, keeper.root.parent!, now);
@@ -403,7 +404,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   const before = PIPELINES.made;
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
-  const room = G.arena.rooms!.tavern, tv = room.tavern?.(), keeper = tv?.keeper();
+  const room = builtRoom('tavern'), tv = room.tavern?.(), keeper = tv?.keeper();
   if (!tv || !keeper) return { text: 'no keeper', problems: ['the tavern has no keeper seated'], moments };
   if (options.film) return (await import('./keeperFilm')).keeperFilm(lab, tv, keeper, options.film);
   if (options.looks && options.moments?.length) {
@@ -475,7 +476,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   const drinkSeated = async (view: 'third' | 'first' | 'top' = 'third'): Promise<void> => {
     await viewWatched(view);
     const seen = view === 'first' ? ' through the eyes' : view === 'top' ? ' from above' : '';
-    const seats = G.arena.rooms!.tavern.seats;
+    const seats = builtRoom('tavern').seats;
     const stoolAt = BAR_STOOLS.reduce((a, b) => (Math.abs(b - KEEPER_SPOT.z) < Math.abs(a - KEEPER_SPOT.z) ? b : a));
     const seat = seats.find((s) => Math.abs(s.ax - BAR_STOOL_X) < 0.01 && Math.abs(s.az - stoolAt) < 0.01);
     if (!seat) {
@@ -757,7 +758,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
       watch.furniture.sweepAsked = false;
-      const stuck = await stuckRuns(tv, watched, () => G.arena.rooms!.tavern.group, () => watch.forget(), options.canary);
+      const stuck = await stuckRuns(tv, watched, () => builtRoom('tavern').group, () => watch.forget(), options.canary);
       lines.push(...stuck.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
       problems.push(...stuck.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
     }
@@ -998,7 +999,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   {
     const canary = !!options.canary;
     const forget = () => watch.forget();
-    const roomOf = () => G.arena.rooms!.tavern.group;
+    const roomOf = () => builtRoom('tavern').group;
     const myId = tavernLink.self() || 'me';
     await viewWatched('top');
     const tub = await tubSeen(lab, tv, watched, canary);

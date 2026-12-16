@@ -6,9 +6,9 @@
 // the lamps', out of its group by the time this runs, so they aren't counted here.) Said: each room's walls cut.
 // `canary` shows a cut wall's things again after the cut, which must be found.
 import { Vec3 } from './sceneApi.ts';
-import { G } from '../../../src/state';
 import { HOUSES, ROOM_IDS, type RoomId } from '../../../src/data/houses';
 import { ownCutNow, roomGroup } from './roomFrame';
+import { builtRoom } from './roomFrame';
 
 /** where the camera stands, in a room's own space, outside each wall: past it, and over the room as from above */
 const OUTSIDE = 2;
@@ -39,7 +39,7 @@ export function wallFurnitureCut(canary: boolean): Checked {
   const problems: string[] = [];
   let planted = false;
   for (const id of ROOM_IDS) {
-    const room = G.arena.rooms![id];
+    const room = builtRoom(id);
     room.showAll();
     const cut: string[] = [];
     for (const side of SIDES) {

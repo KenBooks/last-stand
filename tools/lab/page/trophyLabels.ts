@@ -10,6 +10,7 @@ import { ENEMIES } from '../../../src/data/enemies';
 import { TROPHIES } from '../../../src/data/houses';
 import { FOE_NOTES } from '../../../src/data/guide';
 import type { TrophyPlaceShown } from '../../../src/world/rooms';
+import { builtRoom } from './roomFrame';
 
 /** the card's module where the tree has it (main before the cards has none: its measures are skipped there) */
 type CardModule = typeof import('../../../src/ui/trophyCard');
@@ -204,7 +205,7 @@ export async function cardsRead(lab: Lab, kind: TrophyPlaceShown['kind'], stand:
   await lab.step(VIEW_SETTLES);
   // (the first of the kind's trophies shown that a player can point at from the stand on this screen: on a phone's,
   // the touch buttons lie over the cabinet's top shelf from above, and its low shelf is off the screen)
-  const shown = G.arena.rooms!.records.trophyPlaces!().filter((p) => p.kind === kind && p.trophy?.visible && p.boss);
+  const shown = builtRoom('records').trophyPlaces!().filter((p) => p.kind === kind && p.trophy?.visible && p.boss);
   const found = shown.map((p) => ({ place: p, on: pointOn(p.trophy!) })).find((f) => f.on);
   if (!found?.on || !found.place.boss) {
     const covers = shown.map((p) => {

@@ -15,6 +15,7 @@ import { HOUSE_OBJECTS } from '../../../src/data/houses';
 import { HOME_CHEST } from '../../../src/data/houses/home';
 import { labelSays, objectNear, villageObject } from '../../../src/game/village';
 import { goOut, standAt, type Findings } from './decorStand';
+import { builtRoom } from './roomFrame';
 
 /** the eye's height over the floor (m) of the hero reading a lectern, and how many of a page's sample points may stand
  *  hidden */
@@ -58,7 +59,7 @@ function within(object: Node, group: Node): boolean {
 /** The printed pages of the open book near (x, z) of the room: each open book half's print mesh. */
 function printsNear(x: number, z: number): Mesh[] {
   const prints: Mesh[] = [];
-  const room = G.arena.rooms!.home.group;
+  const room = builtRoom('home').group;
   room.updateMatrixWorld(true);
   room.traverse((part) => {
     if (part.name !== 'open book half') return;
@@ -144,7 +145,7 @@ function coverHalf(print: Mesh): () => void {
   const middle = box.getCenter(new Vec3());
   const slab = new Mesh(shapes.box(size.x * 0.6, 0.02, size.z), new LitMaterial({ color: 0x808080 }));
   slab.position.set(middle.x, box.max.y + 0.03, middle.z);
-  G.arena.rooms!.home.group.add(slab);
+  builtRoom('home').group.add(slab);
   return () => slab.removeFromParent();
 }
 
@@ -163,12 +164,12 @@ function placed(f: Findings, canary: boolean): void {
   if (pedestal !== 'records') f.problems.push('the House of Records has lost its save-slot pedestal');
   // (the House of Records as before the curios: not one piece built in it)
   let inRecords = 0;
-  G.arena.rooms!.records.group.traverse((part) => {
+  builtRoom('records').group.traverse((part) => {
     if (part.userData.curio) inRecords++;
   });
   f.lines.push(`curio pieces built in the House of Records: ${inRecords}`);
   if (inRecords) f.problems.push(`the House of Records holds ${inRecords} curio pieces`);
-  const room = G.arena.rooms!.home;
+  const room = builtRoom('home');
   const spot = o.at;
   const planted = canary ? { x: spot[0], z: spot[1], r: 0.32, h: 1.2 } : null;
   if (planted) room.obstacles.push(planted);

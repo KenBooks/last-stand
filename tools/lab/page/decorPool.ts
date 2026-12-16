@@ -9,7 +9,6 @@
 // piece up past its spot, puts an obstacle on a buying place, owns all but three pieces so the rotation has nothing to
 // rotate through, and stretches a row of the menu; each must be seen.
 import { Box3, boundsOf } from './sceneApi.ts';
-import { G } from '../../../src/state';
 import {
   DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, PIECE_ROOM, SHOP_SPOT_DEFS, SHOP_SPOTS, SPOT_IDS, type DecorId,
 } from '../../../src/data/decor';
@@ -19,6 +18,7 @@ import { unmergedPiece } from '../../../src/world/homeDecor';
 import type { Findings } from './decorStand';
 import { boxOf, type Lab } from './lab';
 import { scrollMore, scrollToEnd, scrollToTop } from '../../../src/ui/kit/drawn';
+import { builtRoom } from './roomFrame';
 
 /** the least the pool has, the shop's spots' ends (from Victor's review of #1076: "3-4" at a time), the least spots
  *  of the player's house, the cap's ends (the cap must stay below the house's spots) */
@@ -104,7 +104,7 @@ export function poolRead(f: Findings, canary: boolean): void {
 /** Each shop spot's buying place clear of the shop's obstacles (the hero's reach beyond each circle) and short of the
  *  counter by `COUNTER_CLEAR` past its customers' edge. `canary` puts an obstacle on the first. */
 export function shopStandsRead(f: Findings, canary: boolean): void {
-  const room = G.arena.rooms!.merchant;
+  const room = builtRoom('merchant');
   const [, hz] = HOUSES.merchant.half;
   const front = -hz + 1.55 + 0.35;
   const planted = canary ? { x: SHOP_SPOT_DEFS[0].stand[0], z: SHOP_SPOT_DEFS[0].stand[1], r: 0.3, h: 1 } : null;

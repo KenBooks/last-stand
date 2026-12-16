@@ -10,6 +10,7 @@ import { input } from '../../../src/core/input';
 import { stand, useByE, viewAs } from './houses';
 import type { Lab, Report } from './lab';
 import { choosingAle, lastOffer, pickAle, takeMug, waitingMug } from './takeAle';
+import { builtRoom } from './roomFrame';
 
 const WAIT = 900;
 const HUD_ALE = '#buffs .ale .bt';
@@ -32,7 +33,7 @@ async function drink(lab: Lab): Promise<void> {
     await lab.until(() => G.arena.room === 'tavern', WAIT, 'ale boost: the tavern never opened');
   }
   await viewAs(lab, 'top');
-  const room = G.arena.rooms!.tavern;
+  const room = builtRoom('tavern');
   const keeper = villageObject('keeper')!;
   const tv = room.tavern?.();
   if (!tv) throw new Error('lab: ale boost: the tavern has no keeper');

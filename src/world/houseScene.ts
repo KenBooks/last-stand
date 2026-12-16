@@ -23,12 +23,13 @@ if (Math.abs(BETWEEN_ROOMS - WALL_THICK * 2) > 1e-6) {
 
 /** `rooms` built (one a house's room), each house of two rooms joined into one scene: a joined house's rooms are the
  *  same `Room`, shown, walked and drawn as one place. */
-export function joinHouses(rooms: Record<RoomId, Room>): Record<RoomId, Room> {
+export function joinHouses(rooms: Partial<Record<RoomId, Room>>): Partial<Record<RoomId, Room>> {
   const joined = { ...rooms };
   for (const id of Object.keys(rooms) as RoomId[]) {
     const behind = roomBehind(id);
-    if (!behind || roomBehind(behind)) continue;
-    const scene = joinRooms(rooms[behind], rooms[id]);
+    const inner = behind && rooms[behind], front = rooms[id];
+    if (!behind || !inner || !front || roomBehind(behind)) continue;
+    const scene = joinRooms(inner, front);
     joined[behind] = scene;
     joined[id] = scene;
   }
@@ -36,7 +37,8 @@ export function joinHouses(rooms: Record<RoomId, Room>): Record<RoomId, Room> {
 }
 
 /** Every room, each scene once (a joined house's rooms are one). */
-export const scenesOf = (rooms: Record<RoomId, Room>): Room[] => [...new Set(Object.values(rooms))];
+export const scenesOf = (rooms: Partial<Record<RoomId, Room>>): Room[] =>
+  [...new Set(Object.values(rooms))].filter((room): room is Room => Boolean(room));
 
 /**
  * Room `front` set in front of room `inner` (`roomAt`), the two one scene in `inner`'s frame: one group holding both

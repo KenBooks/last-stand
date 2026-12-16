@@ -10,6 +10,7 @@ import { approach, cells, part, sitDown } from './uiStates/wordwatch';
 import { drawnCanvas } from './pixels';
 import { boxOf, middleOf, type Lab, type Pictured, type Report } from './lab';
 import { SCREENS } from './decorMenuText';
+import { builtRoom } from './roomFrame';
 
 async function layouts(lab: Lab, problems: string[], moments: Pictured[], canary: boolean): Promise<void> {
   const was = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
@@ -26,7 +27,7 @@ async function layouts(lab: Lab, problems: string[], moments: Pictured[], canary
       const b = boxOf(card);
       if (b.left < -1 || b.right > innerWidth + 1 || b.top < top.bottom - 1 || b.bottom > bottom.top + 1
           || b.width < 35 || b.height < 35) problems.push(name + ' card out of reach');
-      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + index)!;
+      const paper = builtRoom('tavern').group.getObjectByName('Wordwatch card ' + index)!;
       const at = paper.getWorldPosition(new Vec3()).project(G.camera);
       const dx = (at.x + 1) * innerWidth / 2 - (b.left + b.width / 2);
       const dy = (1 - at.y) * innerHeight / 2 - (b.top + b.height / 2);
@@ -143,7 +144,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     const picks = new Set([...targets, cells()[2], cells()[0]]);
     for (const [index, card] of Array.from(picks).entries()) {
       const slot = cells().indexOf(card);
-      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + slot)!;
+      const paper = builtRoom('tavern').group.getObjectByName('Wordwatch card ' + slot)!;
       const home = paper.getWorldPosition(new Vec3()), at = new Vec3();
       let drift = 0;
       checkSlot = () => {

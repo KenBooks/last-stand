@@ -14,6 +14,7 @@ import { heroSlots, readerOf, sourcePlant, standWorld } from '../../../src/game/
 import { shelfClaims } from '../../../src/world/shelfSlots';
 import { study } from '../../../src/world/studyBooks';
 import { handsOf, turnedTo, worldYaw } from './insightsFilm';
+import { builtRoom } from './roomFrame';
 
 /** A moment pictured on both: its name on the sheet, the beat it falls in and how far into it (s). */
 export interface Moment { name: string; beat: string; at: number }
@@ -72,8 +73,8 @@ export function dueNow(clock: BeatClock, taken: Map<string, Pictured>): Moment[]
 /** Hollis's browse from his table to his walk back, each moment pictured as it comes. */
 async function hollisMoments(lab: Lab, problems: string[]): Promise<Map<string, Pictured>> {
   const taken = new Map<string, Pictured>();
-  const rounds = G.arena.rooms.library.rounds?.();
-  const scholar = G.arena.rooms.library.folk?.();
+  const rounds = builtRoom('library').rounds?.();
+  const scholar = builtRoom('library').folk?.();
   if (!rounds || !scholar) {
     problems.push('the library has no Hollis to picture');
     return taken;

@@ -12,6 +12,7 @@ import { BIOME_IDS, type BiomeId } from '../../../src/data/biomes';
 import { G } from '../../../src/state';
 import { MODELS } from '../../../src/entities/models';
 import { facingOf, partsOf } from './windingParts';
+import { builtRoom } from './roomFrame';
 
 export interface WindingOptions {
   /** the models read (every one by default) */
@@ -141,7 +142,7 @@ export async function winding(lab: Lab, options: WindingOptions): Promise<Report
   for (const id of options.models ?? Object.keys(MODELS)) if (id !== SCHOLAR) add(id, readOf(MODELS[id]().root));
   // (the library's scholar: no model of MODELS, he's seated in his room once the heroes' heads are made)
   if (!options.models || options.models.includes(SCHOLAR)) {
-    const folk = G.arena.rooms?.library.folk?.();
+    const folk = builtRoom('library').folk?.();
     if (folk) add(SCHOLAR, readOf(folk.root));
     else problems.push('the library has no scholar seated to read');
   }

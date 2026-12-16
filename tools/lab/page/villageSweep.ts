@@ -39,6 +39,7 @@ import { MUG_COUNT } from '../../../src/data/tavern';
 import { byPlace } from './rustCensus';
 import { drawnApart, drawnByMesh } from './drawnByMesh';
 import { countSettled } from './grassCount';
+import { builtRoom } from './roomFrame';
 
 type TrialsQuest = typeof import('../../../src/game/trialsQuest');
 
@@ -161,7 +162,7 @@ async function builtFirst(room: RoomId): Promise<void> {
   const arena: Partial<typeof G.arena> = G.arena;
   if (!arena.roomIsBuilt || arena.roomIsBuilt(room)) return;
   await G.arena.buildRoom(room);
-  await AHEAD.handOver?.([G.arena.rooms[room].group]);
+  await AHEAD.handOver?.([builtRoom(room).group]);
   await pipelinesReady(BUILT_PIPELINES_MOST);
 }
 
@@ -277,7 +278,7 @@ function readMoment(lab: Lab, canary: boolean): Moment {
  * thousand triangles apart). What he costs is `lab tavern`'s (`keeperCost.ts`).
  */
 function keeperHidden(): () => void {
-  const tavern = G.arena.rooms?.tavern?.tavern?.();
+  const tavern = G.arena.rooms.tavern?.tavern?.();
   const keeper = tavern?.keeper();
   if (!tavern || !keeper) return () => undefined;
   const parts = [keeper.root, ...Array.from({ length: MUG_COUNT }, (_, id) => tavern.mugMesh(id))];

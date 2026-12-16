@@ -41,12 +41,13 @@ const DEEP_SHAPE: IslandShape = {
 const WAY_BACK = { round: 1.15, opacity: 0.55 };
 
 /** The Guardian's Deep. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   const room = shapedAs(DEEP_SHAPE, () => buildIsland(group, {
     id: 'trialsDeep', tunnel: false, ruins: true, fightFloor: FIGHT_FLOOR, rocks: 120, rim: 260, rimBlocks: 38,
     kerbAt: DEEP.reach - 2, fog: 280, seed: 9177, lit: 2.4, stone: false,
     above: { z: DEEP.arrive.z - 8, high: 16, reach: 36, strength: 150 },
   }));
+  yield;
   // --- the way back: a ring of glyphs on the floor behind where he's set down, motes rising off it ---
   const [x, z] = HOUSES.trialsDeep.out!.at!;
   const look = nearGlow(new UnlitMaterial({

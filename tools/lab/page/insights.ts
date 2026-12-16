@@ -51,6 +51,7 @@ import {
 } from './insightsWalk';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: every fault planted at once (`plant`). `--pose`: his take and read of a shelf's book alone, pictured
  *  close, for tuning the hold (`--tune readPose.<field>=...`). */
@@ -215,7 +216,7 @@ async function shelfFirstVisit(lab: Lab, lines: string[], problems: string[]): P
   moments.push(lab.picture('insights-corner', ['back'], ['the study corner: the board, the sketch, the '
     + 'lectern, the candle stand'],
     { at: corner, distance: 3.4 }));
-  const lectern = G.arena.rooms.library.group.getObjectByName('bestiary lectern')!;
+  const lectern = builtRoom('library').group.getObjectByName('bestiary lectern')!;
   const lecternAt = lectern.localToWorld(new Vec3(0, 1.0, 0));
   // (from the room on the shelf's left, facing the lectern, as Kenneth saw it; and from above)
   const [fromX, fromZ] = CORNER.seenFrom;

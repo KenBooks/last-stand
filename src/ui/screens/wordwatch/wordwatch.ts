@@ -61,7 +61,7 @@ function drinks(): void {
       + '<div class="ww-copy">' + gives + ' · ' + waves + ' waves</div></div>'
       + '<div class="ww-buy">' + (active ? 'Active' : 'Order') + '</div>';
     b.onclick = () => {
-      if (order || !G.arena.rooms.tavern.serveAle?.(G.player, brew)) {
+      if (order || !G.arena.rooms.tavern?.serveAle?.(G.player, brew)) {
         label('panel-title', 'Bertram is away');
         return;
       }
@@ -86,7 +86,7 @@ function service(): void {
     if (v?.left && myTurn(v)) label('hint', 'Pick a word  ·  ' + v.left + ' left');
     if (panel === 'Drinks') details(panel);
   } else if (now - orderedAt > 90000) clearOrder();
-  else if (!G.player.chessPose && now - collectedAt > 1500 && G.arena.rooms.tavern.tavern?.().collectOrder(order)) {
+  else if (!G.player.chessPose && now - collectedAt > 1500 && G.arena.rooms.tavern?.tavern?.().collectOrder(order)) {
     collectedAt = now;
     label('drinks-label', 'Served');
   }

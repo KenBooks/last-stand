@@ -3,10 +3,10 @@
 // Each case sends him from a fixed place on the open floor (`tv.hop`), lets him settle and turn there, and reads the
 // feet check (`GaitWatch`: crossed across him, too near at all) over it alone, named with who placed his feet at its
 // worst (his footwork's phase or his walk, `doing().foot`).
-import { G } from '../../../src/state';
 import type { Spot } from '../../../src/data/tavern';
 import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import { FEET_ACROSS_LEAST, FEET_LEAST, GaitWatch } from './keeperGait';
+import { builtRoom } from './roomFrame';
 
 /** where each case starts on the open floor before the bar (room m), facing along the room (+z) */
 export const START: Spot = { x: 1.8, z: 1.2, facing: 0 };
@@ -31,7 +31,7 @@ export interface Hops { lines: string[]; problems: string[] }
 export async function keeperHops(tv: TavernKeeper, frames: (most: number, done?: () => boolean) => Promise<number>,
   forget: () => void): Promise<Hops> {
   const lines: string[] = [], problems: string[] = [];
-  const keeper = tv.keeper()!, seats = G.arena.rooms!.tavern.seats;
+  const keeper = tv.keeper()!, seats = builtRoom('tavern').seats;
   for (const hop of HOPS) {
     // (to the start first, unread, and stood there a moment: each case from rest)
     tv.hop(START);

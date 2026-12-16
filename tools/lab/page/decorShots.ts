@@ -10,6 +10,7 @@ import * as renderer from '../../../src/core/renderer';
 import { frameRect } from '../../../src/core/renderer';
 import { updateSeeThrough } from '../../../src/core/seeThrough';
 import { canvasOf, readOpaque, type Area } from './pixels';
+import { builtRoom } from './roomFrame';
 
 /** Where a shot looks from: the point it looks at, the way back from it to the camera, how far, and its field of
  *  view (degrees). */
@@ -55,7 +56,7 @@ function aimed(aim: Aim): () => void {
   camera.updateProjectionMatrix();
   camera.lookAt(aim.at);
   camera.updateMatrixWorld();
-  const room = G.arena.room ? G.arena.rooms[G.arena.room] : null;
+  const room = G.arena.room ? builtRoom(G.arena.room) : null;
   room?.cutAway(camera.position);
   // (what stands between him and the camera stands whole: its thinning round the hero is the game views')
   updateSeeThrough(aim.at.x, aim.at.y, aim.at.z, 0, 0);

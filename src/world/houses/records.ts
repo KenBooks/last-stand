@@ -428,14 +428,17 @@ const CREST = { wide: 0.76, high: 0.52, foot: 2.45 };
  *  wall; the great ledger open on its lectern on a rug; bookcases down the west wall round the board of bests, the
  *  Chronicle's lectern by the door; the board of feats on the east wall, a reading desk; over the front door inside,
  *  the village's crest between the house's banners. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   const id: RoomId = 'records', b = begin(id, group, 917), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
+  yield;
   // --- the side walls' back halves: trophies, a light between each side's two; the trophy cabinet on the east wall ---
   const west = onWall(g, id, 'west');
   const east = onWall(g, id, 'east');
   const front = onWall(g, id, 'front');
+  yield;
   const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(west, east, M);
+  yield;
   b.updaters.push(...lives);
   // (Hollis's circlet, issue #929: lying on its cushion on a stand of its own on the cabinet's middle shelf, between
   // the trophies' stands, a brass ring round its top as theirs; its cushion's tassels hang clear of the stand's edge;
@@ -465,11 +468,14 @@ export function build(group: Node): Room {
   rod.position.set(0, CREST.foot + CREST.high + 0.03, 0.06);
   front.add(rod);
   tapestry.write((cx, w, h) => drawCrest(cx, w, h));
+  yield;
   // --- the war table's rug across the opening into the living room; the great ledger on its lectern against the west wall, under the board of bests ---
   rug(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, 3.2, 2.2, ['#5a1a16', '#c09a50', '#1e2a40'], 31);
+  yield;
   // (the war table on it, half in each room: where the trials are begun and battles set up, #995; from Kenneth's
   // review, "place war table at house -- Homestead, in middle somwhere")
   const glass = buildWarTable(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles);
+  yield;
   b.updaters.push(glass.advance);
   // (its reader at +x, facing the wall: on the rug in the middle it stood in the way, from Kenneth's review of the one
   // room, "this should be stowed to the side, does not make sense to have in the middle")
@@ -506,6 +512,7 @@ export function build(group: Node): Room {
   // back wall and read as cut through the trophy shield beyond, from Kenneth's review of #1076; arrows meet it too,
   // bodies are kept off by its circle)
   b.wall.add(lectern, false, 'beyond');
+  yield;
   // --- the west wall: a bookcase and the board of bests; the Chronicle's lectern by the door ---
   const shelving = shelvingOf();
   bookcase(west, M, -1.9, 1.5, 2.6, rng, shelving);
@@ -522,6 +529,7 @@ export function build(group: Node): Room {
   g.add(chron);
   chronicleStand(chron, M);
   obstacles.push({ x: -hx + 0.9, z: hz - 1.6, r: 0.32, h: 1.2 });
+  yield;
   // --- the east wall: the board of feats, a reading desk with scrolls (no hearth: the living room's, in the one room) ---
   for (const dz of [-0.6, 0, 0.6]) obstacles.push({ x: hx - 0.35, z: CABINET.x + dz, r: 0.33, h: CABINET.high });
   const DESK = 0;
@@ -595,7 +603,9 @@ export function build(group: Node): Room {
     at: p.frame.localToWorld(p.at.clone()), out: new Vec3(0, 0, 1).transformDirection(p.frame.matrixWorld),
     trophy: p.trophy, plate: p.plate, label: p.plate.visible ? p.label : undefined,
   }));
+  yield;
   const room = finish(id, b, { showRecords: shown, trophyPlaces: trophyPlacesShown });
+  yield;
   room.hourglass = glass;
   const showAll = room.showAll;
   room.showAll = () => {

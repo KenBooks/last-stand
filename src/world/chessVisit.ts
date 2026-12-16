@@ -15,16 +15,16 @@ import { other, type Colour } from '../chess/rules';
 
 function visit(id: Villager, side: Colour) {
   const venue = PLAYERS[id].home, rooms = G.arena.rooms;
-  const scholar = id === 'hollis' ? rooms.library.folk?.() : undefined;
-  const keeper = id === 'bertram' ? rooms.tavern.keeper?.() : undefined;
-  const odo = id === 'odo' ? rooms.merchant.odo?.() : undefined;
+  const scholar = id === 'hollis' ? rooms.library?.folk?.() : undefined;
+  const keeper = id === 'bertram' ? rooms.tavern?.keeper?.() : undefined;
+  const odo = id === 'odo' ? rooms.merchant?.odo?.() : undefined;
   const player = keeper ?? odo;
   const actor = scholar ?? player;
   const spot = chessSpot(other(side));
   if (!actor || !spot || seatTaken(spot, G.player)) return;
   const root = actor.root, position = root.position.clone(), rotation = root.quaternion.clone();
   const { yaw, hip } = spot;
-  const scholarTrip = scholar && rooms.library.rounds?.()?.takeChair(spot.seat.entry!.slide!, spot.seat.sit);
+  const scholarTrip = scholar && rooms.library?.rounds?.()?.takeChair(spot.seat.entry!.slide!, spot.seat.sit);
   if (scholar && !scholarTrip) return;
   spot.seat.reserved = true;
   setAway(id);

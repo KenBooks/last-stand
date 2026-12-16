@@ -73,7 +73,7 @@ export function relaxedFor(): Relaxed | null {
 /** whether a hero can stand at `p` (the room's frame) to take a book: inside the walls, clear of what stands there by
  *  his body's room (the cases' fronts by Hollis's), and where the world leaves his body put */
 function standFree(p: Vec2): boolean {
-  const [hx, hz] = HOUSES.library.half, room = G.arena.rooms.library;
+  const [hx, hz] = HOUSES.library.half, room = G.arena.roomOf('library');
   if (Math.abs(p.x) > hx - HERO_RADIUS - 0.1 || Math.abs(p.y) > hz - HERO_RADIUS - 0.1) return false;
   const near = (o: { r: number }) => (study.cases.includes(o as never) ? AT_CASE.near : HERO_RADIUS + 0.03);
   if (!room.obstacles.every((o) => o.r <= 0 || Math.hypot(p.x - o.x, p.y - o.z) >= o.r + near(o))) return false;
@@ -117,7 +117,7 @@ const BACK = { out: 0.8, last: 0.35, body: 0.9 };
  *  open cell he stepped to straight), so he walked straight at his next book, past the hearth into a gap narrower
  *  than he is. */
 function wayTo(slot: ShelfSlot): boolean {
-  const room = G.arena.rooms.library, body = HERO_RADIUS * BACK.body;
+  const room = G.arena.roomOf('library'), body = HERO_RADIUS * BACK.body;
   const ax = slot.stand.x, az = slot.stand.y, bx = ax + slot.out.x * BACK.out, bz = az + slot.out.z * BACK.out;
   const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
   for (const o of room.obstacles) {
@@ -140,7 +140,7 @@ export const heroSpots = (): readonly HeroSpot[] => (heroSlots(), spots);
 
 /** Whether a place (the room's frame) is where Brother Hollis is or last went for a book. */
 function nearHollis(at: Vec2): boolean {
-  const body = G.arena.rooms.library.rounds?.()?.body;
+  const body = G.arena.rooms.library?.rounds?.()?.body;
   if (body && Math.hypot(body.x - at.x, body.z - at.y) < CLAIM_NEAR) return true;
   return !!shelfClaims.hollis && shelfClaims.hollis.distanceTo(at) < CLAIM_NEAR;
 }

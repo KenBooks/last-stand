@@ -9,11 +9,12 @@ import { drinkChoice } from '../../../src/game/drinkChoice';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { satWhole } from './sit';
 import { framesUntil } from './keeperKit';
+import { builtRoom } from './roomFrame';
 
 /** The hero's moments: E on a bar stool with a mug in hand (he sits, nothing drunk), and walking as he drinks. */
 export async function heroDrinkLooks(lab: Lab, tv: TavernKeeper, problems: string[]): Promise<Pictured[]> {
   const out: Pictured[] = [];
-  const room = G.arena.rooms!.tavern.group, myId = tavernLink.self() || 'me';
+  const room = builtRoom('tavern').group, myId = tavernLink.self() || 'me';
   const give = async (): Promise<number> => {
     const id = tv.mugs.mugs.find((m) => m.place.at === 'shelf')?.id;
     if (id === undefined) return -1;

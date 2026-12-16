@@ -28,6 +28,7 @@ import { mouthOpen } from '../../../src/audio/hollis';
 import { speechPose } from '../../../src/audio/speech';
 import { checkGrip, mouse } from './uiStates/chessReach';
 import { checkOpponentView } from './uiStates/chess';
+import { builtRoom } from './roomFrame';
 
 async function dragOpening(lab: Lab): Promise<void> {
   mouse('pointerdown', 'e2');
@@ -82,7 +83,7 @@ async function checkReturn(lab: Lab, name: string) {
 }
 
 function checkKeeperFacing() {
-  const root = G.arena.rooms.tavern.keeper!()!.root;
+  const root = builtRoom('tavern').keeper!()!.root;
   const ahead = new Vec3(0, 0, 1).applyQuaternion(root.quaternion);
   const board = boardWorld().sub(root.position);
   board.y = 0;
@@ -288,7 +289,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
         if (names[0]?.textContent !== p.name || names[1]?.textContent !== 'Invite a friend' ||
             document.querySelector('#chess .ch-ghost')) throw new Error('Wrong opponents in ' + p.home);
         // A previous visit can restore the keeper facing away via quaternion.
-        if (id === 'bertram') G.arena.rooms.tavern.keeper!()!.root.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), 2.3);
+        if (id === 'bertram') builtRoom('tavern').keeper!()!.root.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), 2.3);
         names[0].click();
         if (id !== 'bertram') G.player.sits = false;
       } else {
@@ -306,14 +307,14 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       const entry = chessTable()!.seats[side].entry!;
       const route = walkPath(G.player.pos.x, G.player.pos.z, entry.x, entry.z, G.player.radius);
       if (id === 'hollis') {
-        const rounds = G.arena.rooms.library.rounds!()!;
+        const rounds = builtRoom('library').rounds!()!;
         for (const beat of ['drawing his chair out', 'drawing his chair in']) {
           await lab.until(() => rounds.doing === beat, 2200, 'Missed ' + beat);
         }
       }
-      const rooms = G.arena.rooms;
-      const hands = id === 'hollis' ? rooms.library.folk!()!.hands : id === 'bertram' ? rooms.tavern.keeper!()!.handBones
-        : Object.values(rooms.merchant.odo!()!.hands);
+      const hands = id === 'hollis' ? builtRoom('library').folk!()!.hands
+        : id === 'bertram' ? builtRoom('tavern').keeper!()!.handBones
+        : Object.values(builtRoom('merchant').odo!()!.hands);
       await lab.until(() => {
         checkRestingHands(p.name, hands);
         return !!chessMatch()?.visitor || !visiting() || !!visiting()?.returning;
@@ -348,9 +349,9 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       }
       if (side === 'b') document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
       if (side === 'w') {
-        const mouth = id === 'bertram' ? G.arena.rooms.tavern.keeper?.()?.root.getObjectByName('bertram mouth')
-          : id === 'odo' ? G.arena.rooms.merchant.odo?.()?.root.getObjectByName('odo mouth')
-          : G.arena.rooms.library.folk?.()?.root.getObjectByName('scholar mouth');
+        const mouth = id === 'bertram' ? builtRoom('tavern').keeper?.()?.root.getObjectByName('bertram mouth')
+          : id === 'odo' ? builtRoom('merchant').odo?.()?.root.getObjectByName('odo mouth')
+          : builtRoom('library').folk?.()?.root.getObjectByName('scholar mouth');
         for (let i = 0; i < 60 && !mouth?.visible; i++) {
           await realWait(20);
           await lab.step(1);

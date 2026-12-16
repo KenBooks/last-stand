@@ -7,6 +7,7 @@ import { BAR } from '../../../src/data/tavern';
 import { talkOpen } from '../../../src/ui/screens/talk/talk';
 import { boxOf, elementUnder, middleOf, seenOf, type Lab, type Pictured, type Report } from './lab';
 import { choosingAle, mugOnPage, waitingMug } from './takeAle';
+import { builtRoom } from './roomFrame';
 
 /** Tap the mug, then Put down and Drink. Check the buttons' hit targets and ledger at each transition. */
 export async function tavernTouch(lab: Lab, tv: TavernKeeper, canary: boolean,
@@ -19,7 +20,7 @@ export async function tavernTouch(lab: Lab, tv: TavernKeeper, canary: boolean,
     await lab.step(20);
   }
   if (talkOpen()) return { text: 'touch: talk still open', problems: ['touch: could not close the talk before pickup'] };
-  const room = G.arena.rooms!.tavern;
+  const room = builtRoom('tavern');
   room.serveAle?.(G.player);
   for (let frame = 0; frame < 900 && waitingMug(tv) < 0; frame++) await lab.step(1);
   const id = waitingMug(tv);

@@ -23,6 +23,7 @@ import { stand, viewAs } from './houses';
 import { toVillage } from './village';
 import type * as ShopArms from '../../../src/world/shopArms';
 import type { Mats } from '../../../src/world/rooms';
+import { builtRoom } from './roomFrame';
 
 /** the shop's arms' module where the tree has it (#992; none on a tree from before it) */
 const ARMS = Object.values(import.meta.glob<typeof ShopArms>('../../../src/world/shopArms.ts', { eager: true }))[0];
@@ -311,7 +312,7 @@ function drawnNow(): { draws: number; triangles: number } {
 
 /** The shop's room's group, shown. */
 function shopRoom(): Node {
-  const room = G.arena.rooms!.merchant.group;
+  const room = builtRoom('merchant').group;
   room.updateMatrixWorld(true);
   return room;
 }

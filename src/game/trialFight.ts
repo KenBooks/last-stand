@@ -105,7 +105,7 @@ export async function beginTrial(): Promise<void> {
     // (the Deep built the first time, a share of the bar; its pipelines handed over and waited for, as a house's folk)
     if (!G.arena.roomIsBuilt(DEEP)) {
       await G.arena.buildRoom(DEEP);
-      await AHEAD.handOver?.([G.arena.rooms[DEEP].group]);
+      await AHEAD.handOver?.([G.arena.roomOf(DEEP).group]);
       await pipelinesReady(PIPELINES_MOST);
     }
     progress(0.4);

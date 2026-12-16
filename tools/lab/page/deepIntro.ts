@@ -32,6 +32,7 @@ import { wayStep } from '../../../src/game/trialRise';
 import { drawnCanvas } from './pixels';
 import { showUi } from '../../../src/game/trialRise';
 import { frameDarkened, frameRect, stageCamera } from '../../../src/core/renderer';
+import { builtRoom } from './roomFrame';
 
 /** What `lab trialintro` is asked. */
 export interface DeepIntroOptions { canary: boolean; film?: boolean }
@@ -348,7 +349,7 @@ async function filmRises(lab: Lab, seen: Seen): Promise<void> {
 /** The intro read with motion, with less, and skipped; with `canary` the old clock, which must be caught. */
 export async function deepIntro(lab: Lab, options: DeepIntroOptions): Promise<Report> {
   await toVillage(lab);
-  if (!G.arena.rooms?.trials) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
+  if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
   const seen: Seen = { lines: [], problems: [], moments: [] };
   const lines: string[] = [];

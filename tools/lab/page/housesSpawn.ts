@@ -3,15 +3,15 @@
 // the walls must be as they stay from the first (from the review of #1216 and #1289).
 import type { Lab, Pictured } from './lab';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
-import { G } from '../../../src/state';
 import type { RoomId } from '../../../src/data/houses';
+import { builtRoom } from './roomFrame';
 
 /** the frames read after the spawn: well past a ghost's fade (0.4 s) */
 const FRAMES = 40;
 
 /** The walls left out and those made, or coming to be, ghosts, in room `id` now. */
 function walls(id: RoomId): string {
-  const room = G.arena.rooms![id];
+  const room = builtRoom(id);
   return `cut ${room.cutNow().join('+') || 'none'}, ghost ${room.ghostNow?.().join('+') || 'none'}`;
 }
 

@@ -591,12 +591,13 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
 }
 
 /** The shop: built into `group`. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   const id: RoomId = 'merchant', b: Build = begin(id, group, 1618), { g, M } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   const steel = steelMat(), A = armsMats(M, steel), gemMats = new GemMaterials();
   // (what the room's walls are drawn in: lab shop reads a hung thing against the first of them behind it)
   g.userData.shell = [M.plaster, M.panel, M.timber];
+  yield;
   // --- the back wall: his shelves of wares under his sign, lanterns over them ---
   const back = onWall(g, id, 'back');
   // (each shelf's board and brackets as Odo's duster must keep clear of them, in the shop's frame: the back wall's
@@ -618,6 +619,7 @@ export function build(group: Node): Room {
   // (each wall lantern on a scrolled bracket, its roof and ring: shopArms.ts)
   const onBracket = bracketLantern(M);
   for (const sx of [-1, 1]) lantern(back, M, sx * 2.6, 2.6, 0, 0, 1, { ...LANTERN, intensity: 6 }, onBracket);
+  yield;
   // --- the counter across the back, Odo behind it: his scale, his ledger, a candle, a tray of stones ---
   const cz = -hz + 1.55, cw = 4.2;
   box(g, cw, 1.0, 0.6, 0, 0, cz, M.panel);
@@ -657,6 +659,7 @@ export function build(group: Node): Room {
     g.add(gem);
     return gem;
   });
+  yield;
   // --- what Odo handles behind his counter (entities/models/odoLife.ts): jars on a crate to stock the shelf with, a
   // feather duster in a pot at the counter's end, a dagger on the counter to look over ---
   const top = 1.06, near = cz - 0.35;
@@ -739,12 +742,14 @@ export function build(group: Node): Room {
       });
     }
   });
+  yield;
   // --- the west wall: the weapon rack, a lantern over it; crates by the front ---
   const west = onWall(g, id, 'west');
   armsRack(g, west, M, A, 0.2);
   lantern(west, M, 0.2, 2.45, 0, 0, 1, { ...LANTERN, intensity: 5.5 }, onBracket);
   for (const z of [-0.9, 0, 0.9]) b.obstacles.push({ x: -hx + 0.3, z, r: 0.35, h: 1.4 });
   lantern(west, M, -(hz - 0.5), 2.3, 0, 0, 1, LANTERN, onBracket);
+  yield;
   // --- the east wall: the hearth, shields over by the back, the armour stand ---
   hearth(g, M, new Vec3(hx, 0, 1.1), -Math.PI / 2, high, b.updaters, b.obstacles);
   const east = onWall(g, id, 'east');
@@ -753,12 +758,15 @@ export function build(group: Node): Room {
   lantern(east, M, hz - 0.5, 2.3, 0, 0, 1, LANTERN, onBracket);
   armourStand(g, M, A, hx - 0.9, -0.75, -Math.PI / 2 - 0.4);
   b.obstacles.push({ x: hx - 0.9, z: -0.75, r: 0.35, h: 1.6 });
+  yield;
   // --- the floor: a rug, the display table, a strongbox, crates and barrels by the door ---
   rug(g, M, 0, 0.9, 3.0, 2.0, ['#3a1a2a', '#c09a50', '#1e3a2a'], 59);
   const { x: tx, z: tz } = SHOP_TABLE;
   displayTable(g, M, tx, tz);
   // (the shop's goods round its walls and corners, and its two showpieces: merchantWares.ts)
+  yield;
   dressWares(g, M, A, steel, V3(-1.75, top, cz), b.obstacles, b.sides[1].group);
+  yield;
   b.obstacles.push({ x: tx, z: tz, r: 0.52, h: 0.8 });
   // (a strongbox of oak boards bound in iron, a padlock on its hasp: shopArms.ts)
   const chest = strongbox(M, A, 0.8, 0.5, 0.5);
@@ -778,8 +786,11 @@ export function build(group: Node): Room {
   // from it, as the library's is: between two beams, 0.2 over the ceiling's height, its wheel and candles ran into
   // the one at -0.5, `lab houses`)
   chandelier(g, M, -0.5, high, 1.5, high - CROSS_UNDER);
+  yield;
   gamesTable(b, 'merchant');
+  yield;
   dressShopDecor(b); // (his curios for sale, each in its place: world/shopDecor.ts)
+  yield;
   return finish(id, b, {
     *seatFolk() {
       if (odo) return;

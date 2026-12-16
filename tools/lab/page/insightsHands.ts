@@ -17,6 +17,7 @@ import { OPEN_SIZE, holdPlant } from '../../../src/entities/models/bookHold';
 import { intoView } from './insightsEyes';
 import { turnedTo, worldYaw } from './insightsFilm';
 import { readAtBook } from './insightsWalk';
+import { builtRoom } from './roomFrame';
 
 /** how far across its half a palm's middle may be from the half's own middle (a share of the half), and how far the
  *  two hands' shares may differ (evenly placed) */
@@ -163,7 +164,7 @@ async function heroHands(lab: Lab, begin: () => boolean, lines: string[], proble
 
 /** Hollis's hands while he reads a book standing (his browse begun from his table), pictured from his front. */
 async function hollisHands(lab: Lab, lines: string[], problems: string[], canary: boolean): Promise<Pictured[]> {
-  const room = G.arena.rooms.library, rounds = room.rounds?.(), scholar = room.folk?.();
+  const room = builtRoom('library'), rounds = room.rounds?.(), scholar = room.folk?.();
   const open = room.group.getObjectByName(HOLLIS_BOOK) as Node | undefined;
   if (!rounds || !scholar || !open) {
     problems.push('no Hollis, rounds or open book of his to read');

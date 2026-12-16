@@ -83,7 +83,7 @@ const DOOR_LANTERNS = 3.8;
 
 /** The tavern: the hearth in the back wall, the bar down the east wall with its shelves of bottles and kegs, the party's
  *  round table by the hearth with its map, a long table and benches, barrels by the door, the party board beside it. */
-export function build(group: Node): Room {
+export function* build(group: Node): Generator<void, Room, undefined> {
   const id: RoomId = 'tavern', b = begin(id, group, 4711), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // (its tables and seats in a wood of their own: in the floor's dark oak they read as one with it, from play, "tables
@@ -107,6 +107,7 @@ export function build(group: Node): Room {
   // (tankards and a pot on the mantel)
   // (on its top at 1.45, jugs, tankards and candles: five tankards alike stood a centimetre over it)
   mantel(g, M, 0.6, MANTEL_TOP, -hz + 0.8);
+  yield;
   // --- the bar: a counter down the east wall, a shelf of bottles behind it, kegs on a rack ---
   const barX = hx - 1.3, barFrom = -hz + 0.9, barTo = 1.0;
   // (framed and fielded, a thick top with its nosing, a brass foot rail: world/tavernBar.ts)
@@ -146,6 +147,7 @@ export function build(group: Node): Room {
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1, BAR_LIGHT);
   lantern(east, M, 0.6, 2.6, 0, 0, 1, BAR_LIGHT);
+  yield;
   // --- Wordwatch. Extra chairs appear between the first four when players join. ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
   inn(px, pz, 1.5, 1.5, true);
@@ -163,6 +165,7 @@ export function build(group: Node): Room {
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
   TOP_THINGS.length = 0;
   TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM });
+  yield;
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];
   inn(lx, lz, 0.9, 2.2);
@@ -176,6 +179,7 @@ export function build(group: Node): Room {
   supper(g, M, lx, lz + 0.44);
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
+  yield;
   // --- a small table in the middle, a chessboard on it (world/chessTable.ts) ---
   pedestal(g, T, 0.3, -0.2, 0.9, obstacles, TOP - WORN);
   chessTabletop(g, chessTop);
@@ -204,6 +208,7 @@ export function build(group: Node): Room {
   heldCandle(g, M, cx, TOP, cz, 0.16, { ...CANDLE, color: 0xffd6a0, intensity: 1.12 }, -CHESS_WHITE, true);
   TOP_THINGS.push({ x: cx, z: cz, room: HELD_CANDLE_ROOM }, { x: 0.3, z: -0.2, room: CHESS_BOARD_ROOM },
     ...takenSpots().map((at) => ({ ...at, room: CHESS_TAKEN_ROOM })));
+  yield;
   // --- barrels by the door, the party board beside it ---
   barrel(g, M, -hx + 0.5, 0, hz - 0.5);
   barrel(g, M, -hx + 1.15, 0, hz - 0.45);
@@ -252,6 +257,7 @@ export function build(group: Node): Room {
   const keep = tavernKeeper(b, () => keeperTalk.talking, shelved);
   // (one lost page behind the bar while the hunt shows it: world/parchments.ts)
   buildRoomParchment(g, 'tavern', 1.8, -1.4);
+  yield;
   return finish(id, b, {
     look: tavernLook(),
     *seatFolk() { yield* keep.seatSteps(); },

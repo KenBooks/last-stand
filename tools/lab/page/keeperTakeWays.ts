@@ -14,6 +14,7 @@ import { KEEPER_TAKE, type TavernKeeper } from '../../../src/world/tavernKeeper'
 import type { Frame, Lab } from './lab';
 import { choosingAle, mugOnPage, pickAle, takeMug, waitingMug, type Stepper } from './takeAle';
 import { viewAs } from './houses';
+import { builtRoom } from './roomFrame';
 
 /** the frames a serving, a choice and a walk to a mug may take */
 // (`SERVED_IN`: 25 s, his walk round from where the checks before left him and back with a mug: at 15, he was taking it
@@ -34,7 +35,7 @@ export async function takeWays(lab: Lab, tv: TavernKeeper, run: Stepper,
   // never came)
   const plant = (way: 'near' | 'click' | 'door', on: boolean) => { if (canary) KEEPER_TAKE[way] = !on; };
   const lines: string[] = [], problems: string[] = [];
-  const room = G.arena.rooms!.tavern;
+  const room = builtRoom('tavern');
   const mugAt = (id: number) => tv.mugAt(id);
   const placeAt = (x: number, z: number, facing: number) => {
     G.player.walkTo = null;

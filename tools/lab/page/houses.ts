@@ -34,6 +34,7 @@ import { PIPELINES, PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { RUST } from '../../../src/engine/index';
 import { resolveWorld } from '../../../src/world/collision';
 import type { Enemy } from '../../../src/entities/enemy';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: the yard's dummies kept in its walls as if they stood
  *  there, the room left shown as he comes out, the door's hold made a press, and a sheet laid in the door frame's face
@@ -149,7 +150,7 @@ function keepDummiesInWorld(): void {
   for (const dummy of yardDummies()) resolveWorld(dummy.pos, dummy.radius);
 }
 const villageShown = (): boolean => G.arena.groupOf('village').visible;
-const roomShown = (id: RoomId): boolean => G.arena.rooms![id].group.visible;
+const roomShown = (id: RoomId): boolean => builtRoom(id).group.visible;
 
 /** how far off the opening's middle he walks through it either side too (m): well past where the doorway's frame
  *  stood (0.75 m), clear of what stands by the walls each side */
@@ -220,7 +221,7 @@ function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
   const problems = [...lighting, ...cut.map((name) => `${id} in ${view}: the ${name} is cut away`)];
   // (the camera passes a room's walls in the close views, each a ghost of itself as it stands past it: outside the
   // room with none a ghost, it looks at a wall's back, or from inside one)
-  const ghosts = G.arena.rooms![id].ghostNow?.() ?? [];
+  const ghosts = builtRoom(id).ghostNow?.() ?? [];
   if (!inside(id, G.camera.position, 0.05) && !ghosts.length) {
     problems.push(`${id} in ${view}: the camera stands outside the room, no wall a ghost`);
   }
@@ -229,7 +230,7 @@ function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
 
 /** The house of records' trophies against the bosses beaten (`beaten`): what's wrong. */
 function trophyProblems(beaten: readonly string[]): { line: string; problems: string[] } {
-  const places = G.arena.rooms!.records.trophyPlaces?.() ?? [];
+  const places = builtRoom('records').trophyPlaces?.() ?? [];
   const shown = Object.fromEntries(places.filter((p) => p.boss).map((p) => [p.boss!, p.shown]));
   const problems = Object.entries(shown).flatMap(([boss, on]) => {
     const want = beaten.includes(boss);
@@ -327,7 +328,7 @@ async function codexProblems(lab: Lab, moments: Pictured[]): Promise<string[]> {
  *  the card made wider than the window, which must be found (returned as `caught`). */
 async function scholarProblems(lab: Lab, moments: Pictured[], plant: boolean): Promise<{ problems: string[]; caught: boolean }> {
   const problems: string[] = [];
-  const room = G.arena.rooms!.library;
+  const room = builtRoom('library');
   if (!room.folk?.()) problems.push('the library has no scholar seated');
   // (held at his table, where he's talked to across it)
   const rounds = room.rounds?.();
@@ -429,7 +430,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     lines.push(faces.line);
     if (!canary && faces.places) problems.push(faces.line);
   }
-  G.arena.rooms![id].cutAway(G.camera.getWorldPosition(new Vec3()));
+  builtRoom(id).cutAway(G.camera.getWorldPosition(new Vec3()));
   // (its trophies hung again for the bosses beaten: the check showed every part)
   if (id === 'records') writeRecords();
   const caught = canary ? tapCaught && (faces?.places ?? 0) > 0 : undefined;
@@ -520,7 +521,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     problems.push(...await holdThroughDoor(lab, outer, moments, null));
   }
   await lab.until(() => G.arena.room === null, DOOR_FRAMES, `${id}'s door inside never let him out`);
-  if (canary) G.arena.rooms![id].group.visible = true;
+  if (canary) builtRoom(id).group.visible = true;
   await lab.step(SETTLE);
   const outAt = Math.hypot(G.player.pos.x - out.x, G.player.pos.z - out.z);
   if (outAt > PLACED_WITHIN) problems.push(`${id}: he came out ${outAt.toFixed(2)} m from before its door`);
@@ -530,7 +531,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   if (programs() !== leaving) problems.push(`${id}: ${programs() - leaving} pipelines made going out`);
   if (view === 'top' && !canary) problems.push(...zoomGivenBack(id));
   if (!canary) problems.push(...boomGivenBack(id, boomOutside));
-  if (canary) G.arena.rooms![id].group.visible = false;
+  if (canary) builtRoom(id).group.visible = false;
   const dummies = dummyProblems(id);
   lines.push(dummies.line);
   const dummiesMoved = dummies.problems.length > 0;
@@ -609,7 +610,7 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
     else if (through) problems.push(`fixtures: the ${id}'s chandelier runs into the ceiling's beams (${through} parts)`);
   }
   // (the tavern's sign against the same beams: absent on a commit before it was named, so an A/B's main side skips it)
-  const sign = G.arena.rooms.tavern.group.getObjectByName('tavern-sign');
+  const sign = builtRoom('tavern').group.getObjectByName('tavern-sign');
   let signCaught = true;
   if (sign) {
     sign.updateMatrixWorld(true);
@@ -617,7 +618,7 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
     if (!parts.length) throw new Error('lab: houses: the tavern sign has no parts to read');
     // (back to #733's place: west-wall local x 1.4 to 1.0 is +0.4 m in world z; its group is already merged)
     if (canary) for (const part of parts) part.translate(new Vec3(0, 0, 0.4));
-    const ceiling = G.arena.rooms.tavern.group.getObjectByName('ceiling')!;
+    const ceiling = builtRoom('tavern').group.getObjectByName('ceiling')!;
     const beams = partBoxes(ceiling).map((box) => shrunk(box, TOUCH));
     const through = parts.filter((part) => beams.some((beam) => beam.intersectsBox(part))).length;
     lines.push(`fixtures: the tavern's sign, ${through} part(s) into the ceiling's beams`
@@ -628,7 +629,7 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
   // (the library's name board and banner hung between its wainscot's rail and the ceiling's beams: hung too low,
   // the banner's foot stood behind the rail, #990; absent on a commit before they were named, so an A/B's main side
   // skips it)
-  const boards = G.arena.rooms.library.group.getObjectByName('library-boards');
+  const boards = builtRoom('library').group.getObjectByName('library-boards');
   let boardsCaught = true;
   if (boards) {
     boards.updateMatrixWorld(true);
@@ -636,7 +637,7 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
     if (!parts.length) throw new Error('lab: houses: the library boards have no parts to read');
     // (back where #990 found them: the whole row lower, the banner's foot behind the rail)
     if (canary) for (const part of parts) part.translate(new Vec3(0, -SUNK, 0));
-    const ceiling = G.arena.rooms.library.group.getObjectByName('ceiling')!;
+    const ceiling = builtRoom('library').group.getObjectByName('ceiling')!;
     const beams = partBoxes(ceiling).map((box) => shrunk(box, TOUCH));
     const through = parts.filter((part) => beams.some((beam) => beam.intersectsBox(part))).length;
     // (the wainscot's rail tops out 1.12 m up the wall, the beams' undersides at the room's height less 0.26)
@@ -679,7 +680,8 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
   const spawned: Awaited<ReturnType<typeof spawnFrames>>[] = [];
   await viewAs(lab, 'third');
   for (const id of options.rooms ?? KIT_ROOMS) {
-    if (HOUSES[id].within) continue;
+    // (a room with no door in the village, reached from another's: the Guardian's Deep, from the stone chamber)
+    if (HOUSES[id].within || HOUSES[id].from) continue;
     const door = villageObject(`${id}Door`)!;
     const facing = outsideOf(id).facing + Math.PI;
     await stand(lab, door.stand, facing);

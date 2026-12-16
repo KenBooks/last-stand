@@ -9,10 +9,12 @@
 import * as aside from '../../../src/engine/pipelinesAside';
 import type { PipelineAsked } from '../../../src/engine/pipelinesAside';
 import { everyFolkSeated, seatEveryFolk } from '../../../src/game/rooms';
-import { ROOM_IDS } from '../../../src/data/houses';
+import { ROOM_IDS, type RoomId } from '../../../src/data/houses';
 import { G } from '../../../src/state';
+import type { Node } from './sceneApi.ts';
 import { AdditiveBlending, BackSide, Mesh, shapes, UnlitMaterial } from './sceneApi.ts';
 import type { Lab } from './lab';
+import { builtRoom } from './roomFrame';
 
 /** what a check of the folk found: its lines and its problems */
 export interface FolkFound { lines: string[]; problems: string[] }
@@ -70,12 +72,14 @@ export async function folkHandedOver(lab: Lab, canary: boolean): Promise<FolkFou
   if (!prepare) return { lines: ['folk: the engine takes nothing ahead'], problems: [] };
   const seatedLine = await seatedHere(lab);
   if (!everyFolkSeated()) return { lines: [], problems: ['folk: not every house\'s folk are seated'] };
-  const library = G.arena.rooms.library.group;
+  const library = builtRoom('library').group;
   const planted = canary ? plantedMesh() : null;
   if (planted) library.add(planted);
   const from = census().length;
   try {
-    prepare(ROOM_IDS.map((id) => G.arena.rooms[id].group));
+    // (the rooms built: main's side of an A/B builds the Guardian's Deep only as its trial begins)
+    const rooms = G.arena.rooms as Partial<Record<RoomId, { group: Node }>>;
+    prepare(ROOM_IDS.flatMap((id) => rooms[id]?.group ?? []));
   } finally {
     planted?.removeFromParent();
   }

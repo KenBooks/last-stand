@@ -41,7 +41,7 @@ const ease = (x: number) => {
 
 villageUse('hourglass', {
   use(o) {
-    const hero = G.player, glass = G.arena.rooms.records.hourglass;
+    const hero = G.player, glass = G.arena.rooms.records?.hourglass;
     if (action || !glass || !hero.model.hands || !hero.model.joints || hero.idle || hero.sitting.placed) return;
     const stand = new Vec3(o.stand[0], 0, o.stand[1]);
     action = { hero, glass, stand, waiting: 0, t: -1, turned: false, hidden: new Set(),

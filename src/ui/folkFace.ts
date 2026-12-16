@@ -98,15 +98,15 @@ export function stepFaces(dt: number): void {
   const tavern = G.arena.room === 'tavern';
   if (!tavern) hush('order');
   const speech = speechPose(shop ? 'odo' : tavern ? 'bertram' : 'scholar');
-  if (tavern) G.arena.rooms.tavern.keeper?.()?.say(speech);
+  if (tavern) G.arena.rooms.tavern?.keeper?.()?.say(speech);
   if (shop) {
     shopStep(dt, odoTrading(), idOpen('chess'));
-    const odo = G.arena.rooms.merchant.odo?.();
+    const odo = G.arena.rooms.merchant?.odo?.();
     if (odo) {
       odo.say(speech);
       odo.life.emphasis = speech.brow;
     }
   }
-  if (G.arena.room === 'library') G.arena.rooms.library.folk?.()?.say(speech);
+  if (G.arena.room === 'library') G.arena.rooms.library?.folk?.()?.say(speech);
   for (const f of faces) if (!f.oval.closest('.hidden')) f.step(dt, speech);
 }

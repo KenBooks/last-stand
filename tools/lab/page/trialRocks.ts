@@ -14,6 +14,7 @@ import { G } from '../../../src/state';
 import type { RoomId } from '../../../src/data/houses';
 import { ROCKS_LAID } from '../../../src/world/houses/trials';
 import type { Geometry, Mesh, Node } from '../../../src/engine/api/index.ts';
+import { builtRoom } from './roomFrame';
 
 /** What `lab trialrocks` is asked. */
 export interface TrialRocksOptions { canary: boolean }
@@ -173,7 +174,7 @@ export async function trialRocks(lab: Lab, options: TrialRocksOptions): Promise<
   const lines: string[] = [], problems: string[] = [];
   for (const id of ROOMS) {
     if (!G.arena.roomIsBuilt(id)) await G.arena.buildRoom(id);
-    const laid = ROCKS_LAID[id], group = G.arena.rooms[id]?.group;
+    const laid = ROCKS_LAID[id], group = builtRoom(id)?.group;
     if (!laid || !group) {
       problems.push(`${id}: no rock recorded (a dev build records it as the room is built)`);
       continue;

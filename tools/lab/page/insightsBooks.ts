@@ -16,6 +16,7 @@ import {
 } from '../../../src/game/studyBooks';
 import type { Study } from '../../../src/game/study';
 import type { Player } from '../../../src/entities/player';
+import { builtRoom } from './roomFrame';
 
 /** how many studies of how many books the spread is read over, and the fewest spots they must reach */
 const SPREAD = { studies: 3, books: 4, fewest: 6 };
@@ -326,7 +327,7 @@ export function judgeHold(s: Study, lines: string[], problems: string[]): void {
 
 /** Hollis keeps off a spot a hero is at: a hero's claim set at a spot of his, and he goes to take a book. */
 export async function hollisKeepsOff(lab: Lab, lines: string[], problems: string[]): Promise<void> {
-  const rounds = G.arena.rooms.library.rounds?.();
+  const rounds = builtRoom('library').rounds?.();
   if (!rounds) { lines.push('Hollis keeping off a hero: no rounds to read'); return; }
   // (heroes at every spot of his but the one furthest from his table: left free, he goes there and nowhere else)
   const his = rounds.spots.filter((sp) => sp.reachable);
@@ -359,7 +360,7 @@ const STRIP = { count: 4, every: 12 };
 /** Hollis's wrists against his middle as he lays a book on his table's stack (his left is +x of his root), and a strip
  *  of him doing it. He takes a task only sat at his table, so he's waited for there first. */
 export async function hollisLaysDown(lab: Lab, lines: string[], problems: string[]): Promise<Pictured[]> {
-  const room = G.arena.rooms.library, s = room.folk?.(), rounds = room.rounds?.();
+  const room = builtRoom('library'), s = room.folk?.(), rounds = room.rounds?.();
   if (!s || !rounds) { lines.push('Hollis laying a book down: no Hollis to read'); return []; }
   const hands = ['scholar handL', 'scholar handR'].map((name) => s.root.getObjectByName(name)!);
   try {

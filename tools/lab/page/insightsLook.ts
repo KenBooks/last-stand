@@ -20,6 +20,7 @@ import { dropReaders, readerOf, sourcePlant, standWorld } from '../../../src/gam
 import type { Source } from '../../../src/game/studyBooks';
 import { intoView } from './insightsEyes';
 import { WORLD_LAYER } from '../../../src/core/layers';
+import { builtRoom } from './roomFrame';
 
 /** the most frames a read is followed (its walk, take, read and put-back) */
 const MOST = 60 * 60;
@@ -392,7 +393,7 @@ export async function lookRoundWhileReading(lab: Lab, begin: () => boolean, line
   canary: boolean): Promise<Pictured[]> {
   // (Hollis at his table and held there: his rounds go on between the reads, and a hero's walk keeps off him, so
   // with him about each read walked another way and took another time over its beats)
-  const rounds = G.arena.rooms.library.rounds?.();
+  const rounds = builtRoom('library').rounds?.();
   if (rounds) {
     await lab.until(() => rounds.doing === 'reading at his table', HOLLIS_SEATED, 'Hollis never sat back down');
     rounds.hold = true;

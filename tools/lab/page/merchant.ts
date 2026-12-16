@@ -40,6 +40,7 @@ import { curiosTab } from './merchantCurios';
 import { roadTo, runDrops } from './merchantRates';
 import { pickReply, talkShown } from './odoTalk';
 import { toVillage } from './village';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: the piece bought put back in his stock. */
 export interface MerchantOptions {
@@ -295,7 +296,7 @@ async function emptyCard(
 
 /** Whether Odo stands at his desk serving (none in a commit without his day: then he always stands there). */
 function odoAtDesk(): boolean {
-  const odo = G.arena.rooms?.merchant?.odo?.();
+  const odo = G.arena.rooms.merchant?.odo?.();
   if (!odo?.life) return true;
   const { walker, shop } = odo.life;
   return odo.life.serving && walker.arrived && Math.hypot(walker.x - shop.desk.x, walker.z - shop.desk.z) < 0.05;
@@ -310,7 +311,7 @@ const ODO_AT = { x: 0.1, fromBack: 0.85, face: 1.5 };
  * Odo is pictured the same.
  */
 function odoPictured(lab: Lab): Pictured[] {
-  const room = G.arena.rooms?.merchant;
+  const room = builtRoom('merchant');
   if (!room) return [];
   const [, hz] = HOUSES.merchant.half;
   room.group.updateMatrixWorld(true);

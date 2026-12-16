@@ -32,6 +32,7 @@ import { boxOf, touchMode } from './uiTouch';
 import { boxOf as drawnBox, middleOf } from './lab';
 import { everyLayer } from '../../../src/ui/kit/panel';
 import { PHOTO_LAYER, photoLayersOnly } from '../../../src/ui/photoSheet';
+import { builtRoom } from './roomFrame';
 
 /** the world's overlays' hook: `labels` (the engine draws them), or three's `draw` in a tree before #973 (an A/B's other commit) */
 const OVER = overFrame as unknown as Record<'labels' | 'draw', (...args: unknown[]) => void>;
@@ -532,7 +533,7 @@ async function inHouse(lab: Lab, id: RoomId): Promise<Found & { moment: Pictured
   if (eyeOut > ROOM_OUT_MOST + 0.01) {
     problems.push(`${where}: the camera stood ${eyeOut.toFixed(1)} m beyond the walls`);
   }
-  const cut = G.arena.rooms![id].cutNow();
+  const cut = builtRoom(id).cutNow();
   if (eyeOut > 0 && cut.length === 0) problems.push(`${where}: no wall cut away with the camera beyond them`);
   const moment = await lab.screen(`house-${id}`, ['photo mode in a house, the camera beyond its walls']);
   await lab.press('Escape');

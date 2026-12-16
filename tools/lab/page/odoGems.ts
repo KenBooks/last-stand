@@ -567,7 +567,7 @@ export async function odoGems(lab: Lab, options: OdoGemsOptions): Promise<Report
   const problems: string[] = [];
   const moments: Pictured[] = [];
   await toVillage(lab);
-  const odo = G.arena.rooms?.merchant?.odo?.();
+  const odo = G.arena.rooms.merchant?.odo?.();
   if (!odo) return { text: 'no Odo', problems: ['the shop or Odo is not built'], moments };
   lab.drawing = true;
   await walkIn(lab);

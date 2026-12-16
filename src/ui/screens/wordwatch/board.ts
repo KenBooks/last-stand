@@ -32,7 +32,7 @@ export function clearTable(active: boolean): void {
     stowed.clear();
     return;
   }
-  const keep = G.arena.rooms.tavern.tavern?.();
+  const keep = G.arena.rooms.tavern?.tavern?.();
   if (!keep) return;
   const t = TABLES.partyTable;
   for (const m of keep.mugs.mugs) {
@@ -251,7 +251,7 @@ export function showCards(v?: View): void {
     return;
   }
   board ??= makeBoard();
-  const room = G.arena.rooms.tavern.group;
+  const room = G.arena.roomOf('tavern').group;
   if (!board.group.parent) room.add(board.group);
   const fresh = v.round !== current?.round;
   began = performance.now();
@@ -278,7 +278,7 @@ export function focusTable(cut = false): void {
   // A full screen of pale paper trips the tavern's local exposure control.
   // Keep ink equally dark in every row, and release it on orbit or exit.
   holdAdaptation(!!current && !orbit);
-  const room = G.arena.rooms.tavern.group, table = TABLES.partyTable;
+  const room = G.arena.roomOf('tavern').group, table = TABLES.partyTable;
   const layout = grid();
   const center = table.z + (current && !orbit ? layout.offset * printScale : 0);
   const look = room.localToWorld(new Vec3(table.x, table.top + 0.019, center));

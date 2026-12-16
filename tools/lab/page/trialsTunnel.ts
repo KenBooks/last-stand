@@ -21,6 +21,7 @@ import { guardReach, TUNNEL, UP_STAIR } from '../../../src/world/trials/shape';
 import { villageObject } from '../../../src/game/village';
 import { askTrick, SHARDS, trickNow } from '../../../src/world/trials/stone';
 import { PORTAL } from '../../../src/world/trials/portal';
+import { builtRoom } from './roomFrame';
 
 /** the frames a stand or a view settles for */
 const SETTLE = 20;
@@ -254,7 +255,7 @@ const FURTHEST = 120;
 /** Each mesh of the chamber with a point past `FURTHEST` (or not a number), as drawn: the tunnel's walls once had
  *  points thrown 10^15 m off, drawn as pale slabs across the chamber, which no picture's check named. */
 function strayPoints(): string[] {
-  const room = G.arena.rooms.trials, out: string[] = [], point = new Vec3();
+  const room = builtRoom('trials'), out: string[] = [], point = new Vec3();
   room.group.updateMatrixWorld(true);
   room.group.traverse((o) => {
     const geometry = (o as { geometry?: { attributes: Record<string, { count: number; getX(i: number): number;
@@ -288,7 +289,7 @@ function cutAcross(group: { getObjectByName(name: string): { visible: boolean } 
 
 /** Each slice cut from eyes all round the chamber that the eye doesn't stand within the way round of. */
 function wallsCutWrong(canary: boolean): { eyes: number; wrong: string[] } {
-  const room = G.arena.rooms.trials;
+  const room = builtRoom('trials');
   const wrong: string[] = [];
   let eyes = 0;
   for (let k = 0; k < EYE_WAYS; k++) {

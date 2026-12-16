@@ -35,6 +35,7 @@ import { freshPosture, judgePosture, readPosture, stoopCaught, type Posture } fr
 import {
   PADS_OFF_MOST, PAD_ON_GLASS, TOUCH_MOST, intoBowl, intoJar, intoScale, padsOnJar, stickIntoShelves,
 } from './odoTouch';
+import { builtRoom } from './roomFrame';
 
 /** `--canary`: his standing feet dragged along under him, and his hands sunk into his ledger; `--ledger`: his hands
  *  against his ledger alone; `--tasks`: only those tasks, from the hero by the door (none: the whole day). */
@@ -208,7 +209,7 @@ function heldAgainstHands(odo: Odo, seen: Watch): void {
 
 /** The hero put at (x, z) of the shop's frame, facing `facing`. */
 function standInShop(x: number, z: number, facing: number): void {
-  const room = G.arena.rooms!.merchant;
+  const room = builtRoom('merchant');
   room.group.updateMatrixWorld(true);
   const at = room.group.localToWorld(new Vec3(x, 0, z));
   G.player.walkTo = null;
@@ -896,7 +897,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   const problems: string[] = [];
   const moments: Pictured[] = [];
   await toVillage(lab);
-  const odo = G.arena.rooms?.merchant?.odo?.();
+  const odo = G.arena.rooms.merchant?.odo?.();
   if (!odo) return { text: 'no Odo', problems: ['the shop or Odo is not built'], moments };
   lab.drawing = true;
   if (options.motion) return motion(lab, odo, options.canary);

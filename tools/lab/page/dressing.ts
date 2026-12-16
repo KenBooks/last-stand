@@ -12,6 +12,7 @@ import { stand, viewAs } from './houses';
 import { toVillage } from './village';
 import { heldCandles, pictureHeld, plantHeld, readHeld } from './candleHolders';
 import { boardsIn, flamesNow, mantelIn, onMantel, postsIn, readFlames, readMantel, readPosts } from './dressingReads';
+import { builtRoom } from './roomFrame';
 
 export interface DressingOptions {
   canary: boolean;
@@ -91,8 +92,8 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'dressing: the tavern never opened');
   await viewAs(lab, 'third');
-  G.arena.rooms!.tavern.group.updateMatrixWorld(true);
-  const room = G.arena.rooms!.tavern.group;
+  builtRoom('tavern').group.updateMatrixWorld(true);
+  const room = builtRoom('tavern').group;
   const moments = await pictured(lab);
   moments.push(...await pictureHeld(lab));
   const held = heldCandles(room);

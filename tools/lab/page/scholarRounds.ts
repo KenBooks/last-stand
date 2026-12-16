@@ -31,6 +31,7 @@ import { LINEN_OUT_MOST, MOUTH_MOST, linenOut as linenRead, mouthRead } from './
  *  forearm (`SLEEVE_FALL` once: 0.3) and more, as Kenneth saw it hang apart from his arm */
 const MOUTH_CANARY_TIP = 0.6;
 import { GRAB, INTO_BOOK_MOST, PADS_MOST, PAGE_FACING, SLEEVES_INTO_BOOK_MOST, bookRead, fingerPoints, grabRead, intoBook, padsRead, pageFacing, printsOf, turnedRound } from './bookHold';
+import { builtRoom } from './roomFrame';
 
 /** how many of his tasks a day's drawing of them reads (`dustInDay`): far more than a visit's */
 const DAY_TASKS = 400;
@@ -987,7 +988,7 @@ export async function roundsChecked(lab: Lab, s: Scholar, rounds: Rounds, canary
   // (where he stands at the cases: many, round every case he can walk to, gone to in turn; none by the ladder)
   const spots = rounds.spots, reachable = spots.filter((sp) => sp.reachable), used = reachable.filter((sp) => sp.used > 0);
   const twice = reachable.some((sp) => sp.used > 1) && used.length < reachable.length;
-  const near = spotsAgainstLadder(rounds, G.arena.rooms!.library!.group);
+  const near = spotsAgainstLadder(rounds, builtRoom('library').group);
   lines.push(`spots at the cases: ${spots.length}, ${reachable.length} reachable from his table; he went to ${used.length} of them `
     + `(${used.map((sp) => sp.used).join(', ')} times)${twice ? ', one again before every one once' : ''}; standing at any, at most `
     + `${(near.into * 100).toFixed(1)} cm inside ${LADDER_MARGIN * 100} cm of the ladder`);

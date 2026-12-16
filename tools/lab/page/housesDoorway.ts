@@ -13,6 +13,7 @@ import { BETWEEN_ROOMS, HOUSES, roomAt, sameScene, type RoomId } from '../../../
 import { groundHeight } from '../../../src/world/ground';
 import { routing } from '../../../src/world/walkPath';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { builtRoom } from './roomFrame';
 
 /** how far from the doorway he starts and walks on past it (m), the frames the walk is given, and the most he may move
  *  in a frame (m: a run is some 7 m a second, at the lab's 60 frames a second 0.12 m; a teleport is metres) */
@@ -43,7 +44,7 @@ export async function throughDoorway(lab: Lab, from: RoomId, into: RoomId, canar
   G.player.walkTo = null;
   G.player.place(new Vec3(x, groundHeight(x, startZ), startZ), way > 0 ? 0 : Math.PI);
   await lab.step(5);
-  const scene = G.arena.rooms[from].group, pipelines = PIPELINES.made;
+  const scene = builtRoom(from).group, pipelines = PIPELINES.made;
   const problems: string[] = [];
   let last = G.player.pos.clone(), stepMost = 0, frames = 0, crossedAt = NaN, hidden = 0, others = 0;
   let jumped = !canary;

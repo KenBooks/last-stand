@@ -19,6 +19,7 @@ import { stand, useByE, viewAs } from './houses';
 import { toVillage } from './village';
 import { boxOf, type Lab, type Pictured, type Report } from './lab';
 import { choosingAle, lastOffer, pickAle, takeMug, waitingMug } from './takeAle';
+import { builtRoom } from './roomFrame';
 
 const WAIT = 900;
 /** frames of W before the way is read (his pace come up to), and frames it's read over */
@@ -60,7 +61,7 @@ export async function ales(lab: Lab, options: { canary: boolean }): Promise<Repo
   await viewAs(lab, 'third');
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', WAIT, 'ales: the tavern never opened');
-  const room = G.arena.rooms!.tavern, tv = room.tavern?.(), him = villageObject('keeper')!;
+  const room = builtRoom('tavern'), tv = room.tavern?.(), him = villageObject('keeper')!;
   if (!tv) return { text: 'no keeper', problems: ['the tavern has no keeper seated'], moments };
 
   // --- the talk: every beer offered, every reply within the window ---
