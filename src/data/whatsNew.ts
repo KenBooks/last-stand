@@ -127,5 +127,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1483 The ruins’ waking keeps the Sunken Key in sight down the stair',
   '2026-12-16 1486 Village daylight has clearer skies, less haze and softer bloom',
   '2026-12-16 1487 Village shadows move smoothly through sunrise and sunset',
+  '2026-12-16 1488 Smoother WebGPU startup and village frame rate',
   '2026-12-16 1489 Campfire light is softer on the mage’s face and staff',
 ];
