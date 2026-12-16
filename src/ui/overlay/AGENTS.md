@@ -48,8 +48,12 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   paused frames left as drawn ("drawn over the kept scene: the atlas made", #1229). The sheet is painted at most the
   tallest slot fine now (`ARROW_PAINT_FINEST` in `minimapGpu.ts`), drawn a little soft past it.
 - **Labels painted in a frame are sent a row at a time** (`atlasRows.ts`, `sendPainted` before the engine's frame):
-  each painted at its slot's place on a CPU canvas of its shelf's row (`willReadFrequently`: on the GPU each send
-  waited on both), and each run of slots side by side sent in one copy. A label a copy, a guide page's 950 words were
+  each painted at its slot's place on its shelf's canvas and each run of adjacent slots sent in one copy.
+  Keep ordinary rows and all WebGL2 rows CPU-backed (`willReadFrequently`). On WebGPU the minimap and compass
+  use `picture`'s `'stream'` option so the browser can copy a frequently repainted row directly on the GPU.
+  Flush pending spans before replacing a canvas and keep that preference when the row grows. Check turning with
+  `lab perf --village --view third --spin --profile=sendPainted` and the pictures with `lab minimap --ab`.
+  A label a copy, a guide page's 950 words were
   2 to 3 s of copies over a walk through its pages. A label is clipped to its slot and its gutter cleared as it's
   painted (art past its slot landed in its neighbour's, marks above the guide's headings). A run is read where it
   was painted (`overlayPaint`'s `fromX`, Bulwark ac5f7fd): copied first to a canvas's top left, each run was drawn

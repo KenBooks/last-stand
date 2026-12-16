@@ -429,14 +429,15 @@ export class Panel {
 
   /** It shows a picture `w` by `h` px painted by `paint`, laid out as an image is, and painted again only when
    *  `key` changes (a skill's icon in a state: `key` names both). When `shared` is true, `key` uniquely identifies the
-   *  picture globally across panels and may reuse a pooled atlas slot (`labelPool.ts`). */
-  picture(key: string, w: number, h: number, paint: Paint, shared = false): this {
+   *  picture globally across panels and may reuse a pooled atlas slot (`labelPool.ts`). A 'stream' is private
+   *  and repainted often enough to prefer a GPU canvas for transfers to the WebGPU atlas. */
+  picture(key: string, w: number, h: number, paint: Paint, shared: boolean | 'stream' = false): this {
     // (taken away, its id may be another panel's now, which this would write over: `gone`)
     if (this.removed) return this;
     if (this.text && this.text.style === null && this.text.text === key) return this;
     countSent();
     const restyle = (this.text?.lead ?? 0) !== 0;
-    if (shared) {
+    if (shared === true) {
       const poolKey = `P|${this.scaled}|${w}x${h}|${key}`;
       const entry = acquireLabel(poolKey, this.scaled, { w, h, paint });
       this.dropTextLabel();
@@ -446,7 +447,7 @@ export class Panel {
       if (this.text && !this.text.pool) label = this.text.label;
       else { this.dropTextLabel(); label = new Label(0); }
       label.sizedBy = this.scaled;
-      label.show({ w, h, paint });
+      label.show({ w, h, paint, stream: shared === 'stream' });
       this.setTextEntry({ text: key, style: null, label, w, h, reach: 0, lead: 0, align: null, wrapped: null });
     }
     this.sized();

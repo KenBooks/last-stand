@@ -20,6 +20,8 @@ import {
 export interface LabelArt {
   w: number;
   h: number;
+  /** a picture copied to the atlas repeatedly during play */
+  stream?: boolean;
   /** the point of it (px from its top left) placed on its anchor, where it isn't the label's own `ax`, `ay` share of
    *  its size: the bottom of a bar, as the page's box hung from its anchor, its shadows' room round it aside */
   anchor?: { x: number; y: number };
@@ -157,7 +159,7 @@ export class Label {
     // (with no room in the atlas, painted next frame it's shown: marked painted, a co-op partner's tag that found the
     // atlas full of a fight's numbers wasn't drawn until its art next changed, its bar a step down)
     if (!this.slot) return;
-    const { c, x } = paintAt(this.slot);
+    const { c, x } = paintAt(this.slot, art.stream);
     c.setTransform(ratio, 0, 0, ratio, x, 0);
     art.paint(c, ratio);
     // (painted only once it's in the engine's atlas: before the engine has started, painted again next frame)

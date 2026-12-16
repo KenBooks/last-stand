@@ -583,7 +583,7 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
     },
     // (the tiles drawn, a pair of floats each: any number of them, where the numbers held 80, so the tiles were
     // 9 to 21 m wide and every blade of one that touched the view was sent to be dropped as it was placed)
-    list: () => u.uTileMap.value.image.data as Float32Array,
+    list: () => u.tiles,
   };
 }
 

@@ -14,9 +14,10 @@ import { rustLook } from '../engine/custom';
 import { bladeLook, swardLook } from '../engine/looks/meadow';
 import type { LanternPools } from '../engine/looks/lanternPools';
 import { ONE_GRASS, oneBand } from './meadowOne';
+import { MeadowWalls, type GrassOccluder } from './meadowWalls';
 import {
-  Box3, Camera, CanvasTexture, ClampToEdgeWrapping, DataTexture, DoubleSide, floats, FloatType, Frustum,
-  InstancedGeometry, LinearFilter, LitMaterial, Mat4, Mesh, NoColorSpace, Node, RGFormat, Texture, Vec2, Vec3, Vec4,
+  Box3, Camera, CanvasTexture, ClampToEdgeWrapping, DoubleSide, floats, Frustum,
+  InstancedGeometry, LinearFilter, LitMaterial, Mat4, Mesh, NoColorSpace, Node, Texture, Vec2, Vec3, Vec4,
 } from '../engine/api/index.ts';
 import { canvasOf, readCtx2d } from '../core/textures';
 import { asGrass, type Updater } from './props';
@@ -294,9 +295,8 @@ interface RingUniforms extends MaskUniforms {
   uWider: { value: number };
   uCombed: { value: number };
   uS: { value: number };
-  uTiles: { value: Vec2[] };
-  /** the tiles drawn, each its first cell from the grid's origin: a texel a tile (WebGL) */
-  uTileMap: { value: DataTexture };
+  /** the first cell of each tile drawn, two floats from the grid's origin */
+  tiles: Float32Array;
   uFocus: { value: Vec2 };
   uEye: { value: Vec2 };
   uBand: { value: Vec4 };
@@ -472,18 +472,15 @@ function bladeMaterial(u: RingUniforms, combed: boolean, ring: string): LitMater
   return m;
 }
 
-/** What hides the grass behind it, whole: a box on the ground, its middle, its turn about y (rad), its half sizes
- *  and its height (m). A cottage's walls: over the shoulder and through the eyes they never thin. */
-export interface GrassOccluder { x: number; z: number; turn: number; halfW: number; halfD: number; high: number }
-const occluders: (GrassOccluder & { cos: number; sin: number })[] = [];
+export type { GrassOccluder } from './meadowWalls';
+const walls = new MeadowWalls();
 /** whether a harness has every tile drawn whatever hides it, as it was */
 let occlusionHeld = false;
 
 /** The boxes no grass is drawn behind (from play, facing a cottage's wall: "we definitely should not render grass
  *  behind cottages"): a tile wholly hidden by one from the camera is never listed. */
 export function setMeadowOccluders(list: readonly GrassOccluder[]): void {
-  occluders.length = 0;
-  for (const o of list) occluders.push({ ...o, cos: Math.cos(o.turn), sin: Math.sin(o.turn) });
+  walls.set(list);
 }
 
 /** For a harness (tools/lab): the tiles behind an occluder drawn all the same. */
@@ -491,31 +488,6 @@ export function holdMeadowOcclusion(held: boolean): void {
   occlusionHeld = held;
 }
 registerCull('the grass behind walls', holdMeadowOcclusion);
-
-/** Whether the line from the eye (`ex`, `ey`, `ez`) to a point passes through `o`'s box, both in its own frame. */
-function throughBox(o: GrassOccluder, ex: number, ey: number, ez: number, px: number, py: number, pz: number): boolean {
-  let from = 0;
-  let to = 1;
-  for (let axis = 0; axis < 3; axis++) {
-    const start = axis === 0 ? ex : axis === 1 ? ey : ez;
-    const way = (axis === 0 ? px : axis === 1 ? py : pz) - start;
-    const low = axis === 0 ? -o.halfW : axis === 1 ? 0 : -o.halfD;
-    const top = axis === 0 ? o.halfW : axis === 1 ? o.high : o.halfD;
-    if (Math.abs(way) < 1e-9) {
-      if (start < low || start > top) return false;
-      continue;
-    }
-    const a = (low - start) / way;
-    const b = (top - start) / way;
-    from = Math.max(from, Math.min(a, b));
-    to = Math.min(to, Math.max(a, b));
-    if (from > to) return false;
-  }
-  return true;
-}
-
-/** how near an occluder's box the eye is taken to be within it (m): the boxes stand a hand inside their walls */
-const EYE_WITHIN = 0.5;
 
 /** how many times as hard the wind pushed a tuft before it was eased (`holdGrassWindWild`) */
 const WIND_WAS = 3;
@@ -545,28 +517,6 @@ let eyeWithinHeld = false;
 /** For a harness (tools/lab): the grass hidden from an eye within an occluder, as it was. */
 export function holdEyeWithinOccluders(held: boolean): void {
   eyeWithinHeld = held;
-}
-
-/** Whether `box` is wholly hidden from `eye` by one occluder: the lines to its eight corners all pass through it. */
-function hiddenBehind(box: Box3, eye: Vec3): boolean {
-  if (occlusionHeld) return false;
-  for (const o of occluders) {
-    const ex = (eye.x - o.x) * o.cos - (eye.z - o.z) * o.sin;
-    const ez = (eye.x - o.x) * o.sin + (eye.z - o.z) * o.cos;
-    // (an eye within it sees out of it, through its door: every line from inside a box passes through the box, and
-    // from the hall no grass was listed at all, "grass is gone, from here, or anywhere in hall of heroes")
-    const within = Math.abs(ex) < o.halfW + EYE_WITHIN && Math.abs(ez) < o.halfD + EYE_WITHIN && eye.y < o.high + EYE_WITHIN;
-    if (within && !eyeWithinHeld) continue;
-    let hidden = true;
-    for (let corner = 0; corner < 8 && hidden; corner++) {
-      const x = (corner & 1 ? box.max.x : box.min.x) - o.x;
-      const z = (corner & 2 ? box.max.z : box.min.z) - o.z;
-      const y = corner & 4 ? box.max.y : box.min.y;
-      hidden = throughBox(o, ex, eye.y, ez, x * o.cos - z * o.sin, y, x * o.sin + z * o.cos);
-    }
-    if (hidden) return true;
-  }
-  return false;
 }
 
 const _forward = new Vec3(), _frustum = new Frustum(), _viewProj = new Mat4();
@@ -640,14 +590,14 @@ export function buildMeadow(mask: MeadowMask, maskTexture: Texture, updaters: Up
   };
   [...RINGS, ABOVE_RING].forEach((ring, k) => {
     const above = ring === ABOVE_RING;
+    const map = new Float32Array(TILES * TILES * 2);
     const u: RingUniforms = {
       uOrigin: { value: new Vec2() },
       uCell: { value: ring.cell * spreadOf(ring) },
       uWider: { value: ring.cell / RINGS[0].cell },
       uCombed: { value: 1 },
       uS: { value: cellsATile(ring) },
-      uTiles: { value: Array.from({ length: TILES * TILES }, () => new Vec2()) },
-      uTileMap: { value: new DataTexture(new Float32Array(TILES * TILES * 2), TILES * TILES, 1, RGFormat, FloatType) },
+      tiles: map,
       uFocus: { value: new Vec2() },
       uEye: { value: new Vec2() },
       // (handed over from the ring inside; the first's inner edge never reached)
@@ -758,7 +708,8 @@ export function buildMeadow(mask: MeadowMask, maskTexture: Texture, updaters: Up
       _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       _frustum.setFromProjectionMatrix(_viewProj, camera.coordinateSystem);
       const w = S * cell;
-      const map = u.uTileMap.value.image.data as Float32Array;
+      const byWalls = !above && !fromAbove && !occlusionHeld;
+      if (byWalls) walls.from(camera.position, eyeWithinHeld);
       let listed = 0;
       // whether a square of `tiles` tiles a side from tile (tx, ty) may show grass: in the ring's band and the view
       // (its box left in `_box`)
@@ -778,17 +729,17 @@ export function buildMeadow(mask: MeadowMask, maskTexture: Texture, updaters: Up
       const block = TILES > TILE_BLOCK * 2 ? TILE_BLOCK : 1;
       for (let by = 0; by < TILES; by += block) {
         for (let bx = 0; bx < TILES; bx += block) {
-          if (block > 1 && !mayShow(bx, by, block)) continue;
+          if (!mayShow(bx, by, block)) continue;
+          const behind = byWalls && walls.block(_box, camera.position);
           for (let ty = by; ty < by + block; ty++) {
             for (let tx = bx; tx < bx + block; tx++) {
-              if (!mayShow(tx, ty, 1)) continue;
+              if (block > 1 && !mayShow(tx, ty, 1)) continue;
               // (from inside the hall of heroes, only what its doorway shows)
               if (hiddenByDoorway(_box)) continue;
               // (nor behind a cottage: over the shoulder and through the eyes, where what's built never thins)
-              if (!above && !fromAbove && hiddenBehind(_box, camera.position)) continue;
+              if (behind && walls.hiddenBehind(_box, camera.position)) continue;
               const x0 = (ox + tx * S) * cell, z0 = (oz + ty * S) * cell;
               if (!anyGrass(x0, z0, x0 + w, z0 + w)) continue;
-              u.uTiles.value[listed].set(tx * S, ty * S);
               map[listed * 2] = tx * S;
               map[listed * 2 + 1] = ty * S;
               listed++;
@@ -796,7 +747,8 @@ export function buildMeadow(mask: MeadowMask, maskTexture: Texture, updaters: Up
           }
         }
       }
-      u.uTileMap.value.needsUpdate = true;
+      // Only this prefix is indexed by the draw. The engine pads the last row to eight pairs.
+      if (u.tiles.length !== listed * 2) u.tiles = map.subarray(0, listed * 2);
       geo.instanceCount = listed * S * S;
     };
     group.add(mesh);

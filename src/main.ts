@@ -6,7 +6,7 @@ import { bossReady, everyBossWarm, readyEveryBoss, readyNextBoss } from './game/
 import { updateRaising } from './game/revive';
 import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
-import { engineDevice, revealDrawn, sceneReady } from './engine/pipelinesAside';
+import { AHEAD, engineDevice, revealDrawn, sceneReady } from './engine/pipelinesAside';
 import { frameSent } from './perf/gpuAhead';
 import { RUST, rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
@@ -434,7 +434,7 @@ async function boot() {
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   const developer = import.meta.env.DEV || (__DEV_TOOLS__ && previewHost());
-  if (developer) void loadDevMode();
+  const devLoaded = developer ? loadDevMode() : undefined;
   const introBiome = developer && !invitedRoom() ? previewIntro() : null;
 
   await loadingStep('Conjuring spells', 0.55);
@@ -447,6 +447,9 @@ async function boot() {
   if (!firstVisit) lobbyLaidOut();
   // The first hall can show its plinths while the models are still being built.
   await loadingStep(firstVisit ? 'Readying the hall' : 'Warming the hearth', 0.6);
+  // WebGL2 can suspend while linking shaders with the Rust engine still mutably borrowed.
+  // Finish creating the developer panels before that exclusive part of warmLobby starts.
+  if (AHEAD.boot && devLoaded) await devLoaded;
   const warmingLobby = warmLobby(firstVisit, loadingStep);
   const warmView = RUST.backend === 'webgpu' && !firstVisit;
   if (warmView) {
