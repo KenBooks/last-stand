@@ -51,6 +51,21 @@ function checkPreview(lines: string[], problems: string[]): void {
     history.replaceState(null, '', '?pr1286Skills&skills=locked');
     const prior = loadProfile(id);
     if (earnedSkills(prior).includes(TRIAL_REWARDS[id])) problems.push('preview lock did not remove the reward');
+    if (id === 'ranger') {
+      const { cls, gear } = G.player;
+      const bar = { ...G.player.loadout, '3': 'snarebloom' };
+      saveLoadout(cls, gear, bar);
+      history.replaceState(null, '', '?pr1492Seeker');
+      G.profile = loadProfile(id);
+      const impl = TRIAL_REWARDS.ranger;
+      if (G.player.locked(impl) || loadLoadout(cls, gear)['3'] !== impl)
+        problems.push('Seeker preview left the skill locked or off key 3');
+      saveLoadout(cls, gear, { ...bar, '2': impl });
+      const again = loadProfile(id), saved = loadLoadout(cls, gear);
+      if (earnedSkills(again).filter(s => s === impl).length !== 1 || saved['2'] !== impl || saved['3'] !== bar['3'])
+        problems.push('Seeker preview changed the rebound skill or duplicated it on reload');
+      lines.push(`Seeker preview: key 3 on grant, key 2 on reload holds ${saved['2']}`);
+    }
     Object.assign(prior, {
       questTrials: { started: true, key: true, open: true, found: true, woke: true, touched: true, done: true },
       questHollis: { started: true, collected: [], done: true },
