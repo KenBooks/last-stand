@@ -14,7 +14,40 @@ const out = join(OUT, 'wordwatchpreview');
 const tags = ['Linden', 'Elowen', 'Hawthorn', 'Rowan'];
 const views = ['reader', 'keeper'];
 
-async function record(page) {
+// Listen only to this temporary profile's game mix. The lab keeps Chrome muted.
+function listen() {
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (...args) {
+    if (args[0] === this.context.destination && this.context instanceof AudioContext) {
+      window.watchMix = this;
+      AudioNode.prototype.connect = connect;
+    }
+    return connect.apply(this, args);
+  };
+}
+
+async function record(page, i) {
+  await page.evaluate(async () => {
+    const source = window.watchMix;
+    if (!source) throw Error('Game audio did not start');
+    const ctx = source.context;
+    if (ctx.state === 'suspended') await ctx.resume();
+    const tap = ctx.createMediaStreamDestination();
+    source.connect(tap);
+    const capture = new MediaRecorder(tap.stream, { mimeType: 'audio/webm;codecs=opus' });
+    const chunks = [];
+    capture.ondataavailable = e => chunks.push(e.data);
+    window.stopSound = () => new Promise(resolve => {
+      capture.onstop = () => {
+        source.disconnect(tap);
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(new Blob(chunks));
+      };
+      capture.stop();
+    });
+    capture.start();
+  });
   const client = await page.context().newCDPSession(page), frames = [];
   client.on('Page.screencastFrame', ({ sessionId, data, metadata }) => {
     void client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
@@ -24,6 +57,9 @@ async function record(page) {
   return async () => {
     await client.send('Page.stopScreencast');
     await client.detach();
+    const audio = Buffer.from(await page.evaluate(() => window.stopSound()), 'base64');
+    assert.ok(audio.length > 10000, 'Missing game mix');
+    writeFileSync(join(out, views[i] + '.webm'), audio);
     assert.ok(frames.length >= 15, 'Missing live frames');
     return frames;
   };
@@ -32,7 +68,8 @@ async function record(page) {
 async function encode(frames, first, end, name) {
   const file = join(out, name + '.mp4');
   const video = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', '24',
-    '-vcodec', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-threads', '3', '-crf', '16', '-preset', 'veryfast',
+    '-vcodec', 'mjpeg', '-i', '-', '-i', join(out, name + '.webm'), '-c:a', 'aac', '-b:a', '128k',
+    '-c:v', 'libx264', '-threads', '3', '-crf', '19', '-maxrate', '2300k', '-bufsize', '3500k', '-preset', 'veryfast',
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   const ended = once(video, 'exit');
   let i = 0;
@@ -87,6 +124,7 @@ export async function liveGame() {
       await context.addCookies(Object.entries({ 'last-stand-class': ['mage','ranger','warrior','mage'][i],
         'last-stand-biome': 'forest', 'last-stand-quality': i < 2 ? 'high' : 'low' }).map(([name, value]) => ({ name, value, url })));
       await context.addInitScript(noCapture);
+      if (i < 2) await context.addInitScript(listen);
       // These are temporary test profiles. Decline slow-load reports rather than exposing a popup in the film.
       await context.addInitScript(() => localStorage.setItem('last-stand-perf-traces',
         JSON.stringify({ consent: 'off', refusals: 0, sent: [] })));
@@ -101,6 +139,7 @@ export async function liveGame() {
     await Promise.all(pages.map(p => p.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })));
     await lowerProcesses(browser);
     await wait(pages, list => list.every(s => s.ready), 'Preview open', 68000);
+    await Promise.all([reader, keeper].map(p => p.keyboard.press('Shift')));
     await reader.evaluate(() => window.__pr1468.host());
     const code = await reader.evaluate(() => window.__pr1468.state().code);
     assert.ok(code, 'No private room');
@@ -132,6 +171,7 @@ export async function liveGame() {
     }
     await wait([reader], ([s]) => s.canDeal, 'Host plays as reader');
     await pause(900);
+    await keeper.screenshot({ path: join(out, 'roles.png') });
     await click(reader, 'go');
     const hands = await wait(pages, list => list.every(s => s.cards.length === 25 && s.cards.every(Boolean)), 'Private deals');
     const seals = hands.map(s => s.cards.filter(c => c.includes(',')).length);
@@ -170,7 +210,13 @@ export async function liveGame() {
     }
     await click(keeper, 'rules');
     await pause(1450);
+    await keeper.screenshot({ path: join(out, 'rules.png') });
+    await keeper.evaluate(() => document.querySelectorAll('#wordwatch .ww-tabs button')[1].click());
+    await pause(1400);
     await click(keeper, 'back');
+    await Promise.all([reader, keeper].map(p => click(p, 'angle')));
+    await pause(1550);
+    await reader.screenshot({ path: join(out, 'angle.png') });
     await Promise.all([reader, keeper].map(p => click(p, 'look')));
     await pause(800);
     await Promise.all([reader, keeper].map(async (p, i) => {
@@ -180,7 +226,8 @@ export async function liveGame() {
       await p.mouse.up();
     }));
     await pause(1150);
-    await Promise.all([reader, keeper].map(p => click(p, 'look')));
+    await reader.screenshot({ path: join(out, 'room.png') });
+    await Promise.all([reader, keeper].map(p => click(p, 'resume')));
     await pause(1450);
     end = Date.now();
     clips = await Promise.all(stop.map(f => f()));

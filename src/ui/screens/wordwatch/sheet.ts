@@ -1,58 +1,128 @@
-// The kit draws the two rails. The empty hit cells line up with the physical cards in the tavern.
+// The overhead grid and the world use the same camera fit. Rails stay out of the hit cells.
 import type { Sheet } from '../../kit/sheet';
-import { ACCENT, FRAME, INK } from '../../kit/theme';
-import { uiScales } from '../../scale';
-import { windowShare } from '../../modalSheet';
-import { grid } from './board';
+import { finger as px, windowShare } from '../../modalSheet';
+import { grid, device } from './board';
 import { SIDE } from '../../../data/wordwatch';
+import type { Seal } from './rules';
 
-const tight = () => innerHeight < 480 || innerWidth < 600;
-const font = () => Math.max(20, (innerHeight < 480 ? 12 : 14) / uiScales.ui);
-const bar = () => Math.min(innerHeight * 0.149, 108 * uiScales.ui) / uiScales.ui;
-const rail = () => Math.max(bar(), (innerHeight < 480 ? 52 : 66) / uiScales.ui);
-const text = () => ({ size: font(), line: 1.05, weight: 600, color: INK, align: 'center' as const });
-const frame = { fill: 'rgba(10,27,31,.965)', border: FRAME };
+const short = () => innerHeight < 530;
+const tight = () => short() || innerWidth < 740;
+const stacked = () => innerWidth < 520 && innerHeight > 560;
+const rail = () => px(Math.max(54, Math.min(108, innerHeight * 0.14)));
+const unit = (n: number) => px(n * Math.min(1.6, Math.max(1, Math.min(innerWidth / 1120, innerHeight / 740))));
+const size = () => tight() ? px(13) : unit(16);
+const gold = '#ffda91', brass = '#af8652', cream = '#fff1d4', silver = '#c4eaff';
+const center = { alignItems: 'center', justify: 'center' } as const;
+const column = { ...center, direction: 'column' } as const;
+const row = { ...center, direction: 'row' } as const;
+const stretch = { grow: 1, basis: 0, minWidth: 0 };
+const shade = { blur: 26, y: 6, color: 'rgba(0,0,0,.64)' };
+const frame = { fill: ['#222735', '#0e111b'] as [string, string], border: brass, radius: 8, shadow: shade };
+const text = () => ({ size: size(), line: 1.1, weight: 600, color: cream, align: 'center' as const });
+const title = (n: number) => ({ face: 'display' as const, size: unit(n), color: gold, weight: 700 });
+const sun = { fill: ['#77361f', '#231719'] as [string, string], border: '#ca8343' };
+const moon = { fill: ['#234775', '#121a31'] as [string, string], border: '#719cc9' };
+
 export const WORDWATCH: Sheet = [
   { at: '#wordwatch', look: { fill: 'rgba(0,0,0,0)' }, text },
-  { at: '.ww-top, .ww-bottom', flex: true, box: () => ({ position: 'absolute', width: windowShare(1).w,
-    height: rail(), direction: 'column', alignItems: 'center', justify: 'center', gap: tight() ? 1 : 5,
-    border: [1, 0] }), look: frame },
-  { at: '.ww-top', box: { inset: [0, 0, 'auto', 0] } },
-  { at: '.ww-bottom', box: { inset: ['auto', 0, 0, 0] } },
-  { at: '.ww-row', flex: true, box: () => ({ direction: 'row', width: Math.min(windowShare(0.96).w, 1050),
-    alignItems: 'center', gap: tight() ? 4 : 12, justify: 'center' }) },
-  { at: '.ww-title, .ww-hint, .ww-word', box: { basis: 0, grow: 1, minWidth: 0 } },
-  { at: '.ww-title, .ww-heading', text: () => ({ face: 'display', size: Math.max(26, 15 / uiScales.ui), color: ACCENT, weight: 700 }) },
-  { at: '.ww-ready', text: () => ({ ...text(), size: font() - 1, whole: false }) },
-  { at: '.ww-score', text: () => ({ ...text(), size: Math.min(font(), innerWidth / (26 * uiScales.ui)), color: '#ffdb9f' }) },
-  { at: '.ww-turn', text: () => ({ ...text(), color: '#ffda94', size: font() + 2 }) },
-  { at: '.ww-button, .ww-word', box: () => ({ border: 1, padding: [2, tight() ? 6 : 18], shrink: 0,
-    height: Math.max(42, (innerHeight < 480 ? 30 : 37) / uiScales.ui), alignItems: 'center', justify: 'center' }),
-    look: { fill: '#213e42', border: '#a48d5d', radius: 9 }, text },
-  { at: '.ww-button', hover: { look: { fill: '#35575b', border: ACCENT } } },
-  { at: '.ww-go, .ww-back', look: { fill: '#81431e', border: ACCENT }, text: { color: '#ffe5aa' } },
-  { at: '.ww-word', look: { fill: '#090805' }, text: { align: 'start' } },
-  { at: '.ww-grid', flex: true, box: () => ({ direction: 'column', width: grid().w / uiScales.ui,
-    height: grid().h / uiScales.ui }) },
+  { at: '.ww-top, .ww-bottom', flex: true, box: () => ({ ...column, position: 'absolute', width: windowShare(1).w,
+    height: rail(), gap: px(short() ? 2 : 7) }) },
+  { at: '.ww-top', box: () => ({ inset: [0, 0, 'auto', 0], border: [0, 0, 1, 0], height: stacked() ? px(115) : rail() }),
+    look: { fill: ['#0d101a', 'rgba(19,21,31,.94)'], border: brass } },
+  { at: '.ww-bottom', box: { inset: ['auto', 0, 0, 0] }, look: { fill: ['rgba(8,6,12,0)', 'rgba(8,6,12,.83)'] } },
+  { at: '.ww-console', flex: true, box: () => ({ ...column, width: Math.min(windowShare(.97).w, unit(520)),
+    height: rail() - px(3), gap: px(short() ? 1 : 5), border: 1 }), look: frame, brackets: true },
+  { at: '.ww-tools, .ww-views, .ww-actions, .ww-brand, .ww-tabs, .ww-row, .ww-team-head', flex: true,
+    box: () => ({ ...row, gap: px(tight() ? 3 : 8), shrink: 0 }) },
+  { at: '.ww-tools', box: () => ({ width: windowShare(.96).w, direction: stacked() ? 'column' : 'row',
+    justify: innerWidth >= 830 && !short() ? 'between' : 'center', gap: px(tight() ? 5 : 20) }) },
+  { at: '.ww-views', box: () => ({ padding: px(2), gap: px(2) }), look: { fill: '#080d17', radius: 7 } },
+  { at: '.ww-title', text: () => title(23) },
+  { at: '.ww-row', box: { width: '93%' } },
+  { at: '.ww-word', box: stretch },
+  { at: '.ww-ready, .ww-score, .ww-hint, .ww-pair', text: () => ({ size: tight() ? px(12) : unit(15), color: '#d9d5c8', whole: false }) },
+  { at: '.ww-score', text: () => ({ size: Math.min(size(), px(innerWidth / 26)), color: '#e3d4b6' }) },
+  { at: '.ww-turn', text: () => ({ color: gold, size: short() ? px(15) : unit(innerWidth < 510 ? 16 : 21) }) },
+  { at: '.ww-button, .ww-word', box: () => ({ ...center, border: 1, padding: [0, tight() ? px(8) : unit(16)],
+    height: short() ? px(28) : unit(35), shrink: 0 }), look: { fill: ['#303947', '#202735'], border: '#58606a', radius: 5 }, text },
+  { at: '.ww-tools .ww-button', box: () => ({ padding: [0, px(innerWidth < 520 && !stacked() ? 3 : tight() ? 8 : 14)] }),
+    text: () => ({ size: innerWidth < 450 && !stacked() ? px(11) : size() }) },
+  { at: '.ww-views .ww-button', look: { fill: '#101622', border: '#101622' } },
+  { at: '.ww-button.active, .ww-go, .ww-back', look: { fill: ['#f5cf86', '#c3914e'], border: gold }, text: { color: '#211617', weight: 700 } },
+  { at: '.ww-button', hover: { lit: 1.2, ring: gold } },
+  { at: '.ww-leave, .ww-end', look: { fill: '#402430', border: '#995950' }, text: { color: '#ffd3ba' } },
+  { at: '.ww-word', look: { fill: '#080d16', border: brass }, text: { align: 'start' } },
+  { at: '.ww-grid', flex: true, box: () => ({ direction: 'column', width: px(grid().w), height: px(grid().h) }) },
   { at: '.ww-line', flex: true, box: { direction: 'row', basis: 0, grow: 1 } },
-  { at: '.ww-card', box: () => ({ width: grid().w / SIDE / uiScales.ui, height: grid().h / SIDE / uiScales.ui }) },
-  { at: '.ww-seats', flex: true, box: () => ({ direction: 'column', alignItems: 'center', gap: tight() ? 3 : 10,
-    border: 2, padding: tight() ? 5 : 18, width: Math.min(640, windowShare(0.92).w) }),
-    look: { ...frame, radius: 14 } },
-  { at: '.ww-roles, .ww-orders', flex: true, box: () => ({ direction: 'column', gap: tight() ? 3 : 8, width: '100%' }) },
-  { at: '.ww-role, .ww-order', box: { width: '100%' } },
-  { at: '.ww-role.sun, .ww-turn.sun', text: { color: '#ffcc82' } },
-  { at: '.ww-role.moon, .ww-turn.moon', text: { color: '#9adfff' } },
-  { at: '.ww-role.mine', look: { fill: '#365446', border: '#ffe9aa' } },
-  { at: '.ww-end', look: { fill: '#732e22' } },
-  { at: '.ww-cover', flex: true, box: { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' },
-    look: { fill: 'rgba(5,4,6,.76)' } },
-  { at: '.ww-sheet', flex: true, scrolls: true, box: () => ({ direction: 'column', gap: 12, overflow: 'scroll',
-    border: 2, width: Math.min(680, windowShare(0.94).w), maxHeight: windowShare(0.94).h, padding: tight() ? 12 : 24 }),
-    look: { fill: '#102528', border: FRAME } },
-  { at: '.ww-sheet > *', box: { shrink: 0 } },
-  { at: '.ww-info', flex: true, box: { direction: 'column', gap: 8 } },
-  { at: '.ww-info > div', box: { shrink: 0 }, text: () => ({ ...text(), weight: 500, whole: false, align: 'start', line: 1.2 }) },
-  { at: '.ww-info > .ww-ink', text: { color: ACCENT } },
+  { at: '.ww-card', box: () => ({ width: px(grid().w / SIDE), height: px(grid().h / SIDE) }) },
+  { at: '.ww-wings', flex: true, shut: true, box: () => ({ ...row, position: 'absolute', inset: 0,
+    padding: [0, px((innerWidth - grid().w) * .054)], justify: 'between' }) },
+  { at: '.ww-banner', flex: true, brackets: true, box: () => ({ ...column, border: 2, gap: unit(8),
+    width: Math.min(unit(162), px((innerWidth - grid().w) * .375)), padding: [unit(19), unit(6)] }), look: frame },
+  { at: '.ww-team.sun, .ww-banner.sun', look: sun },
+  { at: '.ww-team.moon, .ww-banner.moon', look: moon },
+  { at: '.ww-banner.lit', ring: gold, look: { border: gold } },
+  { at: '.ww-caption', text: () => title(16) },
+  { at: '.ww-pair', box: { width: '96%' }, text: () => ({ size: unit(13) }) },
+  { at: '.ww-total', text: () => ({ size: unit(27), weight: 700 }) },
+  { at: '.ww-track', flex: true, box: () => ({ ...row, gap: px(3) }) },
+  { at: '.ww-pip', box: () => ({ width: unit(7), height: unit(7), border: 1 }), look: { fill: '#130f18', radius: 10, border: brass } },
+  { at: '.ww-pip.on', look: { fill: gold, border: cream } },
+  { at: '.ww-badge, .ww-mark', box: () => ({ width: unit(38), height: unit(38), shrink: 0 }),
+    paint: e => {
+      const mark = e.getAttribute('data-mark');
+      return { key: 'wordwatch-' + mark, shared: true, size: [120, 120], paint(c) {
+        const metal = mark === 'moon' ? silver : gold;
+        c.translate(60, 60);
+        c.fillStyle = '#151521';
+        c.strokeStyle = metal;
+        for (const radius of [55, 48]) {
+          c.beginPath(); c.arc(0, 0, radius, 0, Math.PI * 2);
+          c.lineWidth = radius === 55 ? 3 : 1;
+          c.fill(); c.stroke();
+        }
+        c.fillStyle = metal;
+        for (let i = 0; i < 12; i++) {
+          c.rotate(Math.PI / 6);
+          c.fillRect(-2, 46, 4, 10);
+        }
+        c.scale(mark === 'star' ? 2.5 : 1.46, mark === 'star' ? 2.5 : 1.46);
+        c.translate(-160, -40);
+        device(c, mark === 'star' ? undefined : mark as Seal);
+      } };
+    } },
+  { at: '.ww-banner .ww-badge', box: () => ({ width: unit(68), height: unit(68) }) },
+  { at: '.ww-seats, .ww-sheet', flex: true, brackets: true, box: () => ({ direction: 'column', border: 2,
+    padding: tight() ? px(10) : unit(22), gap: tight() ? px(5) : unit(12),
+    width: Math.min(windowShare(.95).w, unit(690)), maxHeight: windowShare(.94).h }), look: frame },
+  { at: '.ww-seats', scrolls: true, box: () => ({ maxHeight: windowShare(1).h - (stacked() ? px(115) : rail()) * 2 - px(6),
+    overflow: 'scroll' }) },
+  { at: '.ww-seats > *, .ww-sheet > *, .ww-paper > *, .ww-info > *', box: { shrink: 0 } },
+  { at: '.ww-kicker', text: () => ({ size: unit(12), color: '#dfb47b' }) },
+  { at: '.ww-heading', text: () => title(tight() ? 19 : 28) },
+  { at: '.ww-roles', flex: true, box: () => ({ direction: 'row', gap: tight() ? px(6) : unit(15) }) },
+  { at: '.ww-team', flex: true, box: () => ({ ...stretch, direction: 'column', border: 1,
+    gap: tight() ? px(4) : unit(9), padding: tight() ? px(4) : unit(13) }), look: { radius: 7 } },
+  { at: '.ww-team-name, .ww-job', text: () => title(tight() ? 16 : 21) },
+  { at: '.ww-team-head .ww-badge', box: () => ({ width: unit(short() ? 22 : 36), height: unit(short() ? 22 : 36) }) },
+  { at: '.ww-role', flex: true, box: () => ({ ...column, border: 1, width: '100%', shrink: 0,
+    padding: tight() ? px(4) : unit(11), gap: tight() ? px(2) : unit(6) }),
+    look: { fill: 'rgba(5,10,20,.65)', border: '#ab916e', radius: 6 }, hover: { lit: 1.2, ring: gold } },
+  { at: '.ww-role.mine', ring: gold, look: { fill: '#294137', border: gold } },
+  { at: '.ww-role.occupied', look: { fill: 'rgba(10,15,25,.31)', border: '#62565b' } },
+  { at: '.ww-task, .ww-claim', text: () => ({ size: tight() ? px(12) : unit(15), whole: false }) },
+  { at: '.ww-claim', text: { color: gold, weight: 700 } },
+  { at: '.moon .ww-job, .moon .ww-caption, .moon .ww-team-name, .ww-turn.moon', text: { color: silver } },
+  { at: '.ww-cover', flex: true, box: { ...center, position: 'absolute', inset: 0 }, look: { fill: 'rgba(4,6,13,.8)' } },
+  { at: '.ww-paper', flex: true, scrolls: true, box: () => ({ direction: 'column', gap: unit(10), shrink: 1,
+    minHeight: 0, overflow: 'scroll', padding: [px(2), px(5)] }) },
+  { at: '.ww-info, .ww-orders, .ww-lesson-text', flex: true, box: () => ({ direction: 'column', gap: unit(9) }) },
+  { at: '.ww-lesson', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: unit(10),
+    padding: tight() ? px(7) : unit(12), border: 1 }), look: { fill: '#161b26', border: '#424450', radius: 5 } },
+  { at: '.ww-lesson.example', look: { fill: '#34271f', border: brass } },
+  { at: '.ww-lesson-text', box: () => ({ ...stretch, gap: unit(3) }) },
+  { at: '.ww-ink, .ww-copy, .ww-order', text: () => ({ ...text(), weight: 500, whole: false, align: 'start', line: 1.25 }) },
+  { at: '.ww-ink', text: () => ({ size: size() + unit(2), color: gold, weight: 700 }) },
+  { at: '.ww-order', box: () => ({ height: 'auto', minHeight: unit(42), padding: unit(9) }) },
   { at: '#wordwatch.typing .ww-bottom', box: () => ({ inset: [rail(), 0, 'auto', 0] }) },
 ];

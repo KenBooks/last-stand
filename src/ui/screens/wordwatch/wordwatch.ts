@@ -14,21 +14,11 @@ import { screen } from '../../screenKit';
 import { scrollToTop } from '../../kit/drawn';
 import { WORDWATCH } from './sheet';
 import { actor, keeper, legalClue, rivals, score, type View } from './rules';
-import { claim, host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
-import { looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
+import { host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
+import { watchSounds } from '../../../core/sounds/wordwatch';
+import { instructions, jobs, seatChoices, standings } from './panels';
+import { clearTable, grid, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
 
-const rules = [
-  'Seats',
-  'Choose a free role. Tap yours to release it. Only people who sit here play. Once everyone chooses, the host deals. Alone, the Wisp gives clues.',
-  'With three, both readers take turns following Sun clues. With four, Sun and Moon each have a keeper and a reader. Sun opens.',
-  'Stay seated during the deal. Look lets you drag around the room and scroll to zoom. Cards brings you back. Drinks orders a brew from Bertram. Ending a deal breaks up the round.',
-  'The watch',
-  'Find all eight of your seals. In practice and co-op you have six clues before dawn. In pairs, race the other guild with no time limit.',
-  'Only keepers see the key. Give one word about the meanings of one to four cards, never a word on the table. For example, Orchard × 2 could mean Apple and Pear. Tap the number to change it.',
-  'Turning a card',
-  'Tap a word to reveal it. Keep picking your seals up to the clue number or stop after a hit. Fog ends your turn. An enemy seal scores for them and ends your turn.',
-  'The first Crow ends a turn. Reveal the second and your side loses, even if the other side turned the first.',
-];
 const el = <T extends HTMLElement = HTMLElement>(name: string) => document.querySelector<T>('#wordwatch .ww-' + name)!;
 const toggle = (name: string, on: boolean) => el(name).classList.toggle('hidden', !on);
 const label = (name: string, value: string) => { el(name).textContent = value; };
@@ -38,22 +28,6 @@ let shown: Table = { seats: [] }, count = 1, panel = '';
 const myTurn = (v: View) => !v.result && actor(v) === mySeat();
 
 let order: BrewId | undefined, orderedAt = 0, collectedAt = 0;
-const jobs = (n: number) => n === 4 ? ['Sun keeper', 'Sun reader', 'Moon keeper', 'Moon reader']
-  : ['Sun keeper', 'Sun reader', 'Second reader'];
-function seatChoices(): void {
-  const { seats } = shown;
-  el('roles').replaceChildren(...jobs(seats.length).slice(0, seats.length < 2 ? 0 : seats.length).map((job, i) => {
-    const button = document.createElement('button'), taken = seats.find(s => s.role === i);
-    const mine = taken && taken.id === myPlace()?.id;
-    button.className = 'ww-button ww-role ' + (job.startsWith('Moon') ? 'moon' : 'sun') + (mine ? ' mine' : '');
-    button.textContent = job + '    ·    ' + (mine ? 'You' : taken ? short(taken.name) : 'Choose');
-    button.disabled = !!taken && !mine;
-    button.onclick = () => claim(i);
-    return button;
-  }));
-  label('ready', seats.length < 2 ? 'Meet your party at this table' : ready(seats) ? 'All roles filled' : 'Tap your role again to release it');
-}
-
 function sitOnStool(): void {
   const me = myPlace();
   if (!me || G.player.sitting.guided) return;
@@ -74,7 +48,7 @@ function drinks(): void {
     b.textContent = BREWS[brew].def.name + '   ·   ' + BREWS[brew].gives;
     b.onclick = () => {
       if (order || !G.arena.rooms.tavern.serveAle?.(G.player, brew)) {
-        label('heading', 'Bertram is away');
+        label('panel-title', 'Bertram is away');
         return;
       }
       order = brew;
@@ -104,13 +78,29 @@ function exitSeat(): void {
   else close();
 }
 
+const views = { board: 'board', angle: 'angle', look: 'room' } as const;
+function syncView(): void {
+  const playing = !!shown.game, free = looking();
+  toggle('brand', innerWidth >= 830 && innerHeight >= 480);
+  toggle('grid', playing && !free);
+  toggle('seats', !playing && !free && !locked());
+  toggle('wings', playing && !free && innerWidth - grid().w > 280 && innerHeight >= 490);
+  toggle('resume', free);
+  toggle('play', !free);
+  toggle('kicker', innerHeight > 560);
+}
+function chooseView(view: Perspective): void {
+  hoverCard(-1);
+  setLook(view);
+  for (const [name, mode] of Object.entries(views)) {
+    el(name).classList.toggle('active', mode === view);
+    el(name).setAttribute('aria-pressed', String(mode === view));
+  }
+  syncView();
+}
 function cameraControls(): void {
-  el('look').onclick = () => {
-    setLook(!looking());
-    label('look', looking() ? 'Cards' : 'Look');
-    toggle('grid', !!shown.game && !looking());
-    toggle('seats', !shown.game && !looking() && !locked());
-  };
+  for (const [name, mode] of Object.entries(views)) el(name).onclick = () => chooseView(mode);
+  el('resume').onclick = () => chooseView('board');
   let drag: { x: number; y: number } | undefined;
   addEventListener('pointerdown', e => {
     if (!seated() || panel || !looking() || e.clientY < innerHeight * 0.16 || e.clientY > innerHeight * 0.84) return;
@@ -131,26 +121,29 @@ function cameraControls(): void {
 }
 
 function details(name: string): void {
+  if (name && panel !== name) watchSounds.turn();
   panel = name;
   toggle('cover', !!panel);
   if (!panel) return;
-  label('heading', name);
+  label('panel-title', name);
   toggle('end', name === 'End this deal?');
   toggle('orders', name === 'Drinks' && !order);
+  toggle('tabs', name === 'Rules');
+  if (name === 'Rules') return instructions();
   if (name === 'Drinks') drinks();
   const v = shown.game;
   const names = shown.seats.map(s => (shown.seats.length === 1 ? 'Reader' : jobs(shown.seats.length)[s.role] ?? 'Choosing')
     + '    ·    ' + s.name + (s.id === myPlace()?.id ? ' (you)' : ''));
   const lines = name === 'End this deal?' ? ['Leaving ends this round for everyone. You can stay and finish the watch.']
     : name === 'Drinks' ? [order ? 'Bertram has your order. Your drink will arrive at your seat.' : 'Order a free brew for your next run. You drink it here when it arrives.']
-    : name === 'Rules' ? rules : [...names, 'Recent plays', ...(v?.history.length ? v.history : ['No cards played yet.'])];
+    : ['At the table', ...names, 'Recent plays', ...(v?.history.length ? v.history : ['No cards played yet.'])];
   el('info').replaceChildren(...lines.map(line => {
     const row = document.createElement('div');
-    if (line.length < 20) row.className = 'ww-ink';
+    row.className = line === 'Recent plays' || line === 'At the table' ? 'ww-ink' : 'ww-copy';
     row.textContent = line;
     return row;
   }));
-  scrollToTop(el('sheet'));
+  scrollToTop(el('paper'));
 }
 
 function update(t: Table): void {
@@ -159,14 +152,14 @@ function update(t: Table): void {
   showCards(v);
   if (!v || !before) focusTable();
   sitOnStool();
-  toggle('seats', !v && !looking() && !locked());
+  if (v) standings(v);
   if (!v) {
     for (const card of el('grid').querySelectorAll('button')) card.removeAttribute('aria-label');
-    seatChoices();
+    seatChoices(t);
   }
   const clue = !!v && myTurn(v) && !v.left;
   document.getElementById('wordwatch')!.classList.remove('typing');
-  toggle('grid', !!v && !looking());
+  syncView();
   toggle('word', clue);
   toggle('number', clue);
   toggle('hint', !clue);
@@ -187,7 +180,7 @@ function update(t: Table): void {
     const who = myTurn(v) ? 'You' : short(v.seats[actor(v)].name);
     const sun = 'Sun ' + score(v, 'sun') + '/' + GOAL;
     const other = rivals(v) ? 'Moon ' + score(v, 'moon') + '/' + GOAL : 'Clue ' + v.calls + '/' + DAWN;
-    const role = t.seats.length > 1 ? jobs(t.seats.length)[mySeat()] : 'Wisp';
+    const role = t.seats.length > 1 ? jobs(t.seats.length)[mySeat()] : 'Reader';
     label('score', role + '    ·    ' + sun + '    ·    ' + other + '    ·    Crows ' + score(v, 'crow') + '/2');
     label('turn', v.result || (v.left ? SEALS[v.turn] + '    ·    ' + v.clue.toUpperCase() + '  ×  ' + v.count :
       SEALS[v.turn] + '    ·    ' + (clue ? 'Give a clue' : who + ' is thinking')));
@@ -227,8 +220,8 @@ function close(): void {
   leave();
   if (G.player.sitting.guided) G.player.sitting.stand();
   clearOrder();
-  if (looking()) setLook(false);
-  label('look', 'Look');
+  if (looking()) chooseView('board');
+  clearTable(false);
   details('');
   showCards();
   shown = { seats: [] };
@@ -268,7 +261,7 @@ function init(): void {
   el('drinks').onclick = () => details('Drinks');
   cameraControls();
   aboveKeyboard(document.getElementById('wordwatch')!, word());
-  window.addEventListener('resize', () => { if (seated()) focusTable(); });
+  window.addEventListener('resize', () => { if (seated()) { focusTable(); syncView(); } });
   drawModal('wordwatch', WORDWATCH);
 }
 
@@ -280,6 +273,7 @@ screen({ init, frame() {
   else {
     sitOnStool();
     service();
+    clearTable(true);
     animateCards();
   }
 } });

@@ -1,10 +1,10 @@
-// The cards lie over the existing tavern map. A single retained set of 25 prints, repainted only on a change.
+// The cloth sits directly on the bare oak table. A single retained set of 25 prints, repainted only on a change.
 import { LitMaterial, Mesh, Node, UnlitMaterial, Vec3 } from '../../../engine/api/index.ts';
 import { box, cylinder, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { lettered } from '../../../core/lettered';
 import { stageCamera } from '../../../core/renderer';
-import { parchmentSounds } from '../../../core/sounds/parchment';
+import { watchSounds } from '../../../core/sounds/wordwatch';
 import { handLike, poseHand } from '../../../entities/models/hands';
 import { TABLES } from '../../../data/tavern';
 import { SEALS, SIDE } from '../../../data/wordwatch';
@@ -16,15 +16,36 @@ const pitch = W / SIDE, depth = H / SIDE;
 const x = (i: number) => (i % SIDE - 2) * pitch, z = (i: number) => (Math.floor(i / SIDE) - 2) * depth;
 const tones = { sun: '#a53c13', moon: '#0c527e', fog: '#484039', crow: '#50205e' };
 
+// A served mug may be set down by any player. Keep the playing surface clear
+// without touching Bertram's shared ledger or hiding the mug while held.
+const stowed = new Set<Node>();
+export function clearTable(active: boolean): void {
+  if (!active) {
+    for (const mesh of stowed) mesh.visible = true;
+    stowed.clear();
+    return;
+  }
+  const keep = G.arena.rooms.tavern.tavern?.();
+  if (!keep) return;
+  const t = TABLES.partyTable;
+  for (const m of keep.mugs.mugs) {
+    const mesh = keep.mugMesh(m.id), p = m.place;
+    if (p.at === 'table' && Math.hypot(p.x - t.x, p.z - t.z) < 0.8) {
+      if (mesh.visible) stowed.add(mesh);
+      mesh.visible = false;
+    } else if (stowed.delete(mesh)) mesh.visible = true;
+  }
+}
+
 /** Room to breathe on the long edges of a phone, and on either side of a wide monitor. */
 export function grid() {
-  const band = Math.max(56, innerHeight * 0.16);
-  const w = Math.min(innerWidth * 0.972, (innerHeight - band * 2) * W / H);
+  const band = Math.max(61, innerHeight * 0.176);
+  const w = Math.min(innerWidth * 0.953, (innerHeight - band * 2) * W / H);
   return { w, h: w * H / W };
 }
 
 // Draw a heraldic device instead of relying on glyphs absent on some phones.
-function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
+export function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
   c.save();
   c.translate(160, 40);
   c.beginPath();
@@ -123,9 +144,9 @@ function makeCard(i: number) {
 function makeBoard() {
   const group = new Node();
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => makeCard(i));
-  const binding = new Mesh(box(W + 0.056, 0.009, H + 0.056), new LitMaterial({ color: 0x99632e }));
+  const binding = new Mesh(box(W + 0.056, 0.009, H + 0.056), new LitMaterial({ color: 0xb38344 }));
   binding.position.y = -0.007;
-  const felt = new Mesh(box(W + 0.042, 0.004, H + 0.042), new LitMaterial({ color: 0x15453c }));
+  const felt = new Mesh(box(W + 0.042, 0.004, H + 0.042), new LitMaterial({ color: 0x123b37 }));
   felt.position.y = -0.003;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const stud = new Mesh(cylinder(0.009, 0.012, 0.005, 8), new LitMaterial({ color: 0xf5b654 }));
@@ -161,11 +182,16 @@ function makeReach() {
 }
 
 let board: ReturnType<typeof makeBoard> | undefined, reach: ReturnType<typeof makeReach>;
+let landed = 0, struck = false;
 let dealtAt = -Infinity, orbit = false, yaw = 0, tilt = 0.78, distance = 2.7;
 export const looking = () => orbit;
 export const dealing = () => !still() && performance.now() - dealtAt < 2360;
-export function setLook(on: boolean): void {
-  orbit = on;
+export type Perspective = 'board' | 'angle' | 'room';
+export function setLook(view: Perspective): void {
+  orbit = view !== 'board';
+  yaw = 0;
+  tilt = view === 'angle' ? 1.03 : 0.75;
+  distance = view === 'angle' ? 1.43 : 2.7;
   focusTable();
 }
 
@@ -199,9 +225,13 @@ export function showCards(v?: View): void {
   tapping = still() || fresh ? -1 : v.last;
   if (fresh) {
     dealtAt = still() ? -Infinity : began;
-    parchmentSounds.taken();
+    landed = still() ? SIDE ** 2 : 0;
+    watchSounds.shuffle();
   }
-  else if (v.last >= 0) parchmentSounds.pickup();
+  else if (v.last >= 0) {
+    watchSounds.turn();
+    struck = false;
+  } else if (v.clue && v.calls !== current?.calls) watchSounds.clue();
   board.cards.forEach((c, i) => c.write(i === tapping ? current!.cards[i] : v.cards[i]));
   current = v;
   if (reach) reach.root.visible = false;
@@ -215,7 +245,7 @@ export function focusTable(cut = false): void {
     const r = distance * Math.cos(tilt);
     const pos = room.localToWorld(new Vec3(table.x + r * Math.sin(yaw), table.top + distance * Math.sin(tilt),
       table.z + r * Math.cos(yaw)));
-    stageCamera({ pos, look, fov: 53, ease: 0.48, straight: true }, cut || still());
+    stageCamera({ pos, look, fov: Math.min(97, Math.max(53, 52 / G.camera.aspect)), ease: 0.48, straight: true }, cut || still());
     return;
   }
   const pos = room.localToWorld(new Vec3(table.x, table.top + 0.019 + high, table.z + (current ? 0.001 : 0.58)));
@@ -228,9 +258,20 @@ export function animateCards(): void {
   const now = performance.now();
   const t = Math.min(1, (now - began) / 820);
   const elapsed = now - dealtAt;
+  const count = Math.min(SIDE ** 2, Math.floor((elapsed - 680) / 70) + 1);
+  if (count > landed) {
+    landed = count;
+    watchSounds.deal();
+  }
+  if (!struck && current.last >= 0 && (still() || t >= 0.5)) {
+    const card = current.cards[current.last];
+    if (card.shown && card.seal) watchSounds[card.seal]();
+    if (current.result) watchSounds.finish();
+    struck = true;
+  }
   if (tapping >= 0 && reach) {
     const slide = Math.sin(Math.PI * t) ** 2;
-    reach.root.visible = t < 1;
+    reach.root.visible = t < 1 && !orbit;
     reach.root.position.set(x(tapping) + 0.026 + (1 - slide) * 0.13, 0.056 + 0.09 * (1 - slide),
       z(tapping) + 0.148 + (1 - slide) * 0.69);
   }
