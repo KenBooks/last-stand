@@ -14,16 +14,15 @@
 .tr-record { display: flex; align-self: stretch; align-items: center; gap: 12px; margin-top: 12px;
   color: #a7dcea; font-size: 13px; line-height: 1.25; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
 .tr-rule { flex-grow: 1; height: 1px; background: #47616c; }
-.tr-roster { display: flex; flex-direction: column; align-self: stretch; gap: 3px; }
-.tr-row { display: flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid #293d49; border-radius: 3px;
-  color: #aec1ce; background: #101c27; font-size: 14px; line-height: 1.2; }
-.tr-row.current { background: linear-gradient(#1b4052, #122d3c); border-color: #69bfd3; }
-.tr-row.current .tr-class { color: #9bebff; }
-.tr-row .won { color: #9fffe8; }
-.tr-icon { width: 32px; height: 32px; flex-shrink: 0; }
-.tr-class { width: 65px; font-weight: 700; font-size: 15px; color: var(--ink); text-align: left; }
-.tr-result { width: 80px; text-align: left; }
-.tr-skill { flex: 1; text-align: right; }
+.tr-roster { display: flex; align-self: stretch; gap: 6px; }
+.tr-slot { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; gap: 3px;
+  font-size: 14px; line-height: 1.2; color: #cfdfeb; }
+.tr-crest { display: flex; align-self: stretch; align-items: center; justify-content: center; height: 68px; }
+.tr-icon { width: 50px; height: 50px; }
+.tr-class { font: 700 16px/1.2 $font-display; color: #ffe0a3; }
+.tr-slot.current .tr-class { color: #9bebff; }
+.tr-result { font-size: 13px; color: #a0b5c5; }
+.tr-slot .won { color: #9fffe8; }
 .tr-shut { margin-top: 2px; padding: 6px 10px; border: 1px solid rgba(111, 216, 255, .4); border-radius: 3px;
   font-size: 13px; line-height: 1.35; color: #cfefff; background: rgba(20, 40, 52, .6); }
 .tr-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
@@ -37,6 +36,7 @@ body.touch .tr-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
   .tr-vault { height: 74px; }
   .tr-art { width: 56px; height: 56px; }
   .tr-record { margin-top: 4px; }
-  .tr-row { padding: 2px 9px; }
-  .tr-icon { width: 24px; height: 24px; }
+  .tr-slot { gap: 1px; }
+  .tr-crest { height: 44px; }
+  .tr-icon { width: 32px; height: 32px; }
 }
