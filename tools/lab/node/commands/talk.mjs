@@ -1,4 +1,6 @@
 // `npm run lab -- talk`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
@@ -15,11 +17,32 @@ export default {
     canary: { kind: 'switch', help: 'take the words from the card as it opens, push the card off the window, put back the kit\'s old hit order under which the '
       + 'card\'s × closed nothing, and turn each of the folk\'s portraits\' heads off the camera, each of which must be '
       + 'found' },
+    doors: { kind: 'switch', help: 'record the three exits with live voices and effects in out/talk/doors' },
+    greetings: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
+      help: 'film three invitations and check that each chess greeting plays once' },
+    voices: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
+      help: 'record a distance comparison and the approach to chess in out/talk/voices' },
     ...COMMON_OPTIONS,
   },
-  each: (side, options) => side.command('talk', { canary: Boolean(options.canary) }),
+  each(side, options) {
+    const id = options.greetings ?? options.voices;
+    if (id) return side.command('voiceClips', { id, greetings: !!options.greetings },
+      { ms: options.greetings ? 75000 : 55000, at: 'filming a villager' });
+    if (options.doors) return side.command('doorClips', {}, { ms: 65000, at: 'recording the village doors' });
+    return side.command('talk', { canary: Boolean(options.canary) });
+  },
   // (its moments written: the card at a first meeting, the briefing, the ×'s presses)
-  finish: (results, options, session) => textWithMoments(results, session.outFor('talk'), session.browser),
+  finish(results, options, session) {
+    if (!options.doors && !options.voices && !options.greetings) return textWithMoments(results, session.outFor('talk'), session.browser);
+    const dir = join(session.outFor('talk'), options.greetings ? 'greetings' : options.voices ? 'voices' : 'doors');
+    mkdirSync(dir, { recursive: true });
+    for (const [side, result] of results) {
+      for (const [room, data] of Object.entries(result.clips)) {
+        writeFileSync(join(dir, side.filePrefix + room + '.webm'), Buffer.from(data, 'base64'));
+      }
+    }
+    return results.map(([side, result]) => side.name + '\n' + asText(result)).join('\n\n');
+  },
   textOf: asText,
   problemsOf: problemsIn,
   pictures: picturePairs,

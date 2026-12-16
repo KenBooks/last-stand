@@ -1,6 +1,26 @@
 # `talk`
 
-The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. It decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
+The browser renders three clicks through each house’s voice mix. The louder ear must switch when
+the camera turns, the level must drop between 1.5 and 7.5 m, and the short reflections must stop
+at the door. `--canary` bypasses the mix in the shop and tavern and leaves the library echo playing
+outdoors. The live holds advance with the audio clock so a slow device gets the same playback time.
+
+The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. At the shop, library and tavern doors, approach without E, start a hold without repeating the line, then step away and come back until every goodbye has played once. Hold from farther back twice, matching the actual WebAudio buffers to both short lines. Both must finish inside the 0.9 s hold. `--canary` skips each opening sound and requests another goodbye outdoors at each door. Leaving also cancels Hollis's pending chess reply and Bertram's spoken order. The visit decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
+
+Use `npm run lab -- talk --voices odo --screen 960x540@1` (also `bertram` and `hollis`) to record
+three real-time clips per villager in `out/talk/voices/`. The first two cue the same walk-up recording
+while he works, with the hero across the room and up close. Listen in stereo at the same volume.
+The first-person camera frames him on opposite sides of the screen for the two readings.
+The third invites him through the game's chess visit and films the final approach. Check that he
+speaks while moving near his chair, turns toward the hero and keeps his feet on his route.
+
+Use `npm run lab -- talk --greetings odo --screen 960x540@1` (also `bertram` and `hollis`) for three
+successive invitations. The lab waits for the villager to return to work between visits, checks that
+the game selects a different recording each time and saves the walks by line in `out/talk/greetings/`.
+
+Use `npm run lab -- talk --doors --screen 960x540@1` for real-time captures with the game's voices and effects in
+`out/talk/doors/`. Walk to each exit once, then hold twice from farther back. Release the first hold
+after the short line and finish the second one. Both voices must settle before the door opens.
 
 One command of the lab in full, kept here rather than in [`COMMANDS.md`](../COMMANDS.md) (which lists every
 command, and the options every command takes) for that file's size.

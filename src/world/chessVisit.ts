@@ -1,4 +1,7 @@
 // The room retains its board and both chairs. Pause only the opponent's ordinary job.
+import { approachBoard } from '../audio/approach';
+import { addressing, hush } from '../audio/speech';
+import { clamp, damp } from '../util';
 import { Vec3 } from '../engine/api/index.ts';
 import { CHESS_WALK_PACE, PLAYERS, setAway, type Villager } from '../chess/villagers';
 import { G } from '../state';
@@ -42,6 +45,8 @@ function visit(id: Villager, side: Colour) {
   const facing = new Vec3(0, 0, 1).applyQuaternion(rotation);
   const workYaw = Math.atan2(facing.x, facing.z);
   let heading = workYaw;
+  let greeted = false, glance = 0, tilt = 0;
+  const listener = new Vec3();
   const forward = new Vec3(Math.sin(yaw), 0, Math.cos(yaw));
   const left = new Vec3(forward.z, 0, -forward.x);
   const hands = [1, -1].map(side => ({
@@ -61,6 +66,7 @@ function visit(id: Villager, side: Colour) {
   function leave() {
     if (returning) return;
     returning = true;
+    hush('approach');
     if (!scholar) {
       const at = progress > 0 ? edge : root.position;
       route.length = 0;
@@ -77,10 +83,21 @@ function visit(id: Villager, side: Colour) {
   function update(dt: number, thinking = false, worried = false) {
     if (dt <= 0) return;
     elapsed += dt;
+    // Hollis's root is relative to his reading desk. Compare all three to the chair in world space.
+    if (!greeted && !returning && elapsed > 0.25 && (!scholar || scholar.act.atChess)) {
+      const at = root.getWorldPosition(listener);
+      if (Math.hypot(at.x - edge.x, at.z - edge.z) < 2.4) {
+        greeted = true;
+        approachBoard(id, () => !returning && sit < 1);
+      }
+    }
+    const talking = addressing(id === 'hollis' ? 'scholar' : id);
+    const hero = talking ? G.player.pos : null;
+    if (hero) listener.copy(hero).setY(hero.y + (G.player.sitting.sat ? 1.15 : 1.55));
     if (scholar && scholarTrip) {
       for (const { joint, rest } of shoulders!) joint.position.copy(rest);
       if (!sit || returning) {
-        if (scholarTrip.step(dt, returning)) {
+        if (scholarTrip.step(dt, returning, hero)) {
           if (returning) return true;
           sit = 1;
         }
@@ -97,7 +114,7 @@ function visit(id: Villager, side: Colour) {
         return;
       }
       Object.assign(scholar.act, { handL: hands[0], handR: hands[1], look: null, grip: 0, reachL: 1, reachR: 1 });
-      scholar.update(dt, null, false);
+      scholar.update(dt, hero, talking);
       scholar.page.visible = false;
     } else if (player && gait) {
       let speed = 0;
@@ -135,7 +152,7 @@ function visit(id: Villager, side: Colour) {
       // Use the keeper's own arms, stride and foot planting, as on his rounds with a mug.
       if (keeper && !sit) {
         keeper.pose(dt, { speed, goal: { x: speed * Math.sin(heading), z: speed * Math.cos(heading) },
-          bend: 0, crouch: 0, look: null, left: null, right: null });
+          bend: 0, crouch: 0, look: hero ? listener : null, left: null, right: null });
       } else {
         const j = player.joints;
         resetPose(j);
@@ -149,6 +166,15 @@ function visit(id: Villager, side: Colour) {
         gait.standOrWalk(gait.stands(speed));
         const weight = sitPose(j, { w: sit, hip, foot: 0.28, before: 0, after: 0 }, elapsed);
         if (weight) gait.plant(dt, null, weight);
+        // Keep the stride on the route. Share a glance between the neck and head, easing back to the board.
+        if (hero) root.worldToLocal(listener);
+        const yaw = hero ? Math.atan2(listener.x, listener.z) : 0;
+        const pitch = hero ? Math.atan2((odo ? 1.45 : 1.6) - 0.42 * sit - listener.y, Math.hypot(listener.x, listener.z)) : 0;
+        glance = damp(glance, clamp(yaw, -1.25, 1.25), 7, dt);
+        tilt = damp(tilt, clamp(pitch, -0.35, 0.4), 7, dt);
+        j.neck.rotation.y += glance * 0.35;
+        j.head.rotation.y += glance * 0.65;
+        j.head.rotation.x += tilt;
         if (sit > 0 && (returning || progress < 1)) reach.brace(sit);
         if (odo && progress > 0 && progress < 1) chairHands(spot!, progress, odo.hands.L, odo.hands.R);
       }
@@ -158,6 +184,7 @@ function visit(id: Villager, side: Colour) {
     else root.updateMatrixWorld(true);
   }
   function end() {
+    hush('approach');
     if (shoulders) for (const { joint, rest } of shoulders) joint.position.copy(rest);
     spot!.seat.reserved = false;
     chairPose(spot!, 0);

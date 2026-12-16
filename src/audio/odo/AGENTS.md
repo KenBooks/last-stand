@@ -6,6 +6,9 @@ normalized to −18 LUFS. Keep the matching cue track with each take. Playback n
 
 ## Script
 
+- `arrive1` — [playfully] No bargains on this board.
+- `arrive2` — [warmly] Let’s see what you’ve got.
+- `arrive3` — [playfully] What’s a knight worth to you?
 - `enter1` — Come in, come in! Mind the step.
 - `enter2` — Ah, a familiar sort of trouble.
 - `enter3` — Welcome! Warm yourself by the fire.
@@ -29,11 +32,11 @@ normalized to −18 LUFS. Keep the matching cue track with each take. Playback n
 - `gear2` — Take your time. I'll mind the shop.
 - `gear3` — Best to compare the two.
 - `gear4` — A good fit is half the bargain.
+- `hold1` — [warmly] Goodbye!
+- `hold2` — [warmly] Take care!
 - `leave1` — Safe roads, friend.
 - `leave2` — Do come back in one piece.
 - `leave3` — Mind the step on your way out!
-- `leave4` — Till next time, then.
-- `leave5` — Bring me a good story next time.
 - `deal1` — A pleasure doing business.
 - `deal2` — There we are. A fair swap.
 - `deal3` — [chuckles] You drive a hard bargain.

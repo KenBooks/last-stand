@@ -2,53 +2,30 @@
 import { offDuty } from '../chess/villagers';
 import { on } from '../events';
 import { recording, type OdoLine } from './odo/poses';
-import { hush, playVoice, speaking } from './speech';
+import { hush, lineBag, playVoice, speaking } from './speech';
 
 const lines = {
-  enter: ['enter1', 'enter2', 'enter3', 'enter4', 'enter5', 'enter6'],
-  idle: ['idle1', 'idle2', 'idle3', 'idle4', 'idle5', 'idle6', 'idle7'],
-  gear: ['gear1', 'gear2', 'gear3', 'gear4'],
-  browse: ['browse1', 'browse2', 'browse3', 'browse4', 'browse5', 'browse6'],
-  deal: ['deal1', 'deal2', 'deal3'],
-  leave: ['leave1', 'leave2', 'leave3', 'leave4', 'leave5'],
-} satisfies Record<string, OdoLine[]>;
-type Group = keyof typeof lines;
-const bags = new Map<Group, OdoLine[]>();
-const last = new Map<Group, OdoLine>();
-
-function pick(group: Group): OdoLine {
-  let bag = bags.get(group);
-  if (!bag?.length) {
-    bag = [...lines[group]];
-    bags.set(group, bag);
-  }
-  let index = Math.floor(Math.random() * bag.length);
-  if (bag[index] === last.get(group)) index = (index + 1) % bag.length;
-  const [line] = bag.splice(index, 1);
-  last.set(group, line);
-  return line;
-}
+  enter: lineBag<OdoLine>('enter1', 'enter2', 'enter3', 'enter4', 'enter5', 'enter6'),
+  idle: lineBag<OdoLine>('idle1', 'idle2', 'idle3', 'idle4', 'idle5', 'idle6', 'idle7'),
+  gear: lineBag<OdoLine>('gear1', 'gear2', 'gear3', 'gear4'),
+  browse: lineBag<OdoLine>('browse1', 'browse2', 'browse3', 'browse4', 'browse5', 'browse6'),
+  deal: lineBag<OdoLine>('deal1', 'deal2', 'deal3'),
+};
 
 let inside = false, idleIn = 0, quiet = 0;
 let browsing: 'gear' | 'browse' | null = null;
 let dwell = 0;
 
-function remark(group: Group): void {
-  playVoice('odo', group === 'leave' ? 'farewell' : 'shop', recording(pick(group)));
+function remark(group: keyof typeof lines): void {
+  playVoice('odo', 'shop', recording(lines[group]()));
   idleIn = 19 + Math.random() * 15;
   quiet = 5;
 }
 
 on('roomShown', room => {
-  const leaving = inside;
   inside = room === 'merchant';
   browsing = null;
-  hush('farewell');
   if (inside) remark('enter');
-  else if (leaving) {
-    hush('shop');
-    if (!room) remark('leave');
-  }
 });
 
 // A rapid run through the arrows counts as looking at the item where the player stops.
@@ -57,9 +34,9 @@ export function lookingAt(what: typeof browsing): void {
   dwell = 0.65;
 }
 
-export function shopStep(dt: number, atCounter: boolean, playing: boolean): void {
+export function shopStep(dt: number, atCounter: boolean, playing: boolean, departing: boolean): void {
   if (!inside) return;
-  if (playing || offDuty('odo')) {
+  if (departing || playing || offDuty('odo')) {
     hush('shop');
     browsing = null;
     idleIn = 20;

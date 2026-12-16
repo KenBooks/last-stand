@@ -53,6 +53,7 @@ import type { ShelfBottle } from './tavernDressing';
 import { TavernNav, type NavBox, type Point } from './tavernNav';
 import { edgeNear, edgesOf, keepOffTop, nearestTop, pastEdge, TABLE_TOPS, TOP_THINGS, type Edge, type TableTop } from './tavernTables';
 import { HOUSES } from '../data/houses';
+import { addressing } from '../audio/speech';
 import { offDuty } from '../chess/villagers';
 import { stepVelocity } from '../entities/movement';
 import type { Player } from '../entities/player';
@@ -2249,7 +2250,10 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     }
     pace = 0;
     vel.x = vel.z = 0;
-    stepT += dt;
+    // Ease the current stroke while he speaks. His route, service and the tavern clock keep running.
+    const pause = addressing('bertram') && !pivot && !footwork && !asked.length
+      && job !== 'serve' && job !== 'wash for ale';
+    stepT += pause ? dt * 0.1 : dt;
     // (what happens at its middle waits for his hand to be there: he leans in, and past a moment steps in towards it)
     if (s.reachFor && stepT >= s.dur / 2 && !fired.has(0) && keeper) {
       const target = s.reachFor(), hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
@@ -3002,6 +3006,7 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
   }
   /** whether this game's talk with him was open last frame */
   let talkWas = false;
+  const listener = new Vec3();
   b.updaters.push(() => {
     // (a guest's talk with him told the host as it opens: the host's keeper is the one that walks to the bar, round 7)
     const talk = talking();
@@ -3014,8 +3019,9 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     if (Math.hypot(me.x - posedAt.x, me.z - posedAt.z) > STEPPED_AWAY) keeper.placed();
     keepRag(Math.min(unposed, 0.1));
     // (his head ahead of his hips as he pivots, unless he's looking at something)
-    const ahead = body.look ? null : pivotLook();
-    const posed = pivot ? { ...body, look: ahead ?? body.look, pivotRate: turnV } : body;
+    const look = addressing('bertram') ? listener.copy(G.player.pos).setY(G.player.pos.y + 1.55)
+      : body.look ?? pivotLook();
+    const posed = pivot ? { ...body, look, pivotRate: turnV } : look !== body.look ? { ...body, look } : body;
     keeper.pose(Math.min(unposed, 0.1), footSpots ? { ...posed, feet: footSpots } : posed);
     posedAt.set(me.x, 0, me.z);
     unposed = 0;

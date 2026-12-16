@@ -1,5 +1,10 @@
 import { audioContext, effectsOutput } from '../core/audio';
+import type { RoomId } from '../data/houses';
+import { Vec3 } from '../engine/api/index.ts';
+import { on } from '../events';
+import { G } from '../state';
 import { rest, type performanceOf, type SpeechPose } from './hollis/poses';
+import { VoiceRoom } from './voiceRoom';
 
 // Sample voiced energy every 20 ms. Low-pass first so a hiss doesn't open the jaw like a vowel.
 // Smooth across neighbouring windows to lead each vowel slightly and settle into quiet gaps.
@@ -28,21 +33,68 @@ export function articulate(buffer: AudioBuffer, pose: ReturnType<typeof performa
   };
 }
 
-type Scene = 'talk' | 'chess' | 'shop' | 'farewell' | 'order';
+/** Draw each line once before refilling, without repeating the last draw across refills. */
+export function lineBag<T extends string>(...lines: T[]): () => T {
+  let bag: T[] = [], last: T | undefined;
+  return () => {
+    if (!bag.length) bag = [...lines];
+    let index = Math.floor(Math.random() * bag.length);
+    if (bag[index] === last) index = (index + 1) % bag.length;
+    last = bag.splice(index, 1)[0];
+    return last;
+  };
+}
+
+type Scene = 'approach' | 'farewell' | 'talk' | 'chess' | 'shop' | 'order';
 type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;
+  prepared?: Promise<AudioBuffer | null>;
+  fits?: (duration: number) => boolean;
   pose: (buffer: AudioBuffer) => (seconds: number) => SpeechPose;
 }
 interface Speech {
+  room: RoomId;
   scene: Scene;
   speaker: Speaker;
   abort: AbortController;
   sound?: { source: AudioBufferSourceNode; gain: GainNode; at: number; pose: (seconds: number) => SpeechPose };
 }
 let current: Speech | null = null;
+let space: VoiceRoom | null = null;
 
-export const speaking = (): boolean => !!current;
+// A new room may already have started its greeting in another listener.
+on('roomShown', room => {
+  if (current && current.room !== room) hush();
+  if (space && space.room !== room) {
+    space.disconnect();
+    space = null;
+  }
+});
+
+export const speaking = (scene?: Scene): boolean => !!current && (!scene || current.scene === scene);
+
+/** An audible line, excluding the fetch and the pause between chess replies. */
+export function addressing(who: Speaker): boolean {
+  const sound = current?.speaker === who && current.sound;
+  return !!sound && sound.source.context.currentTime >= sound.at;
+}
+
+const atSpeaker = new Vec3(), right = new Vec3();
+function placeVoice(space: VoiceRoom, who: Speaker, start: boolean): void {
+  const rooms = G.arena.rooms;
+  const actor = who === 'odo' ? rooms.merchant?.odo?.() : who === 'bertram' ? rooms.tavern?.keeper?.() : rooms.library?.folk?.();
+  if (!actor || !G.player) return;
+  const head = 'joints' in actor ? actor.joints.head : actor.head.face;
+  head.getWorldPosition(atSpeaker).sub(G.player.pos);
+  right.set(1, 0, 0).applyQuaternion(G.camera.quaternion).setY(0).normalize();
+  space.place(atSpeaker.x, atSpeaker.y - (G.player.sitting.sat ? 1.15 : 1.55), atSpeaker.z, right.x, right.z, start);
+}
+
+export function stepVoice(): void {
+  if (space && current?.sound) placeVoice(space, current.speaker, false);
+}
+
 export function speechPose(who: Speaker = 'scholar'): SpeechPose {
   const s = current?.speaker === who && current.sound;
   return s ? s.pose(s.source.context.currentTime - s.at) : rest;
@@ -60,22 +112,42 @@ export function hush(scene?: Scene): void {
   }
 }
 
+async function decode(ctx: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(response.statusText);
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
+/** Fetch time-sensitive speech before the cue. A failed preload gets a normal attempt at playback. */
+export function prepareVoice(line: Recording, signal: AbortSignal): Recording {
+  const ctx = audioContext();
+  return ctx ? { ...line, prepared: decode(ctx, line.url, signal).catch(() => null) } : line;
+}
+
 export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null, after?: Recording, delay = 0): void {
   hush();
+  const room = G.arena.room;
+  if (!room) return;
   const ctx = audioContext(), output = effectsOutput('effects');
   if (!ctx || !output || !line) return;
-  const speech: Speech = { scene, speaker, abort: new AbortController() };
+  const speech: Speech = { room, scene, speaker, abort: new AbortController() };
   current = speech;
   const signal = speech.abort.signal;
   void (async () => {
     try {
-      const response = await fetch(line.url, { signal });
-      if (!response.ok) throw new Error(response.statusText);
-      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      const prepared = line.prepared && await line.prepared;
       if (signal.aborted) return;
+      const buffer = prepared ?? await decode(ctx, line.url, signal);
+      if (signal.aborted) return;
+      if (line.fits && !line.fits(buffer.duration)) {
+        current = null;
+        return;
+      }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
-      source.connect(gain).connect(output);
+      space ??= new VoiceRoom(room, output);
+      placeVoice(space, speaker, true);
+      source.connect(gain).connect(space.input);
       source.onended = () => {
         source.disconnect();
         gain.disconnect();

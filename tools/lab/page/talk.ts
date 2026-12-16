@@ -14,10 +14,10 @@ import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured,
 import { SCHOLAR_DESK } from '../../../src/data/houses/library';
 import { G } from '../../../src/state';
 import { cameraYaw, faceCamera } from '../../../src/core/renderer';
-import { villageObject } from '../../../src/game/village';
+import { HOLD_TO_USE, holdShare, objectNear, villageObject } from '../../../src/game/village';
 import type { VillageObject } from '../../../src/data/village';
 import { scholarTalk } from '../../../src/world/houses/library';
-import { articulation, clips, speechPose, type HollisLine } from '../../../src/audio/hollis';
+import { articulation, clips, speak, speechPose, type HollisLine } from '../../../src/audio/hollis';
 import { portraitIndex, portraitPoses, rest } from '../../../src/audio/hollis/poses';
 import { audioContext } from '../../../src/core/audio';
 import { scholarPhoto, speakingPhoto } from '../../../src/ui/guide/portraits';
@@ -38,8 +38,10 @@ import { forgetPortrait, portraitPlant, portraitState } from '../../../src/ui/gu
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { faceCanary, faceChecked } from './folkFaces';
 import { portraitsSeen } from './folkPortraitsSeen';
+import { SourceLog } from './musicTap';
 import { pressClose } from './talkClose';
 import { builtRoom } from './roomFrame';
+import { checkVoiceRooms } from './voiceRoom';
 
 export interface TalkOptions { canary: boolean }
 
@@ -375,7 +377,8 @@ async function bertramVoice(lab: Lab, problems: string[], lines: string[], momen
   replyButtons()[0].click();
   for (let i = 0; i < 70 && !moving(); i++) { await realWait(16); await lab.step(1); }
   if (talkOpen() || !moving()) problems.push('Bertram did not answer the drink order after the card closed');
-  hush('order');
+  leaveRoom();
+  if (speaking() || speechPose('bertram') !== rest) problems.push('Bertram kept answering the order outside');
   await lab.step(1);
   if (greetings.size !== 4 || replies.size !== 12) problems.push('Bertram repeated a greeting, story or invitation');
   lines.push(`Bertram: ${bertramLines.length} clips, ${poses} poses, ${greetings.size} greetings and ${replies.size} different replies`);
@@ -393,7 +396,7 @@ async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: 
   await lab.step(1);
   if (mouth?.visible) problems.push('Odo did not settle after his greeting');
   // Advance only the idle timer. The real audio clock still drives the mouth.
-  shopStep(35, false, false);
+  shopStep(35, false, false, false);
   // The audio clock can advance past a vowel onset just after the last rendered frame.
   const chatting = () => moving() && speechPose('odo').open >= 0.1;
   let seen = false;
@@ -469,6 +472,137 @@ async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[
   return { lines, problems };
 }
 
+/** A first visit with both short takes still loading halfway through the hold. */
+async function lateDoorAudio(lab: Lab, problems: string[], lines: string[]): Promise<void> {
+  const fetch = window.fetch;
+  const pending = new Set<string>();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  window.fetch = async (url, init) => {
+    if (String(url) === clips.hold1 || String(url) === clips.hold2) {
+      pending.add(String(url));
+      await gate;
+    }
+    return fetch(url, init);
+  };
+  try {
+    enterRoom('library');
+    await lab.until(() => G.arena.room === 'library', 600, 'the library never opened on the slow visit');
+    const door = villageObject('libraryOut')!;
+    await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
+    if (pending.size !== 2) problems.push('library: missing short line preload');
+    await lab.step(28, () => ({ keys: ['e'] }));
+    if (!speaking() || holdShare() < 0.5) problems.push('library: never reached a hold with pending audio');
+    release();
+    let sounded = false;
+    for (let i = 0; i < 50 && speaking(); i++) {
+      await realWait(10);
+      sounded ||= speechPose().open > 0;
+    }
+    if (sounded || speaking()) problems.push('library: a late line started without time to finish');
+    lines.push('library: delayed both short clips until halfway through the hold');
+    await lab.until(() => !G.arena.room, 35, 'the slow visit blocked the door', () => ({ keys: ['e'] }));
+    await lab.step(1);
+  } finally {
+    release();
+    window.fetch = fetch;
+  }
+}
+
+/** Count actual farewell requests so a greeting, order or browsing line cannot pass for one. */
+async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', problems: string[],
+  lines: string[], canary: boolean): Promise<void> {
+  const door = villageObject(room + 'Out')!;
+  const who = room === 'merchant' ? 'odo' : room === 'library' ? 'scholar' : 'bertram';
+  const goodbye = new Set(room === 'merchant'
+    ? odoLines.filter(id => id.startsWith('leave')).map(id => recording(id).url)
+    : room === 'library'
+      ? [clips.leave1, clips.leave2, clips.leave3]
+      : [bertramRecording('leave1').url, bertramRecording('leave2').url, bertramRecording('leave3').url]);
+  if (goodbye.size !== 3) problems.push(room + ': expected three distinct farewell recordings');
+  const short = await Promise.all((['hold1', 'hold2'] as const).map(async id => {
+    const url = room === 'merchant' ? recording(id).url : room === 'library' ? clips[id] : bertramRecording(id).url;
+    const buffer = await audioContext()!.decodeAudioData(await (await window.fetch(url)).arrayBuffer());
+    if (buffer.duration > HOLD_TO_USE - 0.15) problems.push(room + ': short goodbye too long on ' + id);
+    return buffer.getChannelData(0);
+  }));
+  const requests: string[] = [];
+  const fetch = window.fetch;
+  window.fetch = (url, init) => {
+    if (goodbye.has(String(url))) requests.push(String(url));
+    return fetch(url, init);
+  };
+  const hold = () => ({ keys: ['e'] });
+  try {
+    for (let i = 0; i < goodbye.size; i++) {
+      await stand(lab, door.stand, 0);
+      if (objectNear() !== door || holdShare() || requests.length !== i + 1) {
+        problems.push(room + ': missed the approach without E');
+      }
+      await lab.step(6, hold);
+      if (!holdShare() || requests.length !== i + 1) problems.push(room + ': holding E restarted the goodbye');
+      await stand(lab, [door.at[0], door.at[1] - 2], 0);
+      if (objectNear() === door || holdShare()) problems.push(room + ': never walked away from the door');
+      hush('farewell');
+    }
+    const unique = new Set(requests).size;
+    if (unique !== goodbye.size) problems.push(room + ': repeated a goodbye before hearing each one');
+
+    // Short lines are already buffered. Match the actual WebAudio starts to the two decoded takes.
+    const played = new Set<number>();
+    for (let i = 0; i < 2; i++) {
+      await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
+      if (objectNear() !== door || speaking() || holdShare()) problems.push(room + ': early goodbye');
+      const log = new SourceLog();
+      try {
+        if (canary) log.fault = () => 0.1;
+        // Playback advances on the device clock. Under load it can lag the wall clock, leaving
+        // a full take unfinished at the next simulated hold. Keep the same 50 frames and deadline.
+        const ctx = audioContext()!, start = ctx.currentTime;
+        const timeout = window.__labClock.realNow() + 1800;
+        let voiced = false;
+        for (let frame = 1; frame <= 50; frame++) {
+          await lab.step(1, hold);
+          voiced ||= speechPose(who).open > 0.1;
+          const until = start + frame / 60;
+          while (ctx.currentTime < until && window.__labClock.realNow() < timeout) {
+            await realWait(Math.max(1, 1000 * (until - ctx.currentTime)));
+          }
+        }
+        if (G.arena.room !== room || holdShare() < 0.9 || !voiced || speaking()) {
+          problems.push(room + ': short goodbye did not play and finish before exit after ' +
+            (ctx.currentTime - start).toFixed(3) + ' s of audio, voiced ' + voiced + ', speaking ' + speaking());
+        }
+        const ids = log.starts.flatMap(({ buffer, offset }) => {
+          if (!buffer) return [];
+          const data = buffer.getChannelData(0);
+          return short.flatMap((pcm, index) =>
+            data.length === pcm.length && data.every((value, j) => value === pcm[j]) ? [{ index, offset }] : []);
+        });
+        const full = ids.length === 1 && ids[0].offset === 0;
+        if (canary && (ids.length !== 1 || full)) problems.push('canary: missed a clipped hold in ' + room);
+        if (!canary && !full) problems.push(room + ': expected one full short goodbye per hold');
+        if (full) played.add(ids[0].index);
+      } finally {
+        log.remove();
+      }
+      if (!i) await stand(lab, [door.at[0], door.at[1] - 2], 0);
+      else await lab.until(() => !G.arena.room, 10, 'E never took the hero out of the ' + room, hold);
+    }
+    if (!canary && played.size !== 2) problems.push(room + ': missing a short goodbye');
+    if (speaking() || speechPose(who) !== rest) problems.push(room + ': still speaking outside');
+    await lab.step(1);
+    if (canary) await window.fetch([...goodbye][0]);
+    const late = requests.length > goodbye.size;
+    if (canary && !late) problems.push('canary: extra goodbye outside ' + room + ' went unseen');
+    if (!canary && late) problems.push(room + ': extra walk-up goodbye during a hold or outside');
+    const voice = speaking() ? 'on' : 'off';
+    lines.push(`${room}: ${unique} walk-up and ${played.size} complete hold lines, voice ${voice} outside`);
+  } finally {
+    window.fetch = fetch;
+  }
+}
+
 /** `lab talk`. */
 export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
   await toVillage(lab);
@@ -480,6 +614,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
   const moments: Pictured[] = [];
   let unplant: (() => Promise<void>) | null = null;
   try {
+    await checkVoiceRooms(lines, problems, options.canary);
     await viewAs(lab, 'third');
     const door = villageObject('libraryDoor')!;
     await stand(lab, door.stand, 0);
@@ -745,6 +880,14 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     lines.push(cost);
     // (each of the folk's portraits looking into the camera: Brother Hollis's, then Odo's once his shop is built)
     const faces = [faceChecked('scholar', 'Brother Hollis')];
+    speak('chess', 'mate', 'again');
+    if (!speaking()) problems.push('Hollis never queued his chess lines');
+    leaveRoom();
+    if (speaking()) problems.push('Hollis kept a pending line outside the library');
+    enterRoom('library');
+    await lab.until(() => G.arena.room === 'library', 600, 'the library never reopened');
+    await checkExit(lab, 'library', problems, lines, options.canary);
+    if (!options.canary) await lateDoorAudio(lab, problems, lines);
     enterRoom('merchant');
     await lab.until(() => G.arena.room === 'merchant', 600, "Odo's shop never opened");
     await odoVoice(lab, problems, lines, moments, options.canary);
@@ -753,15 +896,15 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     const picked = await odoPicked(lab);
     lines.push(...picked.lines);
     problems.push(...picked.problems);
-    hush('shop');
-    leaveRoom();
-    for (let i = 0; i < 60 && speechPose('odo').open < 0.1; i++) { await realWait(16); await lab.step(1); }
-    if (speechPose('odo').open < 0.1) problems.push('Odo never said goodbye');
+    await checkExit(lab, 'merchant', problems, lines, options.canary);
     enterRoom('tavern');
     await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
     await lab.step(15);
     await bertramVoice(lab, problems, lines, moments);
     faces.push(faceChecked('bertram', 'Bertram'));
+    enterRoom('tavern');
+    await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never reopened');
+    await checkExit(lab, 'tavern', problems, lines, options.canary);
     for (const f of faces) { lines.push(f.line); problems.push(...f.problems); }
     // (their pictures as the cards show them, side by side, each one's colour held to the others')
     const folkNames = [['scholar', 'Brother Hollis'], ['odo', 'Odo'], ['bertram', 'Bertram']] as const;
@@ -802,4 +945,3 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     await unplant?.();
   }
 }
-

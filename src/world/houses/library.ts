@@ -19,6 +19,7 @@ import { scholarSteps, type Scholar } from '../../entities/models/scholar';
 import { COVER, openBook } from '../openBook';
 import { BOOK_COLOURS, SPINES, bookModel, lieBook, shelfOfBooks, shelve, shelvingOf, spineMaterial, type Shelving } from '../books';
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
+import { addressing } from '../../audio/speech';
 import { offDuty } from '../../chess/villagers';
 import { HOUSE_OBJECTS } from '../../data/houses';
 import type { VillageObject } from '../../data/village';
@@ -563,7 +564,7 @@ export function* build(group: Node): Generator<void, Room, undefined> {
       gift.visible = giftMedallion.visible = held.visible = openHeld.visible = cloth.visible = false;
       return;
     }
-    rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer);
+    rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer, addressing('scholar'));
   });
   // (a book for his hands, its look a shelf's (its map and colour set to the book he takes), and an open one to read
   // standing: both shown in the room's warm-up, so their programs are made with the room's)

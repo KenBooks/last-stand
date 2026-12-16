@@ -1,17 +1,15 @@
 // lab music --shop-clip. Let the game and the recorder advance together on WebAudio's real clock.
-import { audioContext, musicOutput } from '../../../src/core/audio';
+import { musicOutput } from '../../../src/core/audio';
 import { musicShown } from '../../../src/core/music';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { houseDoor } from '../../../src/data/houses';
-import { holdHour } from '../../../src/game/clock';
 import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
 import { objectNear } from '../../../src/game/village';
-import { setTraceConsent, traceConsent } from '../../../src/perf/consent';
 import { G } from '../../../src/state';
 import { stand } from './houses';
 import { realWait, type Lab, type Report } from './lab';
 import { Ears } from './musicTap';
-import { base64Of } from './tapeWriter';
+import { recordWalk } from './walkClip';
 
 /** Build Odo off camera and let the village music get past its quiet opening. */
 async function approach(lab: Lab): Promise<void> {
@@ -74,40 +72,10 @@ async function walk(lab: Lab, ears: Ears): Promise<Report> {
 
 /** Capture the game canvas and its music bus in one stream, without touching either volume slider. */
 export async function recordShop(lab: Lab): Promise<Report & { clip: string }> {
-  const ctx = audioContext(), music = musicOutput();
-  if (!ctx || !music) throw new Error('WebAudio unavailable');
-  const audio = ctx.createMediaStreamDestination();
   const ears = new Ears();
-  const drawing = lab.drawing, frame = window.__labClock.frame;
-  const reports = traceConsent();
-  let recorder: MediaRecorder | undefined;
-  // Recording at 30 fps can bring up the slow-game prompt over the last seconds of the walk.
-  setTraceConsent('off');
-  holdHour(12);
-  music.connect(audio);
   try {
-    await approach(lab);
-    const stream = G.renderer.domElement.captureStream(30);
-    stream.addTrack(audio.stream.getAudioTracks()[0]);
-    recorder = new MediaRecorder(stream, {
-      mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 3000000, audioBitsPerSecond: 160000,
-    });
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = event => chunks.push(event.data);
-    const done = new Promise<void>(resolve => recorder!.addEventListener('stop', () => resolve(), { once: true }));
-    recorder.start();
-    const report = await walk(lab, ears);
-    recorder.stop();
-    await done;
-    return { ...report, clip: base64Of(new Uint8Array(await new Blob(chunks).arrayBuffer())) };
+    return await recordWalk(lab, musicOutput(), () => approach(lab), () => walk(lab, ears));
   } finally {
-    if (recorder?.state === 'recording') recorder.stop();
-    for (const track of (recorder?.stream ?? audio.stream).getTracks()) track.stop();
-    music.disconnect(audio);
     ears.remove();
-    lab.drawing = drawing;
-    window.__labClock.frame = frame;
-    setTraceConsent(reports);
-    holdHour(null);
   }
 }

@@ -4,6 +4,14 @@ import { timedPose, type Take } from '../hollis/poses';
 import { articulate, type Recording } from '../speech';
 
 const takes = {
+  arrive1: [0.8, 0.6, '0x 12A 31i 48x 74e 94s 107E 130A 160i 178s 199O 225s 238x'],
+  arrive2: [0.8, 0.6, '0x 9A 16f 22m 33i 48u 60E 85i 98f 111o 129a 141U 170E 195m 211x'],
+  arrive3: [0.8, 0.6, '0x 11e 25s 35i 48f 55E 70s 77m 90O 111s 120a 132i 145e 158E 178s 188e 203s 219A 237s 246x'],
+  hold1: [0.8, 0.6, '0x 6s 17E 31i 46s 65x'],
+  hold2: [0.8, 0.6, '0x 10s 23O 37A 49o 67x'],
+  leave1: [0.8, 0.6, '0x 5s 17E 31i 42s 52f 67E 82e 106x'],
+  leave2: [0.8, 0.6, '0x 11A 23m 34A 49s 62U 81u 100x'],
+  leave3: [0.8, 0.6, '0x 10s 24E 38f 47u 55a 66s 81E 96i 116x'],
   start1: [0.8, 0.6, '0x 34E 49O 58x 79O 100e 120e 142A 151x 221O 241f 246I 261m 266U 279e 299o 308x 354s 359e 372i 381x 392m 397e 430x'],
   start2: [0.8, 0.6, '0x 17O 26x 61e 74I 91A 105e 114x 164i 176I 190m 195A 213E 222x 293a 302s 307i 316x 327I 345i 354m 359i 368x 383f 388O 397x 408a 423m 428i 467x'],
   start3: [0.8, 0.6, '0x 9x 20O 28m 33E 52i 63m 68E 86i 100i 109x 170A 180m 185E 200e 215E 224x 249I 257m 262e 278o 296e 305x 321i 330x 346s 351o 360x 378a 398i 431x'],

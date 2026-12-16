@@ -165,7 +165,7 @@ export interface Doing {
 
 /** What he's given each frame: where the customers in the shop stand (the shop's frame, on the floor), and whether a
  *  trade is open. */
-export interface OdoScene { customers: readonly Vec3[]; trading: boolean }
+export interface OdoScene { customers: readonly Vec3[]; trading: boolean; listener?: Vec3 }
 
 export type OdoTask = 'stock' | 'dust' | 'inspect' | 'weigh' | 'write';
 /** the ways he waits at his desk */
@@ -457,7 +457,10 @@ export class OdoLife {
   update(dt: number, scene: OdoScene): void {
     this.clock += dt;
     if (!this.arrivals) this.arrive();
-    this.step(dt, scene);
+    // Keep the counter call and his feet on time. Only the work in his hands slows.
+    const busy = !this.serving && !this.returning && this.walker.arrived;
+    this.step(scene.listener && busy ? dt * 0.1 : dt, scene);
+    if (scene.listener) this.toMe(this.glanceAt.copy(scene.listener).setY(1.55), this.doing.look);
   }
 
   /** Set up his day before the shop can be drawn, even if the first update is a distant, skipped pose. */

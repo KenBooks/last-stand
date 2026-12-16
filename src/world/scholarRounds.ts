@@ -83,10 +83,10 @@ export type Task = 'browse' | 'keep' | 'restock' | 'dust' | 'tidy' | 'globe';
 
 export interface Rounds {
   /** Suspend the current errand and use the same rise, walk and chair beats at a second table. */
-  takeChair(slide: Node, depth: number): { step(dt: number, returning: boolean): boolean; restore(): void };
+  takeChair(slide: Node, depth: number): { step(dt: number, returning: boolean, listener: Vec3 | null): boolean; restore(): void };
   /** a frame of his rounds: `heroAt` the local hero's place (world) or null; `talking` while he's talked to; `offer`
    *  while he holds his circlet out to the hero (as he's talked to) */
-  update(dt: number, heroAt: Vec3 | null, talking: boolean, said: number, offer?: boolean): void;
+  update(dt: number, heroAt: Vec3 | null, talking: boolean, said: number, offer?: boolean, speaking?: boolean): void;
   /** how far his circlet is held out now (0 to 1: a harness reads it) */
   readonly offered: number;
   /** held at his table, reading (a harness's: `lab scholar`, `lab talk`) */
@@ -1650,7 +1650,7 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
       }
       let beats = changeSeats(), ready = false, goingBack = false;
       return {
-        step(seconds, returning) {
+        step(seconds, returning, listener) {
           dt = seconds;
           if (returning && ready && !goingBack) {
             goingBack = true;
@@ -1659,7 +1659,7 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
           const done = !!beats.next().done;
           if (done) ready = true;
           place();
-          s.update(dt, null, false);
+          s.update(dt, listener, !!listener);
           return done && returning === goingBack;
         },
         restore() {
@@ -1728,8 +1728,9 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
       return Array.from({ length: n }, () => nextTask(draw));
     },
     get offered() { return offerK; },
-    update(frameDt, hero, talking, said, offer = false) {
-      dt = frameDt;
+    update(frameDt, hero, talking, said, offer = false, speaking = false) {
+      // A passing remark holds his work, without turning his feet away from a shelf or a path.
+      dt = speaking && !talking && !act.walk ? frameDt * 0.1 : frameDt;
       // (a reader stands where the hero is: his place his own game's, his way the beats')
       if (as.reader && hero) {
         const at = g.worldToLocal(hero.clone());
@@ -1787,7 +1788,7 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
         room.talk.at[0] = talkAt[0]; room.talk.at[1] = talkAt[1];
         room.talk.stand[0] = talkStand[0]; room.talk.stand[1] = talkStand[1];
       }
-      s.update(frameDt, hero, talking, said);
+      s.update(frameDt, hero, talking || speaking, said);
       // (a reader's book in his hand once his pose is made, later in his frame: `held`; the circlet Hollis's alone)
       if (!as.reader) {
         bookInHand();

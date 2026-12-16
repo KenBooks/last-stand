@@ -6,7 +6,8 @@
 // One more of the folk gets his face on a card with an entry in `FOLK` (folkPortraits.ts) and a `FolkFace` on his
 // card's oval: `new FolkFace(oval).show(id)` as it opens, `.show(null)` as it closes.
 import { drawPortrait, hurryPortrait, portrait, portraitMade, retryPortrait, speakingPhoto } from './guide/portraits';
-import { hush, speechPose } from '../audio/speech';
+import { speechPose, stepVoice } from '../audio/speech';
+import { stepFarewell } from '../audio/farewell';
 import { shopStep } from '../audio/odo';
 import { odoTrading } from '../entities/models/merchant';
 import { idOpen } from './domCache';
@@ -96,11 +97,13 @@ export const facesWaiting = (): boolean => [...faces].some((f) => f.waiting && !
 export function stepFaces(dt: number): void {
   const shop = G.arena.room === 'merchant';
   const tavern = G.arena.room === 'tavern';
-  if (!tavern) hush('order');
+  const playing = (shop || tavern || G.arena.room === 'library') && idOpen('chess');
+  const departing = stepFarewell(playing);
+  stepVoice();
   const speech = speechPose(shop ? 'odo' : tavern ? 'bertram' : 'scholar');
   if (tavern) G.arena.rooms.tavern?.keeper?.()?.say(speech);
   if (shop) {
-    shopStep(dt, odoTrading(), idOpen('chess'));
+    shopStep(dt, odoTrading(), playing, departing);
     const odo = G.arena.rooms.merchant?.odo?.();
     if (odo) {
       odo.say(speech);

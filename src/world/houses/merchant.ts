@@ -29,6 +29,7 @@ import { pbrMaterialMaps, wood } from '../../core/textures';
 import { GemMaterials, gemGeometry, type GemCut } from '../cutGems';
 import { gemTray, TRAY_FLOOR, TRAY_R } from '../gemTray';
 import { dressWares } from '../merchantWares';
+import { addressing } from '../../audio/speech';
 import { offDuty } from '../../chess/villagers';
 import { dressJar, jarGeo, waresShelf } from '../shopShelves';
 import {
@@ -729,10 +730,11 @@ export function* build(group: Node): Generator<void, Room, undefined> {
       customers.push(g.worldToLocal(spots[customers.length].copy(p.pos)));
     }
     const far = !!G.camera && G.camera.position.distanceTo(odo.root.getWorldPosition(odoAt)) > ODO_FAR;
-    odo.update(dt, { customers, trading: odoTrading() }, far);
+    const listener = addressing('odo') ? customers[0] : undefined;
+    odo.update(dt, { customers, trading: odoTrading(), listener }, far);
     // (the dust his duster raises off the shelves)
     const brushed = odo.life.doing.dusting;
-    if (brushed && Math.random() < dt * 9) {
+    if (brushed && !listener && Math.random() < dt * 9) {
       g.localToWorld(dust.copy(brushed));
       particles.glow.spawn({
         x: dust.x + rand(-0.06, 0.06), y: dust.y + rand(-0.03, 0.05), z: dust.z + rand(-0.06, 0.06),
