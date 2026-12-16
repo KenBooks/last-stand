@@ -77,11 +77,9 @@ function landscape(cx: CanvasRenderingContext2D, w: number, h: number, seed: num
 }
 
 /** The player's house's room. */
-/** What the living room's life is made from (world/roomLives/home.ts): where its updaters stood among the room's. */
-export interface HomeBuilt { updatersAt: number }
-
-export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined> {
-  const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles, rng } = b;
+export function* build(group: Node): Generator<void | Promise<void>, Room, undefined> {
+  const bust = preloadBust();
+  const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // --- the back wall: the stash's chest in its middle at the nook's front, a candlestand beside it; up in the loft a
   // light over each end, a painting over the bed ---
