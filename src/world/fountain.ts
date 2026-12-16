@@ -96,7 +96,7 @@ export function buildFountain(scene: Node, coping: LitMaterial, obstacles: Obsta
   // (one look for the three pools, drawn as one: `asOne` below)
   const pools = [waterMaterial(0x3d6f78)];
   const surfaces = [flat(g, octagon(inside), water, pools[0])];
-  surfaces.push(flat(g, circle(1), BOWL.water, pools[0]), flat(g, circle(0.5), TOP.water, pools[0]));
+  surfaces.push(flat(g, bowlPool(), BOWL.water, pools[0]), flat(g, circle(0.5), TOP.water, pools[0]));
   // the falling water: curtains over each bowl's rim, the jet from the finial's tip, the spouts' arcs
   const streaks = streakTexture();
   const curtain = fallingWater(streaks, 0.52, 1.6), jetMat = fallingWater(streaks, 0.5, -2.4);
@@ -213,6 +213,17 @@ function octagon(radius: number): Outline {
     else s.lineTo(Math.sin(a) * radius, -Math.cos(a) * radius);
   }
   return s;
+}
+
+/** Follow the middle bowl's lip: a circle leaves dry crescents inside the lobes. */
+function bowlPool(): Outline {
+  const pool = new Outline();
+  for (let k = 0; k <= 64; k++) {
+    const a = k * Math.PI / 32, r = BOWL.r - 0.075 + 0.045 * Math.cos(8 * a);
+    if (!k) pool.moveTo(0, -r);
+    else pool.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+  }
+  return pool;
 }
 
 /** A circle as a shape laid flat. */
