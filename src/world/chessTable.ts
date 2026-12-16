@@ -26,7 +26,7 @@ import { chessSkin, setInlays, useSet } from './chessSkins';
 import type { Venue } from '../chess/villagers';
 import { polishPiece } from './chessFinish';
 import { keepApart } from './rooms';
-import { mergeChildren } from './props';
+import { mergeChildren } from './stillMerge';
 import { SEAT, seatTopAt, type Seat, type SeatSpot } from './seats';
 import { fromFen, START_FEN, other, type Colour, type Kind, type Piece } from '../chess/rules';
 import { takenBy } from '../chess/taken';

@@ -3,7 +3,7 @@
 import { Mesh, Node } from '../engine/api/index.ts';
 import { DECOR_IDS, type DecorId } from '../data/decor';
 import type { DecorModel } from './decorKit';
-import { mergeChildren } from './props';
+import { mergeChildren } from './stillMerge';
 import type { Mats } from './rooms';
 
 const MODELS = import.meta.glob<DecorModel>('./decor/*.ts', { eager: true, import: 'model' });

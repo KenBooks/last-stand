@@ -63,6 +63,9 @@ const DEPTHS = { up: 2.4, out: 2.6, night: 13, open: 8, reach: 15, near: 30, out
  *  the stair's head while they sleep, eased back to the village's own by `far` m from it */
 const GLOOM = { at: 0.82, near: 8, far: 24 };
 
+/** how wide the cells the ruins' still stones are merged in (m): each cell's merge culled on its own */
+const RUINS_CELL = 6;
+
 /** Every solid piece of the ruins as built, its geometry placed in the world and the mesh it was (dev builds, for
  *  `lab trialrocks`: the village merges what stands still as its build ends, so no piece is left to read after). The
  *  lantern's iron, hung off its post or wall, is marked `hangs`. */
@@ -73,6 +76,11 @@ export function build(kit: PlaceKit): void {
   const { scene, M, obstacles } = kit, rng = mulberry(4403);
   const ruins = new Node();
   ruins.name = 'ruins';
+  // (its still stones merged among themselves, culled with it: merged into the village's they were drawn from every
+  // stand, `mergeStill` in world/stillMerge.ts)
+  ruins.userData.mergeApart = true;
+  // (in cells, so the hall of heroes hides those behind it and those beside it stay: world/behindWalls.ts)
+  ruins.userData.mergeCell = RUINS_CELL;
   scene.add(ruins);
   const add = (geo: Geometry, m: Material, x: number, y: number, z: number, turn = 0): Mesh => {
     const mesh = new Mesh(geo, m);

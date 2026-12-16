@@ -95,7 +95,7 @@ const HALL_SIGHT_COLUMNS = { value: 0 };
 
 export const PLACED_BY_MIDDLE = 1e4;
 /** the attribute that keeps each part's middle (its object's place in the world) through a merge into one mesh: the
- *  village's still meshes are drawn merged (`mergeStill` in world/props.ts), each at the origin */
+ *  village's still meshes are drawn merged (`mergeStill` in world/stillMerge.ts), each at the origin */
 export const MIDDLE_ATTRIBUTE = 'seeAt';
 
 /** Whether what's drawn in `material` thins by its own middle, read from `MIDDLE_ATTRIBUTE` (a kind with a reach). */
@@ -690,6 +690,9 @@ function mayThin(kind: keyof typeof kinds): boolean {
   if ((u.doorOn ?? DOOR_SHUT).value !== 0) return true;
   return u.sight === true && (u.sightOn ?? HALL_SIGHT).value !== 0;
 }
+
+/** Whether none of the hall's walls may thin any of itself this frame (its roof may: `world/behindWalls.ts`). */
+export const hallWallsWhole = (): boolean => HALL_WALL_KINDS.every((kind) => !mayThin(kind));
 
 /** Whether every kind that thins by blending is whole this frame (nothing thinned, no hole, no door open). */
 const allBlendedSolid = (): boolean =>
