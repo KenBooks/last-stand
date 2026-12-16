@@ -24,7 +24,7 @@ import { applyShadowDetail, endHallQuality, qualityLevel } from '../core/quality
 import type { QualityLevel } from '../data/quality';
 import type { Profile } from '../types';
 import { buildFirst, buildLater, finishNow, finishInSlices, queued } from './behind';
-import { heroShare, warmingRuns } from './warm';
+import { approach, heroShare, isWarm, needShare, want, warmed, warmingRuns, type Progress } from './warm';
 import { preloadHeads } from '../entities/models/head';
 import { builtInSlices, type SliceMs } from '../entities/models/steps';
 import { HALL, TERRACE } from '../data/village';
@@ -103,6 +103,18 @@ export interface HallHero {
 }
 
 let heroes: HallHero[] = [];
+/** The camera, tabs and hit targets belong to plinths, including those still being built. */
+export interface HallSlot {
+  id: string;
+  profile: Profile;
+  hero?: HallHero;
+  progress: number;
+}
+let slots: HallSlot[] = [];
+export const hallSlots = (): readonly HallSlot[] => slots;
+export const hallReady = (): boolean => slots.every(slot => !!slot.hero);
+export const hallProgress = (slot: HallSlot): number => slot.hero
+  ? heroShare(CLASSES[slot.id].model) : Math.max(slot.progress, 0.1 * needShare('heroes'));
 /** each class's hero as the hall last built him, kept out of the scene while it's down, and the gear he wears: built
  *  afresh at every opening, the three held the click that opened it up 190 to 236 ms, and disposed held Back up 30
  *  (`npm run stalls -- --scenario heroes`) */
@@ -203,12 +215,12 @@ function standDown(): void {
   resting.clear();
 }
 
-export const hallOpen = (): boolean => heroes.length > 0;
+export const hallOpen = (): boolean => slots.length > 0;
 export const hallHeroes = (): readonly HallHero[] => heroes;
 export const hallFocus = (): number => focus;
 
 /** Where hero `i` of the row stands: on his plinth. */
-const spot = (i: number): Vec3 => {
+export const hallPlinth = (i: number): Vec3 => {
   const at = hallSpot(i);
   return at.setY(groundHeight(at.x, at.z));
 };
@@ -219,7 +231,7 @@ const spot = (i: number): Vec3 => {
  * starter gear, kept for it if it's chosen). The camera is there at once (it flew in from the lobby's view: from play,
  * "remove the effect when entering hero hall, just show heroes immediately").
  */
-export function openHall(focusId: string): void {
+export function openHall(focusId: string, step?: () => Promise<void>): void {
   atRest = new WeakSet();
   if (hallOpen()) return;
   // A slot switch or a quick return reuses the same row. heroIn retires any replaced copies.
@@ -231,23 +243,28 @@ export function openHall(focusId: string): void {
   G.player.show(false);
   hidePartners();
   G.arena.showHall(true);
-  heroes = CLASS_IDS.map((id, i) => {
-    const profile = profileOf(id);
-    const player = heroIn(id, profile);
-    // (at rest since he last showed off, 11 poses saved: each opening took 70 ms of them, the first 50 more)
-    if (stillSince.has(player)) movedAtRest(player, spot(i), ROW.facing);
-    else {
-      standAtRest(player, spot(i), ROW.facing);
-      stillSince.add(player);
-    }
-    // (a cold hero hidden from the start, as `updateHall` keeps him: added shown, a first visit's hall drew the other
-    // heroes in the frame after the loading screen's last step, compiling their programs there, a task of 2.7 s)
-    player.obj.visible = heroShare(player.cls.model) >= 1;
-    return { id, profile, player, due: Infinity, shown: -Infinity, facing: ROW.facing, spin: 0, cast: null };
-  });
+  slots = CLASS_IDS.map(id => ({ id, profile: profileOf(id), progress: 0 }));
+  for (const slot of slots) {
+    if (!step || (isWarm('heroes') && prepared(slot))) standInHall(slot);
+  }
   opened = G.time;
   lights = [flash({ ...KEY, life: 1, hold: Infinity }), flash({ ...RIM, life: 1, hold: Infinity })];
   focusHall(Math.max(0, CLASS_IDS.indexOf(focusId)), true);
+  if (step) startRow(step);
+}
+
+function standInHall(slot: HallSlot): void {
+  const { id, profile } = slot, i = slots.indexOf(slot);
+  const player = heroIn(id, profile);
+  if (stillSince.has(player)) movedAtRest(player, hallPlinth(i), ROW.facing);
+  else {
+    standAtRest(player, hallPlinth(i), ROW.facing);
+    stillSince.add(player);
+  }
+  player.obj.visible = heroShare(player.cls.model) >= 1;
+  slot.hero = { id, profile, player, due: i === focus ? G.time + SHOWCASE.after : Infinity,
+    shown: -Infinity, facing: ROW.facing, spin: 0, cast: null };
+  heroes = slots.flatMap(s => s.hero ? [s.hero] : []);
 }
 
 /** The other classes' heroes standing on the plinths in the village's hall, each on his class's (the lobby's own
@@ -258,7 +275,7 @@ export function openHall(focusId: string): void {
  *  however far, the two took 1.1 ms of a frame's update, and their 560 objects' matrices were made again each
  *  frame (`npm run lab -- perf --village --at=-0.6,7.2 --facing 180 --view third`). */
 export function standHeroes(on: boolean, dt: number, still = false): void {
-  if (hallOpen() || leaving.length) return;
+  if (hallOpen() || loadingRow || leaving.length) return;
   const want = on ? CLASS_IDS.filter((id) => id !== G.profile.classId) : [];
   // (those built so far kept while they're the ones wanted: the row is built a hero a frame)
   if (standing.length > want.length || standing.some((p, i) => p.cls.id !== want[i])) {
@@ -399,6 +416,9 @@ export function standingNear(x: number, z: number): string | null {
  *  hallBuiltBehind`: 6 heroes built, not 5). */
 function profileOf(id: string): Profile {
   if (id === G.profile.classId) return G.profile;
+  // The plinth owns the starter roll even while it has no model.
+  const slot = slots.find(s => s.id === id);
+  if (slot) return slot.profile;
   const unplayed = (profile: Profile): boolean => !profile.saved && !peekProfile(id, saveSlot());
   const hero = kept.get(id);
   if (hero && hero.slot === saveSlot() && unplayed(hero.profile)) return hero.profile;
@@ -416,54 +436,120 @@ const gearOf = (profile: Profile): string => `${heroDetail()} ${JSON.stringify(p
  *  shown). One built in another, as his wasn't made yet, or since picked otherwise, is built again. */
 const inItsLook = (player: Player | undefined, profile: Profile): boolean => player?.heroLook.preset === profileLook(profile).preset;
 
+const needsSpare = (id: string): boolean =>
+  id !== G.profile.classId || G.player.heroLook.preset !== profileLook(G.profile).preset;
+
+/** Each completed slice advances the bar. A hero's piece count varies with gear and detail, so estimate
+ *  halfway after ten slices and leave the end of the interval for the actual completion. */
+export function heroBuildStep(step: () => Promise<void>, progress: Progress, i: number, count: number): () => Promise<void> {
+  let slices = 0;
+  return () => {
+    slices++;
+    progress((i + slices / (slices + 10)) / count);
+    return step();
+  };
+}
+
 /**
  * Each class's hero the hall would show built ahead of its opening, out of the scene, a hero after each `step`, where
  * none is kept in the gear he'd wear: built in the opening's task, the three held its first frame 290 to 400 ms on
  * the owner's PC (trace FD2V-NB48). Called under the heroes' loading bar (game/warmup.ts), so the opening finds them
  * kept; a hall already open (a first visit's) builds its own. `ms` of a build before each `step` (`builtInSlices`).
  */
-export async function buildHallAhead(step: () => Promise<void>, ms?: SliceMs): Promise<void> {
+export async function buildHallAhead(step: () => Promise<void>, ms?: SliceMs, progress?: Progress): Promise<void> {
   // Also called by shader warm-up, outside prepareHeroSelection: don't let the frame queue duplicate jobs
   // while a sliced build has temporarily taken its job out of the background queue.
   warmingRuns(true);
   try {
-    await preloadHeads(heroDetail());
-    for (const id of CLASS_IDS) {
+    for (const [i, id] of CLASS_IDS.entries()) {
       if (hallOpen()) return;
       const profile = profileOf(id);
-      if (kept.get(id)?.gear === gearOf(profile) && inItsLook(kept.get(id)?.player, profile)) continue;
-      await step();
-      if (hallOpen()) return;
-      await finishInSlices(`hall ${id}`, step, ms);
-      if (kept.get(id)?.gear !== gearOf(profile) || !inItsLook(kept.get(id)?.player, profile)) {
-        const old = kept.get(id);
-        if (old) { halos.delete(old.player); old.player.dispose(); }
-        // (stood at rest on his plinth a pose a piece too, as the queue's are: stood at rest whole as the dais first
-        // had him, 11 poses, he held a frame 60 to 80 ms behind a return's lobby, `npm run lab -- lobbystart`)
-        const steps = hallHeroSteps(id, profile, profileLook(profile));
-        keepHero(id, profile, await builtInSlices(steps, step, ms));
+      if (!shownInGear(id, profile)) {
+        const pause = progress ? heroBuildStep(step, progress, i, CLASS_IDS.length) : step;
+        await pause();
+        if (hallOpen()) return;
+        await buildDisplay(id, profile, pause, ms);
       }
-      G.scene.remove(kept.get(id)!.player.obj);
+      progress?.((i + 1) / CLASS_IDS.length);
     }
   } finally { warmingRuns(false); }
 }
 
-/** Prepare the current detail before an opening; Auto stays put while the sliced builds run. */
-export async function prepareHeroSelection(step: () => Promise<void>): Promise<void> {
-  warmingRuns(true);
-  try {
-    await buildHallAhead(step);
-    for (const id of CLASS_IDS) await prepareSpareHero(id, step);
-  } finally { warmingRuns(false); }
+function shownInGear(id: string, profile: Profile): boolean {
+  const shown = kept.get(id);
+  return shown?.gear === gearOf(profile) && inItsLook(shown.player, profile);
+}
+
+function prepared({ id, profile }: HallSlot): boolean {
+  const spare = spares.get(id);
+  return shownInGear(id, profile) && stillSince.has(kept.get(id)!.player)
+    && (!needsSpare(id) || (spare?.gear === gearOf(profile) && inItsLook(spare.player, profile)));
+}
+
+async function buildDisplay(id: string, profile: Profile, pause: () => Promise<void>, ms?: SliceMs): Promise<void> {
+  const slot = saveSlot();
+  await preloadHeads(heroDetail());
+  await finishInSlices(`hall ${id}`, pause, ms);
+  if (!shownInGear(id, profile)) {
+    const player = await builtInSlices(hallHeroSteps(id, profile, profileLook(profile)), pause, ms);
+    if (slot !== saveSlot()) { player.dispose(); return; }
+    const old = kept.get(id);
+    if (old) { halos.delete(old.player); old.player.dispose(); }
+    keepHero(id, profile, player);
+  }
+  G.scene.remove(kept.get(id)!.player.obj);
+}
+
+// Only one builder owns the queue, including through Back and an immediate reopen. A finished
+// job can populate the cache, but only the opening which asked for it can put it on a plinth.
+let buildingRow = Promise.resolve();
+let loadingRow = false;
+const ROW_SLICE_MS = 5;
+function startRow(step: () => Promise<void>): void {
+  approach('heroes');
+  want('heroes');
+  const row = slots;
+  buildingRow = buildingRow.catch(error => console.error('Hall preparation failed', error)).then(async () => {
+    await warmed('heroes');
+    if (row !== slots) return;
+    loadingRow = true;
+    warmingRuns(true);
+    try {
+      // A simplifier may have returned fresh shadow indices since these heroes were cached.
+      for (const slot of row) {
+        if (row !== slots) return;
+        if (slot.hero) await prepareSpareHero(slot.id, step);
+      }
+      while (row === slots && !hallReady()) {
+        const slot = !row[focus].hero ? row[focus] : row.find(s => !s.hero)!;
+        const { id, profile } = slot;
+        const progress = (s: number) => { slot.progress = 0.1 + 0.9 * s; };
+        const pause = heroBuildStep(step, progress, 0, 2);
+        await pause();
+        if (row !== slots) return;
+        if (!shownInGear(id, profile)) await buildDisplay(id, profile, pause, ROW_SLICE_MS);
+        if (row !== slots) return;
+        const player = kept.get(id)!.player;
+        if (!stillSince.has(player)) {
+          await builtInSlices(restingSteps(player, hallPlinth(row.indexOf(slot)), ROW.facing), pause, ROW_SLICE_MS);
+        }
+        if (row !== slots) return;
+        progress(0.5);
+        await prepareSpareHero(id, heroBuildStep(step, progress, 1, 2), ROW_SLICE_MS);
+        if (row !== slots) return;
+        standInHall(slot);
+        performance.mark('hero ready ' + CLASSES[id].model);
+      }
+    } finally { loadingRow = false; warmingRuns(false); }
+  });
 }
 
 /** A first visit's hall has no lobby frames to build its playable copy; readiness must include that copy. The lobby's
  *  own class has one only once his look has changed in the hall (built in Back's click otherwise: `restyleHallHero`). */
 export async function prepareSpareHero(id: string, step: () => Promise<void>, ms?: SliceMs): Promise<void> {
-  if (id === G.profile.classId && G.player.heroLook.preset === profileLook(G.profile).preset) return;
+  if (!needsSpare(id)) return;
   warmingRuns(true);
   try {
-    await preloadHeads(heroDetail());
     // Finish a partial spare at its original detail, then replace it in slices if the preset changed.
     await finishInSlices(`spare ${id}`, step, ms);
     const spare = spares.get(id);
@@ -475,6 +561,8 @@ export async function prepareSpareHero(id: string, step: () => Promise<void>, ms
     spare?.player.dispose();
     spares.delete(id);
     const look = profileLook(profile);
+    // A cache hit needs no workers. A queued build above already waits for heads at its own detail.
+    await preloadHeads(heroDetail());
     await readyLook(id, look);
     if (saveSlot() !== slot || profileLook(profile).preset !== look.preset) return;
     const player = await builtInSlices(spareSteps(id, profile, look), step, ms);
@@ -731,6 +819,7 @@ export function closeHall(): void {
     leaving.push(h.player);
   }
   justClosed = true;
+  slots = [];
   heroes = [];
   endHallQuality();
   clearTimeout(previewTimer);
@@ -752,24 +841,24 @@ export function closeHall(): void {
 /** Hero `i` in focus, the one left standing at rest: the camera comes to him (`cut`: at once; a drag let go glides onto
  *  him), and soon after he shows off his skill. */
 export function focusHall(i: number, cut = false): void {
-  const n = heroes.length;
-  const left = heroes[focus];
+  const n = slots.length;
+  const left = slots[focus]?.hero;
   focus = ((i % n) + n) % n;
   // Ignore a plinth passed in a swipe. Only prepare while this hero is in focus.
-  const target = heroes[focus];
+  const target = slots[focus]?.hero;
   clearTimeout(previewTimer);
   if (target) previewTimer = setTimeout(() => {
-    void previewLooks(target.id, target.player.heroLook.preset, () => heroes[focus] === target);
+    void previewLooks(target.id, target.player.heroLook.preset, () => slots[focus]?.hero === target);
   }, 150);
-  if (left && left !== heroes[focus] && (left.cast || Math.abs(left.spin) > TURNING)) {
+  if (left && left !== target && (left.cast || Math.abs(left.spin) > TURNING)) {
     if (left.cast?.endAt !== undefined) left.player.replay({ t: 'che' });
     left.cast = null;
     left.facing = ROW.facing;
     left.spin = 0;
-    standAtRest(left.player, spot(heroes.indexOf(left)), ROW.facing);
+    standAtRest(left.player, hallPlinth(CLASS_IDS.indexOf(left.id)), ROW.facing);
     stillSince.add(left.player);
   }
-  for (const [j, h] of heroes.entries()) h.due = j === focus && G.time - h.shown > SHOWCASE.again ? G.time + SHOWCASE.after : Infinity;
+  for (const h of heroes) h.due = h === target && G.time - h.shown > SHOWCASE.again ? G.time + SHOWCASE.after : Infinity;
   stageCamera(shotAlong(focus, G.time), cut || reduced());
 }
 
@@ -781,7 +870,7 @@ export const hallAlong = (): number => dragged ?? focus;
 
 /** The scene dragged: the camera held `along` the row (heroes from the first, a little past either end). */
 export function dragHall(along: number): void {
-  dragged = Math.max(-DRAG.over, Math.min(heroes.length - 1 + DRAG.over, along));
+  dragged = Math.max(-DRAG.over, Math.min(slots.length - 1 + DRAG.over, along));
 }
 
 /** The drag let go `along` the row: the hero nearest in focus (returned). */
@@ -793,13 +882,13 @@ export function dropHall(along: number): number {
 }
 
 /** The hero nearest `along` the row. */
-const nearest = (along: number): number => Math.max(0, Math.min(heroes.length - 1, Math.round(along)));
+const nearest = (along: number): number => Math.max(0, Math.min(slots.length - 1, Math.round(along)));
 
 /** The shot `along` the row at game time `t` (heroes from the first: on a hero, in front of him, drifting slowly
  *  round him; between two, between them), at the height of the plinth nearest (`glide`: how fast the camera follows
  *  it, `stageCamera`). */
 function shotAlong(along: number, t: number, glide?: number): Shot {
-  const at = hallSpot(along).setY(spot(nearest(along)).y);
+  const at = hallSpot(along).setY(hallPlinth(nearest(along)).y);
   const yaw = reduced() ? 0 : Math.sin(((t - opened) / SHOT.driftS) * Math.PI * 2) * SHOT.drift;
   const back = SHOT.back * further;
   const lift = upright ? SHOT.upright : 0;
@@ -812,8 +901,11 @@ function shotAlong(along: number, t: number, glide?: number): Shot {
  *  height above the panel, and he's framed for all of it at 1 (ui/heroSelect.ts `layOut`); `up`: an upright
  *  screen's shot. */
 export function frameHall(k: number, up = false): void {
+  if (further === k && upright === up) return;
   further = k;
   upright = up;
+  // On rotation the panel changes sides immediately. Match it before drawing the next plinth.
+  if (hallOpen()) stageCamera(shotAlong(hallAlong(), G.time), true);
 }
 
 /** Stand a remote copy at `at`, facing `facing`: its reports, as its game would send them. */
@@ -899,7 +991,7 @@ export function updateHall(dt: number): void {
     h.player.update(dt);
     if (ready) haloRound(h.player, dt);
   }
-  const at = spot(nearest(hallAlong()));
+  const at = hallPlinth(nearest(hallAlong()));
   const [key, rim] = lights;
   key.light.position.set(at.x + KEY.side, at.y + KEY.up, at.z + KEY.ahead);
   rim.light.position.set(at.x + RIM.side, at.y + RIM.up, at.z - RIM.behind);
@@ -944,7 +1036,7 @@ function showOff(h: HallHero, t: number): void {
   const { skill, at, hold = 0 } = CLASSES[h.id].hall.showcase;
   const known = h.player.known.get(skill);
   if (!known) return;
-  const def = known.def, from = spot(heroes.indexOf(h));
+  const def = known.def, from = hallPlinth(CLASS_IDS.indexOf(h.id));
   const f = ROW.facing, right = f - Math.PI / 2;
   const target = new Vec3(from.x + Math.sin(f) * at[0] + Math.sin(right) * at[1], 0, from.z + Math.cos(f) * at[0] + Math.cos(right) * at[1]);
   h.facing = Math.atan2(target.x - from.x, target.z - from.z);

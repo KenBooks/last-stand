@@ -7,7 +7,7 @@ import { CLASSES } from '../data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook } from '../data/heroLooks';
 import { LOOKS } from '../entities/models/face';
 import { headOfPreset } from '../entities/models/head';
-import { type HallHero, hallHeroes, hallFocus, hallHeroRestyling, restyleHallHero } from '../game/hall';
+import { type HallHero, hallSlots, hallFocus, hallHeroRestyling, restyleHallHero } from '../game/hall';
 import { pickLook, profileLook } from '../game/looks';
 import { sfx } from '../core/audio';
 
@@ -23,7 +23,7 @@ const swatchOf = (rgb: readonly number[]): string => `rgb(${rgb.map((c) => Math.
 /** The page drawn for the hero in focus (his looks, his hair, which are picked, whether he's being built again). */
 export function renderHeroLook(): void {
   const root = page();
-  const hero = hallHeroes()[hallFocus()];
+  const hero = hallSlots()[hallFocus()]?.hero;
   if (!root || !hero) return;
   const { id, profile } = hero, model = CLASSES[id].model, look = profileLook(profile);
   const own = LOOKS[headOfPreset(model, look.preset)!.who].hair;
@@ -69,7 +69,7 @@ const hairName = (look: HeroLook): string => (look.hair ? HAIR_COLOURS.find((c) 
 
 /** `look` picked for the hero in focus: kept, shown on him, the page drawn again now and once he stands in it. */
 function pick(look: HeroLook): void {
-  const hero = hallHeroes()[hallFocus()];
+  const hero = hallSlots()[hallFocus()]?.hero;
   if (!hero) return;
   const was = profileLook(hero.profile);
   if (was.preset === look.preset && was.hair === look.hair) return;
@@ -79,6 +79,6 @@ function pick(look: HeroLook): void {
   const done = restyleHallHero(hero.id);
   renderHeroLook();
   void done.then(() => {
-    if (hallHeroes()[hallFocus()] === hero) renderHeroLook();
+    if (hallSlots()[hallFocus()]?.hero === hero) renderHeroLook();
   });
 }

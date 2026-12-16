@@ -13,6 +13,7 @@
 // screen (the screen still up on its heroes). The canary lays Back over the heroes' names and pushes a card's
 // traits down, which must be found.
 import { G } from '../../../src/state';
+import { hallReady } from '../../../src/game/hall';
 import { CLASSES } from '../../../src/data/classes';
 import { col, particles } from '../../../src/fx/particles';
 import * as menus from '../../../src/ui/menus';
@@ -83,9 +84,9 @@ export async function openHeroes(lab: Lab): Promise<void> {
   const asked = await askForHeroes(lab);
   opened = { before, screen: asked && !!screenOf() };
   if (!asked) return;
-  for (let frame = 0; frame < OPEN_FRAMES && screenOf() && !shown(screenOf()); frame++) {
+  for (let frame = 0; frame < OPEN_FRAMES && screenOf() && (!shown(screenOf()) || !hallReady()); frame++) {
     await lab.step(1);
-    if (!shown(screenOf())) await realWait(OPEN_WAIT_MS);
+    if (!shown(screenOf()) || !hallReady()) await realWait(OPEN_WAIT_MS);
   }
   await lab.step(SETTLE_FRAMES);
 }

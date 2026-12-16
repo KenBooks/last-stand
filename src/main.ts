@@ -103,7 +103,7 @@ import { onHeroWrittenElsewhere } from './loot/heroElsewhere';
 import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } from './ui/photo';
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
-import { hallHeroes, hallOpen, prepareHeroSelection, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
+import { hallHeroes, hallOpen, hallReady, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
 import { buildBehind } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
@@ -132,7 +132,7 @@ import { initAltCursor, updateAltCursor } from './ui/altCursor';
 import {
   compileTheBiome, compileTheLobby, otherHeroesSkillsAhead, queueHeroesBehind, warmLobby, warmTheRest,
 } from './game/warmup';
-import { hurry, isAllWarm, isReadying, isWarming, want, warmed, warmingNote, whenWarm } from './game/warm';
+import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
 import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleHallQuality, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
@@ -430,7 +430,7 @@ async function boot() {
   // dev-only handle for debugging and automated screenshots (stripped from production builds)
   // (every build: the recorder's trace of now, for a harness to keep; it sends nothing, src/perf/AGENTS.md)
   Object.assign(window, { __traceNow: traceNow });
-  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
+  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && hallReady() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   const developer = import.meta.env.DEV || (__DEV_TOOLS__ && previewHost());
@@ -445,8 +445,7 @@ async function boot() {
   if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
   initTraining(firstVisit);
   if (!firstVisit) lobbyLaidOut();
-  // The first hall shows all three plinths in its first frame. Its playable
-  // copies are made in slices under the loading screen (hallOverTheVillage).
+  // The first hall can show its plinths while the models are still being built.
   await loadingStep(firstVisit ? 'Readying the hall' : 'Warming the hearth', 0.6);
   const warmingLobby = warmLobby(firstVisit, loadingStep);
   const warmView = RUST.backend === 'webgpu' && !firstVisit;
@@ -492,11 +491,8 @@ async function boot() {
   updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
-  if (firstVisit) {
-    await hallOverTheVillage();
-    // Overlap the final frames with preparing playable copies of the row.
-    await Promise.all([sceneReady(render), warmed('heroes')]);
-  } else await sceneReady(render);
+  if (firstVisit) await hallOverTheVillage();
+  await sceneReady(render);
   // (and the bottom bar's sculpted pieces, made in a worker since the boot began: shown as they came, the bar
   // stood in pieces for the lobby's first second)
   await barPiecesReady();
@@ -695,7 +691,14 @@ villageUse('stash', {
   },
   shows: () => panelsOpen() === 'chest',
 });
-villageUse('heroes', { use() { clearForUse(); askForHeroes(); }, shows: () => heroSelectOpen() });
+villageUse('heroes', {
+  use() {
+    recorder.mark('hero selection requested');
+    clearForUse();
+    askForHeroes();
+  },
+  shows: () => heroSelectOpen(),
+});
 villageUse('coop', { use() { openCoop(true); }, leave() { openCoop(false); }, shows: () => coopOpen() });
 villageUse('chronicle', cardUse((o) => { openPanels(null); showVillageCard(o); }));
 villageUse('pvp', cardUse((o) => { openPanels(null); showVillageCard(o); }));
@@ -1135,18 +1138,11 @@ function abandon() {
 }
 
 /** The village's hall of heroes used: the hero selection screen over the hall of heroes, the lobby's panels out of the way. */
-let preparingHeroes = false;
-async function changeHero() {
-  if (G.mode !== 'menu' || heroSelectOpen() || preparingHeroes) return;
-  preparingHeroes = true;
-  try {
-    await prepareHeroSelection(() => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve))));
-    if (G.mode !== 'menu' || G.paused || heroSelectOpen()) return;
-    showMenu(false);
-    // (inside the village's hall, the hero he looks at in focus, whom the hint stands before)
-    const p = G.player.pos;
-    openHeroSelect(inHall(p.x, p.z) ? CLASS_IDS[heroLookedAt()] : G.player.cls.id);
-  } finally { preparingHeroes = false; }
+function changeHero(): void {
+  if (G.mode !== 'menu' || G.paused || heroSelectOpen()) return;
+  showMenu(false);
+  const p = G.player.pos;
+  openHeroSelect(inHall(p.x, p.z) ? CLASS_IDS[heroLookedAt()] : G.player.cls.id, false, painted);
 }
 
 /** A hero chosen on the selection screen: the new class brings its own profile (gear, stash, records) and loadout; a
@@ -1236,13 +1232,9 @@ function focusFloor(focus: { pos: Vec3; player?: Player | null }): number {
  */
 async function hallOverTheVillage(): Promise<void> {
   await sceneReady(render, undefined, false);
-  openHeroSelect(G.player.cls.id, true);
+  openHeroSelect(G.player.cls.id, true, painted);
   showMenu(false);
   lobbyLaidOut();
-  // The hall now owns the exact profiles the playable copies must match.
-  // Draw the complete row before sceneReady settles the first frame.
-  want('heroes');
-  for (const hero of hallHeroes()) hero.player.obj.visible = true;
 }
 
 /** PR 1349's preview opens at a stash chest (`loot/pr1349Stash.ts`): before the hall's on its porch, or in the Homestead at its
@@ -1567,8 +1559,6 @@ function update(dt: number): void {
       if (++webglBehindTick % 4 === 0) buildBehind(1);
     }
   }
-  // (the hero selection screen's choice kept on its hero as the camera moves)
-  placeChoice();
   perfLap('hall');
   updateGround(dt);
   perfLap('ground');
@@ -1603,12 +1593,14 @@ function update(dt: number): void {
   updateScoreboard(dt);
   // (top-down only: a close view shifted off its middle would leave the crosshair off the aim)
   const vs = chessShift() ?? (heroSelectOpen() ? heroSelectShift() : view === 'top' ? lobbyViewShift() : { x: 0, y: 0 });
-  setViewShift(vs.x, vs.y);
+  setViewShift(vs.x, vs.y, heroSelectOpen());
   const focus = cameraFocus(dt);
   // (talking to one of the village's folk: the camera looks round with him while the card is up, game/talkCam.ts)
   if (!photoOn()) talkCamera(dt);
   // (on the floor he stands on: the village's terrace, a stair; a free camera on the ground under it)
   updateCamera(dt, focus.pos, focus.player ? focus.player.framedHeight() : focus.height, focusFloor(focus));
+  // Project the loading silhouettes and the choice with the camera that draws this frame.
+  placeChoice();
   placeMist();
   updateLowLife(dt);
   // through the eyes the body would fill the view (it still casts, animates and blocks): only the

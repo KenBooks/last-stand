@@ -23,6 +23,7 @@ import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
 import { easeOut } from './kit/motion';
 import { watchShown } from './kitShown';
+import { HERO_PROGRESS, loadingRule, loadingWidth } from './heroProgress';
 
 /** the screen's layer: over the lobby, under the save slots it opens and the modals (`#heroes`' `z-index: 30`) */
 const SCREEN_LAYER = 30;
@@ -119,6 +120,11 @@ function choiceAt(element: Element): [number, number] {
 
 /** The choice's words' look: in his colour (`--cc`), glowing in it over the world's outline. */
 function choiceText(choice: Element): TextStyle {
+  if (choice.classList.contains('cold')) {
+    const size = SHORT() ? 16 : UPRIGHT() ? 20 : 19;
+    return { face: 'display', weight: 600, size, spacing: 1.2, color: '#ffe5b3',
+      line: CHOICE_BOX.h / size, shadows: [...OUTLINE, { x: 0, y: 1, blur: 7, color: '#000' }] };
+  }
   const colour = (choice as HTMLElement).style.getPropertyValue('--cc') || accent();
   return { face: 'display', weight: 700, size: choiceSize(), spacing: 1, color: colour, line: CHOICE_BOX.h / choiceSize(),
     shadows: [{ x: 0, y: 0, blur: 10, color: alpha(colour, 0.45) }, ...OUTLINE, { x: 0, y: 0, blur: 4, color: '#000' }] };
@@ -132,7 +138,8 @@ const CHOICE: Sheet = [
     hits: false,
     box: (choice) => {
       const [x, y] = choiceAt(choice);
-      const w = measure(choice.textContent ?? '', choiceText(choice)).w + CHOICE_BOX.side * 2;
+      const w = choice.classList.contains('cold') ? loadingWidth(choice)
+        : measure(choice.textContent ?? '', choiceText(choice)).w + CHOICE_BOX.side * 2;
       return { position: 'absolute', inset: [y - CHOICE_BOX.h / 2, 'auto', 'auto', x - w / 2],
         width: w, height: CHOICE_BOX.h, justify: 'center', alignItems: 'center' };
     },
@@ -141,7 +148,7 @@ const CHOICE: Sheet = [
     text: (choice) => ({ ...choiceText(choice), align: 'center', whole: true }),
   },
   { at: '.hs-choose', when: TOUCH, look: { opacity: 0.9 } },
-  { at: '.hs-choose.cold', look: { opacity: 0.85 } },
+  { at: '.hs-choose.cold', look: { opacity: 1 }, paint: loadingRule },
   { at: '#heroes.over-hero .hs-choose', look: { opacity: 1 } },
 ];
 
@@ -150,6 +157,7 @@ const ROOM: Sheet = [
   ...CONTROLS,
   { at: '#heroes', box: { position: 'absolute', inset: 0 } },
   ...CHOICE,
+  ...HERO_PROGRESS,
   // (the room takes no pointer but at its controls, as the page's `pointer-events` had it: the backdrop's beneath)
   { at: '.hs-slot, .hs-arrow, .hs-tabs button, .hs-back', hits: true },
   { at: '.hs-shade', hits: true, box: () => ({ position: 'absolute', inset: [0, 'auto', 'auto', 0],

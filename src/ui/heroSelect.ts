@@ -13,15 +13,17 @@ import { saveSlot } from '../loot/saveSlots';
 import { spendPress, wasPressed } from '../core/input';
 import { sfx } from '../core/audio';
 import { outline } from './overlay/outline';
-import { openHall, closeHall, dragHall, dropHall, focusHall, frameHall, hallAlong, hallFocus, hallHeroes, hallOpen } from '../game/hall';
+import { openHall, closeHall, dragHall, dropHall, focusHall, frameHall, hallAlong, hallFocus, hallSlots,
+  hallPlinth, hallProgress, hallOpen, type HallSlot } from '../game/hall';
+import { placeSilhouette } from './heroProgress';
 import { makeSkillSlot } from './hud';
 import { hideTooltip } from './tooltip';
 import { renderAttributes } from './attributes';
 import { renderHeroGear } from './heroGear';
 import { renderHeroLook } from './heroLook';
-import { openSaves } from './saves';
+import { openSaves, savesOpen } from './saves';
 import { dropLandscapeAsk, landscapeOnly, whenLandscape } from './landscape';
-import { heroShare, onReadying } from '../game/warm';
+import { onReadying } from '../game/warm';
 import { idOpen } from './domCache';
 import type { ClassDef, Profile } from '../types';
 
@@ -151,14 +153,15 @@ function eatClickAfter(): void {
   const timer = setTimeout(done, CLICK_AFTER_MS);
 }
 
-/** How far the hero of class `id` is warmed (0 to 1). */
-const readiness = (id: string): number => heroShare(CLASSES[id].model);
+/** A second press on the focused silhouette means play as soon as this plinth is ready. */
+let pendingChoice: HallSlot | undefined;
+let filling = false;
 
 /** Each tab's bar and the choice told how far their heroes are warmed (none once they are). */
 function readied(): void {
-  if (!heroSelectOpen()) return;
-  document.querySelectorAll<HTMLElement>('.hs-tabs button').forEach((b) => {
-    const share = readiness(b.dataset.c!);
+  if (!heroSelectOpen() || !hallOpen()) return;
+  document.querySelectorAll<HTMLElement>('.hs-tabs button').forEach((b, i) => {
+    const share = hallProgress(hallSlots()[i]);
     b.classList.toggle('cold', share < 1);
     b.style.setProperty('--ready', String(share));
   });
@@ -168,16 +171,19 @@ function readied(): void {
 /** The choice's words: what a click on the hero it stands on does (the one in focus chosen, another brought into
  *  focus), or how far he is from ready (it waits till he is). */
 function chooseLabel(): void {
-  const i = labelled(), { id } = hallHeroes()[i];
+  const i = labelled(), slot = hallSlots()[i], { id } = slot;
   const cls = CLASSES[id];
-  const share = readiness(id);
+  const share = hallProgress(slot);
   const button = $('.hs-choose');
   button.classList.toggle('cold', share < 1);
+  button.classList.toggle('queued', share < 1 && pendingChoice === slot);
   // (in the colour of the hero it stands on, as his name below is: from play, "match color of label on hero on hover
   // to the hero color we are using below")
   button.style.setProperty('--cc', cls.accent);
   if (share < 1) {
-    button.textContent = `Readying the ${cls.name} ${Math.round(share * 100)}%`;
+    const action = pendingChoice === slot ? 'Queued · ' : '';
+    const label = `${action}${Math.min(99, Math.round(share * 100))}%`;
+    if (button.textContent !== label) button.textContent = label;
     return;
   }
   // (another hero under the mouse: a click brings him into focus, as his name does; from play, "missing label for
@@ -215,15 +221,15 @@ function card(cls: ClassDef): HTMLElement {
 
 /** Open the screen, the hall built behind it, the hero of `focusId` in focus. `firstVisit`: there's nothing to go back
  *  to (no Back; Escape still opens pause/settings). */
-export function openHeroSelect(focusId: string, firstVisit = false): void {
+export function openHeroSelect(focusId: string, firstVisit = false, step?: () => Promise<void>): void {
   if (heroSelectOpen()) return;
   first = firstVisit;
   hideTooltip();
-  openHall(focusId);
+  openHall(focusId, step);
   const box = $('#heroes');
   box.classList.toggle('first', first);
   $('.hs-slot').textContent = `Save slot ${saveSlot()}`;
-  for (const h of hallHeroes()) $(`.hs-card[data-c="${h.id}"] .hs-records`).innerHTML = records(h.profile);
+  for (const h of hallSlots()) $(`.hs-card[data-c="${h.id}"] .hs-records`).innerHTML = records(h.profile);
   showPage(keptPage());
   box.classList.remove('hidden');
   document.body.classList.add('in-hall');
@@ -239,7 +245,7 @@ export function heroSelectSlotSwitched(focusId: string): void {
   closeHall();
   openHall(focusId);
   $('.hs-slot').textContent = `Save slot ${saveSlot()}`;
-  for (const h of hallHeroes()) $(`.hs-card[data-c="${h.id}"] .hs-records`).innerHTML = records(h.profile);
+  for (const h of hallSlots()) $(`.hs-card[data-c="${h.id}"] .hs-records`).innerHTML = records(h.profile);
   shown();
   layOut();
 }
@@ -271,6 +277,7 @@ export function closeHeroSelect(chosen?: { id: string; profile: Profile }): void
   landscapeOnly();
   hideTooltip();
   lightHero(-1);
+  pendingChoice = undefined;
   $('#heroes').classList.add('hidden');
   document.body.classList.remove('in-hall');
   closeHall();
@@ -290,7 +297,7 @@ function step(d: number): void { focusOn(hallFocus() + d); }
 
 /** The heroes' spacing on the screen (css px): the scene moves with the finger, a hero's spacing a hero along. */
 function spacing(): number {
-  const [a, b] = hallHeroes().map((h) => h.player.pos.clone().project(G.camera).x * innerWidth / 2);
+  const [a, b] = [0, 1].map(i => hallPlinth(i).project(G.camera).x * innerWidth / 2);
   const apart = Math.abs(b - a);
   return apart > 1 ? apart : innerWidth / 3;
 }
@@ -323,9 +330,9 @@ function letGo(p: Press, x: number): void {
  *  or null behind the camera. */
 function onScreen(i: number): { x: number; top: number; bottom: number } | null {
   // (his model where it's drawn, up on his plinth: his `pos` is the floor's, and the choice stood at his feet)
-  const p = hallHeroes()[i].player, base = p.obj.position;
+  const p = hallSlots()[i].hero?.player, base = p?.obj.position ?? hallPlinth(i);
   const at = (up: number) => base.clone().setY(base.y + up).project(G.camera);
-  const feet = at(0), head = at(p.model.height);
+  const feet = at(0), head = at(p?.model.height ?? 2);
   if (feet.z >= 1) return null;
   return { x: (feet.x + 1) / 2 * innerWidth, top: (1 - head.y) / 2 * innerHeight, bottom: (1 - feet.y) / 2 * innerHeight };
 }
@@ -338,12 +345,29 @@ function onScreen(i: number): { x: number; top: number; bottom: number } | null 
  */
 export function placeChoice(): void {
   if (!heroSelectOpen() || !hallOpen()) return;
+  if (filling) {
+    filling = false;
+    const namesAt = shownBox($('.hs-tabs')).top;
+    for (const [i, slot] of hallSlots().entries()) {
+      const share = hallProgress(slot);
+      if (share < 1) filling = true;
+      placeSilhouette(slot.id, share, share < 1 ? onScreen(i) : null, namesAt);
+    }
+    const current = hallSlots()[hallFocus()];
+    if (current.hero && current.hero !== displayed) showDetails(current);
+    readied();
+    if (pendingChoice === current && hallProgress(current) === 1) {
+      pendingChoice = undefined;
+      if (!G.paused && !G.menuOpen && !savesOpen()) { choose(); return; }
+    }
+  }
   // (the kit lays its panel out a frame or two after the page changes: the camera framed again as it does)
   const r = panelBox();
   if (r.width > 0 && `${r.left} ${r.top} ${r.width} ${r.height}` !== laidOutBy) layOut();
   const at = onScreen(labelled());
   if (!at) return;
-  const y = at.bottom - (at.bottom - at.top) * CHOICE_UP;
+  const loading = hallProgress(hallSlots()[labelled()]) < 1;
+  const y = loading ? at.top - (at.bottom - at.top) * 0.06 : at.bottom - (at.bottom - at.top) * CHOICE_UP;
   const x = at.x + CHOICE_PLACE.aside;
   $('.hs-choose').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
 }
@@ -362,23 +386,47 @@ function focusOn(i: number): void {
 
 /** The card, tab, gear, attributes and choice of the hero in focus shown. */
 function shown(): void {
-  const hero = hallHeroes()[hallFocus()], id = hero.id, cls = CLASSES[id];
+  pendingChoice = undefined;
+  filling = true;
+  const hero = hallSlots()[hallFocus()], id = hero.id, cls = CLASSES[id];
   document.querySelectorAll<HTMLElement>('.hs-card').forEach((c) => c.classList.toggle('active', c.dataset.c === id));
   document.querySelectorAll<HTMLElement>('.hs-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.c === id));
   $('#heroes').style.setProperty('--cc', cls.accent);
   renderHeroGear(hero.profile, $('.hs-equip'), $('.hs-stash'), $('.hs-stash-count'));
-  renderAttributes($('.hs-stats'), hero.player, hero.profile);
-  renderHeroLook();
+  showDetails(hero);
   readied();
   hover(lit >= 0);
   placeChoice();
 }
 
+let displayed: HallSlot['hero'];
+function showDetails(slot: HallSlot): void {
+  displayed = slot.hero;
+  if (displayed) {
+    $('.hs-stats .hs-loading')?.remove();
+    renderAttributes($('.hs-stats'), displayed.player, slot.profile);
+    renderHeroLook();
+    if (lit === hallFocus()) outline(displayed.player.obj, LIT_COLOR, LIT_STRENGTH);
+  } else {
+    const message = document.createElement('div');
+    message.className = 'hs-label hs-loading';
+    message.textContent = `Loading ${CLASSES[slot.id].name}…`;
+    $('.hs-stats').replaceChildren(message);
+    const look = $('.hs-look');
+    delete look.dataset.hero;
+    look.replaceChildren(message.cloneNode(true));
+  }
+}
+
 function choose(): void {
   if (!hallOpen()) return;
-  const { id, profile } = hallHeroes()[hallFocus()];
-  // (not yet warm: his bar says how far; chosen now, the lobby would draw him before his programs are linked)
-  if (readiness(id) < 1) return;
+  const slot = hallSlots()[hallFocus()], { id, profile } = slot;
+  if (hallProgress(slot) < 1) {
+    pendingChoice = slot;
+    filling = true;
+    chooseLabel();
+    return;
+  }
   // (on a phone held upright the village waits for it to turn sideways, the hall held behind the notice meanwhile)
   whenLandscape(() => { if (heroSelectOpen()) closeHeroSelect({ id, profile }); });
 }
@@ -393,11 +441,10 @@ function pick(i: number): void {
 }
 
 /** The hero the mouse at (`x`, `y`) is over, as the camera shows him now: within a box round him and what he holds,
- *  the nearest by his middle where two boxes meet (-1: none, or not warm yet: hidden). */
+ *  the nearest by his middle where two boxes meet. A filling silhouette has the same hit area. */
 function heroAt(x: number, y: number): number {
   let best = -1, bd = Infinity;
-  for (const [i, hero] of hallHeroes().entries()) {
-    if (readiness(hero.id) < 1) continue;
+  for (let i = 0; i < hallSlots().length; i++) {
     const at = onScreen(i);
     if (!at) continue;
     const tall = at.bottom - at.top, d = Math.abs(x - at.x);
@@ -415,7 +462,7 @@ function lightHero(i: number): void {
   hover(i >= 0);
   if (i === lit) return;
   lit = i;
-  outline(i >= 0 ? hallHeroes()[i].player.obj : null, LIT_COLOR, LIT_STRENGTH);
+  outline(hallSlots()[i]?.hero?.player.obj ?? null, LIT_COLOR, LIT_STRENGTH);
   // (the label goes with him: his words, and placed on him from the next frame)
   chooseLabel();
 }
@@ -427,8 +474,9 @@ function tapAt(x: number, y: number): void {
   if (on >= 0) { sfx.click(); pick(on); return; }
   const w = innerWidth, h = innerHeight;
   let best = -1, bd = TAP_REACH * w;
-  for (const [i, hero] of hallHeroes().entries()) {
-    const p = hero.player.pos.clone().setY(hero.player.model.height * 0.55).project(G.camera);
+  for (const [i, slot] of hallSlots().entries()) {
+    const hero = slot.hero?.player;
+    const p = (hero?.pos.clone() ?? hallPlinth(i)).setY((hero?.model.height ?? 2) * 0.55).project(G.camera);
     const sx = (p.x + 1) / 2 * w, sy = (1 - p.y) / 2 * h;
     const d = Math.hypot(sx - x, (sy - y) * 0.4);
     if (p.z < 1 && d < bd) { bd = d; best = i; }

@@ -64,10 +64,8 @@ import { hdrSettings, hdrStatus, onHdrChange, setHdrSettings, type HdrMode, type
 import { QUALITY, type QualitySetting } from '../data/quality';
 import { BIOMES } from '../data/biomes';
 import { bestStart, type Bests } from '../game/biome';
-import { whenWarm } from '../game/warm';
 import { cachedId, idOpen } from './domCache';
 import { heldHour, holdHour, hourNow } from '../game/clock';
-import { READYING } from './readying';
 import { isCoop, isGuest, isHost, runsOthersFight } from '../net/role';
 import { session, partnerInRun } from '../net/session';
 
@@ -274,9 +272,8 @@ function mouseDiagram(id: string): string {
   </div>`;
 }
 
-/** The hero selection screen opened from the lobby: before the heroes' programs are warm, once they are, the bar saying
- *  what it readies (the screen shows every hero). */
-export const changeHero = whenWarm(['heroes'], () => hooks.changeHero(), READYING.heroes);
+/** The hall itself shows how far along each hero is, including while its shaders warm up. */
+export const changeHero = (): void => hooks.changeHero();
 
 export function initMenus(h: MenuHooks): void {
   hooks = h;
