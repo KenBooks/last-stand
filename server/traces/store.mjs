@@ -1,6 +1,6 @@
 // What the traces service keeps beside the files on its volume (server/traces/AGENTS.md, What it keeps): one SQLite
 // database (`<data>/traces.sqlite`, Node's own node:sqlite, no package) holding the traces' and the reports' lines
-// and the player stats, so two copies of the service can share the volume. A deploy starts the new one beside the
+// the player stats and the readers (readers.mjs), so two copies of the service can share the volume. A deploy starts the new one beside the
 // old (Dokci's start-first) and both take uploads and beats for a few seconds: each reads what the other wrote, and
 // SQLite's locks keep their writes apart (WAL, a busy timeout, and write transactions that lock before they read).
 // The traces' gzips and the reports' pictures stay files, each named by its code, written before its line.
@@ -20,6 +20,9 @@ const SCHEMA = `
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS reports_at ON reports (at, code);
   CREATE TABLE IF NOT EXISTS kept (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS readers (
+    name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, made TEXT NOT NULL, last_read TEXT
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS stat_days (
     day TEXT NOT NULL, kind TEXT NOT NULL,
     minutes INTEGER NOT NULL DEFAULT 0, fight INTEGER NOT NULL DEFAULT 0, coop INTEGER NOT NULL DEFAULT 0,

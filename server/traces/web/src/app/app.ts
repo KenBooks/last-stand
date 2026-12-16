@@ -38,5 +38,6 @@ export class App {
     { path: '/', label: 'Traces' },
     { path: '/players', label: 'Players' },
     { path: '/reports', label: 'Bug reports' },
+    { path: '/readers', label: 'Readers' },
   ];
 }

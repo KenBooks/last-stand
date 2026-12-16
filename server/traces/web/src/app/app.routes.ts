@@ -14,6 +14,11 @@ export const routes: Routes = [
     loadComponent: () => import('./players/players-page').then((m) => m.PlayersPage),
   },
   {
+    path: 'readers',
+    title: 'Readers · Last Stand',
+    loadComponent: () => import('./readers/readers-page').then((m) => m.ReadersPage),
+  },
+  {
     path: 'reports',
     title: 'Bug reports · Last Stand',
     loadComponent: () => import('./reports/reports-page').then((m) => m.ReportsPage),

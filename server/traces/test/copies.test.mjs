@@ -37,13 +37,18 @@ async function startProcess() {
   const env = { ...process.env, ...SETTINGS, PORT: '0' };
   const child = spawn(process.execPath, [join(ROOT, 'server/traces/serve.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
-  child.stderr.on('data', (chunk) => { said += chunk; });
-  for await (const chunk of child.stdout) {
-    said += chunk;
-    const port = /traces on :(\d+)/.exec(said)?.[1];
-    if (port) return { child, url: `http://127.0.0.1:${port}` };
-  }
-  throw new Error(`the service's process never listened:\n${said}`);
+  // (its output read to the end, never left: a pipe closed after the port's line broke the service at its next log
+  // line, a read's)
+  return new Promise((resolve, reject) => {
+    const hear = (chunk) => {
+      said += chunk;
+      const port = /traces on :(\d+)/.exec(said)?.[1];
+      if (port) resolve({ child, url: `http://127.0.0.1:${port}` });
+    };
+    child.stdout.on('data', hear);
+    child.stderr.on('data', hear);
+    child.on('exit', () => reject(new Error(`the service's process never listened:\n${said}`)));
+  });
 }
 
 before(async () => {
