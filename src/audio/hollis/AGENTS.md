@@ -1,8 +1,8 @@
 # Brother Hollis
 
-These 30 lines are the requested exception for prerecorded speech. Each is one take of Hollis Voice in ElevenLabs, normalized to −18 LUFS and encoded as a mono MP3 at 24 kHz. The five main story takes use 48 kb/s, other library replies 40 kb/s and the shorter chess reactions 64 kb/s. No credentials or online speech service are needed at play time. Keep the set under 1.2 MB, fetched one line at a time. Keep changing quest totals and rewards on the card.
+These 33 lines are the requested exception for prerecorded speech. Each is one take of Hollis Voice in ElevenLabs, normalized to −18 LUFS and encoded as a mono MP3 at 24 kHz. The five main story takes use 48 kb/s, other library replies 40 kb/s and the shorter chess reactions 64 kb/s. No credentials or online speech service are needed at play time. Keep the set under 1.2 MB, fetched one line at a time. Keep changing quest totals and rewards on the card.
 
-The audio clock drives the scholar and his eight portrait poses. `poses.ts` marks the visible sounds and accented syllables on each recording in hundredths of a second. When replacing a take, retime its cues against the final MP3, including the closures on m, b and p. The filtered volume shapes the jaw drop and silences the mouth during pauses. Check all 30 tracks and the first conversation with `npm run lab -- talk` and reactions with `npm run chess:test`.
+The audio clock drives the scholar and his eight portrait poses. `poses.ts` marks the visible sounds and accented syllables on each recording in hundredths of a second. When replacing a take, retime its cues against the final MP3, including the closures on m, b and p. The filtered volume shapes the jaw drop and silences the mouth during pauses. Check all 33 tracks and the first conversation with `npm run lab -- talk` and reactions with `npm run chess:test`.
 
 ## Script
 
@@ -25,6 +25,12 @@ The directions in brackets are for the voice performance. The player reads the s
 - `self` — Oh... [chuckles] Forty winters ago? I was a novice then. This whole library was a cart with a broken wheel. I stopped to mend it, opened a book, and... [chuckles] well, the wheel's still broken.
 - `village` — When the old wall fell, we rebuilt it with headstones. We turned the names inwards, so the dead could keep an eye on us. [softly] My mother's by the gate. I tell her the news on my way home.
 - `rumour` — [quietly] The old charter mentions a sealed door behind the great hall. I knocked on it once. Three quick taps, two slow. [pause] Last night I heard the very same knock. [whispers] From inside this table.
+
+### At the door
+
+- `leave1` — [warmly] Go well.
+- `leave2` — [warmly] Until next time.
+- `leave3` — [warmly] Read on, my friend.
 
 ### Chess
 

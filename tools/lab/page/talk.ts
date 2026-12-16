@@ -394,7 +394,7 @@ async function odoVoice(lab: Lab, problems: string[], lines: string[], moments: 
   await lab.step(1);
   if (mouth?.visible) problems.push('Odo did not settle after his greeting');
   // Advance only the idle timer. The real audio clock still drives the mouth.
-  shopStep(35, false, false);
+  shopStep(35, false, false, false);
   // The audio clock can advance past a vowel onset just after the last rendered frame.
   const chatting = () => moving() && speechPose('odo').open >= 0.1;
   let seen = false;
@@ -470,42 +470,59 @@ async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[
   return { lines, problems };
 }
 
-/** Check the actual requests so a leftover browsing line cannot pass for a goodbye. */
-async function shopExit(lab: Lab, problems: string[], lines: string[], canary: boolean): Promise<void> {
-  const door = villageObject('merchantOut')!;
-  const goodbye = new Set(odoLines.filter(id => id.startsWith('leave')).map(id => recording(id).url));
-  const requests: (AbortSignal | null | undefined)[] = [];
+/** Count actual farewell requests so a greeting, order or browsing line cannot pass for one. */
+async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', problems: string[],
+  lines: string[], canary: boolean): Promise<void> {
+  const door = villageObject(room + 'Out')!;
+  const who = room === 'merchant' ? 'odo' : room === 'library' ? 'scholar' : 'bertram';
+  const goodbye = new Set(room === 'merchant'
+    ? odoLines.filter(id => id.startsWith('leave')).map(id => recording(id).url)
+    : room === 'library'
+      ? [clips.leave1, clips.leave2, clips.leave3]
+      : [bertramRecording('leave1').url, bertramRecording('leave2').url, bertramRecording('leave3').url]);
+  const requests: { url: string; signal?: AbortSignal | null }[] = [];
   const fetch = window.fetch;
   window.fetch = (url, init) => {
-    if (goodbye.has(String(url))) requests.push(init?.signal);
+    if (goodbye.has(String(url))) requests.push({ url: String(url), signal: init?.signal });
     return fetch(url, init);
   };
   const hold = () => ({ keys: ['e'] });
   try {
-    hush('shop');
-    await stand(lab, door.stand, 0);
-    if (objectNear() !== door || holdShare() || requests.length !== 1) problems.push('Odo missed the approach without E');
-    await lab.step(6, hold);
-    if (!holdShare() || requests.length !== 1) problems.push('Holding E restarted the goodbye');
-    await stand(lab, villageObject('shopCounter')!.stand, Math.PI);
-    hush('shop');
+    for (let i = 0; i < goodbye.size; i++) {
+      await stand(lab, door.stand, 0);
+      if (objectNear() !== door || holdShare() || requests.length !== i + 1) {
+        problems.push(room + ': missed the approach without E');
+      }
+      await lab.step(6, hold);
+      if (!holdShare() || requests.length !== i + 1) problems.push(room + ': holding E restarted the goodbye');
+      await stand(lab, [door.at[0], door.at[1] - 2], 0);
+      if (objectNear() === door || holdShare()) problems.push(room + ': never walked away from the door');
+      hush('farewell');
+    }
+    const unique = new Set(requests.map(request => request.url)).size;
+    if (unique !== goodbye.size) problems.push(room + ': repeated a goodbye before hearing each one');
 
     // Still within reach, but far enough back that only the hold should prompt him.
     await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
-    if (objectNear() !== door || requests.length !== 1) problems.push('Odo said goodbye too far from the door');
+    if (objectNear() !== door || requests.length !== goodbye.size) problems.push(room + ': early goodbye');
     await lab.step(6, hold);
-    for (let i = 0; i < 60 && speechPose('odo').open < 0.1; i++) await realWait(16);
-    if (!holdShare() || G.arena.room !== 'merchant' || requests.length !== 2 || speechPose('odo').open < 0.1) {
-      problems.push('Odo did not speak during the exit hold');
+    for (let i = 0; i < 60 && speechPose(who).open < 0.1; i++) await realWait(16);
+    if (!holdShare() || G.arena.room !== room || requests.length !== goodbye.size + 1 || speechPose(who).open < 0.1) {
+      problems.push(room + ': no voice during the exit hold');
     }
-    await lab.until(() => !G.arena.room, 65, 'E never took the hero out of the shop', hold);
-    if (speaking() || speechPose('odo') !== rest || !requests[1]?.aborted) problems.push('Odo kept speaking outside');
-    if (canary) await window.fetch(recording('leave1').url);
-    const late = requests.length > 2;
-    if (canary && !late) problems.push('canary: the extra goodbye outside went unseen');
-    if (!canary && late) problems.push('Odo started another goodbye outside');
-    lines.push(`Odo: ${requests.length} goodbye requests on two approaches, voice ${speaking() ? 'playing' : 'off'} outside`);
+    const last = requests[goodbye.size];
+    if (last?.url === requests[goodbye.size - 1]?.url) problems.push(room + ': repeated the last goodbye');
+    await lab.until(() => !G.arena.room, 65, 'E never took the hero out of the ' + room, hold);
+    if (speaking() || speechPose(who) !== rest || !last?.signal?.aborted) {
+      problems.push(room + ': still speaking outside');
+    }
     await lab.step(1);
+    if (canary) await window.fetch([...goodbye][0]);
+    const late = requests.length > goodbye.size + 1;
+    if (canary && !late) problems.push('canary: extra goodbye outside ' + room + ' went unseen');
+    if (!canary && late) problems.push(room + ': another goodbye outside');
+    const voice = speaking() ? 'on' : 'off';
+    lines.push(`${room}: ${unique} distinct goodbyes, ${requests.length} requests, voice ${voice} outside`);
   } finally {
     window.fetch = fetch;
   }
@@ -791,6 +808,9 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     if (!speaking()) problems.push('Hollis never queued his chess lines');
     leaveRoom();
     if (speaking()) problems.push('Hollis kept a pending line outside the library');
+    enterRoom('library');
+    await lab.until(() => G.arena.room === 'library', 600, 'the library never reopened');
+    await checkExit(lab, 'library', problems, lines, options.canary);
     enterRoom('merchant');
     await lab.until(() => G.arena.room === 'merchant', 600, "Odo's shop never opened");
     await odoVoice(lab, problems, lines, moments, options.canary);
@@ -799,12 +819,15 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     const picked = await odoPicked(lab);
     lines.push(...picked.lines);
     problems.push(...picked.problems);
-    await shopExit(lab, problems, lines, options.canary);
+    await checkExit(lab, 'merchant', problems, lines, options.canary);
     enterRoom('tavern');
     await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
     await lab.step(15);
     await bertramVoice(lab, problems, lines, moments);
     faces.push(faceChecked('bertram', 'Bertram'));
+    enterRoom('tavern');
+    await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never reopened');
+    await checkExit(lab, 'tavern', problems, lines, options.canary);
     for (const f of faces) { lines.push(f.line); problems.push(...f.problems); }
     // (their pictures as the cards show them, side by side, each one's colour held to the others')
     const folkNames = [['scholar', 'Brother Hollis'], ['odo', 'Odo'], ['bertram', 'Bertram']] as const;
@@ -845,4 +868,3 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     await unplant?.();
   }
 }
-

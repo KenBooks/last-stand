@@ -18,6 +18,9 @@ export const clips = {
   full: new URL('./hollis/full.mp3', import.meta.url).href,
   fullHand: new URL('./hollis/fullHand.mp3', import.meta.url).href,
   hunt: new URL('./hollis/hunt.mp3', import.meta.url).href,
+  leave1: new URL('./hollis/leave1.mp3', import.meta.url).href,
+  leave2: new URL('./hollis/leave2.mp3', import.meta.url).href,
+  leave3: new URL('./hollis/leave3.mp3', import.meta.url).href,
   lost: new URL('./hollis/lost.mp3', import.meta.url).href,
   mate: new URL('./hollis/mate.mp3', import.meta.url).href,
   none: new URL('./hollis/none.mp3', import.meta.url).href,
@@ -52,7 +55,7 @@ export function reply(node: string, c: TalkContext): HollisLine | null {
 
 export const articulation = (buffer: AudioBuffer, line: HollisLine) => articulate(buffer, performanceOf(line));
 export const mouthOpen = (): number => speechPose().open;
-const recording = (line: HollisLine): Recording => ({ url: clips[line], pose: buffer => articulation(buffer, line) });
+export const recording = (line: HollisLine): Recording => ({ url: clips[line], pose: buffer => articulation(buffer, line) });
 
 export function speak(scene: 'talk' | 'chess', line: HollisLine | null, after?: HollisLine): void {
   playVoice('scholar', scene, line && recording(line), after && recording(after));

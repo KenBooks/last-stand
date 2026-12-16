@@ -1,6 +1,6 @@
 # `talk`
 
-The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. Approach the door without E, start a hold without repeating the line, then step away and hold from farther back. The goodbye must play inside and stop on exit. `--canary` requests another goodbye outdoors. Leaving also cancels Hollis's pending chess reply and Bertram's spoken order. The visit decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
+The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. At the shop, library and tavern doors, approach without E, start a hold without repeating the line, then step away and come back until every goodbye has played once. Hold from farther back to start a fresh line, checking the voice stops on exit. `--canary` requests another goodbye outdoors at each door. Leaving also cancels Hollis's pending chess reply and Bertram's spoken order. The visit decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
 
 One command of the lab in full, kept here rather than in [`COMMANDS.md`](../COMMANDS.md) (which lists every
 command, and the options every command takes) for that file's size.

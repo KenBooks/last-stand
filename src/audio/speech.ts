@@ -31,7 +31,19 @@ export function articulate(buffer: AudioBuffer, pose: ReturnType<typeof performa
   };
 }
 
-type Scene = 'talk' | 'chess' | 'shop' | 'order';
+/** Draw each line once before refilling, without repeating the last draw across refills. */
+export function lineBag<T extends string>(...lines: T[]): () => T {
+  let bag: T[] = [], last: T | undefined;
+  return () => {
+    if (!bag.length) bag = [...lines];
+    let index = Math.floor(Math.random() * bag.length);
+    if (bag[index] === last) index = (index + 1) % bag.length;
+    last = bag.splice(index, 1)[0];
+    return last;
+  };
+}
+
+type Scene = 'farewell' | 'talk' | 'chess' | 'shop' | 'order';
 type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;

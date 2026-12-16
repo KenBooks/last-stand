@@ -1,6 +1,6 @@
 # Bertram Voice - Last Stand
 
-These 44 English lines use the requested ElevenLabs voice of the same name (Eleven v4).
+These 47 English lines use the requested ElevenLabs voice of the same name (Eleven v4).
 Keep the individual mono MP3s at 24 kHz and 64 kb/s, normalized to −18 LUFS.
 Delivery directions in brackets are omitted from the dialogue card.
 The syllable cues in `poses.ts` are estimates based on the finished audio and text.
@@ -13,6 +13,9 @@ Playback uses local assets and needs no credentials.
 - `start2` — Oh, there you are! I kept your place. Had to sit in it myself for a bit.
 - `start3` — [cheerfully] Come in, come in. You can tell me where you’ve been once your teeth stop rattling.
 - `start4` — Elbows on the bar, please. [chuckles] I’ve just scrubbed the tables.
+- `leave1` — [warmly] Cheers, friend!
+- `leave2` — [cheerfully] Come back soon!
+- `leave3` — [warmly] Save you a seat!
 - `self1` — Bertram Tunwell. Twenty winters behind this bar. Dad did thirty. First time he let me serve, I had to stand on a keg. [wryly] Served the whole room before I worked out why I was getting shorter.
 - `self2` — Dad used to whistle down the cellar stairs. Three notes, and I’d send up another barrel. [softly] First night on my own, I caught myself waiting down there in the dark.
 - `self3` — [softly] That little tune of Dad’s? I heard it last market day. A lad was whistling it to his dog. [chuckles] I gave him an apple. The lad, I mean.
