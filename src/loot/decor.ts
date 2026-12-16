@@ -60,7 +60,7 @@ export function plansOf(p: Profile) {
 }
 
 export function rememberPlan(p: Profile, index: number, name: string, draft: Layout): boolean {
-  const validated = readLayout(draft);
+  const validated = readLayout(draft, 'exact');
   if (!validated || !Number.isInteger(index) || index < 0 || index >= planSlots.length) return false;
   const title = name.trim().slice(0, 24) || 'Layout ' + (index + 1);
   p.homePlans = (p.homePlans ?? []).slice(0, 3);
@@ -72,7 +72,7 @@ export function rememberPlan(p: Profile, index: number, name: string, draft: Lay
 
 /** Restore both floors and displays together, or leave everything unchanged. */
 export function restorePlan(p: Profile, index: number): string {
-  const saved = plansOf(p)[index], layout = readLayout(saved?.layout);
+  const saved = plansOf(p)[index], layout = readLayout(saved?.layout, 'exact');
   if (!saved || !layout || !saved.spots || !saved.angles) return 'This layout is unavailable.';
   const orders = ordersOf(p);
   for (const id of designs) {

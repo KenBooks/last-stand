@@ -201,7 +201,7 @@ export const READ_LAYOUT = { pieceByPiece: true };
  *  moved a fixed box or a stand under a piece) has pieces put away, the last placed first, until it passes: a stored
  *  piece to storage, an original back to its own place. Refused whole, every placement and the finishes were lost,
  *  and the next Save wrote the default house over them. What's kept passes `problem`, so nobody is trapped. */
-export function readLayout(value: unknown): Layout | null {
+export function readLayout(value: unknown, mode: 'recover' | 'exact' = 'recover'): Layout | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const result: Layout = {};
   const palette = (value as Layout).palette;
@@ -228,7 +228,8 @@ export function readLayout(value: unknown): Layout | null {
     }
   }
   if (!problem(result, false)) return result;
-  if (!READ_LAYOUT.pieceByPiece) return null;
+  // A named slot must restore exactly. Only a normal load may put pieces away.
+  if (mode === 'exact' || !READ_LAYOUT.pieceByPiece) return null;
   for (const id of [...furnitureIds].reverse()) {
     const at = result[id];
     if (!at || at.stored) continue;

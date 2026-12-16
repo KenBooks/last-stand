@@ -16,6 +16,7 @@ const LOAD_CANARY: Planted = { name: 'Lost the whole plan', what: 'a failing pla
 /** Reads the clashing plan back and says what was kept. */
 function readClashing(found: Found): void {
   if (!problem(CLASHING, false)) throw new Error('arrangeLoad: the planted plan passes its check, so tests nothing');
+  if (readLayout(CLASHING, 'exact')) found.problems.push('A named layout silently dropped a piece');
   const kept = readLayout(structuredClone(CLASHING));
   if (!kept) {
     found.problems.push('Lost the whole plan for one clashing piece');
