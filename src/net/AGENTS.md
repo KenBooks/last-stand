@@ -151,6 +151,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   clock isn't the worker's), else it's now, as before. `npm run lab -- coop --scenarios hitches` (each game's
   messages held 150 ms every 2 s on a link of no jitter: the play-out waits 2 ms longer, 86 to 102 with the stamps
   left off, its `--canary`); `lab rooms` plays the worker's socket against a relay of the lab's own.
+- `session.ts`: Wordwatch alone asks for 5–8 slots, from a full-size private room. Keep COOP.maxPlayers at four.
+  The host closes admissions on leaving the table. Block combat while any high slot remains, even after a handoff.
 - `session.ts`: a hero something else moves (seized, thrown, knocked: placed by what holds him, his own velocity
   none) reports how fast he went since his last report as his velocity (`reportedVelocity`), and how high he's held
   up or thrown (`hl`, `Player.lift`): reporting none, a partner's copy of a hero the Stag of Ash tossed stood on the

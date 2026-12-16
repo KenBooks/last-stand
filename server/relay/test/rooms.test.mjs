@@ -62,6 +62,30 @@ async function openRoom(options = {}, pw = null, card = CARD) {
   return { code, host };
 }
 
+test('only the private host opens extra table seats, up to eight, and can close them', async () => {
+  const { code, host } = await openRoom();
+  const peers = [host];
+  const join = async (n) => {
+    const peer = connect(code, 'guest' + n);
+    peers.push(peer);
+    await peer.t('hi');
+  };
+  const full = async () => assert.equal((await connect(code, 'extra').t('denied')).why, 'full');
+  try {
+    for (let i = 1; i < 4; i++) await join(i);
+    peers[1].send({ t: 'table', seats: 8 });
+    await full();
+    host.send({ t: 'table', seats: 8 });
+    for (let i = 4; i < 8; i++) await join(i);
+    host.send({ t: 'table', seats: 9 });
+    await full();
+    host.send({ t: 'table', seats: 4 });
+    peers.pop().ws.close(1000);
+    await host.t('leave');
+    await full();
+  } finally { for (const p of peers) p.ws.close(1000); }
+});
+
 test('a public room is listed with its card, for its own site alone', async () => {
   const { code, host } = await openRoom({ pub: true });
   const { rooms } = await list();

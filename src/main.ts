@@ -11,6 +11,7 @@ import { frameSent } from './perf/gpuAhead';
 import { RUST, rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
+import { extendedParty } from './net/session';
 import { START_SPOTS, YARD_DUMMIES, YARD_DUMMY_FACING, biomeOfHour, inHall, type VillageObject } from './data/village';
 import { initInput, updateInputRay, endInputFrame, input, isDown, wasPressed, wantPointerLock, pointerLocked, onPointerLockLost, escapeSpentOnLock, releaseInput } from './core/input';
 import { initAudio, setCombatPaused, sfx } from './core/audio';
@@ -786,6 +787,7 @@ function start() {
 }
 
 function launch(wave: number, training: boolean, topts: TrainingOpts) {
+  if (extendedParty()) return banner('Four heroes per run', 'Close the table and have extra guests leave the party');
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
@@ -798,6 +800,7 @@ function launch(wave: number, training: boolean, topts: TrainingOpts) {
 /** The host begins the duel as set up at the rack (ui/pvpMenu.ts): every game in the room goes to its battleground. */
 function startDuel() {
   if (!isHost() || G.mode !== 'menu' || partnerInRun()) return;
+  if (extendedParty()) return banner('Four heroes per duel', 'Close the table and have extra guests leave the party');
   const setup = setupNow();
   if (!biomeReady(setup.ground)) { void readyBiome(setup.ground).then(startDuel); return; }
   const seed = nextSeed;

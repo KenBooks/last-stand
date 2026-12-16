@@ -8,7 +8,9 @@ import { heroSelectOpen } from '../ui/heroSelect';
 import { aleBoost } from '../game/aleBoost';
 
 export function startPr1468(): void {
-  if (location.hostname !== 'pr-1468.ls.wellscoped.dev' || location.search !== '?at=wordwatch-lab') return;
+  const local = location.hostname === '127.0.0.1';
+  if ((!local && location.hostname !== 'pr-1468.ls.wellscoped.dev') ||
+      new URLSearchParams(location.search).get('at') !== 'wordwatch-lab') return;
   void loadingLeft.then(() => Object.assign(window, {
     __pr1468: {
       host: () => hostRoom('Linden', { kind: 'private', name: '', max: 4, password: '', friends: false }),

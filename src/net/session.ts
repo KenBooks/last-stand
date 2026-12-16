@@ -189,6 +189,19 @@ export const session = {
 };
 
 let link: Link | null = null;
+let tableLimit: number = COOP.maxPlayers;
+export function privateTableSize(n: number): boolean {
+  if (role.current !== 'host' || session.kind !== 'private' || session.max !== COOP.maxPlayers ||
+      !Number.isInteger(n) || n < COOP.maxPlayers || n > 8 || !link?.tableSeats?.(n)) return false;
+  tableLimit = n;
+  return true;
+}
+
+/** Combat still uses only the first four slots, including after a host handoff. */
+export function extendedParty(): boolean {
+  return role.current === 'host' && (tableLimit > COOP.maxPlayers || G.player.slot >= COOP.maxPlayers
+    || [...session.peers.values()].some(p => p.slot >= COOP.maxPlayers));
+}
 let hooks: SessionHooks;
 let joinTimer: ReturnType<typeof setTimeout> | undefined;
 let sendT = 0;
@@ -229,7 +242,7 @@ function publishColours(ack?: { slot: number; request: number }): void {
 }
 
 function receiveColours(m: Record<string, unknown>): void {
-  const next = roomColoursOf(m.list, COOP.maxPlayers);
+  const next = roomColoursOf(m.list, 8);
   const mine = next?.get(G.player.slot);
   if (!next || !mine) return;
   roomColours = next;
@@ -446,6 +459,7 @@ export async function joinRoom(code: string, tag: string, password = ''): Promis
 
 /** Leave the room (the partners' characters go with it). */
 export function leaveRoom(): void {
+  tableLimit = COOP.maxPlayers;
   clearTimeout(joinTimer);
   clearInterval(cardTimer);
   clearPendingRoom();
@@ -620,7 +634,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
     const used = new Set([G.player.slot, ...[...session.peers.values()].map((p) => p.slot)]);
     let slot = 0;
     while (used.has(slot)) slot++;
-    if (slot >= COOP.maxPlayers) { send('ctl', { t: 'refuse', why: 'full' }, from); return; }
+    if (slot >= tableLimit || used.size >= tableLimit) { send('ctl', { t: 'refuse', why: 'full' }, from); return; }
     // its colour: its pick if no one in the room wears it, else one no one does (the host decides, as for the slots)
     const colour = freeColour([ownColour(), ...[...session.peers.values()].map((p) => p.colour)], colourOf(m.col));
     addPeer(from, slot, look, tag, colour);

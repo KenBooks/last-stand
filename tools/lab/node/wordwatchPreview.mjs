@@ -9,9 +9,9 @@ import assert from 'node:assert/strict';
 import { launchBrowser, lowerProcesses, noCapture, useLocalTemp } from './browser.mjs';
 import { OUT } from './paths.mjs';
 
-const url = 'https://pr-1468.ls.wellscoped.dev/?at=wordwatch-lab';
+const preview = 'https://pr-1468.ls.wellscoped.dev/?at=wordwatch-lab';
 const out = join(OUT, 'wordwatchpreview');
-const tags = ['Linden', 'Elowen', 'Hawthorn', 'Rowan'];
+const tags = ['Linden', 'Elowen', 'Hawthorn', 'Rowan', 'River', 'Maple', 'Alder', 'Robin'];
 const views = ['reader', 'keeper'];
 
 // Listen only to this temporary profile's game mix. The lab keeps Chrome muted.
@@ -110,7 +110,23 @@ async function wait(pages, check, name, ms = 10000) {
   throw Error('Timed out at ' + name);
 }
 
-export async function liveGame() {
+export async function localTable() {
+  const { build, preview: serve } = await import('vite');
+  const { startRelay } = await import('../../../server/relay/relay.mjs');
+  process.env.BUILD_PREVIEW = '1';
+  const config = { build: { outDir: join(out, 'eight-client'), emptyOutDir: false }, logLevel: 'error' };
+  await build(config);
+  const site = await serve({ ...config, preview: { host: '127.0.0.1', port: 0 } });
+  try {
+    const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
+    const relay = await startRelay({ port: 0, origins: origin, log: () => {} });
+    try {
+      return await liveGame(origin + '/?at=wordwatch-lab&bootPace=0&server=ws://127.0.0.1:' + relay.address().port, 8);
+    } finally { relay.close(); }
+  } finally { await site.close(); }
+}
+
+export async function liveGame(url = preview, size = 4) {
   mkdirSync(out, { recursive: true });
   useLocalTemp(out);
   const browser = await launchBrowser();
@@ -119,26 +135,35 @@ export async function liveGame() {
   const sockets = new Set(), errors = [];
   let clips, first, end;
   try {
-    for (let i = 0; i < 4; i++) {
-      const context = await browser.newContext({ viewport: i < 2 ? { width: 1152, height: 720 } : { width: 760, height: 480 } });
-      await context.addCookies(Object.entries({ 'last-stand-class': ['mage','ranger','warrior','mage'][i],
-        'last-stand-biome': 'forest', 'last-stand-quality': i < 2 ? 'high' : 'low' }).map(([name, value]) => ({ name, value, url })));
+    for (let i = 0; i < size; i++) {
+      const context = await browser.newContext({ viewport: size === 8 && i ? { width: 640, height: 400 } : i < 2 ? { width: 1152, height: 720 } : { width: 760, height: 480 } });
+      await context.addCookies(Object.entries({ 'last-stand-class': ['mage','ranger','warrior','mage'][i % 4],
+        'last-stand-biome': 'forest', 'last-stand-quality': size === 4 && i < 2 ? 'high' : 'low' }).map(([name, value]) => ({ name, value, url })));
       await context.addInitScript(noCapture);
+      // Leave the GPU for clients still loading. The native clock, input and sockets
+      // keep running. No throttling on either side of the live film.
+      if (size === 8) await context.addInitScript(() => {
+        const frame = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = callback => frame(t => {
+          if (!window.__pr1468) callback(t);
+          else setTimeout(() => frame(callback), 90);
+        });
+      });
       if (i < 2) await context.addInitScript(listen);
       // These are temporary test profiles. Decline slow-load reports rather than exposing a popup in the film.
       await context.addInitScript(() => localStorage.setItem('last-stand-perf-traces',
         JSON.stringify({ consent: 'off', refusals: 0, sent: [] })));
       const page = await context.newPage();
       page.on('pageerror', e => { errors.push(e.message); console.log('Page', i, e.message.slice(0, 180)); });
-      page.on('websocket', ws => { if (ws.url().startsWith('wss://')) sockets.add(i); });
+      page.on('websocket', ws => { if (ws.url().startsWith(size === 8 ? 'ws://127.0.0.1:' : 'wss://')) sockets.add(i); });
       pages.push(page);
     }
     const { FAMILIES } = await import('../../../src/data/wordwatch.ts');
     const [reader, keeper, moon, other] = pages;
-    console.log('Booting four isolated pages on', new URL(url).host);
+    console.log('Booting isolated pages on', new URL(url).host);
     await Promise.all(pages.map(p => p.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })));
     await lowerProcesses(browser);
-    await wait(pages, list => list.every(s => s.ready), 'Preview open', 68000);
+    await wait(pages, list => list.every(s => s.ready), 'Preview open', size === 8 ? 94000 : 68000);
     await Promise.all([reader, keeper].map(p => p.keyboard.press('Shift')));
     await reader.evaluate(() => window.__pr1468.host());
     const code = await reader.evaluate(() => window.__pr1468.state().code);
@@ -146,6 +171,35 @@ export async function liveGame() {
     for (let i = 1; i < 4; i++) {
       await pages[i].evaluate(([room, name]) => window.__pr1468.join(room, name), [code, tags[i]]);
       await wait([pages[i]], ([s]) => s.status === 'joined', 'Joined ' + tags[i]);
+    }
+    if (size === 8) {
+      await wait(pages.slice(0, 4), list => list.every(s => s.peers === 3), 'Initial party');
+      await Promise.all(pages.slice(0, 4).map(p => p.evaluate(() => window.__pr1468.enter())));
+      await wait(pages.slice(0, 4), list => list.every(s => s.here === 3), 'Initial party at table');
+      await reader.evaluate(() => window.__pr1468.sit());
+      await click(reader, 'limit', 4);
+      await wait([reader], ([s]) => s.score.includes('/ 8'), 'Host opens extra seats');
+      for (let i = 4; i < size; i++) {
+        await pages[i].evaluate(([room, name]) => window.__pr1468.join(room, name), [code, tags[i]]);
+        await wait([pages[i]], ([s]) => s.status === 'joined', 'Joined ' + tags[i]);
+        if ((await state(pages[i])).room !== 'tavern') await pages[i].evaluate(() => window.__pr1468.enter());
+      }
+      await wait(pages, list => list.every(s => s.peers === 7 && s.here === 7), 'Eight at the tavern', 20000);
+      assert.equal(sockets.size, 8);
+      for (const p of pages.slice(1)) await p.evaluate(() => window.__pr1468.sit());
+      const all = await wait(pages, list => list.every(s => s.seated && s.guided && s.score.includes('8 / 8')), 'Eight seated', 16000);
+      assert.equal(new Set(all.map(s => s.x.toFixed(1) + '/' + s.z.toFixed(1))).size, 8);
+      for (const [i, role] of [1, 0, 2, 3, 1, 0, 2, 3].entries()) await click(pages[i], 'role', role);
+      await wait([reader], ([s]) => s.canDeal, 'Two per role');
+      await reader.screenshot({ path: join(out, 'eight-roles.png') });
+      await click(reader, 'go');
+      const deals = await wait(pages, list => list.every(s => s.cards.length === 25 && s.cards.every(Boolean)), 'Eight deals');
+      assert.deepEqual(deals.map(s => s.cards.filter(c => c.includes(',')).length), [0,25,25,0,0,25,25,0]);
+      await click(reader, 'look');
+      await pause(2600);
+      await reader.screenshot({ path: join(out, 'eight-room.png') });
+      assert.deepEqual(errors, []);
+      return 0;
     }
     await wait(pages, list => list.every(s => s.peers === 3), 'All peers connected');
     assert.equal(sockets.size, 4);
@@ -161,10 +215,7 @@ export async function liveGame() {
     assert.ok((await Promise.all(pages.map(state))).every(s => s.seated && s.open), 'Movement interrupted game');
     const stop = await Promise.all([reader, keeper].map(record));
     first = Date.now();
-    await click(reader, 'drinks');
-    await pause(1250);
-    await click(reader, 'order', 1);
-    await pause(450);
+    await pause(700);
     for (const [p, role] of [[keeper, 0], [reader, 1], [moon, 2], [other, 3]]) {
       await click(p, 'role', role);
       await pause(350);
@@ -206,8 +257,14 @@ export async function liveGame() {
       const scored = await wait(pages, list => list.every(s => s.score.includes(side + ' 1/8')
         && s.cards[target].endsWith(', revealed')), side + ' scores ' + word);
       for (const i of [0, 3]) assert.ok(scored[i].cards.every(c => !c.includes(',') || c.endsWith(', revealed')));
-      await pause(1450);
+      await pause(460);
+      await reader.screenshot({ path: join(out, 'tap-' + side + '.png') });
+      await pause(990);
     }
+    await click(reader, 'drinks');
+    await pause(1300);
+    await reader.screenshot({ path: join(out, 'drinks.png') });
+    await click(reader, 'order', 1);
     await click(keeper, 'rules');
     await pause(1450);
     await keeper.screenshot({ path: join(out, 'rules.png') });
@@ -222,11 +279,23 @@ export async function liveGame() {
     await Promise.all([reader, keeper].map(async (p, i) => {
       await p.mouse.move(576, 360);
       await p.mouse.down();
-      await p.mouse.move(i ? 770 : 410, 300, { steps: 18 });
+      await p.mouse.move(i ? 770 : 864, 330, { steps: 18 });
       await p.mouse.up();
     }));
-    await pause(1150);
+    await click(keeper, 'react');
+    await pause(850);
+    await keeper.screenshot({ path: join(out, 'emotes.png') });
+    await keeper.evaluate(() => document.querySelectorAll('.table-emote')[1].click());
+    assert.ok(await keeper.evaluate(() => document.querySelector('.ww-cover').classList.contains('hidden')), 'Emote started');
+    await pause(1250);
     await reader.screenshot({ path: join(out, 'room.png') });
+    await wait([reader], ([s]) => s.drinks === 'Drinking' || s.boost, 'Cider served', 22000);
+    await pause(1100);
+    await reader.screenshot({ path: join(out, 'sip.png') });
+    await wait([reader], ([s]) => s.boost && s.seated, 'Finished cider', 9000);
+    await click(reader, 'drinks');
+    await pause(1100);
+    await click(reader, 'back');
     await Promise.all([reader, keeper].map(p => click(p, 'resume')));
     await pause(1450);
     end = Date.now();

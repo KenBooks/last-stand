@@ -1,15 +1,16 @@
 // The cloth sits directly on the bare oak table. A single retained set of 25 prints, repainted only on a change.
 import { LitMaterial, Mesh, Node, UnlitMaterial, Vec3 } from '../../../engine/api/index.ts';
-import { box, cylinder, plane } from '../../../engine/api/shapes/index.ts';
+import { box, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { lettered } from '../../../core/lettered';
 import { stageCamera } from '../../../core/renderer';
 import { watchSounds } from '../../../core/sounds/wordwatch';
-import { handLike, poseHand } from '../../../entities/models/hands';
+import { tap, TAP_MS } from './tap';
+import { frame } from './frame';
 import { TABLES } from '../../../data/tavern';
 import { SEALS, SIDE } from '../../../data/wordwatch';
 import { G } from '../../../state';
-import type { Card, View } from './rules';
+import { actor, type Card, type View } from './rules';
 
 const W = 0.91, H = 0.54, high = 1.34;
 const pitch = W / SIDE, depth = H / SIDE;
@@ -39,8 +40,8 @@ export function clearTable(active: boolean): void {
 
 /** Room to breathe on the long edges of a phone, and on either side of a wide monitor. */
 export function grid() {
-  const band = Math.max(61, innerHeight * 0.176);
-  const w = Math.min(innerWidth * 0.953, (innerHeight - band * 2) * W / H);
+  const band = Math.max(61, innerHeight * 0.187);
+  const w = Math.min(innerWidth * 0.924, (innerHeight - band * 2) * W / H);
   return { w, h: w * H / W };
 }
 
@@ -127,6 +128,7 @@ function makeCard(i: number) {
   const paper = new Mesh(plane(pitch * 0.936, depth * 0.905), lettered(new UnlitMaterial({ map: texture })));
   paper.rotation.x = -Math.PI / 2;
   const body = new Node();
+  body.name = 'Wordwatch card ' + i;
   const edge = new Mesh(box(pitch * 0.94, 0.003, depth * 0.91), new LitMaterial({ color: 0x734322 }));
   edge.position.y = -0.0016;
   body.add(edge, paper);
@@ -144,48 +146,18 @@ function makeCard(i: number) {
 function makeBoard() {
   const group = new Node();
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => makeCard(i));
-  const binding = new Mesh(box(W + 0.056, 0.009, H + 0.056), new LitMaterial({ color: 0xb38344 }));
-  binding.position.y = -0.007;
-  const felt = new Mesh(box(W + 0.042, 0.004, H + 0.042), new LitMaterial({ color: 0x123b37 }));
-  felt.position.y = -0.003;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const stud = new Mesh(cylinder(0.009, 0.012, 0.005, 8), new LitMaterial({ color: 0xf5b654 }));
-    stud.position.set(sx * (W / 2 + 0.009), 0.001, sz * (H / 2 + 0.009));
-    group.add(stud);
-  }
-  group.add(binding, felt, ...cards.map(c => c.paper));
+  group.add(frame(W, H), ...cards.map(c => c.paper));
   const t = TABLES.partyTable;
   group.position.set(t.x, t.top + 0.019, t.z);
   return { group, cards };
 }
 
-/** Point with the hero's own jointed hand. The fingertip leads the wrist down and back off the near edge. */
-function makeReach() {
-  const root = new Node(), wrist = new Node();
-  const hero = G.player.model.hands?.R;
-  if (!hero) return;
-  const hand = handLike(hero, wrist);
-  poseHand(hand, 0.39, 0.15, 0.72);
-  // Relax the middle finger beside the ring finger. Only the index touches the card.
-  hand.f[1].j.forEach((joint, i) => { joint.rotation.x = [0.59, 1.07, 0.76][i]; });
-  root.rotation.y = Math.PI;
-  wrist.rotation.x = -Math.PI / 2 + 0.16;
-  wrist.scale.setScalar(0.8 / hand.vis.scale.x);
-  const sleeve = new Mesh(cylinder(0.054, 0.032, 0.67, 20), new LitMaterial({ color: 0x382627 }));
-  sleeve.rotation.x = -Math.PI / 2;
-  sleeve.position.set(0, 0.018, -0.332);
-  const cuff = new Mesh(cylinder(0.036, 0.035, 0.014, 20), new LitMaterial({ color: 0xb78c48 }));
-  cuff.rotation.x = -Math.PI / 2;
-  cuff.position.set(0, 0.002, -0.012);
-  root.add(wrist, sleeve, cuff);
-  return { root, hero };
-}
-
-let board: ReturnType<typeof makeBoard> | undefined, reach: ReturnType<typeof makeReach>;
+let board: ReturnType<typeof makeBoard> | undefined, reach: ReturnType<typeof tap>;
 let landed = 0, struck = false;
 let dealtAt = -Infinity, orbit = false, yaw = 0, tilt = 0.78, distance = 2.7;
 export const looking = () => orbit;
-export const dealing = () => !still() && performance.now() - dealtAt < 2360;
+export const dealing = () => !still() && (performance.now() - dealtAt < 2360 ||
+  tapping >= 0 && performance.now() - began < TAP_MS);
 export type Perspective = 'board' | 'angle' | 'room';
 export function setLook(view: Perspective): void {
   orbit = view !== 'board';
@@ -205,6 +177,8 @@ let current: View | undefined, began = 0, tapping = -1, over = -1;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function hoverCard(i: number): void { over = i; }
 export function showCards(v?: View): void {
+  reach?.release();
+  reach = undefined;
   if (!v) {
     current = undefined;
     dealtAt = -Infinity;
@@ -213,16 +187,15 @@ export function showCards(v?: View): void {
     return;
   }
   board ??= makeBoard();
-  if (reach?.hero !== G.player.model.hands?.R) {
-    reach?.root.removeFromParent();
-    reach = makeReach();
-    if (reach) board.group.add(reach.root);
-  }
   const room = G.arena.rooms.tavern.group;
   if (!board.group.parent) room.add(board.group);
   const fresh = v.round !== current?.round;
   began = performance.now();
-  tapping = still() || fresh ? -1 : v.last;
+  tapping = still() || fresh || !v.cards[v.last]?.shown ? -1 : v.last;
+  if (tapping >= 0 && current) {
+    // The accepted pick can switch turns. The previous actor is still the one doing the tapping.
+    reach = tap(current.seats[actor(current)].id, board.group, new Vec3(x(tapping), .004, z(tapping)), began);
+  }
   if (fresh) {
     dealtAt = still() ? -Infinity : began;
     landed = still() ? SIDE ** 2 : 0;
@@ -234,7 +207,6 @@ export function showCards(v?: View): void {
   } else if (v.clue && v.calls !== current?.calls) watchSounds.clue();
   board.cards.forEach((c, i) => c.write(i === tapping ? current!.cards[i] : v.cards[i]));
   current = v;
-  if (reach) reach.root.visible = false;
   animateCards();
 }
 
@@ -256,7 +228,7 @@ export function focusTable(cut = false): void {
 export function animateCards(): void {
   if (!board || !current) return;
   const now = performance.now();
-  const t = Math.min(1, (now - began) / 820);
+  const t = Math.min(1, (now - began) / TAP_MS);
   const elapsed = now - dealtAt;
   const count = Math.min(SIDE ** 2, Math.floor((elapsed - 680) / 70) + 1);
   if (count > landed) {
@@ -269,23 +241,27 @@ export function animateCards(): void {
     if (current.result) watchSounds.finish();
     struck = true;
   }
-  if (tapping >= 0 && reach) {
-    const slide = Math.sin(Math.PI * t) ** 2;
-    reach.root.visible = t < 1 && !orbit;
-    reach.root.position.set(x(tapping) + 0.026 + (1 - slide) * 0.13, 0.056 + 0.09 * (1 - slide),
-      z(tapping) + 0.148 + (1 - slide) * 0.69);
-  }
   for (const [i, c] of board.cards.entries()) {
     const hit = i === tapping;
     if (hit && t >= 0.5) c.write(current.cards[i]);
-    const bend = hit && t > 0.5 ? Math.sin((t - 0.5) * 2 * Math.PI) : 0;
+    const bend = hit && t > .57 ? Math.sin((t - .57) / .43 * Math.PI) : 0;
     // Deal from one visible stack. Lift the top card, arc across the felt and ease onto the pile.
     const u = Math.min(1, Math.max(0, (elapsed - 230 - i * 70) / 450));
     const k = u * u * (3 - 2 * u), lift = Math.sin(Math.PI * u);
     const raised = i === over && !hit && !current.cards[i].shown ? 0.012 : 0;
     c.paper.position.set(0.31 * (1 - k) + x(i) * k, 0.004 + (24 - i) * 0.0033 * (1 - k)
       + lift * 0.105 + bend * 0.04 + raised, 0.169 * (1 - k) + z(i) * k);
+    if (hit && reach) {
+      const a = Math.min(1, t / .39, (1 - t) / .4);
+      const slide = a * a * (3 - 2 * a);
+      c.paper.position.addScaledVector(reach.slide, slide);
+      c.paper.position.y += Math.sin(Math.PI * slide) * .043 + slide * .001;
+    }
     c.paper.rotation.set(-0.22 * lift + bend * 0.53, (1 - k) * 0.24 + Math.sin(i) * lift * 0.25, 0.09 * lift);
   }
-  if (t >= 1) tapping = -1;
+  if (t >= 1 && tapping >= 0) {
+    reach?.release();
+    reach = undefined;
+    tapping = -1;
+  }
 }

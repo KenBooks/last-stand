@@ -3,18 +3,40 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FAMILIES } from '../../../src/data/wordwatch.ts';
 import { WORDS } from '../../../src/data/wordwatchWords.ts';
-import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules.ts';
+import { actor, complete, deal, play, view } from '../../../src/ui/screens/wordwatch/rules.ts';
 
 const game = n => deal(['Ash', 'Brook', 'Clay', 'Dawn'].slice(0, n).map(name => ({ id: name, name })));
 const clue = { kind: 'clue', word: 'Sunward', count: 1 };
 test('thousands of distinct, legible words for the hearth table', () => {
-  assert.ok(WORDS.length >= 3000);
+  // Keep a large pool after removing specialist and uncommon vocabulary.
+  assert.ok(WORDS.length >= 2300);
+  for (const w of ['yelp', 'atoll', 'aspen', 'gong', 'curd', 'gallows', 'gollows', 'foothill', 'stablehand']) {
+    assert.ok(!WORDS.includes(w) && !FAMILIES.flat().includes(w));
+  }
   assert.equal(new Set(WORDS).size, WORDS.length);
   assert.ok(WORDS.every(w => /^[a-z]{2,11}$/.test(w)));
   for (const w of ['car', 'truck', 'train', 'radio', 'phone', 'laser', 'computer', 'airplane']) assert.ok(!WORDS.includes(w));
   for (let n = 1; n <= 4; n++) assert.equal(new Set(game(n).cards.map(c => c.word)).size, 25);
 });
 const pick = (d, seal) => ({ kind: 'pick', index: d.cards.findIndex(c => !c.shown && c.seal === seal) });
+
+test('four to eight players cover every role, share clues by turn and keep private cards', () => {
+  const seats = Array.from({ length: 8 }, (_, i) => ({ id: String(i), name: 'Seat' + i, role: i % 4 }));
+  assert.equal(complete([...seats.slice(0, 6), { ...seats[6], role: 1 }]), false);
+  assert.equal(complete(seats.slice(0, 5).map(s => ({ ...s, role: s.role || 1 }))), false);
+  assert.throws(() => deal([...seats, seats[0]]));
+  for (let n = 4; n <= 8; n++) {
+    const group = seats.slice(0, n).sort((a, b) => a.role - b.role);
+    assert.ok(complete(group));
+    const d = deal(group);
+    for (const s of group) assert.equal(view(d, s.id).cards.filter(c => c.seal).length, s.role % 2 ? 0 : 25);
+    for (let i = 0; i < 8; i++) {
+      const who = group[actor(d)];
+      assert.equal(who.id, String(i % 4 + (i >= 4 && i < n ? 4 : 0)));
+      act(d, i % 2 ? pick(d, d.turn) : clue);
+    }
+  }
+});
 function act(d, action) {
   assert.ok(play(d, d.seats[actor(d)].id, d.revision, action));
 }

@@ -14,6 +14,7 @@ import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
 import { barCounter } from '../tavernBar';
 import { lengthSeat } from '../seats';
+import { registerStool } from '../wordwatchSeats';
 import { mulberry } from '../../util';
 import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
@@ -145,16 +146,18 @@ export function build(group: Node): Room {
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1, BAR_LIGHT);
   lantern(east, M, 0.6, 2.6, 0, 0, 1, BAR_LIGHT);
-  // --- Wordwatch, four stools facing the hearth table. Keep the cloth clear of permanent props. ---
+  // --- Wordwatch. Extra chairs appear between the first four when players join. ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
   inn(px, pz, 1.5, 1.5, true);
   const hearthTable = obstacles[obstacles.length - 1];
-  for (let k = 0; k < 4; k++) {
-    const a = Math.PI / 4 - k * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a);
+  for (let k = 0; k < 8; k++) {
+    const a = (k < 4 ? Math.PI / 4 : 0) - k * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a);
     const sx = px + dx * 1.09, sz = pz + dz * 1.09;
-    const base = stoolSeatOf(stool(g, T, sx, sz), sx, sz);
-    b.seats.push({ ...base, faces: { x: -dx, z: -dz }, circles: [...base.circles, hearthTable],
-      entry: { x: sx - dz * 0.25, z: sz + dx * 0.25 } });
+    const chair = stool(g, T, sx, sz), base = stoolSeatOf(chair, sx, sz);
+    const seat = { ...base, faces: { x: -dx, z: -dz }, circles: [...base.circles, hearthTable],
+      entry: { x: sx - dz * 0.25, z: sz + dx * 0.25 } };
+    registerStool(k, seat, chair.group);
+    if (k < 4) b.seats.push(seat);
   }
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
   TOP_THINGS.length = 0;

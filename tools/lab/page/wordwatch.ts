@@ -1,5 +1,7 @@
 // Compare the actual per-recipient payloads. Play practice through the tavern's buttons on the lab clock.
 import { frameRect } from '../../../src/core/renderer';
+import { Vec3 } from '../../../src/engine/api/index.ts';
+import { G } from '../../../src/state';
 import { FAMILIES } from '../../../src/data/wordwatch';
 import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules';
 import { approach, cells, part, sitDown } from './uiStates/wordwatch';
@@ -102,9 +104,27 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
       await lab.mouseTo(middleOf(card));
       await take(8);
       await lab.clickOn(card);
-      await take(7, 'reach' + index);
-      await take(22, 'shown' + index);
+      await take(11, 'reach' + index);
+      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + cells().indexOf(card))!;
+      const hands = G.player.model.hands!;
+      const misses = [hands.L, hands.R].map(h => {
+        const d = h.f[0];
+        const pad = d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * .42, 0));
+        pad.y -= d.r * h.vis.getWorldScale(new Vec3()).x;
+        return paper.worldToLocal(pad).length();
+      });
+      if (Math.min(...misses) > .028) problems.push('Reader missed card by ' + Math.round(Math.min(...misses) * 1000) + ' mm');
+      await take(18, 'shown' + index);
+      if (G.player.chessPose) problems.push('Reach still owns the seated pose');
       if (!card.ariaLabel?.includes('Sun, revealed')) problems.push('Word missed by click');
+    }
+    for (const page of ['drinks', 'react']) {
+      await lab.clickOn(part(page));
+      await lab.step(12);
+      if (part('cover').classList.contains('hidden')) problems.push(page + ' did not open');
+      if (!options.film) moments.push(await lab.screenNow(page));
+      part('back').click();
+      await lab.step(4);
     }
     await lab.clickOn(part('rules'));
     await take(56, 'rules');

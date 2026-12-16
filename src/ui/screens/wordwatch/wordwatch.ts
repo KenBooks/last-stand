@@ -1,4 +1,7 @@
 // The round table beside the hearth, a dialog so Escape and walking away both give back the camera.
+import { fillStools, tableSeat } from '../../../world/wordwatchSeats';
+import { tableEmotes } from '../../tableEmotes';
+import { aleBoost } from '../../../game/aleBoost';
 import { seatSpot } from '../../../world/seats';
 import { BREW_IDS, BREWS, TABLES, type BrewId } from '../../../data/tavern';
 import { drinkChoice } from '../../../game/drinkChoice';
@@ -13,8 +16,8 @@ import { drawModal } from '../../modalSheet';
 import { screen } from '../../screenKit';
 import { scrollToTop } from '../../kit/drawn';
 import { WORDWATCH } from './sheet';
-import { actor, keeper, legalClue, rivals, score, type View } from './rules';
-import { host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
+import { actor, keeper, roleAt, legalClue, rivals, score, type View } from './rules';
+import { capacity, host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { instructions, jobs, seatChoices, standings } from './panels';
 import { clearTable, grid, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
@@ -32,8 +35,8 @@ function sitOnStool(): void {
   const me = myPlace();
   if (!me || G.player.sitting.guided) return;
   const t = TABLES.partyTable;
-  const seats = G.arena.rooms.tavern.seats.filter(s => s.entry && Math.abs(Math.hypot(s.ax - t.x, s.az - t.z) - 1.09) < 0.02);
-  const spot = seats[me.chair] && seatSpot(seats[me.chair], t.x, t.z, G.player.radius);
+  const chair = tableSeat(me.chair);
+  const spot = chair && seatSpot(chair, t.x, t.z, G.player.radius);
   if (spot) {
     G.player.walkTo = null;
     G.player.sitting.takeSeat(G.player, spot);
@@ -44,8 +47,15 @@ function drinks(): void {
   if (order) return;
   el('orders').replaceChildren(...BREW_IDS.map(brew => {
     const b = document.createElement('button');
-    b.className = 'ww-button ww-order';
-    b.textContent = BREWS[brew].def.name + '   ·   ' + BREWS[brew].gives;
+    const active = aleBoost.waiting && aleBoost.brew === brew;
+    b.className = 'ww-order ' + brew;
+    const { def, gives, waves } = BREWS[brew];
+    b.disabled = active;
+    b.setAttribute('aria-label', def.name + ' · ' + gives + (active ? ' · Active' : ' · Order'));
+    b.innerHTML = '<div class="ww-mug" data-brew="' + brew + '"></div>'
+      + '<div class="ww-brew"><div class="ww-ink">' + def.name + '</div>'
+      + '<div class="ww-copy">' + gives + ' · ' + waves + ' waves</div></div>'
+      + '<div class="ww-buy">' + (active ? 'Active' : 'Order') + '</div>';
     b.onclick = () => {
       if (order || !G.arena.rooms.tavern.serveAle?.(G.player, brew)) {
         label('panel-title', 'Bertram is away');
@@ -65,9 +75,14 @@ function service(): void {
   const now = performance.now();
   if (drinkChoice.shown) {
     drinkChoice.choose('drink');
+    label('drinks', 'Drinking');
+  } else if (collectedAt && !G.player.casting && aleBoost.waiting && aleBoost.brew === order) {
     clearOrder();
+    const v = shown.game;
+    if (v?.left && myTurn(v)) label('hint', 'Pick a word  ·  ' + v.left + ' left');
+    if (panel === 'Drinks') details(panel);
   } else if (now - orderedAt > 90000) clearOrder();
-  else if (now - collectedAt > 1500 && G.arena.rooms.tavern.tavern?.().collectOrder(order)) {
+  else if (!G.player.chessPose && now - collectedAt > 1500 && G.arena.rooms.tavern.tavern?.().collectOrder(order)) {
     collectedAt = now;
     label('drinks', 'Served');
   }
@@ -81,7 +96,7 @@ function exitSeat(): void {
 const views = { board: 'board', angle: 'angle', look: 'room' } as const;
 function syncView(): void {
   const playing = !!shown.game, free = looking();
-  toggle('brand', innerWidth >= 830 && innerHeight >= 480);
+  toggle('brand', innerWidth >= 940 && innerHeight >= 480);
   toggle('grid', playing && !free);
   toggle('seats', !playing && !free && !locked());
   toggle('wings', playing && !free && innerWidth - grid().w > 280 && innerHeight >= 490);
@@ -125,17 +140,29 @@ function details(name: string): void {
   panel = name;
   toggle('cover', !!panel);
   if (!panel) return;
-  label('panel-title', name);
+  label('panel-title', name === 'Drinks' ? 'Ember & Oak' : name);
   toggle('end', name === 'End this deal?');
   toggle('orders', name === 'Drinks' && !order);
   toggle('tabs', name === 'Rules');
+  toggle('gestures', name === 'Emotes');
   if (name === 'Rules') return instructions();
+  if (name === 'Emotes') {
+    label('info', '');
+    const hint = document.createElement('div');
+    hint.className = 'ww-copy';
+    hint.textContent = 'Choose a reaction to see your hero in Room view.';
+    el('info').append(hint);
+    tableEmotes(el('gestures'), () => { details(''); chooseView('room'); },
+      () => { hint.textContent = 'Wait for your hero to finish first.'; });
+    return;
+  }
   if (name === 'Drinks') drinks();
   const v = shown.game;
   const names = shown.seats.map(s => (shown.seats.length === 1 ? 'Reader' : jobs(shown.seats.length)[s.role] ?? 'Choosing')
     + '    ·    ' + s.name + (s.id === myPlace()?.id ? ' (you)' : ''));
   const lines = name === 'End this deal?' ? ['Leaving ends this round for everyone. You can stay and finish the watch.']
-    : name === 'Drinks' ? [order ? 'Bertram has your order. Your drink will arrive at your seat.' : 'Order a free brew for your next run. You drink it here when it arrives.']
+    : name === 'Drinks' ? [order ? BREWS[order].def.name + ' · ' + el('drinks').textContent + ' · Watch in Room view.'
+      : 'On the house  ·  Bertram serves you at your seat. Choose one bonus for your next run. A new drink replaces the last.']
     : ['At the table', ...names, 'Recent plays', ...(v?.history.length ? v.history : ['No cards played yet.'])];
   el('info').replaceChildren(...lines.map(line => {
     const row = document.createElement('div');
@@ -149,6 +176,7 @@ function details(name: string): void {
 function update(t: Table): void {
   const v = t.game, before = shown.game;
   shown = t;
+  fillStools(t.seats);
   showCards(v);
   if (!v || !before) focusTable();
   sitOnStool();
@@ -170,9 +198,9 @@ function update(t: Table): void {
   toggle('go', !v || v.result ? deal : clue || myTurn(v) && v.left < v.count);
   label('go', !v ? 'Deal' : v.result ? isHost() ? 'Roles' : 'Again' : clue ? 'Give clue' : 'Stop');
   if (!v) {
-    label('score', 'Ember & Oak   ·   ' + t.seats.length + ' / 4 seated');
+    label('score', 'Ember & Oak   ·   ' + t.seats.length + ' / ' + capacity() + ' seated');
     label('turn', !t.seats.length ? 'Waiting for the host at this table' :
-      locked() ? 'Shuffling the deck…' : t.seats.length === 4 ? 'Sun and Moon · Two pairs' : 'Co-operative watch');
+      locked() ? 'Shuffling the deck…' : t.seats.length >= 4 ? 'Sun and Moon · Team race' : 'Co-operative watch');
     label('hint', deal ? 'Ready to play' : isGuest() ? 'Host deals' : 'Waiting for players');
   } else {
     el('turn').classList.toggle('moon', v.turn === 'moon');
@@ -180,7 +208,7 @@ function update(t: Table): void {
     const who = myTurn(v) ? 'You' : short(v.seats[actor(v)].name);
     const sun = 'Sun ' + score(v, 'sun') + '/' + GOAL;
     const other = rivals(v) ? 'Moon ' + score(v, 'moon') + '/' + GOAL : 'Clue ' + v.calls + '/' + DAWN;
-    const role = t.seats.length > 1 ? jobs(t.seats.length)[mySeat()] : 'Reader';
+    const role = t.seats.length > 1 ? jobs(t.seats.length)[roleAt(v.seats, mySeat())] : 'Reader';
     label('score', role + '    ·    ' + sun + '    ·    ' + other + '    ·    Crows ' + score(v, 'crow') + '/2');
     label('turn', v.result || (v.left ? SEALS[v.turn] + '    ·    ' + v.clue.toUpperCase() + '  ×  ' + v.count :
       SEALS[v.turn] + '    ·    ' + (clue ? 'Give a clue' : who + ' is thinking')));
@@ -218,6 +246,7 @@ function open(): void {
 function close(): void {
   if (!seated()) return;
   leave();
+  fillStools([]);
   if (G.player.sitting.guided) G.player.sitting.stand();
   clearOrder();
   if (looking()) chooseView('board');
@@ -240,13 +269,20 @@ function init(): void {
       const index = row * SIDE + col;
       const b = document.createElement('button');
       b.className = 'ww-card';
-      b.addEventListener('click', () => { if (!panel && !dealing() && !looking()) move({ kind: 'pick', index }); });
+      b.addEventListener('click', () => {
+        if (G.player.casting?.skill.def.ale) {
+          label('hint', 'Finish your drink, then pick');
+          return;
+        }
+        if (!panel && !dealing() && !looking()) move({ kind: 'pick', index });
+      });
       b.addEventListener('mouseenter', () => { if (!b.disabled) hoverCard(index); });
       b.addEventListener('mouseleave', () => hoverCard(-1));
       line.append(b);
     }
     el('grid').append(line);
   }
+  el('react').onclick = () => details('Emotes');
   el('rules').onclick = () => details('Rules');
   el('book').onclick = () => details('Log');
   el('back').onclick = () => details('');

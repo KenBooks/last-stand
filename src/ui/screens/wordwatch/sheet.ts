@@ -2,6 +2,7 @@
 import type { Sheet } from '../../kit/sheet';
 import { finger as px, windowShare } from '../../modalSheet';
 import { grid, device } from './board';
+import { tankard } from './brew';
 import { SIDE } from '../../../data/wordwatch';
 import type { Seal } from './rules';
 
@@ -123,6 +124,23 @@ export const WORDWATCH: Sheet = [
   { at: '.ww-lesson-text', box: () => ({ ...stretch, gap: unit(3) }) },
   { at: '.ww-ink, .ww-copy, .ww-order', text: () => ({ ...text(), weight: 500, whole: false, align: 'start', line: 1.25 }) },
   { at: '.ww-ink', text: () => ({ size: size() + unit(2), color: gold, weight: 700 }) },
-  { at: '.ww-order', box: () => ({ height: 'auto', minHeight: unit(42), padding: unit(9) }) },
+  { at: '.ww-limits, .ww-gestures', flex: true, box: () => ({ ...row, gap: unit(6) }) },
+  { at: '.ww-limit', box: () => ({ width: unit(36), padding: 0 }) },
+  { at: '.ww-order, .table-emote', flex: true, box: () => ({ ...row, gap: unit(10), shrink: 0,
+    padding: tight() ? px(7) : unit(14), border: 1 }),
+    look: { fill: ['#39302a', '#241c1b'], border: '#a97641', radius: 7 }, hover: { lit: 1.18, ring: gold } },
+  { at: '.ww-order.cider', look: { fill: ['#273e31', '#172524'], border: '#759960' } },
+  { at: '.ww-order.bitter', look: { fill: ['#442734', '#291927'], border: '#a45a62' } },
+  { at: '.ww-brew', flex: true, box: { ...stretch, direction: 'column', gap: 4 } },
+  { at: '.ww-brew .ww-ink', text: () => ({ ...title(tight() ? 14 : 19), align: 'start', whole: false }) },
+  { at: '.ww-buy', box: () => ({ padding: [unit(7), unit(tight() ? 8 : 18)] }),
+    look: { fill: ['#ffdea2', '#c19352'], radius: 4 }, text: { color: '#23160d', weight: 700 } },
+  { at: '.ww-mug', box: () => ({ width: unit(tight() ? 42 : 68), height: unit(tight() ? 42 : 68) }),
+    paint: e => {
+      const brew = e.getAttribute('data-brew')!;
+      return { key: 'ww-brew-' + brew, size: [128, 128], paint: c => tankard(c, brew) };
+    } },
+  { at: '.table-emote', box: () => ({ ...column, ...stretch, padding: unit(12) }), look: { fill: '#293447' } },
+  { at: '.table-emote .em-icon', picture: () => [unit(54), unit(54)], box: () => ({ width: unit(54), height: unit(54) }) },
   { at: '#wordwatch.typing .ww-bottom', box: () => ({ inset: [rail(), 0, 'auto', 0] }) },
 ];

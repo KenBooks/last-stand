@@ -1,9 +1,8 @@
 // Wordwatch at the Ember & Oak. The Wisp draws four pairs, with decoys from other families.
 import { THEMES } from './wordwatchWords.ts';
 
-// Exclude broad categories where almost any card could fit, and the clue word itself.
-export const FAMILIES = THEMES.filter(row => row.length >= 9 &&
-  !['Quality', 'Tradecraft', 'Motion', 'Direction', 'Speech', 'Mystery', 'Numbers', 'Emotions'].includes(row[0]))
+// Only the concrete groups have practice clues. Never deal the clue itself.
+export const FAMILIES = THEMES.filter(row => row.length >= 9)
   .map(([name, ...words]) => [name, ...words.filter(w => w !== name.toLowerCase())]);
 
 export const SEALS = { sun: 'Sun', moon: 'Moon', fog: 'Fog', crow: 'Crow' } as const;

@@ -4,7 +4,7 @@ import { WORDS } from '../../../data/wordwatchWords.ts';
 
 export type Seal = keyof typeof SEALS;
 type Guild = 'sun' | 'moon';
-export interface Seat { id: string; name: string }
+export interface Seat { id: string; name: string; role?: number }
 export interface Card { word: string; shown: boolean; seal?: Seal }
 export interface View {
   seats: Seat[];
@@ -25,13 +25,25 @@ export interface Deal extends View {
   pairs: string[][];
 }
 export type Move = { kind: 'clue'; word: string; count: number } | { kind: 'pick'; index: number } | { kind: 'pass' };
-export const keeper = (v: View, seat: number) => v.seats.length > 1 && (seat === 0 || seat === 2 && v.seats.length === 4);
-export const rivals = (v: View) => v.seats.length === 4;
+export const rivals = (v: View) => v.seats.length >= 4;
+export const roleAt = (seats: Seat[], i: number) => seats.length >= 4 ? seats[i]?.role ?? i % 4 : i;
+export const keeper = (v: View, seat: number) => v.seats.length > 1 && (seat === 0 ||
+  rivals(v) && [0, 2].includes(roleAt(v.seats, seat)));
+export function complete(seats: Seat[]): boolean {
+  const n = seats.length;
+  if (n < 2 || n > 8) return false;
+  const jobs = Array.from({ length: Math.min(n, 4) }, (_, role) => seats.filter(s => s.role === role).length);
+  return jobs.every(count => count >= 1 && count <= 2) && jobs.reduce((a, b) => a + b) === n;
+}
 export const score = (v: View, seal: Seal) => v.cards.filter(c => c.shown && c.seal === seal).length;
 export function actor(v: View): number {
-  if (!v.left) return v.turn === 'sun' ? 0 : 2;
-  if (v.seats.length === 1) return 0;
-  if (rivals(v)) return v.turn === 'sun' ? 1 : 3;
+  if (rivals(v)) {
+    const job = (v.turn === 'sun' ? 0 : 2) + (v.left ? 1 : 0);
+    const seats = v.seats.map((_, i) => i).filter(i => roleAt(v.seats, i) === job);
+    const round = Math.floor((v.calls - (v.left ? 1 : 0)) / 2);
+    return seats[round % seats.length];
+  }
+  if (!v.left || v.seats.length === 1) return 0;
   return 1 + (v.calls - 1) % (v.seats.length - 1);
 }
 
@@ -45,7 +57,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export function deal(seats: Seat[]): Deal {
-  if (!seats.length || seats.length > 4 || new Set(seats.map(s => s.id)).size !== seats.length) throw Error('Invalid seats');
+  if (!seats.length || seats.length > 8 || new Set(seats.map(s => s.id)).size !== seats.length) throw Error('Invalid seats');
   const families = seats.length === 1 ? shuffle([...FAMILIES]).slice(0, 4) : [];
   const clues = new Set(families.map(row => row[0].toLowerCase()));
   const pairs = families.map(([key, ...words]) => [key, ...shuffle(words.filter(w => !clues.has(w))).slice(0, 2)]);
@@ -54,7 +66,7 @@ export function deal(seats: Seat[]): Deal {
   const pool = shuffle(WORDS.filter(w => !forbidden.has(w)));
   const cards = Array.from({ length: SIDE ** 2 }, (_, i) => ({
     word: targets[i] ?? pool.pop()!, shown: false,
-    seal: (i < GOAL ? 'sun' : i < GOAL + 2 ? 'crow' : seats.length === 4 && i < GOAL * 2 + 2 ? 'moon' : 'fog') as Seal,
+    seal: (i < GOAL ? 'sun' : i < GOAL + 2 ? 'crow' : seats.length >= 4 && i < GOAL * 2 + 2 ? 'moon' : 'fog') as Seal,
   }));
   const d: Deal = { seats, cards: shuffle(cards), pairs, round: crypto.randomUUID(), revision: 0,
     turn: 'sun', clue: '', count: 0, left: 0, calls: 0, result: '', last: -1, history: [] };
