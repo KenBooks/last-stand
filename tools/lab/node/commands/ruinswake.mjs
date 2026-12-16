@@ -1,9 +1,16 @@
 // `npm run lab -- ruinswake`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { asText, problemsIn, textWithMoments } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { filmWritten } from '../sceneFilm.mjs';
 
 /** the canaries it plays */
-const CANARIES = ['dormant', 'smooth', 'look', 'wait', 'head', 'frame', 'stow', 'vanish', 'skip'];
+const CANARIES = ['dormant', 'smooth', 'look', 'wait', 'head', 'frame', 'stow', 'vanish', 'skip', 'lead'];
+
+/** A film's run in lines: what each side read of it (where the key stood on screen), then the mp4s written. */
+function filmSaid(results, dir) {
+  const read = [...results].map(([side, result]) => `${side.filePrefix}${result?.text ?? 'nothing read'}`);
+  return [...read, filmWritten(results, dir)].join('\n');
+}
 
 /** `lab ruinswake`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -25,16 +32,22 @@ export default {
     + 'Round 26: the rubble floating out of the stair, '
     + 'read frame by frame by the cutscene\'s clock: never hidden on its way, turning under the stone\'s cap, its '
     + 'steps smooth, never through the stair\'s walls, and by its end out of the stair and its door and resting on '
-    + 'what\'s under it; the ruins alive pictured at noon too, from the court, the door and above',
+    + 'what\'s under it; the ruins alive pictured at noon too, from the court, the door and above. '
+    + '`--film` plays the waking as a player begins it, its camera on its springs, and films the key carried to the '
+    + 'lock (4.5 to 13.5 s) as an mp4, the key read clear of the frame\'s edge in every frame of the shot that follows '
+    + 'it; `--film --canary lead` takes the camera\'s lead on the key away, which must be caught',
   help: 'the ruins dormant, the Sunken Key\'s prompt, the awakening shot by shot, the ruins woken',
   options: {
     canary: { kind: 'choice', choices: CANARIES, usage: CANARIES.join('|'), help: 'a fault that must be caught' },
+    film: { kind: 'switch', help: 'film the key carried down the stair to the lock, in out/ruinswake/film' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('ruinsWake', { canary: options.canary ?? null });
+    if (options.canary === 'lead' && !options.film) throw new Error('--canary lead is the film\'s: give --film');
+    return side.command('ruinsWake', { canary: options.canary ?? null, film: Boolean(options.film) });
   },
   finish(results, options, session) {
+    if (options.film) return filmSaid(results, session.outFor('ruinswake'));
     return textWithMoments(results, session.outFor('ruinswake'), session.browser);
   },
   textOf: asText,
