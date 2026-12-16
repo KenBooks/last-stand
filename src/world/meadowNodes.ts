@@ -1,6 +1,6 @@
 // What the village's meadow's looks read (engine/looks/meadow.ts: the blades placed from their instance's cell, the
 // ground's sward under them): a ring's uniforms as meadow.ts sets them, before each frame draws it, and its numbers.
-import type { DataTexture, Texture, Vec2, Vec4 } from '../engine/api/index.ts';
+import type { Texture, Vec2, Vec4 } from '../engine/api/index.ts';
 
 /** A ring's uniforms as `meadow.ts` sets them. */
 export interface BladeUniforms {
@@ -9,9 +9,8 @@ export interface BladeUniforms {
   uWider: { value: number };
   uCombed: { value: number };
   uS: { value: number };
-  uTiles: { value: Vec2[] };
-  /** the tiles drawn, a pair of floats each (WebGL's map; the Rust engine's list) */
-  uTileMap: { value: DataTexture };
+  /** the tiles drawn, the first cell of each as a pair of floats */
+  tiles: Float32Array;
   uFocus: { value: Vec2 };
   uEye: { value: Vec2 };
   uBand: { value: Vec4 };
