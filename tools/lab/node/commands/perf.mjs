@@ -74,7 +74,7 @@ export default {
     hour: {
       kind: 'number',
       usage: 'h',
-      help: 'with --village, the hour it\'s lit for (0 to 24: by night its lamps are lit)',
+      help: 'with --village or --lobby, the hour it\'s lit for (0 to 24: by night its lamps are lit)',
     },
     facing: { kind: 'number', usage: 'degrees', help: 'the way the hero faces and casts (0, +z, by default)' },
     at: SETUP_OPTIONS.at,
@@ -141,7 +141,11 @@ export default {
     frames: { kind: 'switch', help: 'list every frame: its time, the page\'s work by stage, what it drew' },
     lobby: {
       kind: 'switch',
-      help: 'cast in the lobby, the run abandoned for it (its camera lower and nearer than a run\'s; no foes come)',
+      help: 'cast in the training yard, facing the middle dummy by default (--at and --facing to change the shot)',
+    },
+    'require-hit': {
+      kind: 'switch',
+      help: 'with --lobby, fail if no dummy was struck during the timed casts',
     },
     canary: {
       kind: 'switch',
@@ -150,6 +154,10 @@ export default {
     ...COMMON_OPTIONS,
   },
   check(options) {
+    if (options.lobby && options.village) throw labError('perf --lobby: without --village');
+    if (options['require-hit'] && (!options.lobby || options.parts)) {
+      throw labError('perf --require-hit: use --lobby with timed casts');
+    }
     if (options.foes !== undefined && !(options.foes >= 0)) throw labError('perf --foes: 0 or more');
     if (options.wave !== undefined && !(options.wave >= 1)) throw labError('perf --wave: 1 or more');
     if (options.wave !== undefined && (options.village || options.lobby)) throw labError('perf --wave: in a run');
@@ -207,6 +215,7 @@ export default {
       partners: options.partners === undefined ? 0 : Math.round(options.partners),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
+      requireHit: Boolean(options['require-hit']),
       coming: options.coming,
       pictures: Boolean(options.pictures),
       oneFoe: Boolean(options['one-foe']),

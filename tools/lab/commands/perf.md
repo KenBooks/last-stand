@@ -23,8 +23,11 @@ measures skip this count.
   the scene's pixels, every layer: the fill a phone's GPU pays, which a desktop's GPU times don't show; Glacial
   Nova's was 15 times the scene's pixels on #243's phone while the particles were sized by the canvas, 1.4 times
   since); `--frames` lists every frame. `--biome` (forest), `--view` (top), `--facing`, `--at`, `--gear`. `--lobby`
-  casts in the lobby, the run abandoned for it (its camera lower and nearer than a run's, its dummies the only
-  foes; the aim `--facing`'s way from where the lobby stands him): a report from play had Void Lance at half the
+  leaves the run for the training yard, six metres from the middle dummy looking along +z. Use `--at x,z` in
+  the yard, `--facing` in degrees and `--hour` to reproduce a view. Each phase reports dummy hits and the first
+  hit's frame, CPU and projectile times. Add `--require-hit` to fail a replay that misses every dummy. For example,
+  `perf splinterBolt --class mage --lobby --require-hit --view third --quality high --frames` times a cold strike.
+  A report from play had Void Lance at half the
   lobby's frame rate, which no way of casting it there showed (the GPU 4 to 5 ms with it and without, each of four
   ways; its particles' fill twice the lobby's own, 3 times the scene's pixels) and the report's own casts before and
   after that stretch didn't either: the PC's other load. A channel counts as cast if it was ever channelled (by
