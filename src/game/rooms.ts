@@ -100,7 +100,7 @@ export const ROOM_ZOOM = { least: 0.24, most: 0.36 };
 export const ROOM_BOOM = 1.6;
 
 /** The hero put at `at`, facing `facing`, the camera behind him there at once. */
-function placeHero(at: { x: number; z: number; facing: number }): void {
+export function placeHero(at: { x: number; z: number; facing: number }): void {
   const p = G.player;
   p.walkTo = null;
   p.place(new Vec3(at.x, groundHeight(at.x, at.z), at.z), at.facing);

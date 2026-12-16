@@ -33,9 +33,11 @@ import { villageObject } from '../../../src/game/village';
 import { faceCamera, holdAdaptation, lookBy, settleCamera, zoomBy, type ViewMode } from '../../../src/core/renderer';
 import { groundHeight } from '../../../src/world/ground';
 import { acceptTrials, openRuins, trialsOf, wakeChamber } from '../../../src/game/trialsQuest';
+import { goAsLoadedWith } from '../../../src/game/pr1286Go';
 import { insideOf } from '../../../src/data/houses';
 import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { TUNNEL, TUNNEL_BOUNDS } from '../../../src/world/trials/shape';
+import * as shape from '../../../src/world/trials/shape';
 import { chamberSeenFrom } from '../../../src/world/houses/trials';
 import type { Room } from '../../../src/world/rooms';
 import type { PointLight } from '../../../src/engine/api/index.ts';
@@ -476,7 +478,19 @@ export async function trialTunnel(lab: Lab, options: TrialTunnelOptions): Promis
   const problems: string[] = [];
   const moments: Pictured[] = [];
   try {
-    await intoChamber(lab);
+    // The main side of --ab predates the shared face and shortcut. Walk in there as before.
+    if (options.portal && !options.canary && 'PORTAL_FACE' in shape) {
+      const zStart = shape.PORTAL_FACE.z - 3;
+      goAsLoadedWith('stairs');
+      await lab.until(() => G.arena.room === 'trials' && Math.abs(G.player.pos.z - zStart) < 0.05,
+        900, 'the stairs preview never reached the portal');
+      await lab.step(15);
+      const { x, z } = G.player.pos;
+      lines.push(`?go=stairs at (${x.toFixed(2)}, ${z.toFixed(2)}), facing ${G.player.facing.toFixed(2)}`);
+      if (Math.abs(x) > 0.05 || Math.abs(z - zStart) > 0.05 || Math.cos(G.player.facing) < 0.99)
+        problems.push('stairs preview did not settle facing the opening');
+      moments.push(await lab.screen('stairs-preview', ['Arrival from the preview link']));
+    } else await intoChamber(lab);
     if (!options.canary) await portalWalk(lab, lines, problems, moments);
     if (options.portal && !options.canary) return { text: lines.join('\n'), problems, moments };
     judged(await eyesAlong(lab, room, options.canary), options.canary, lines, problems);
