@@ -32,7 +32,7 @@ import { inHall, VILLAGE_OBJECTS } from '../data/village';
 import { CHAMBER } from '../data/sunkenTrials';
 import { liftScene, type Shot } from '../core/renderer';
 import { heldLook } from './shotsHeld';
-import { SceneCamera } from './sceneCamera';
+import { FOLLOW, SceneCamera } from './sceneCamera';
 import { skipHeld, skipShown } from './sceneSkip';
 import { cueMusic, musicClock, musicReady, type MusicWanted } from '../core/music';
 import { stoneSounds } from '../core/sounds/stone';
@@ -106,7 +106,7 @@ export const SHOTS: readonly ShotDef[] = [
   { at: 3, from: [1.3, 1.55, 0.2], to: [1.1, 1.5, 0.35], look: [0.25, 1.2, 0.9], lookTo: [0.25, 1.5, 0.85], fov: 34,
     sees: 'key', song: 'quiet opening', what: 'close on his palm: the key shown, lifting off it in a ring of motes' },
   { at: 6, from: [1.7, 3.3, 2.4], to: [1.0, 1.3, -1.7], look: [0, 0, -2.4],
-    lookTo: [0, FOOT + 1.1, BACK], track: 'key', fov: 46, sees: 'key', song: 'the swell', what: 'high over the stair, following the key carried down it to the door' },
+    lookTo: [0, FOOT + 1.1, BACK], track: 'key', fov: 34, sees: 'key', song: 'the swell', what: 'high over the stair, following the key carried down it to the door' },
   { at: 9, from: [1.25, FOOT + 1.35, BACK + 0.85], to: [1.0, FOOT + 1.2, BACK + 0.6], look: [0, FOOT + 0.97, BACK - 0.05],
     fov: 38, sees: 'key', song: 'sustained', what: 'close on the lock: the key goes in and turns, the seal\'s rune lights' },
   { at: 12, from: [-2.6, 2.7, 3.9], to: [-2.2, 2.4, 3.4], look: [0, -1.2, -3.5], fov: 50,
@@ -276,6 +276,22 @@ function shotEnd(k: number, still: boolean): number {
 }
 
 const _a = new Vec3(), _b = new Vec3();
+/** how far ahead of the key a shot that follows it looks (s): the look follows on two springs (sceneCamera.ts), each
+ *  standing behind a steady motion by 2 / its rate, and looking at the key itself it trailed it down the stair to
+ *  the frame's edge (`lab ruinswake --film`) */
+export const KEY_FOLLOW = { lead: 4 / FOLLOW.look };
+/** where the key was at the last frame a shot followed it, for its speed (null: none followed) */
+let keyBefore: Vec3 | null = null;
+const _lead = new Vec3();
+/** The point a shot that follows the key looks at: the key, led by its speed over the springs' lag while the camera
+ *  follows (a held shot is put in place, and looks at the key itself). */
+function keyLookAt(w: Waking, dt: number, into: Vec3): Vec3 {
+  into.copy(_key);
+  if (w.held === null && keyBefore && dt > 0) into.addScaledVector(_lead.copy(_key).sub(keyBefore), KEY_FOLLOW.lead / dt);
+  keyBefore = (keyBefore ?? new Vec3()).copy(_key);
+  return into;
+}
+
 /** The camera on shot `k` at `t`: dollied from its start to its end over its span (still: held at its start). */
 function stage(w: Waking, k: number, t: number, dt: number): void {
   const s = SHOTS[k], end = shotEnd(k, w.still), u = w.still ? 0 : ease(t, s.at, end) * 0.85 + (t - s.at) / (end - s.at) * 0.15;
@@ -286,7 +302,8 @@ function stage(w: Waking, k: number, t: number, dt: number): void {
   world(...(s.lookTo ?? s.look), _b);
   w.staged.look.copy(_a).lerp(_b, Math.min(1, u));
   // (a shot that follows the key looks at it where it was last placed, once it's out: its flight down the stair)
-  if (s.track === 'key' && w.done.has('hung')) w.staged.look.copy(_key);
+  if (s.track === 'key' && w.done.has('hung')) keyLookAt(w, dt, w.staged.look);
+  else keyBefore = null;
   heldLook(w.staged.pos, w.staged.look);
   w.staged.fov = s.fov;
   // (the camera follows the shot on its springs, cutting directly to each new shot: sceneCamera.ts; a harness's held

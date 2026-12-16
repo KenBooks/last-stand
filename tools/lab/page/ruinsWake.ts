@@ -53,11 +53,17 @@ import {
   heroSubject, LEAST_SEEN, shotFrame, shotFrameSaid, shotFramesCanary, shotFrameWrong, type ShotSubject, type ShotToRead,
 } from './shotFrames';
 import { headTurns, lookRead, lookSaid, turnsSaid, turnsToward, turnsWrong } from './sceneHead';
+import { filmWake } from './ruinsWakeFilm';
 
 /** Which canary `lab ruinswake` plays, if one. */
-export type RuinsWakeCanary = 'dormant' | 'smooth' | 'look' | 'wait' | 'head' | 'frame' | 'stow' | 'vanish' | 'skip';
+export type RuinsWakeCanary =
+  'dormant' | 'smooth' | 'look' | 'wait' | 'head' | 'frame' | 'stow' | 'vanish' | 'skip' | 'lead';
 /** What `lab ruinswake` is asked. */
-export interface RuinsWakeOptions { canary: RuinsWakeCanary | null }
+export interface RuinsWakeOptions {
+  canary: RuinsWakeCanary | null;
+  /** the waking filmed at its real pace, begun as a player begins it, and nothing else read */
+  film?: boolean;
+}
 
 /** when the smoothness is read from (s on the song: the first lost stone lifting and flying home) */
 const SMOOTH_FROM = 16.2;
@@ -205,6 +211,14 @@ async function stillCut(lab: Lab, lines: string[], problems: string[]): Promise<
   holdWake(null);
   await lab.step(SETTLE);
   return shots;
+}
+
+/** The waking begun as a player begins it: the key in hand, E held at the stair's head. */
+async function beginForReal(lab: Lab): Promise<void> {
+  quest().setRuins('key');
+  await atStair(lab);
+  await lab.step(SETTLE);
+  await lab.step(HOLD_E, () => ({ keys: ['e'] }));
 }
 
 /** The hero stood at the stair's head facing its door. */
@@ -385,6 +399,7 @@ export async function ruinsWake(lab: Lab, options: RuinsWakeOptions): Promise<Re
   if (!stair) throw new Error('lab: ruinswake: the ruins\' stair was never built');
   const count = stair.runes.count;
   holdHour(22);
+  if (options.film) return filmWake(lab, () => beginForReal(lab), options.canary === 'lead');
   // --- dormant ---
   api.setRuins('dormant');
   const isOpen = RUINS_WAKE.isOpen, dormantCanary = options.canary === 'dormant';

@@ -34,6 +34,15 @@ module, in their alphabetical place: moved out of [`AGENTS.md`](AGENTS.md) as it
   `SHOT_SETTLE` frames so the last shot's particles are gone), the still cut, a real E-hold and skip, then the ruins
   alive. It reads the key and the stones by their world matrices (`drawnAt`): read by place, they passed while drawn
   where they were built. Canaries: the ruins drawn awake while dormant, and the lock let go.
+- `ruinsWakeFilm.ts` (`lab ruinswake --film`): the waking begun as a player begins it (E held, motion on) and
+  filmed at 15 frames a second from the key lifted off his palm to its turn in the lock, its camera on its springs
+  as in play (the check holds each shot, the camera put in place). The waking is fed the lab's clock (`feedWake`):
+  on its song's, the AudioContext's, it ran on the browser's time and 9 s filmed as 7.2. A picture is taken as the
+  song reaches its time, since `lab.screen` steps a frame of its own. In each frame of a shot that follows the key
+  it must stand within 0.9 of the way to the frame's edge: shot 3, narrowed from 46 to 34 degrees so the key is
+  0.6% of its frame (0.3% on main, under `LEAST_SEEN`), trailed it to 0.91 at 38 degrees, the look two springs
+  behind; it leads the key by the springs' lag now (`KEY_FOLLOW`), 0.42 at most. `--canary lead` takes the lead
+  away (1.02).
 - `runesOnStone.ts`: `lab runes` reads every mesh marked `runesOnStone` (the sunken stair's runes, the tunnel
   portal's threads, the Deep's shrines' rings; the Deep is built for it) against the place's opaque stone, cut into
   chunks: points every centimetre along each triangle's edges, half a millimetre in from them, and its middle, cast
