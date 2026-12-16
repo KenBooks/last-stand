@@ -480,6 +480,7 @@ async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', prob
     : room === 'library'
       ? [clips.leave1, clips.leave2, clips.leave3]
       : [bertramRecording('leave1').url, bertramRecording('leave2').url, bertramRecording('leave3').url]);
+  if (goodbye.size !== 3) problems.push(room + ': expected three distinct farewell recordings');
   const requests: { url: string; signal?: AbortSignal | null }[] = [];
   const fetch = window.fetch;
   window.fetch = (url, init) => {

@@ -32,8 +32,6 @@ normalized to −18 LUFS. Keep the matching cue track with each take. Playback n
 - `leave1` — Safe roads, friend.
 - `leave2` — Do come back in one piece.
 - `leave3` — Mind the step on your way out!
-- `leave4` — Till next time, then.
-- `leave5` — Bring me a good story next time.
 - `deal1` — A pleasure doing business.
 - `deal2` — There we are. A fair swap.
 - `deal3` — [chuckles] You drive a hard bargain.

@@ -8,9 +8,8 @@ import { recording as hollis } from './hollis';
 import { recording as odo } from './odo/poses';
 import { hush, lineBag, playVoice } from './speech';
 
-const shop = lineBag('leave1', 'leave2', 'leave3', 'leave4', 'leave5');
-const tavern = lineBag('leave1', 'leave2', 'leave3');
-const library = lineBag('leave1', 'leave2', 'leave3');
+const farewells = () => lineBag('leave1', 'leave2', 'leave3');
+const shop = farewells(), tavern = farewells(), library = farewells();
 
 let departing = false;
 on('roomShown', () => { departing = false; });

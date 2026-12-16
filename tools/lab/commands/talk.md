@@ -2,6 +2,11 @@
 
 The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. At the shop, library and tavern doors, approach without E, start a hold without repeating the line, then step away and come back until every goodbye has played once. Hold from farther back to start a fresh line, checking the voice stops on exit. `--canary` requests another goodbye outdoors at each door. Leaving also cancels Hollis's pending chess reply and Bertram's spoken order. The visit decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
 
+Use `npm run lab -- talk --doors --screen 960x540@1` for real-time captures with the game's voices and effects in
+`out/talk/doors/`. Walk to each exit twice, stepping away after each line. On the third approach, hold E from
+farther back and listen as the door opens. The hold can cut a longer line short. Run the normal check for the
+three distinct requests and `--canary` for the extra outdoor request.
+
 One command of the lab in full, kept here rather than in [`COMMANDS.md`](../COMMANDS.md) (which lists every
 command, and the options every command takes) for that file's size.
 
