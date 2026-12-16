@@ -61,7 +61,8 @@ function progress(card: HTMLElement, current: string): void {
       card.querySelector('.tr-begin')!.textContent = done ? 'Replay trial' : 'Begin the trial';
     }
   }
-  card.querySelector('.tr-progress')!.textContent = `Save ${slot}   ·   ${completed} of ${roster.childElementCount} trials complete`;
+  card.querySelector('.tr-save')!.textContent = `Save ${slot}`;
+  card.querySelector('.tr-progress')!.textContent = `${completed} of ${roster.childElementCount} trials complete`;
 }
 
 /** The card shown with class `classId`'s trial. */

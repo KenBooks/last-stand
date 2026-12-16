@@ -1,32 +1,42 @@
-// The Trials' card (ui/screens/trials): in the modals' frame, cold blue for the stone's light. The box is zoomed by
-// the UI's scale (`_modals.scss`); its buttons a finger's height on touch; on a short screen the picture shrinks.
+// The Waking Stone's card. The kit paints the chamber runes behind the icon in trialSeal.ts.
 @use 'theme' as *;
 
-.tr-box { width: 490px; max-width: calc(100vw / var(--ui, 1) - 24px); display: flex; flex-direction: column;
-  align-items: center; gap: 8px; text-align: center; border-color: rgba(111, 216, 255, .75); }
-.tr-kicker { font: 700 13px/1.2 $font-display; letter-spacing: .16em; text-transform: uppercase; color: #8fe4ff; }
-.tr-art, .tr-icon { width: 88px; height: 88px; background-size: cover; border-radius: 50%; }
-.tr-progress { color: #a7dcea; font-size: 12px; font-weight: 700; text-transform: uppercase; }
-.tr-roster { display: flex; flex-direction: column; align-self: stretch; gap: 2px; }
-.tr-row { display: flex; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid #373335;
-  color: var(--ink-dim); background: #181818; font-size: 13px; }
-.tr-row.current { background: #13262c; border-color: #528797; }
+.tr-box { width: 564px; max-width: calc(100vw / var(--ui, 1) - 24px); display: flex; flex-direction: column;
+  align-items: center; gap: 7px; padding: 22px 24px; text-align: center; border-color: #987d51;
+  background: linear-gradient(#102330, #090e16); }
+.tr-kicker { font: 700 13px/1.2 $font-display; letter-spacing: 2px; text-transform: uppercase; color: #8fe4ff; }
+.tr-name { font: 900 25px/1.2 $font-display; color: #ffe0a3; }
+.tr-who { font-size: 16px; line-height: 1.3; color: var(--ink); }
+.tr-vault { display: flex; align-self: stretch; justify-content: center; align-items: center; height: 122px; }
+.tr-art, .tr-icon { width: 92px; height: 92px; background-size: cover; border-radius: 50%; }
+.tr-earn { font: 700 17px/1.2 $font-display; color: #97f1e4; }
+.tr-says { font-size: 15px; line-height: 1.3; color: #cfdfeb; }
+.tr-record { display: flex; align-self: stretch; align-items: center; gap: 12px; margin-top: 12px;
+  color: #a7dcea; font-size: 13px; line-height: 1.25; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.tr-rule { flex-grow: 1; height: 1px; background: #47616c; }
+.tr-roster { display: flex; flex-direction: column; align-self: stretch; gap: 3px; }
+.tr-row { display: flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid #293d49; border-radius: 3px;
+  color: #aec1ce; background: #101c27; font-size: 14px; line-height: 1.2; }
+.tr-row.current { background: linear-gradient(#1b4052, #122d3c); border-color: #69bfd3; }
+.tr-row.current .tr-class { color: #9bebff; }
 .tr-row .won { color: #9fffe8; }
-.tr-icon { width: 30px; height: 30px; }
-.tr-class { width: 57px; font-weight: 700; color: var(--ink); text-align: left; }
-.tr-result { width: 74px; text-align: left; }
+.tr-icon { width: 32px; height: 32px; flex-shrink: 0; }
+.tr-class { width: 65px; font-weight: 700; font-size: 15px; color: var(--ink); text-align: left; }
+.tr-result { width: 80px; text-align: left; }
 .tr-skill { flex: 1; text-align: right; }
-.tr-name { font: 900 22px/1.15 $font-display; color: var(--accent); }
-.tr-says { font-size: 15px; line-height: 1.4; color: var(--ink); }
-.tr-who { font-size: 13px; line-height: 1.4; font-style: italic; color: var(--ink-dim); }
-.tr-earn { font: 600 13px/1.35 $font-body; color: #9fffe8; }
 .tr-shut { margin-top: 2px; padding: 6px 10px; border: 1px solid rgba(111, 216, 255, .4); border-radius: 3px;
   font-size: 13px; line-height: 1.35; color: #cfefff; background: rgba(20, 40, 52, .6); }
 .tr-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
-.tr-buttons .btn { min-width: 112px; }
+.tr-buttons .btn { min-width: 140px; }
+.tr-buttons .tr-begin { min-width: 230px; background: linear-gradient(#88602a, #472d10); }
+.tr-buttons .tr-leave { background: linear-gradient(#263643, #111c27); border-color: #567181; }
 body.touch .tr-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
 @media (max-height: 520px) {
-  .tr-box { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
-  .tr-art { width: 48px; height: 48px; }
-  .tr-says { font-size: 13px; }
+  .tr-box { gap: 3px; padding: 9px 18px; }
+  .tr-name { font-size: 22px; }
+  .tr-vault { height: 74px; }
+  .tr-art { width: 56px; height: 56px; }
+  .tr-record { margin-top: 4px; }
+  .tr-row { padding: 2px 9px; }
+  .tr-icon { width: 24px; height: 24px; }
 }

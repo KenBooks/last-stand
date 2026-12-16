@@ -1,41 +1,37 @@
-// The Trials' card drawn by the engine (ui/kit's sheet; #973), rule for rule from `_trials.scss`: the Waking Stone's
-// card in the modals' frame, cold blue for the stone's light, its reward's seal and progress for this save, the class's
-// trial, what waits below, what it earns, the note that one is under way, and Begin and Leave (a finger's height on
-// touch). The page's `#trials` is `trials.ts`'s markup, written and listened to there as before. Sizes are px of the
-// lobby's scale.
+// The Waking Stone's card. Keep the page mirror in _trials.scss at the same sizes.
 import { paintIcon } from '../skillEarned/skillEarnedSheet';
 import { SHORT, TOUCH } from '../../controlsSheet';
-import { accent } from '../../diagFrame';
 import { drawModal, finger, windowShare } from '../../modalSheet';
-import { INK, INK_DIM } from '../../kit/theme';
+import { INK } from '../../kit/theme';
 import type { Sheet } from '../../kit/sheet';
-
-/** the stone's cold blue, for the card's ring and its kicker */
-const STONE_BLUE = 'rgba(111,216,255,.75)';
-/** the picture's size (px), and on a short screen */
-const artSide = (): number => SHORT() ? 48 : 88;
-const WIDTH = 490;
+import { TRIAL_SEAL } from './trialSeal';
 
 const CARD: Sheet = [
-  { at: '#trials .tr-box', box: () => ({ width: Math.min(WIDTH, windowShare(1).w - 24), alignItems: 'center',
-    gap: SHORT() ? 3 : 7, padding: SHORT() ? [8, 14] : [18, 16] }), ring: STONE_BLUE },
+  { at: '#trials .tr-box', box: () => ({ width: Math.min(564, windowShare(1).w - 24), alignItems: 'center',
+    gap: SHORT() ? 3 : 7, padding: SHORT() ? [9, 18] : [22, 24] }),
+    look: { fill: ['#102330', '#090e16'] }, ring: '#987d51', brackets: true },
   { at: '.tr-kicker', text: { face: 'display', weight: 700, size: 13, line: 1.2, spacing: 2, upper: true,
     color: '#8fe4ff' } },
-  { at: '.tr-art', paint: paintIcon, box: () => ({ width: artSide(), height: artSide() }) },
-  { at: '.tr-name', text: () => ({ face: 'display', weight: 900, size: 22, line: 1.15, color: accent() }) },
-  { at: '.tr-says', text: () => ({ size: SHORT() ? 13 : 15, line: 1.4, color: INK, align: 'center' }) },
-  { at: '.tr-who', text: { size: 13, line: 1.4, italic: true, color: INK_DIM, align: 'center' } },
-  { at: '.tr-earn', text: { face: 'body', weight: 600, size: 13, line: 1.35, color: '#9fffe8', align: 'center' } },
-  { at: '.tr-progress', box: { margin: [4, 0, 0, 0] },
-    text: { size: 12, weight: 700, line: 1.25, upper: true, spacing: 1, color: '#a7dcea' } },
-  { at: '.tr-roster', flex: true, box: { direction: 'column', alignSelf: 'stretch', gap: 2 } },
-  { at: '.tr-row', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 6,
-    padding: SHORT() ? [2, 6] : [4, 7], border: 1 }), look: { fill: '#181818', border: '#373335', radius: 3 },
-    text: { size: 13, line: 1.18, color: INK_DIM } },
-  { at: '.tr-row.current', look: { fill: '#13262c', border: '#528797' } },
-  { at: '.tr-icon', paint: paintIcon, box: () => ({ width: SHORT() ? 23 : 30, height: SHORT() ? 23 : 30, shrink: 0 }) },
-  { at: '.tr-class', box: { width: 57 }, text: { weight: 700, color: INK, align: 'start' } },
-  { at: '.tr-result', box: { width: 74 }, text: { align: 'start' } },
+  { at: '.tr-name', text: () => ({ face: 'display', weight: 900, size: SHORT() ? 22 : 25, line: 1.2,
+    color: '#ffe0a3', align: 'center' }) },
+  { at: '.tr-who', text: { size: 16, line: 1.3, color: INK, align: 'center' } },
+  ...TRIAL_SEAL,
+  { at: '.tr-art', paint: paintIcon, box: () => SHORT() ? { width: 56, height: 56 } : { width: 92, height: 92 } },
+  { at: '.tr-earn', text: { face: 'display', weight: 700, size: 17, line: 1.2, color: '#97f1e4', align: 'center' } },
+  { at: '.tr-says', text: { size: 15, line: 1.3, color: '#cfdfeb', align: 'center' } },
+  { at: '.tr-record', flex: true, box: () => ({ direction: 'row', alignSelf: 'stretch', alignItems: 'center',
+    gap: 12, margin: [SHORT() ? 4 : 12, 0, 0, 0] }),
+    text: { size: 13, weight: 700, line: 1.25, upper: true, spacing: 1, color: '#a7dcea' } },
+  { at: '.tr-rule', box: { grow: 1, height: 1 }, look: { fill: '#47616c' } },
+  { at: '.tr-roster', flex: true, box: { direction: 'column', alignSelf: 'stretch', gap: 3 } },
+  { at: '.tr-row', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 9,
+    padding: SHORT() ? [2, 9] : [5, 10], border: 1 }), look: { fill: '#101c27', border: '#293d49', radius: 3 },
+    text: { size: 14, line: 1.2, color: '#aec1ce' } },
+  { at: '.tr-row.current', look: { fill: ['#1b4052', '#122d3c'], border: '#69bfd3' } },
+  { at: '.tr-icon', paint: paintIcon, box: () => ({ width: SHORT() ? 24 : 32, height: SHORT() ? 24 : 32, shrink: 0 }) },
+  { at: '.tr-class', box: { width: 65 }, text: { size: 15, weight: 700, color: INK, align: 'start' } },
+  { at: '.tr-row.current .tr-class', text: { color: '#9bebff' } },
+  { at: '.tr-result', box: { width: 80 }, text: { align: 'start' } },
   { at: '.tr-skill', box: { grow: 1, shrink: 1 }, text: { align: 'end' } },
   { at: '.tr-row .won', text: { color: '#9fffe8' } },
   { at: '.tr-shut', box: { margin: [2, 0, 0, 0], padding: [6, 10], border: 1 },
@@ -43,7 +39,9 @@ const CARD: Sheet = [
     text: { size: 13, line: 1.35, color: '#cfefff', align: 'center' } },
   { at: '.tr-buttons', flex: true, box: { direction: 'row', gap: 10, justify: 'center', margin: [6, 0, 0, 0],
     shrink: 0 } },
-  { at: '.tr-buttons .btn', box: () => ({ minWidth: 112, minHeight: TOUCH() ? finger(44) : undefined }) },
+  { at: '.tr-buttons .btn', box: () => ({ minWidth: 140, minHeight: TOUCH() ? finger(44) : undefined }) },
+  { at: '.tr-begin', box: { minWidth: 230 }, look: { fill: ['#88602a', '#472d10'] } },
+  { at: '.tr-leave', look: { fill: ['#263643', '#111c27'] }, ring: '#567181' },
 ];
 
 /** The Trials' card drawn by the engine from now on, the page's own out of sight. */
