@@ -132,4 +132,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1490 Splintering Bolt causes less stutter when it hits',
   '2026-12-16 1494 Ranger skills outline the foes they’d hit; Hailfletch’s area is clearer',
   '2026-12-16 1495 Fixed periodic clicks during music and cutscene playback',
+  '2026-12-16 1498 No more freeze as the heroes appear in the hall of heroes',
 ];

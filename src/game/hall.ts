@@ -23,7 +23,7 @@ import { coarseIndex } from '../entities/models/shadowDetail';
 import { applyShadowDetail, endHallQuality, qualityLevel } from '../core/quality';
 import type { QualityLevel } from '../data/quality';
 import type { Profile } from '../types';
-import { buildFirst, buildLater, finishNow, finishInSlices, queued } from './behind';
+import { BEHIND, buildLater, buildOnly, finishNow, finishInSlices, queued } from './behind';
 import { approach, heroShare, isWarm, needShare, want, warmed, warmingRuns, type Progress } from './warm';
 import { preloadHeads } from '../entities/models/head';
 import { builtInSlices, type SliceMs } from '../entities/models/steps';
@@ -286,7 +286,7 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
   // warm-up behind the lobby reached him: `lab perf --village`'s walk, a frame of it in some runs. His plinth stays
   // empty those frames; near the hall the warm-up is wanted at once, `approach` in game/village.ts)
   const next = want[standing.length];
-  if (next && heroShare(CLASSES[next].model) >= 1 && builtToStand(next, dt)) {
+  if (next && heroShare(CLASSES[next].model) >= 1 && builtToStand(next)) {
     const id = want[standing.length], i = CLASS_IDS.indexOf(id);
     const player = heroIn(id, profileOf(id), false);
     const at = new Vec3(TERRACE.x + HALL.plinths[i], 0, HALL.plinthZ);
@@ -333,18 +333,15 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
  *  as it was) */
 const STAND_POSES: Record<QualityLevel, number> = { high: Infinity, medium: 30, low: 20, verylow: 15 };
 
-/** how long a hero wanted on his plinth has waited for his build behind the lobby (s), and the longest he waits
- *  before he's finished at once (nothing building behind the lobby: a warm-up under way) */
-let awaited = 0;
-const AWAITED_MOST = 5;
-
 /**
- * Whether class `id`'s hall hero is built to stand on his plinth now. One still being built behind the lobby is built
- * next, a piece a frame, his plinth empty for those frames: finished at once as the doorway came in sight, the rest of
- * his build was one frame of 47 ms on a 4070 Ti (trace 0BAM-GTXN), 100 to 200 ms on a phone (PFQA-FY0M) and 110 ms in
- * the lab's first frame in the village (from play, "FPS is not stable, even on high end hardware").
+ * Whether class `id`'s hall hero is built to stand on his plinth now. One still being built behind the lobby has his
+ * own pieces built here, `BEHIND`'s share of each frame whatever paces the queue, his plinth empty for those frames:
+ * finished at once as the doorway came in sight, the rest of his build was one frame of 47 ms on a 4070 Ti (trace
+ * 0BAM-GTXN), 100 to 200 ms on a phone (PFQA-FY0M). He was left to the queue, then finished at once after 5 s: since
+ * the queue is paced to a quarter of a millisecond a frame (main.ts), that was every time, a frame of 825 ms in `lab
+ * village --only heroesStandInPieces` and of 520 on an S25 (trace AT6X-8WER, the village's stage 468 ms).
  */
-function builtToStand(id: string, dt: number): boolean {
+function builtToStand(id: string): boolean {
   // (one kept in other gear, at another detail or in another look is built again behind the lobby too: stood by
   // `heroIn`, he was built whole in the frame, and after a detail change the heads the workers were still making for it
   // were sculpted there, two heroes' 13 pieces, `lab behind`)
@@ -354,17 +351,11 @@ function builtToStand(id: string, dt: number): boolean {
     hero.player.dispose();
     kept.delete(id);
   }
-  if (kept.has(id)) {
-    awaited = 0;
-    return true;
-  }
+  if (kept.has(id)) return true;
   queueHallBehind();
-  if (awaited < AWAITED_MOST && buildFirst(`hall ${id}`)) {
-    awaited += dt;
-    return false;
-  }
-  awaited = 0;
-  return true;
+  // (a build left unqueued, none here after the queue's call, is still made by `heroIn`)
+  if (!buildOnly(`hall ${id}`, BEHIND)) return true;
+  return kept.has(id);
 }
 
 /** the heroes being stood at rest for the dais, a pose a frame (`restedToStand`) */
