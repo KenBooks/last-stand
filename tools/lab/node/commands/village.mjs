@@ -19,6 +19,7 @@ export default {
     + "no walk out past the palisade or along a way out, the stair up to the hall, the first visit's training ticked "
     + "step by step with the portal shut till it's done or skipped, and no program compiled as the hour changes",
   options: {
+    webgl2: { kind: 'switch', help: 'check the village with the WebGL2 renderer' },
     canary: {
       kind: 'switch',
       help: "a fault planted for each check (an object's stand moved, the yard read outside it, a hero put past the "

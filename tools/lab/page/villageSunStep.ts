@@ -9,7 +9,7 @@
 // Then the frame as the step left the lamps' maps against every one of them drawn again at that moment. `canary` asks
 // for every lamp's map at the step: their faces must be counted.
 import { Vec3 } from './sceneApi.ts';
-import type { Lab } from './lab';
+import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
 import { render } from '../../../src/core/renderer';
@@ -55,6 +55,7 @@ export interface Drawn {
   scene: number;
   sun: number;
   sunTriangles: number;
+  rewritten: number;
   still: number;
   movers: number;
   triangles: number;
@@ -71,7 +72,7 @@ function lastDrawn(): Drawn {
   const stats = bridge().stats;
   return {
     scene: stats.draws, sun: stats.shadowDraws, sunTriangles: stats.shadowTriangles, still: stats.lampFaces,
-    movers: stats.moverFaces, triangles: stats.triangles,
+    movers: stats.moverFaces, triangles: stats.triangles, rewritten: stats.movedMeshes,
   };
 }
 
@@ -79,6 +80,7 @@ function lastDrawn(): Drawn {
 function mostOf(a: Drawn, b: Drawn): Drawn {
   return {
     scene: Math.max(a.scene, b.scene), sun: Math.max(a.sun, b.sun), sunTriangles: Math.max(a.sunTriangles, b.sunTriangles),
+    rewritten: Math.max(a.rewritten, b.rewritten),
     still: Math.max(a.still, b.still), movers: Math.max(a.movers, b.movers), triangles: Math.max(a.triangles, b.triangles),
   };
 }
@@ -158,6 +160,7 @@ export function leftAgainstDrawnAgain(lab: Lab): number {
 /** The sun stepped by day and by night: its frame draws the sun's map again, and nothing else twice. */
 export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<LightsChecked> {
   const lines: string[] = [];
+  const moments: Pictured[] = [];
   const problems: string[] = [];
   let caught = false;
   try {
@@ -190,6 +193,10 @@ export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<Lig
       // (a frame beside it drew the map whole where it drew as many triangles as the step's whole draw, near enough:
       // the movers alone, over a copy, are a fifth of it)
       const whole = besideFrames.filter((frame) => frame.sunTriangles > step.sunTriangles * WHOLE_SHARE).length;
+      // Cloth may write vertices every other frame without moving its model matrix. A full map on
+      // both the write and the following frame means the caster keeps joining and leaving the static map.
+      lines.push(`Fixed sky (${RUST.backend}), mesh updates / shadow triangles per frame: `
+        + besideFrames.map(f => `${f.rewritten}/${f.sunTriangles}`).join(', '));
       if (whole > 0) {
         problems.push(`${line}: the sun's map drawn whole on ${whole} of ${besideFrames.length} frames beside it`);
       } else if (step.sunTriangles <= beside.sunTriangles) {
@@ -208,6 +215,8 @@ export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<Lig
       const kept = `at ${hour}:00, walked off after the sun's step, the frame as it left the lamps' maps `
         + `against all drawn again: ${share(changed)} changed`;
       lines.push(kept);
+      if (!canary) moments.push(lab.picture(`shadow after ${hour} h`, ['above', 'leftHigh', 'front'], [],
+        { at: G.player.pos.clone().add(new Vec3(0, 0.7, 0)), distance: 4.1 }));
       if (changed > MOST_CHANGED) problems.push(`${kept}: over ${share(MOST_CHANGED)}`);
     }
   } finally {
@@ -215,5 +224,5 @@ export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<Lig
     await lab.step(SETTLE);
   }
   if (canary) return { lines, problems: [], caught, moments: [] };
-  return { lines, problems, caught: null, moments: [] };
+  return { lines, problems, caught: null, moments };
 }
