@@ -3,6 +3,7 @@ import { emotePlaying } from '../../../src/game/emotes';
 import { frameRect } from '../../../src/core/renderer';
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { G } from '../../../src/state';
+import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consent';
 import { FAMILIES } from '../../../src/data/wordwatch';
 import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules';
 import { approach, cells, part, sitDown } from './uiStates/wordwatch';
@@ -106,7 +107,11 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
       if (moments.length % 20 === 0) await window.__labClock.realFrame();
     }
   }
+  // A slow boot can put the report prompt over the toolbar mid-game, stealing the phone taps.
+  const reports = traceConsent();
   try {
+    setTraceConsent('off');
+    putAway();
     await take(16);
     sitDown();
     await take(55, 'deal');
@@ -187,6 +192,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     await take(26);
     if (!options.film) await layouts(lab, problems, moments);
   } finally {
+    setTraceConsent(reports);
     lab.drawing = drawing;
     await lab.reduceMotion(true);
     part('leave').click();

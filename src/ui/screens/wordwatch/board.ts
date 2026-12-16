@@ -74,6 +74,8 @@ export function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
   c.restore();
 }
 
+const wordFont = (size: number) => 'bold ' + size + 'px "Segoe UI", Arial, sans-serif';
+
 function ink(c: CanvasRenderingContext2D, card: Card) {
   const { word, shown, seal } = card;
   const color = seal ? tones[seal] : '#936433';
@@ -83,6 +85,16 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   paper.addColorStop(1, shown ? '#201722' : seal === 'moon' ? '#6184ad' : '#af7946');
   c.fillStyle = paper;
   c.fillRect(0, 0, 320, 190);
+  // Keep the seal's colour at the edges but give the pale word a dark ground.
+  if (shown) {
+    const shade = c.createLinearGradient(0, 40, 0, 152);
+    shade.addColorStop(0, 'transparent');
+    shade.addColorStop(.3, 'rgba(24, 9, 12, .6)');
+    shade.addColorStop(.7, 'rgba(24, 9, 12, .6)');
+    shade.addColorStop(1, 'transparent');
+    c.fillStyle = shade;
+    c.fillRect(0, 40, 320, 112);
+  }
   // Fixed grain, so a reveal cannot reshuffle the surface or encode a hidden mark.
   c.fillStyle = 'rgba(80,40,8,.085)';
   for (let i = 1; i < 2000; i++) c.fillRect((i * 1171) % 319, (i * i * 53) % 189, 2, 1);
@@ -126,15 +138,15 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
     c.beginPath(); c.moveTo(143, 153); c.lineTo(160, 146); c.lineTo(177, 153); c.lineTo(160, 160); c.fill();
   }
   c.fillStyle = shown ? '#fff9de' : '#170c08';
-  const name = word.toUpperCase();
-  c.font = 'bold 58px Georgia';
+  // Leave a clear margin inside the frame. Canvas maxWidth can squash long
+  // words horizontally, so fit the font itself and draw the ink just once.
+  const name = word[0].toUpperCase() + word.slice(1);
+  const size = 51, maxWidth = 262;
+  c.font = wordFont(size);
   const width = c.measureText(name).width;
-  if (width > 276) c.font = 'bold ' + Math.max(42, 58 * 276 / width) + 'px Georgia';
-  c.strokeStyle = c.fillStyle;
-  c.lineWidth = 1.9;
-  c.lineJoin = 'round';
-  c.strokeText(name, 160, 97, 276);
-  c.fillText(name, 160, 97, 276);
+  if (width > maxWidth) c.font = wordFont(size * maxWidth / width);
+  c.textBaseline = 'alphabetic';
+  c.fillText(name, 160, 94 + c.measureText('H').actualBoundingBoxAscent / 2);
 }
 
 function makeCard(i: number) {
