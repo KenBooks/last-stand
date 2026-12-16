@@ -4,6 +4,8 @@ import { timedPose, type Take } from '../hollis/poses';
 import { articulate, type Recording } from '../speech';
 
 const takes = {
+  hold1: [0.8, 0.6, '0x 6s 17E 31i 46s 65x'],
+  hold2: [0.8, 0.6, '0x 10s 23O 37A 49o 67x'],
   leave1: [0.8, 0.6, '0x 5s 17E 31i 42s 52f 67E 82e 106x'],
   leave2: [0.8, 0.6, '0x 11A 23m 34A 49s 62U 81u 100x'],
   leave3: [0.8, 0.6, '0x 10s 24E 38f 47u 55a 66s 81E 96i 116x'],

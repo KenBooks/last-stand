@@ -1,4 +1,4 @@
-// lab talk --doors. Capture the game playing the lines, including the interruption on a quick exit.
+// lab talk --doors. Capture the game playing the lines, including both short lines before the door opens.
 import { hush, speaking, speechPose } from '../../../src/audio/speech';
 import { effectsOutput } from '../../../src/core/audio';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
@@ -36,7 +36,6 @@ async function walk(lab: Lab, room: Venue): Promise<Report> {
   const lines: string[] = [];
   const problems: string[] = [];
   let voiced = false;
-  let held = false;
 
   async function frame(speed = 0, use = false): Promise<void> {
     const now = clock.realNow();
@@ -45,7 +44,6 @@ async function walk(lab: Lab, room: Venue): Promise<Report> {
     previous = now;
     await lab.step(1, () => ({ stick: [0, -speed / G.player.stats.moveSpeed], keys: use ? ['e'] : [] }));
     voiced ||= speechPose(speaker).open > 0.1;
-    held ||= holdShare() > 0;
     if (!roomHere() && speaking()) throw new Error(room + ': voice still playing outdoors');
     await realWait(Math.max(1, 1000 / 30 - (clock.realNow() - now)));
   }
@@ -53,19 +51,21 @@ async function walk(lab: Lab, room: Venue): Promise<Report> {
   while (elapsed() < 0.5) await frame();
   for (let i = 0; i < 3; i++) {
     voiced = false;
-    const exiting = i === 2;
-    while (distance() > (exiting ? 1.28 : 0.88)) await frame(1.9);
+    const holding = i > 0;
+    while (distance() > (holding ? 1.28 : 0.88)) await frame(1.9);
     if (objectNear() !== door) throw new Error(room + ': missed the door');
-    lines.push(room + (exiting ? ' hold' : ' approach') + ' at ' + elapsed().toFixed(2) + ' s');
-    if (exiting) {
-      if (speaking() || distance() <= 0.95) problems.push(room + ': final approach too close before E');
-      while (roomHere()) await frame(0, true);
-      if (!held) problems.push(room + ': no door hold');
+    lines.push(room + (holding ? ' hold' : ' approach') + ' at ' + elapsed().toFixed(2) + ' s');
+    if (holding) {
+      if (speaking() || distance() <= 0.95) problems.push(room + ': too close before E');
+      while (roomHere() && holdShare() < 0.9) await frame(0, true);
+      if (!roomHere() || speaking()) problems.push(room + ': voice did not finish before exit');
+      lines.push(room + ' quiet at ' + elapsed().toFixed(2) + ' s');
+      if (i === 2) while (roomHere()) await frame(0, true);
     } else {
       const until = elapsed() + (room === 'merchant' ? 2.35 : 1.65);
       while (elapsed() < until) await frame();
-      while (distance() < 2.3) await frame(-1.9);
     }
+    if (i < 2) while (distance() < 2.3) await frame(-1.9);
     if (!voiced) problems.push(room + ': silent approach ' + (i + 1));
   }
   const outside = elapsed();

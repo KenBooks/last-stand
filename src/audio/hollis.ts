@@ -17,6 +17,8 @@ export const clips = {
   draw: new URL('./hollis/draw.mp3', import.meta.url).href,
   full: new URL('./hollis/full.mp3', import.meta.url).href,
   fullHand: new URL('./hollis/fullHand.mp3', import.meta.url).href,
+  hold1: new URL('./hollis/hold1.mp3', import.meta.url).href,
+  hold2: new URL('./hollis/hold2.mp3', import.meta.url).href,
   hunt: new URL('./hollis/hunt.mp3', import.meta.url).href,
   leave1: new URL('./hollis/leave1.mp3', import.meta.url).href,
   leave2: new URL('./hollis/leave2.mp3', import.meta.url).href,

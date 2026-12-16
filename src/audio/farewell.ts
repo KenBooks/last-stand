@@ -1,18 +1,41 @@
 // A goodbye belongs to the room being left, even if the player lets go of the door.
 import { offDuty } from '../chess/villagers';
 import { on } from '../events';
-import { holdShare, objectNear } from '../game/village';
+import { HOLD_TO_USE, holdShare, objectNear } from '../game/village';
 import { G } from '../state';
 import { recording as bertram } from './bertram/poses';
 import { recording as hollis } from './hollis';
 import { recording as odo } from './odo/poses';
-import { hush, lineBag, playVoice } from './speech';
+import { hush, lineBag, playVoice, prepareVoice, type Recording } from './speech';
 
-const farewells = () => lineBag('leave1', 'leave2', 'leave3');
-const shop = farewells(), tavern = farewells(), library = farewells();
+const farewells = () => ({
+  walk: lineBag('leave1', 'leave2', 'leave3'),
+  hold: lineBag('hold1', 'hold2'),
+});
+const voices = {
+  merchant: { ...farewells(), villager: 'odo', speaker: 'odo', recording: odo },
+  tavern: { ...farewells(), villager: 'bertram', speaker: 'bertram', recording: bertram },
+  library: { ...farewells(), villager: 'hollis', speaker: 'scholar', recording: hollis },
+} as const;
 
 let departing = false;
-on('roomShown', () => { departing = false; });
+let shorts: { abort: AbortController; hold1: Recording; hold2: Recording } | null = null;
+on('roomShown', room => {
+  departing = false;
+  shorts?.abort.abort();
+  shorts = null;
+  if (room !== 'merchant' && room !== 'tavern' && room !== 'library') return;
+  const { recording } = voices[room];
+  const abort = new AbortController();
+  shorts = {
+    abort,
+    hold1: prepareVoice(recording('hold1'), abort.signal),
+    hold2: prepareVoice(recording('hold2'), abort.signal),
+  };
+});
+
+// Check after decode. Leave a frame and some audio scheduling headroom on a cold load.
+const fitsHold = (duration: number) => duration + 0.08 <= HOLD_TO_USE * (1 - holdShare());
 
 /** Stay quiet after the first goodbye until the hero moves out of reach. */
 export function stepFarewell(playing: boolean): boolean {
@@ -21,17 +44,21 @@ export function stepFarewell(playing: boolean): boolean {
   const door = objectNear();
   const atDoor = door?.use === 'leave' && door.room === room;
   if (!atDoor) departing = false;
-  if (playing || offDuty(room === 'merchant' ? 'odo' : room === 'tavern' ? 'bertram' : 'hollis')) {
+  const voice = voices[room];
+  if (playing || offDuty(voice.villager)) {
     hush('farewell');
     return false;
   }
   if (departing || !atDoor) return departing;
   // The stand is 0.8 m away. A hold also works from the door's full reach.
   const { x, z } = G.player.pos;
-  if (!holdShare() && Math.hypot(x - door.at[0], z - door.at[1]) > 0.95) return false;
+  const holding = holdShare() > 0;
+  if (!holding && Math.hypot(x - door.at[0], z - door.at[1]) > 0.95) return false;
   departing = true;
-  if (room === 'merchant') playVoice('odo', 'farewell', odo(shop()));
-  else if (room === 'tavern') playVoice('bertram', 'farewell', bertram(tavern()));
-  else playVoice('scholar', 'farewell', hollis(library()));
+  if (holding) {
+    const id = voice.hold();
+    const line = shorts?.[id] ?? voice.recording(id);
+    playVoice(voice.speaker, 'farewell', { ...line, fits: fitsHold });
+  } else playVoice(voice.speaker, 'farewell', voice.recording(voice.walk()));
   return true;
 }

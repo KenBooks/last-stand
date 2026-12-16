@@ -29,6 +29,8 @@ normalized to −18 LUFS. Keep the matching cue track with each take. Playback n
 - `gear2` — Take your time. I'll mind the shop.
 - `gear3` — Best to compare the two.
 - `gear4` — A good fit is half the bargain.
+- `hold1` — [warmly] Goodbye!
+- `hold2` — [warmly] Take care!
 - `leave1` — Safe roads, friend.
 - `leave2` — Do come back in one piece.
 - `leave3` — Mind the step on your way out!

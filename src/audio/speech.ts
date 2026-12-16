@@ -47,6 +47,8 @@ type Scene = 'farewell' | 'talk' | 'chess' | 'shop' | 'order';
 type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;
+  prepared?: Promise<AudioBuffer | null>;
+  fits?: (duration: number) => boolean;
   pose: (buffer: AudioBuffer) => (seconds: number) => SpeechPose;
 }
 interface Speech {
@@ -81,6 +83,18 @@ export function hush(scene?: Scene): void {
   }
 }
 
+async function decode(ctx: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(response.statusText);
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
+/** Fetch time-sensitive speech before the cue. A failed preload gets a normal attempt at playback. */
+export function prepareVoice(line: Recording, signal: AbortSignal): Recording {
+  const ctx = audioContext();
+  return ctx ? { ...line, prepared: decode(ctx, line.url, signal).catch(() => null) } : line;
+}
+
 export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null, after?: Recording, delay = 0): void {
   hush();
   const room = G.arena.room;
@@ -92,10 +106,14 @@ export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null
   const signal = speech.abort.signal;
   void (async () => {
     try {
-      const response = await fetch(line.url, { signal });
-      if (!response.ok) throw new Error(response.statusText);
-      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      const prepared = line.prepared && await line.prepared;
       if (signal.aborted) return;
+      const buffer = prepared ?? await decode(ctx, line.url, signal);
+      if (signal.aborted) return;
+      if (line.fits && !line.fits(buffer.duration)) {
+        current = null;
+        return;
+      }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
       source.connect(gain).connect(output);

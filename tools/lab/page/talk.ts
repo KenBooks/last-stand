@@ -14,7 +14,7 @@ import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured,
 import { SCHOLAR_DESK } from '../../../src/data/houses/library';
 import { G } from '../../../src/state';
 import { cameraYaw, faceCamera } from '../../../src/core/renderer';
-import { holdShare, objectNear, villageObject } from '../../../src/game/village';
+import { HOLD_TO_USE, holdShare, objectNear, villageObject } from '../../../src/game/village';
 import type { VillageObject } from '../../../src/data/village';
 import { scholarTalk } from '../../../src/world/houses/library';
 import { articulation, clips, speak, speechPose, type HollisLine } from '../../../src/audio/hollis';
@@ -38,6 +38,7 @@ import { forgetPortrait, portraitPlant, portraitState } from '../../../src/ui/gu
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { faceCanary, faceChecked } from './folkFaces';
 import { portraitsSeen } from './folkPortraitsSeen';
+import { SourceLog } from './musicTap';
 import { pressClose } from './talkClose';
 import { builtRoom } from './roomFrame';
 
@@ -470,6 +471,43 @@ async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[
   return { lines, problems };
 }
 
+/** A first visit with both short takes still loading halfway through the hold. */
+async function lateDoorAudio(lab: Lab, problems: string[], lines: string[]): Promise<void> {
+  const fetch = window.fetch;
+  const pending = new Set<string>();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  window.fetch = async (url, init) => {
+    if (String(url) === clips.hold1 || String(url) === clips.hold2) {
+      pending.add(String(url));
+      await gate;
+    }
+    return fetch(url, init);
+  };
+  try {
+    enterRoom('library');
+    await lab.until(() => G.arena.room === 'library', 600, 'the library never opened on the slow visit');
+    const door = villageObject('libraryOut')!;
+    await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
+    if (pending.size !== 2) problems.push('library: missing short line preload');
+    await lab.step(28, () => ({ keys: ['e'] }));
+    if (!speaking() || holdShare() < 0.5) problems.push('library: never reached a hold with pending audio');
+    release();
+    let sounded = false;
+    for (let i = 0; i < 50 && speaking(); i++) {
+      await realWait(10);
+      sounded ||= speechPose().open > 0;
+    }
+    if (sounded || speaking()) problems.push('library: a late line started without time to finish');
+    lines.push('library: delayed both short clips until halfway through the hold');
+    await lab.until(() => !G.arena.room, 35, 'the slow visit blocked the door', () => ({ keys: ['e'] }));
+    await lab.step(1);
+  } finally {
+    release();
+    window.fetch = fetch;
+  }
+}
+
 /** Count actual farewell requests so a greeting, order or browsing line cannot pass for one. */
 async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', problems: string[],
   lines: string[], canary: boolean): Promise<void> {
@@ -481,10 +519,16 @@ async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', prob
       ? [clips.leave1, clips.leave2, clips.leave3]
       : [bertramRecording('leave1').url, bertramRecording('leave2').url, bertramRecording('leave3').url]);
   if (goodbye.size !== 3) problems.push(room + ': expected three distinct farewell recordings');
-  const requests: { url: string; signal?: AbortSignal | null }[] = [];
+  const short = await Promise.all((['hold1', 'hold2'] as const).map(async id => {
+    const url = room === 'merchant' ? recording(id).url : room === 'library' ? clips[id] : bertramRecording(id).url;
+    const buffer = await audioContext()!.decodeAudioData(await (await window.fetch(url)).arrayBuffer());
+    if (buffer.duration > HOLD_TO_USE - 0.15) problems.push(room + ': short goodbye too long on ' + id);
+    return buffer.getChannelData(0);
+  }));
+  const requests: string[] = [];
   const fetch = window.fetch;
   window.fetch = (url, init) => {
-    if (goodbye.has(String(url))) requests.push({ url: String(url), signal: init?.signal });
+    if (goodbye.has(String(url))) requests.push(String(url));
     return fetch(url, init);
   };
   const hold = () => ({ keys: ['e'] });
@@ -500,30 +544,53 @@ async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', prob
       if (objectNear() === door || holdShare()) problems.push(room + ': never walked away from the door');
       hush('farewell');
     }
-    const unique = new Set(requests.map(request => request.url)).size;
+    const unique = new Set(requests).size;
     if (unique !== goodbye.size) problems.push(room + ': repeated a goodbye before hearing each one');
 
-    // Still within reach, but far enough back that only the hold should prompt him.
-    await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
-    if (objectNear() !== door || requests.length !== goodbye.size) problems.push(room + ': early goodbye');
-    await lab.step(6, hold);
-    for (let i = 0; i < 60 && speechPose(who).open < 0.1; i++) await realWait(16);
-    if (!holdShare() || G.arena.room !== room || requests.length !== goodbye.size + 1 || speechPose(who).open < 0.1) {
-      problems.push(room + ': no voice during the exit hold');
+    // Short lines are already buffered. Match the actual WebAudio starts to the two decoded takes.
+    const played = new Set<number>();
+    for (let i = 0; i < 2; i++) {
+      await stand(lab, [door.at[0], door.at[1] - 1.2], 0);
+      if (objectNear() !== door || speaking() || holdShare()) problems.push(room + ': early goodbye');
+      const log = new SourceLog();
+      try {
+        if (canary) log.fault = () => 0.1;
+        const start = window.__labClock.realNow();
+        let voiced = false;
+        for (let frame = 1; frame <= 50; frame++) {
+          await lab.step(1, hold);
+          voiced ||= speechPose(who).open > 0.1;
+          const wait = start + 1000 * frame / 60 - window.__labClock.realNow();
+          if (wait > 0) await realWait(wait);
+        }
+        if (G.arena.room !== room || holdShare() < 0.9 || !voiced || speaking()) {
+          problems.push(room + ': short goodbye did not play and finish before exit');
+        }
+        const ids = log.starts.flatMap(({ buffer, offset }) => {
+          if (!buffer) return [];
+          const data = buffer.getChannelData(0);
+          return short.flatMap((pcm, index) =>
+            data.length === pcm.length && data.every((value, j) => value === pcm[j]) ? [{ index, offset }] : []);
+        });
+        const full = ids.length === 1 && ids[0].offset === 0;
+        if (canary && (ids.length !== 1 || full)) problems.push('canary: missed a clipped hold in ' + room);
+        if (!canary && !full) problems.push(room + ': expected one full short goodbye per hold');
+        if (full) played.add(ids[0].index);
+      } finally {
+        log.remove();
+      }
+      if (!i) await stand(lab, [door.at[0], door.at[1] - 2], 0);
+      else await lab.until(() => !G.arena.room, 10, 'E never took the hero out of the ' + room, hold);
     }
-    const last = requests[goodbye.size];
-    if (last?.url === requests[goodbye.size - 1]?.url) problems.push(room + ': repeated the last goodbye');
-    await lab.until(() => !G.arena.room, 65, 'E never took the hero out of the ' + room, hold);
-    if (speaking() || speechPose(who) !== rest || !last?.signal?.aborted) {
-      problems.push(room + ': still speaking outside');
-    }
+    if (!canary && played.size !== 2) problems.push(room + ': missing a short goodbye');
+    if (speaking() || speechPose(who) !== rest) problems.push(room + ': still speaking outside');
     await lab.step(1);
     if (canary) await window.fetch([...goodbye][0]);
-    const late = requests.length > goodbye.size + 1;
+    const late = requests.length > goodbye.size;
     if (canary && !late) problems.push('canary: extra goodbye outside ' + room + ' went unseen');
-    if (!canary && late) problems.push(room + ': another goodbye outside');
+    if (!canary && late) problems.push(room + ': extra walk-up goodbye during a hold or outside');
     const voice = speaking() ? 'on' : 'off';
-    lines.push(`${room}: ${unique} distinct goodbyes, ${requests.length} requests, voice ${voice} outside`);
+    lines.push(`${room}: ${unique} walk-up and ${played.size} complete hold lines, voice ${voice} outside`);
   } finally {
     window.fetch = fetch;
   }
@@ -812,6 +879,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     enterRoom('library');
     await lab.until(() => G.arena.room === 'library', 600, 'the library never reopened');
     await checkExit(lab, 'library', problems, lines, options.canary);
+    if (!options.canary) await lateDoorAudio(lab, problems, lines);
     enterRoom('merchant');
     await lab.until(() => G.arena.room === 'merchant', 600, "Odo's shop never opened");
     await odoVoice(lab, problems, lines, moments, options.canary);
