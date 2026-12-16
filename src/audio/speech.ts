@@ -4,6 +4,7 @@ import { Vec3 } from '../engine/api/index.ts';
 import { on } from '../events';
 import { G } from '../state';
 import { rest, type performanceOf, type SpeechPose } from './hollis/poses';
+import { VoiceRoom } from './voiceRoom';
 
 // Sample voiced energy every 20 ms. Low-pass first so a hiss doesn't open the jaw like a vowel.
 // Smooth across neighbouring windows to lead each vowel slightly and settle into quiet gaps.
@@ -57,13 +58,18 @@ interface Speech {
   scene: Scene;
   speaker: Speaker;
   abort: AbortController;
-  sound?: { source: AudioBufferSourceNode; gain: GainNode; level: number; at: number; pose: (seconds: number) => SpeechPose };
+  sound?: { source: AudioBufferSourceNode; gain: GainNode; at: number; pose: (seconds: number) => SpeechPose };
 }
 let current: Speech | null = null;
+let space: VoiceRoom | null = null;
 
 // A new room may already have started its greeting in another listener.
 on('roomShown', room => {
   if (current && current.room !== room) hush();
+  if (space && space.room !== room) {
+    space.disconnect();
+    space = null;
+  }
 });
 
 export const speaking = (scene?: Scene): boolean => !!current && (!scene || current.scene === scene);
@@ -74,24 +80,19 @@ export function addressing(who: Speaker): boolean {
   return !!sound && sound.source.context.currentTime >= sound.at;
 }
 
-const atSpeaker = new Vec3();
-function voiceLevel(who: Speaker): number {
+const atSpeaker = new Vec3(), right = new Vec3();
+function placeVoice(space: VoiceRoom, who: Speaker, start: boolean): void {
   const rooms = G.arena.rooms;
   const actor = who === 'odo' ? rooms.merchant.odo?.() : who === 'bertram' ? rooms.tavern.keeper?.() : rooms.library.folk?.();
-  if (!actor || !G.player) return 1;
-  const { x, z } = actor.root.getWorldPosition(atSpeaker);
-  const metres = Math.hypot(x - G.player.pos.x, z - G.player.pos.z);
-  // Keep conversation level within arm's reach. Even across a room, lose at most 3.7 dB.
-  return 1 - 0.35 * Math.min(1, Math.max(0, (metres - 1.5) / 6));
+  if (!actor || !G.player) return;
+  const head = 'joints' in actor ? actor.joints.head : actor.head.face;
+  head.getWorldPosition(atSpeaker).sub(G.player.pos);
+  right.set(1, 0, 0).applyQuaternion(G.camera.quaternion).setY(0).normalize();
+  space.place(atSpeaker.x, atSpeaker.y - (G.player.sitting.sat ? 1.15 : 1.55), atSpeaker.z, right.x, right.z, start);
 }
 
 export function stepVoice(): void {
-  if (!current?.sound) return;
-  const { gain, level } = current.sound;
-  const next = voiceLevel(current.speaker);
-  if (Math.abs(level - next) < 0.002) return;
-  current.sound.level = next;
-  gain.gain.setTargetAtTime(next, gain.context.currentTime, 0.08);
+  if (space && current?.sound) placeVoice(space, current.speaker, false);
 }
 
 export function speechPose(who: Speaker = 'scholar'): SpeechPose {
@@ -144,8 +145,9 @@ export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null
       }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
-      gain.gain.value = voiceLevel(speaker);
-      source.connect(gain).connect(output);
+      space ??= new VoiceRoom(room, output);
+      placeVoice(space, speaker, true);
+      source.connect(gain).connect(space.input);
       source.onended = () => {
         source.disconnect();
         gain.disconnect();
@@ -154,7 +156,7 @@ export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null
         if (after) playVoice(speaker, scene, after, undefined, 0.55);
       };
       const pose = line.pose(buffer), at = ctx.currentTime + delay;
-      speech.sound = { source, gain, level: gain.gain.value, at, pose };
+      speech.sound = { source, gain, at, pose };
       source.start(at);
     } catch {
       if (current === speech) current = null;

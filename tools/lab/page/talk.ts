@@ -41,6 +41,7 @@ import { portraitsSeen } from './folkPortraitsSeen';
 import { SourceLog } from './musicTap';
 import { pressClose } from './talkClose';
 import { builtRoom } from './roomFrame';
+import { checkVoiceRooms } from './voiceRoom';
 
 export interface TalkOptions { canary: boolean }
 
@@ -555,16 +556,22 @@ async function checkExit(lab: Lab, room: 'merchant' | 'library' | 'tavern', prob
       const log = new SourceLog();
       try {
         if (canary) log.fault = () => 0.1;
-        const start = window.__labClock.realNow();
+        // Playback advances on the device clock. Under load it can lag the wall clock, leaving
+        // a full take unfinished at the next simulated hold. Keep the same 50 frames and deadline.
+        const ctx = audioContext()!, start = ctx.currentTime;
+        const timeout = window.__labClock.realNow() + 1800;
         let voiced = false;
         for (let frame = 1; frame <= 50; frame++) {
           await lab.step(1, hold);
           voiced ||= speechPose(who).open > 0.1;
-          const wait = start + 1000 * frame / 60 - window.__labClock.realNow();
-          if (wait > 0) await realWait(wait);
+          const until = start + frame / 60;
+          while (ctx.currentTime < until && window.__labClock.realNow() < timeout) {
+            await realWait(Math.max(1, 1000 * (until - ctx.currentTime)));
+          }
         }
         if (G.arena.room !== room || holdShare() < 0.9 || !voiced || speaking()) {
-          problems.push(room + ': short goodbye did not play and finish before exit');
+          problems.push(room + ': short goodbye did not play and finish before exit after ' +
+            (ctx.currentTime - start).toFixed(3) + ' s of audio, voiced ' + voiced + ', speaking ' + speaking());
         }
         const ids = log.starts.flatMap(({ buffer, offset }) => {
           if (!buffer) return [];
@@ -607,6 +614,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
   const moments: Pictured[] = [];
   let unplant: (() => Promise<void>) | null = null;
   try {
+    await checkVoiceRooms(lines, problems, options.canary);
     await viewAs(lab, 'third');
     const door = villageObject('libraryDoor')!;
     await stand(lab, door.stand, 0);

@@ -7,7 +7,7 @@ import { recording as odo } from '../../../src/audio/odo/poses';
 import { recording as bertram } from '../../../src/audio/bertram/poses';
 import { recording as hollis } from '../../../src/audio/hollis';
 import { effectsOutput } from '../../../src/core/audio';
-import { render } from '../../../src/core/renderer';
+import { faceCamera, render } from '../../../src/core/renderer';
 import { enterRoom } from '../../../src/game/rooms';
 import { villageObject } from '../../../src/game/village';
 import { requestGame, finishVisit } from '../../../src/ui/screens/chess/visit';
@@ -58,6 +58,7 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
   async function take(kind: 'far' | 'near' | 'board'): Promise<string> {
     const walking = kind === 'board';
     const result = await recordWalk(lab, effectsOutput(), async () => {
+      await lab.useView(walking ? 'third' : 'first');
       if (kind === 'near') {
         const at = villageObject(speaker)!.stand, p = here();
         await stand(lab, at, Math.atan2(p.x - at[0], p.z - at[1]));
@@ -78,12 +79,13 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
         const way = G.player.pos.clone().sub(p).setY(0).normalize();
         lens.copy(p).addScaledVector(way, 4.3).add(new Vec3(way.z * 1.55, 1.65, -way.x * 1.55));
       } else {
-        const offset = new Vec3(0.9, 1.75, 2.45);
-        if (id === 'bertram') offset.set(-2.2, 1.78, 1.42);
-        if (id === 'hollis') offset.set(2.25, 1.52, 1.03);
-        lens.copy(p).add(offset);
+        // Show the distance the listener actually hears. Frame the speaker on opposite
+        // sides of the first-person view so a centred mono mix is easy to spot.
+        const delta = p.sub(G.player.pos);
+        faceCamera(Math.atan2(delta.x, delta.z) + (kind === 'far' ? -0.4 : 0.4));
+        await lab.step(2);
       }
-      aim.copy(p).y += !walking && id === 'hollis' ? 1.08 : 1.36;
+      if (walking) aim.copy(p).y += 1.36;
       lab.drawing = false;
     }, async () => {
       const start = clock.realNow(), elapsed = () => (clock.realNow() - start) / 1000;
@@ -116,18 +118,20 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
           mouth = Math.max(mouth, speechPose(who).open);
           moved = Math.max(moved, here().distanceTo(origin));
         } else if (began >= 0 && ended < 0) ended = elapsed();
-        const at = head.getWorldPosition(new Vec3());
-        // Hollis passes close to the lens. Keep his eyes in frame through longer greetings.
-        const close = walking ? Math.max(0, Math.min(1, 2.1 - lens.distanceTo(at))) : 0;
-        aim.lerp(at.setY(at.y - (walking ? 0.25 - close * 0.18 : 0.21)), 0.13);
-        const cam = G.camera;
-        cam.position.copy(lens);
-        cam.fov = walking ? 42 + 16 * close : 33;
-        cam.near = 0.05;
-        cam.updateProjectionMatrix();
-        cam.lookAt(aim);
-        cam.updateMatrixWorld();
-        rooms[home].cutAway(lens);
+        if (walking) {
+          const at = head.getWorldPosition(new Vec3());
+          // Hollis passes close to the lens. Keep his eyes in frame through longer greetings.
+          const close = Math.max(0, Math.min(1, 2.1 - lens.distanceTo(at)));
+          aim.lerp(at.setY(at.y - (0.25 - close * 0.18)), 0.13);
+          const cam = G.camera;
+          cam.position.copy(lens);
+          cam.fov = 42 + 16 * close;
+          cam.near = 0.05;
+          cam.updateProjectionMatrix();
+          cam.lookAt(aim);
+          cam.updateMatrixWorld();
+          rooms[home].cutAway(lens);
+        }
         lab.drawing = true;
         render();
         lab.drawing = false;
