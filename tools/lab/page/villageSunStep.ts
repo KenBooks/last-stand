@@ -1,5 +1,5 @@
 // `lab village`'s sun's step: what the frame draws when the sun has moved far enough for its kept shadow map to be
-// drawn again (`world/arena.ts`, about every 20 s by the player's clock). From play, "FPS is not stable, even on high
+// drawn again (`world/skyClock.ts`, at a fraction of a shadow texel). From play, "FPS is not stable, even on high
 // end hardware": under three that frame drew the scene a second time into a pixel and every still light's shadow cube
 // with the sun's map, 870 draws and 4.1M triangles where its neighbours drew 450 and 0.2M, the arena's stage 28 to
 // 41 ms of it on a phone's CPU (`lab perf --village --throttle 4`) and 5 to 40 ms in players' reports (traces
@@ -39,9 +39,9 @@ const STOOD: [number, number] = [2, 3];
 /** the most of the frame that may differ between the lamps' maps as the step left them and all drawn again */
 const MOST_CHANGED = 0.002;
 /** the frames in a row the sun's map must go undrawn whole before the frames beside the step are read, and the most
- *  frames given for it: a caster joins the kept map once it has stood 30 frames (Bulwark's `STILL_AFTER`), so what
+ *  frames given for it: a caster joins the kept map once it has stood long enough (Bulwark's `STILL_AFTER`). What
  *  comes a piece a frame after he's stood (the hall's heroes built behind as he nears it) draws the map whole as each
- *  piece's 30th frame comes. Read after the settle alone, the lent 4080's shards, each with the checks before it in
+ *  piece settles. Read after the settle alone, the lent 4080's shards, each with the checks before it in
  *  its page, read the map whole on 3 of the 4 frames beside the step at 10:00 */
 const KEPT_RUN = 4;
 const KEPT_WITHIN = 150;

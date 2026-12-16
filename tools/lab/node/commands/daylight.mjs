@@ -6,14 +6,17 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   help: 'compare village daylight from above and over the shoulder at noon',
   summary: 'the village at noon from above and over the shoulder, against the old light on the same frame. '
-    + 'Checks mean brightness and reports near-white pixels. --palettes adds seven tints, --canary dims the sky and sun.',
+    + 'Checks mean brightness and reports near-white pixels. --palettes adds seven tints, --twilight records dawn and dusk, --canary checks a dim noon and a time jump.',
   options: {
     palettes: { kind: 'switch', help: 'picture the alternative daylight palettes as well' },
-    canary: { kind: 'switch', help: 'check that a dim sky and sun fail the brightness comparison' },
+    twilight: { kind: 'switch', help: 'record matching sun and moon sequences at 16 frames per village hour' },
+    canary: { kind: 'switch', help: 'check that a dim noon and a jump at the horizon are detected' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('daylight', { palettes: Boolean(options.palettes), canary: Boolean(options.canary) });
+    return side.command('daylight', {
+      palettes: Boolean(options.palettes), canary: Boolean(options.canary), twilight: Boolean(options.twilight),
+    });
   },
   finish(results, options, session) {
     return textWithPictureFiles(results, session.outFor('daylight'));

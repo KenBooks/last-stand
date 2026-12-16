@@ -87,7 +87,7 @@ fn sky_day(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, time: f3
 const VILLAGE: RustShader = rustShader({
   name: 'sky-village',
   hooks: DOME_VERTEX + STAR_HASH + CLOUDS + /* wgsl */ `
-fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day: f32, daylight: f32, time: f32) -> vec3f {
+fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day: f32, daylight: f32, visible: f32, time: f32) -> vec3f {
   let d = normalize(direction);
   let y = max(d.y, 0.0);
   var c = mix(horizon, zenith, smoothstep(0.0, 0.55, y));
@@ -95,9 +95,9 @@ fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day:
   let glow = mix(vec3f(0.05, 0.06, 0.1), vec3f(0.55, 0.38, 0.2), day);
   // The sky adds its own halo under bloom. Keep its warmth close to the sun.
   // The original twilight mix also lights the moon, before the sun rises.
-  c += glow * pow(m, 10.0 + 26.0 * daylight) * (0.4 - 0.2 * daylight);
+  c += glow * visible * pow(m, 10.0 + 26.0 * daylight) * (0.4 - 0.2 * daylight);
   let disc = smoothstep(mix(0.99988, 0.9993, day), mix(0.99993, 0.9996, day), m);
-  c += mix(vec3f(0.5, 0.54, 0.64), vec3f(1.0, 0.9, 0.72) * 2.4, day) * disc;
+  c += mix(vec3f(0.5, 0.54, 0.64), vec3f(1.0, 0.9, 0.72) * 2.4, day) * disc * visible;
   let ad = abs(d);
   let g = floor(d * 700.0);
   let dens = 0.004 * 1.732 / (ad.x + ad.y + ad.z);
@@ -108,7 +108,7 @@ fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day:
   var cl = sky_value(p) * 0.55 + sky_value(p * 2.3 + 5.0) * 0.3 + sky_value(p * 5.1 + 9.0) * 0.15;
   cl = smoothstep(0.52, 0.82, cl) * smoothstep(0.04, 0.3, y);
   // Keep a warm horizon when the sun is low and keep the zenith blue.
-  let facing = pow(m, 4.0);
+  let facing = pow(m, 4.0) * visible;
   let low = 4.0 * daylight * (1.0 - daylight) * facing;
   c += vec3f(0.34, 0.087, 0.008) * low * (1.0 - smoothstep(0.12, 0.64, y));
   var cloud = mix(horizon * mix(0.7, 1.25, day), vec3f(0.88, 0.93, 1.0), daylight);
@@ -121,7 +121,7 @@ fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day:
   c = mix(c, cloud + vec3f(0.1, 0.06, 0.03) * facing, cl * 0.6);
   return c;
 }
-` + domeSurface('sky_village(in.c0.xyz, m.c[0].xyz, m.c[1].xyz, m.c[2].xyz, m.c[3].x, m.c[3].y, g.cam_pos.w)'),
+` + domeSurface('sky_village(in.c0.xyz, m.c[0].xyz, m.c[1].xyz, m.c[2].xyz, m.c[3].x, m.c[3].y, m.c[3].z, g.cam_pos.w)'),
 });
 
 /** A uniform's three numbers (a colour's or a vector's) written at `at`. */
@@ -157,17 +157,18 @@ export function daySkyLook(uniforms: Uniforms): RustLook {
   };
 }
 
-/** The village's (`uHorizon`, `uZenith`, `uSun`, `uDay`, `uDaylight`, clock from GPU `g.cam_pos.w`). */
+/** The village's (`uHorizon`, `uZenith`, `uSun`, `uDay`, `uDaylight`, `uVisible`, clock from GPU `g.cam_pos.w`). */
 export function villageSkyLook(uniforms: Uniforms): RustLook {
   return movedByNumbers({
     shader: VILLAGE,
-    numbersUsed: 14,
+    numbersUsed: 15,
     numbers(out) {
       three(out, 0, uniforms.uHorizon);
       three(out, 4, uniforms.uZenith);
       three(out, 8, uniforms.uSun);
       out[12] = uniforms.uDay.value as number;
       out[13] = uniforms.uDaylight.value as number;
+      out[14] = uniforms.uVisible.value as number;
     },
   });
 }

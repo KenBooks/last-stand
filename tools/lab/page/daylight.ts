@@ -8,10 +8,12 @@ import type { Lab, Pictured, Report } from './lab';
 import { drawFrame, lightLine, lightOf } from './light';
 import { viewBy } from './villageHallCull';
 import { standAt } from './villageShots';
+import { checkTwilight, twilightFrames } from './villageTwilight';
 
 /** Which extra frames to draw at each spot. */
 export interface DaylightOptions {
   palettes: boolean;
+  twilight: boolean;
   canary: boolean;
 }
 
@@ -66,6 +68,7 @@ const brighter = (mean: number, before: number) => mean > before * 1.02;
 
 /** Measure each palette on the same frame, keeping the canary out of the pictures. */
 export async function compareDaylight(lab: Lab, options: DaylightOptions): Promise<Report> {
+  if (options.twilight) return twilightFrames(lab);
   const game = { ...NOON };
   const hour = heldHour();
   const palettes = { before: BEFORE, game, ...(options.palettes ? ALTERNATIVES : {}) };
@@ -120,6 +123,8 @@ export async function compareDaylight(lab: Lab, options: DaylightOptions): Promi
       problems.push('Changing the sun altered the midnight frame');
     }
     lines.push('midnight ' + lightLine(night));
+    Object.assign(NOON, game);
+    await checkTwilight(lab, lines, problems, options.canary);
   } finally {
     Object.assign(NOON, game);
     holdHour(hour);

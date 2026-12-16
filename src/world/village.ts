@@ -26,10 +26,11 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import type { SightDoor, SightRoof, SightWall } from '../core/sight';
 import { tunable } from '../core/tuning';
 import {
-  CAMPFIRE, CAMPFIRE_LOGS, CHEST, CHRONICLE, COTTAGES, DAY, ENTRANCES, GAP_HALF, HALL, NOTICE, PORTICO, RACK, STEP_RISE, TERRACE, YARD, exitPlace, portalPlace,
+  CAMPFIRE, CAMPFIRE_LOGS, CHEST, CHRONICLE, COTTAGES, ENTRANCES, GAP_HALF, HALL, NOTICE, PORTICO, RACK, STEP_RISE, TERRACE, YARD, exitPlace, portalPlace,
   type Cottage, type Spot,
 } from '../data/village';
 import { grown } from '../data/villageGrown';
+import { SKY_LIGHT_FAR, skyLightDir, sunHeight } from './skyClock';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
 import {
   ashlar, bannerCloth, bark, canvasOf, ctx2d, flagstone, granite, limestone, pbrMaterialMaps, slate, soil, textureFromCanvas,
@@ -216,10 +217,6 @@ export const NOON = tunable('villageDay', {
   hemi: 0xecf4ff, ground: 0xbdb29c, hemiI: 2.62,
   light: 0xfff4e3, lightI: 3.5, env: 0.69, adapt: 2.15,
 });
-/** how far the key light (the sun, or by night the moon) stands from the middle, along its way (m) */
-const SKY_LIGHT_FAR = 42;
-/** the sun's highest (rad over the horizon, at noon), and the moon's */
-const SUN_HIGH = 1.05, MOON_HIGH = 0.85;
 
 /** The village as built: a biome's parts (`Biome`), its relief, its light at an hour, and its chest's lid. */
 export interface Village extends Biome {
@@ -973,7 +970,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
     setChestFull(full) { homeRig.full = full; hallRig.full = full; },
     daylight(hour, look) {
       Object.assign(look, lookAt(hour));
-      sky.set(hour);
+      sky.set(hour, look);
       // On the western side the near crowns still catch direct sun as the square falls into shadow.
       leaves.color.copy(eveningLeaves).lerp(dayLeaves, dayness(hour));
       pools.night = 1 - Maths.smoothstep(sunHeight(hour), 0.01, 0.46);
@@ -1018,13 +1015,6 @@ const METAL_BY_DAY = { metal: 0.85, rough: 0.62 }, METAL_BY_NIGHT = { metal: 0.6
 const GILT = 0xa8863c, LOCK_BRASS = 0x6e6048, GILT_SHEEN = 0.65, GILT_METAL = 0.7;
 const METAL_WARMTH = { day: 0x140c02, night: 0x3c2206 }, warmthByNight = new Color(METAL_WARMTH.night);
 
-/** How high the sun is at `hour` (the sine of its height over the horizon: below 0 it's night). */
-function sunHeight(hour: number): number {
-  const share = (hour - DAY.dawn) / (DAY.dusk - DAY.dawn);
-  return Math.sin(share * Math.PI) * Math.sin(SUN_HIGH);
-}
-
-/** 0 by night, 1 by full day, between through the twilights. */
 /** the campfire's light at noon, as a share of its light by night */
 const CAMPFIRE_BY_DAY = 0.3;
 /** the campfire's light softer close to than a bonfire's (`soft`, m squared in its decay) and stronger by as much
@@ -1033,20 +1023,6 @@ const CAMPFIRE_BY_DAY = 0.3;
  *  `campfireBurns`'s floor */
 const CAMPFIRE_LIGHT = { soft: 40, by: 1.5 };
 const dayness = (hour: number): number => Maths.smoothstep(sunHeight(hour), -0.12, 0.35);
-
-/** The way to the key light at `hour`: the sun along its arc from east through south to west, by night the moon. */
-function skyLightDir(hour: number, out = new Vec3()): Vec3 {
-  const day = DAY.dusk - DAY.dawn;
-  const sun = (hour - DAY.dawn) / day;
-  const up = sun >= 0 && sun <= 1;
-  // (the moon crosses the night the sun's way, from the dusk to the dawn)
-  const night = 24 - day;
-  const moon = (((hour - DAY.dusk) % 24) + 24) % 24 / night;
-  const share = up ? sun : moon, high = up ? SUN_HIGH : MOON_HIGH;
-  const height = Math.max(0.12, Math.sin(share * Math.PI) * high);
-  const round = share * Math.PI;
-  return out.set(Math.cos(round) * Math.cos(height), Math.sin(height), Math.sin(round) * Math.cos(height) * 0.75 + 0.25).normalize();
-}
 
 const _a = new Color(), _b = new Color();
 /** `a` to `b` by `k`, as a hex colour. */
@@ -1063,12 +1039,17 @@ function lookAt(hour: number): Omit<BiomeLook, 'env'> {
   const low = s < 0.02;
   const [from, to, k] = low ? [NIGHT, TWILIGHT, toTwilight] as const : [TWILIGHT, NOON, toDay] as const;
   const fog = mixHex(from.fog, to.fog, k);
-  const dir = skyLightDir(hour).multiplyScalar(SKY_LIGHT_FAR);
+  const dir = skyLightDir(hour, new Vec3());
+  // At grazing angles the sky still lights the village as direct light dies away behind the treeline.
+  const direct = Maths.smoothstep(dir.y, 0, 0.28);
+  const light = Maths.lerp(from.lightI, to.lightI, k);
+  const fill = Maths.lerp(from.hemiI, to.hemiI, k) + 0.12 * light * (1 - direct);
+  dir.multiplyScalar(SKY_LIGHT_FAR);
   return {
     background: fog,
     fog: { color: fog, near: 26 + 10 * toDay, far: 135 },
-    hemi: { sky: mixHex(from.hemi, to.hemi, k), ground: mixHex(from.ground, to.ground, k), intensity: Maths.lerp(from.hemiI, to.hemiI, k) },
-    moon: { color: mixHex(from.light, to.light, k), intensity: Maths.lerp(from.lightI, to.lightI, k), pos: [dir.x, dir.y, dir.z] },
+    hemi: { sky: mixHex(from.hemi, to.hemi, k), ground: mixHex(from.ground, to.ground, k), intensity: fill },
+    moon: { color: mixHex(from.light, to.light, k), intensity: light * direct, pos: [dir.x, dir.y, dir.z] },
     envIntensity: Maths.lerp(from.env, to.env, k),
     adapt: Maths.lerp(from.adapt, to.adapt, k),
   };
@@ -1076,10 +1057,10 @@ function lookAt(hour: number): Omit<BiomeLook, 'env'> {
 
 /** The sky over the village: the fog's colour at the horizon rising into its zenith, the sun's disc and glow by day, by
  *  night the moon and stars; clouds drifting. Set by the hour (`set`: uniforms alone). Unfogged, behind everything. */
-function buildDaySky(): { mesh: Mesh; update: Updater; set(hour: number): void } {
+function buildDaySky(): { mesh: Mesh; update: Updater; set(hour: number, look: BiomeLook): void } {
   const uniforms = {
     uHorizon: { value: new Color() }, uZenith: { value: new Color() }, uSun: { value: new Vec3(0, 1, 0) },
-    uDay: { value: 0 }, uDaylight: { value: 0 }, uTime: { value: 0 },
+    uDay: { value: 0 }, uDaylight: { value: 0 }, uVisible: { value: 0 }, uTime: { value: 0 },
   };
   const mesh = new Mesh(shapes.sphere(150, 32, 16), villageSkyMaterial(uniforms));
   mesh.renderOrder = 100;
@@ -1087,13 +1068,13 @@ function buildDaySky(): { mesh: Mesh; update: Updater; set(hour: number): void }
   return {
     mesh,
     update: (_dt, t) => { uniforms.uTime.value = t; },
-    set(hour) {
-      const look = lookAt(hour), day = dayness(hour);
+    set(hour, look) {
       uniforms.uHorizon.value.set(look.fog.color);
       const k = Maths.smoothstep(sunHeight(hour), -0.3, 0.4);
       uniforms.uZenith.value.setRGB(...(k < 0.5 ? lerpRGB(NIGHT.sky, TWILIGHT.sky, k * 2) : lerpRGB(TWILIGHT.sky, NOON.sky, k * 2 - 1)));
-      skyLightDir(hour, uniforms.uSun.value);
-      uniforms.uDay.value = day;
+      const dir = uniforms.uSun.value.set(...look.moon.pos).multiplyScalar(1 / SKY_LIGHT_FAR);
+      uniforms.uVisible.value = Maths.smoothstep(dir.y, 0, 0.14);
+      uniforms.uDay.value = dayness(hour);
       uniforms.uDaylight.value = villageDaylight(hour);
     },
   };

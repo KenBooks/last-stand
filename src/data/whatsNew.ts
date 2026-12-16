@@ -126,4 +126,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-15 1480 Hero selection opens with silhouettes that fill as heroes load',
   '2026-12-16 1483 The ruins’ waking keeps the Sunken Key in sight down the stair',
   '2026-12-16 1486 Village daylight has clearer skies, less haze and softer bloom',
+  '2026-12-16 1487 Village shadows move smoothly through sunrise and sunset',
 ];

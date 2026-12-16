@@ -27,6 +27,8 @@ export class LightShadow<C extends Camera = Camera> {
   radius = 1;
   /** the map's size in texels */
   readonly mapSize = new Vec2(512, 512);
+  /** Optional world-space origin for a cached shadow view. The light itself can move continuously. */
+  viewOrigin: Vec3 | null = null;
   /** the world into the map's texture space and depth (made by `updateMatrices`) */
   readonly matrix = new Mat4();
   /** whether its map is drawn again every frame */
@@ -45,8 +47,7 @@ export class LightShadow<C extends Camera = Camera> {
    */
   updateMatrices(light: { readonly matrixWorld: Mat4; readonly target: Node }): void {
     const camera = this.camera;
-    scratchFrom.setFromMatrixPosition(light.matrixWorld);
-    camera.position.copy(scratchFrom);
+    camera.position.copy(this.viewOrigin ?? scratchFrom.setFromMatrixPosition(light.matrixWorld));
     scratchToward.setFromMatrixPosition(light.target.matrixWorld);
     camera.lookAt(scratchToward);
     scratchViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -67,6 +68,7 @@ export class LightShadow<C extends Camera = Camera> {
     this.normalBias = source.normalBias;
     this.radius = source.radius;
     this.mapSize.copy(source.mapSize);
+    this.viewOrigin = source.viewOrigin?.clone() ?? null;
     this.autoUpdate = source.autoUpdate;
     this.needsUpdate = source.needsUpdate;
     return this;
