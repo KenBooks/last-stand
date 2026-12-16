@@ -26,7 +26,7 @@ import {
   studyPrompt, studying,
 } from '../../../game/study';
 import { isTouch } from '../../touch';
-import { cachedId } from '../../domCache';
+import { cachedId, idOpen } from '../../domCache';
 import { cardOnRow, hideFoeCard } from './foeCard';
 import { foeName } from './foeNames';
 import { askRoomFor, keepItOff, renderInsights } from './insightsTab';
@@ -55,7 +55,7 @@ let picked: EnemyId | null = null;
 let tab: StudyTab = 'study';
 
 /** Whether the menu is up. */
-export const studyOpen = (): boolean => !$('#study').classList.contains('hidden');
+export const studyOpen = (): boolean => idOpen('study');
 /** The tab shown. */
 export const studyTab = (): StudyTab => tab;
 

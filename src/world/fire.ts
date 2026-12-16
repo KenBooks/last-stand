@@ -21,8 +21,9 @@ import { G } from '../state';
 import type { Updater } from './props';
 import { runPhase } from './runPhase';
 import type { FlameUniforms } from './fireNodes';
-import { BAKE, decodeFrameInto, DOMAIN, FLAME_LOOK, KEPT, KEPT_SIZE, LOOP, STILL, TILES, type BakedFlames }
-  from './fireBake';
+import {
+  BAKE, decodeFrameInto, DOMAIN, FLAME_LOOK, KEPT, KEPT_SIZE, LOOP, STILL, TILES, type BakedFlames, type SparseSlot,
+} from './fireBake';
 
 /** A fire to build: its bed and flames, and the biome's light it flickers. */
 export interface FireSpec {
@@ -138,6 +139,7 @@ let flamesBaked: Promise<void> = Promise.resolve();
 /** the loop as the worker made it, and the frame each slot holds */
 let loop: BakedFlames | null = null;
 const inSlot = [-1, -1, -1];
+const slotTracks: SparseSlot[] = Array.from({ length: TILES.across }, () => ({ offsets: new Int32Array(32768), count: 0 }));
 
 /** The texture holding the frames either side of `moment` (a frame of the loop), each decoded directly into its
  *  strided slot as it's first needed: one frame a step of the loop. */
@@ -152,17 +154,17 @@ function showMoment(moment: number): void {
   const width = KEPT_SIZE.x * TILES.across;
   let changed = false;
   if (inSlot[s0] !== first) {
-    decodeFrameInto(loop, first, data, s0 * KEPT_SIZE.x, width);
+    decodeFrameInto(loop, first, data, s0 * KEPT_SIZE.x, width, slotTracks[s0]);
     inSlot[s0] = first;
     changed = true;
   }
   if (inSlot[s1] !== next) {
-    decodeFrameInto(loop, next, data, s1 * KEPT_SIZE.x, width);
+    decodeFrameInto(loop, next, data, s1 * KEPT_SIZE.x, width, slotTracks[s1]);
     inSlot[s1] = next;
     changed = true;
   }
   if (inSlot[STILL.slot] !== STILL.frame) {
-    decodeFrameInto(loop, STILL.frame, data, STILL.slot * KEPT_SIZE.x, width);
+    decodeFrameInto(loop, STILL.frame, data, STILL.slot * KEPT_SIZE.x, width, slotTracks[STILL.slot]);
     inSlot[STILL.slot] = STILL.frame;
     changed = true;
   }
@@ -183,6 +185,7 @@ export function preloadFlames(): void {
       const height = KEPT_SIZE.y * TILES.down;
       flamesVolume.image = { data: new Uint8Array(width * height * KEPT_SIZE.z), width, height, depth: KEPT_SIZE.z };
       inSlot.fill(-1);
+      for (const track of slotTracks) track.count = 0;
       showMoment(0);
       resolve();
     };

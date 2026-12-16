@@ -161,8 +161,8 @@ export class LampShadows {
         maxTurn = Math.max(maxTurn, Math.abs(movers[i].rotation.y - this.moverPos[o + 3]));
       }
       const still = maxMove < 0.01 && maxTurn < 0.01;
-      const webglPace = RUST.backend === 'webgl2' && this.moverSkipped < 3 && maxMove < 0.15;
-      if ((still && this.moverSkipped < 11) || (hold && maxMove < 0.15) || webglPace) {
+      const movePace = this.moverSkipped < (RUST.backend === 'webgl2' ? 3 : 2) && maxMove < 0.15;
+      if ((still && this.moverSkipped < 11) || (hold && maxMove < 0.15) || movePace) {
         this.moverSkipped++;
         return;
       }

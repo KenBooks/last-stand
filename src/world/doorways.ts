@@ -88,12 +88,19 @@ function keptAlways(object: Node): boolean {
   return mesh.isMesh === true && !mesh.frustumCulled;
 }
 
+/** Cached per-part check for `holdsKept`: the village's static hierarchy never gains lights/instanced meshes, and
+ *  walking every child subtree on every frame in `hideBehind` burned ~11 ms/s in third-person view. */
+const holdsKeptCache = new WeakMap<Node, boolean>();
+
 /** Whether anything under `part`, itself with it, must always be drawn. */
 function holdsKept(part: Node): boolean {
+  const cached = holdsKeptCache.get(part);
+  if (cached !== undefined) return cached;
   let kept = false;
   part.traverse((object) => {
-    if (keptAlways(object)) kept = true;
+    if (!kept && keptAlways(object)) kept = true;
   });
+  holdsKeptCache.set(part, kept);
   return kept;
 }
 

@@ -19,6 +19,7 @@ import { drawNextFrame } from '../core/stillFrame';
 import { reportFacts, reportText, type ReportDraft } from './bugReportText';
 import { reportBody, sendReport } from './bugReportSend';
 import { markWhileShown } from './shownMark';
+import { idOpen } from './domCache';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector<T>(`#bug-report ${s}`)!;
 const root = (): HTMLElement => document.getElementById('bug-report')!;
@@ -42,7 +43,7 @@ const draft = (): ReportDraft => ({
   picture: !!shot && $<HTMLInputElement>('#br-shot-on').checked,
 });
 
-export const bugReportOpen = (): boolean => !root().classList.contains('hidden');
+export const bugReportOpen = (): boolean => idOpen('bug-report');
 
 /** The form's buttons and fields bound, its kinds laid out; `onClosed` is told each time it closes. */
 export function initBugReport(onClosed: () => void): void {

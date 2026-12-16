@@ -26,6 +26,7 @@ import { showSeatedArms } from '../../../entities/viewModel';
 import { GHOST_LEVELS, GHOST_LEVEL_IDS } from '../../../chess/ghost';
 import { GHOST_RATING } from '../../../chess/rating';
 import { PILL_INSET } from '../../kit/formControls';
+import { idOpen } from '../../domCache';
 import { partnerPlayer, session } from '../../../net/session';
 import { visiting as visitingHome } from '../../../game/home';
 import { showHomestead } from '../homestead/homestead';
@@ -148,7 +149,7 @@ function watchingNow(): Watched | null {
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Whether the panel is up. */
-export const chessOpen = (): boolean => !$('#chess').classList.contains('hidden');
+export const chessOpen = (): boolean => idOpen('chess');
 
 /** Who we play: the partner's name tag, or the Ghost's level ("the Wraith"; `big`: "The Wraith"). */
 const foeName = (m: Match, big = false): string => m.visitor ? PLAYERS[m.visitor.id].name : (m.ghost ? `${big ? 'The' : 'the'} ${m.practice ? 'Wisp' : GHOST_LEVELS[m.ghost].name}`

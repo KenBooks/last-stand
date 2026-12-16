@@ -505,10 +505,15 @@ export function decodeFrame(baked: BakedFlames, frame: number, out: Uint8Array):
   return out;
 }
 
+/** Tracks non-zero destination offsets written to an atlas slot so subsequent frames clear only the ~3% live cells
+ *  instead of filling 213k zeros across 4,738 strided rows (`out.fill` builtin calls). */
+export interface SparseSlot { offsets: Int32Array; count: number }
+
 /** Decodes frame `frame` directly into a strided 3D atlas `out` at column `colOffset` (row length `KEPT_SIZE.x`,
- *  row stride `rowStride`), avoiding intermediate buffer copies and per-row `subarray` allocations. */
+ *  row stride `rowStride`), avoiding intermediate buffer copies and per-row `subarray` allocations. When `sparse` is
+ *  provided, clears only the previous frame's written offsets and skips zero runs by integer arithmetic. */
 export function decodeFrameInto(
-  baked: BakedFlames, frame: number, out: Uint8Array, colOffset: number, rowStride: number,
+  baked: BakedFlames, frame: number, out: Uint8Array, colOffset: number, rowStride: number, sparse?: SparseSlot,
 ): void {
   const { data, starts } = baked;
   const end = starts[frame + 1];
@@ -517,6 +522,42 @@ export function decodeFrameInto(
   let total = 0;
   let x = 0;
   let dst = colOffset;
+  if (sparse) {
+    let offsets = sparse.offsets;
+    for (let k = 0; k < sparse.count; k++) out[offsets[k]] = 0;
+    let written = 0;
+    for (let read = starts[frame]; read < end; read++) {
+      const value = data[read];
+      if (value !== 0) {
+        out[dst] = value;
+        if (written >= offsets.length) {
+          const grown = new Int32Array(offsets.length * 2);
+          grown.set(offsets);
+          offsets = sparse.offsets = grown;
+        }
+        offsets[written++] = dst;
+        dst++;
+        total++;
+        if (++x === rowLen) { x = 0; dst += rowSkip; }
+        continue;
+      }
+      const run = data[++read];
+      total += run;
+      const nx = x + run;
+      if (nx < rowLen) {
+        x = nx;
+        dst += run;
+      } else {
+        const rows = (nx / rowLen) | 0;
+        const rem = nx - rows * rowLen;
+        dst += rows * rowStride + (rem - x);
+        x = rem;
+      }
+    }
+    sparse.count = written;
+    if (total !== FRAME_CELLS) throw new Error(`fire: frame ${frame} decoded to ${total} cells, not ${FRAME_CELLS}`);
+    return;
+  }
   for (let read = starts[frame]; read < end; read++) {
     const value = data[read];
     if (value !== 0) {

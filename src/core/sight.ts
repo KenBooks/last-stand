@@ -6,7 +6,7 @@
 // the scene compiles or draws more. Through the eyes and over the shoulder the camera stands where he does, and walls hide
 // what they hide.
 import {
-  Camera, ClampToEdgeWrapping, DataTexture, fromHalfFloat, HalfFloatType, LinearFilter, Mat4, Maths, NearestFilter,
+  Camera, ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, Mat4, Maths, NearestFilter,
   RedFormat, RepeatWrapping, RGBAFormat, Texture, toHalfFloat, UnsignedByteType, Vec2, Vec4,
 } from '../engine/api/index.ts';
 import { onWholeView, wholeView } from './wholeView';
@@ -41,7 +41,22 @@ const FADES_OVER = 0.22;
  *  its reach as last cast, settled (the hall's sight cone's, `seeSeenFrom` in seeThrough.ts); his in the first row, the
  *  door's he sees through in the second (`DOOR_ROW`) */
 const strip = new Uint16Array(RAYS * 4 * 2);
+/** Float32 mirror of `strip` so JS readers (`seenAlongRay`) avoid hundreds of thousands of `fromHalfFloat` calls/sec. */
+const stripFloat = new Float32Array(RAYS * 4 * 2);
 const sightTexture = new DataTexture(strip, RAYS, 2, RGBAFormat, HalfFloatType);
+/** Monotonic revision incremented whenever `stripFloat` or sight origin/door uniforms change. */
+let revision = 0;
+export const sightRevision = (): number => revision;
+/** Precomputed unit directions for each of the `RAYS` rays (matching `((i + 0.5) / RAYS - 0.5) * 2π`). */
+const RAY_COS = new Float32Array(RAYS);
+const RAY_SIN = new Float32Array(RAYS);
+const TAU = Math.PI * 2;
+for (let i = 0; i < RAYS; i++) {
+  const angle = ((i + 0.5) / RAYS - 0.5) * TAU;
+  RAY_COS[i] = Math.cos(angle);
+  RAY_SIN[i] = Math.sin(angle);
+}
+const rayScratch = new Float32Array(RAYS);
 /** where each row is read, as a texture's v: his rays and the door's */
 export const HIS_ROW = 0.25;
 export const DOOR_ROW = 0.75;
@@ -239,18 +254,21 @@ export function sightWalls(
   building = sealedBuilding;
   castFrom = null;
   doorCast = null;
+  revision++;
   if (sealedBuilding) SIGHT.uSightSealed.value.copy(sealedBuilding);
 }
 
 /** For a harness (tools/lab): the doors left out, his rays alone telling what he sees past one, as they did. */
 export function holdDoorsOff(off: boolean): void {
   doorsHeldOff = off;
+  revision++;
 }
 
 /** For a harness (tools/lab): the door's wedge shifted toward the doorway center at the jambs, as it was. */
 export function holdDoorWedgeCentered(held: boolean): void {
   wedgeCenteredHeld = held;
   doorCast = null;
+  revision++;
 }
 
 /** For a harness (tools/lab): the door's rays cast as from the doorway alone, his line of sight through it left out, as
@@ -258,6 +276,7 @@ export function holdDoorWedgeCentered(held: boolean): void {
 export function holdDoorWedgeOff(off: boolean): void {
   wedgeLeft = off;
   doorCast = null;
+  revision++;
 }
 
 /** The fog held off whatever else asks for it (`lab village --only sightBlacksOut`'s canary). */
@@ -268,11 +287,13 @@ export function holdFogHueLetOff(held: boolean): void {
 
 export function holdSightOff(off: boolean): void {
   heldOff = off;
+  revision++;
 }
 
 /** For a harness (tools/lab): the rays shown as they're cast, at once, as they were (`--only fogHoldsSteady`'s canary). */
 export function holdSightSharp(sharp: boolean): void {
   heldSharp = sharp;
+  revision++;
 }
 
 /** For a harness (tools/lab): the rays cast again only once he has moved `metres`, null as the game casts them
@@ -291,6 +312,7 @@ export function seeWithin(metres: number | null): void {
   if (metres === within) return;
   within = metres;
   castFrom = null;
+  revision++;
 }
 
 /** How far a ray from (x, z) along (dx, dz) goes before a wall. */
@@ -321,12 +343,56 @@ const EYE_JUMPS = 0.3;
  *  its angle alone, a reach from the other side of the hall's door line was another line's, and the portico's columns,
  *  seen from both, went into the fog in a frame and came back over the fade (`lab village --only hallEntrySteady`);
  *  faded from what was shown along its own line, found by rounds along it, a frame of it stood brighter. */
+/** Fills `rayScratch` with the nearest wall reach for all `RAYS` rays from `(x, z)` by sweeping only the angular arc
+ *  spanned by each wall segment (~15 rays/wall vs 1,024), falling back to a full sweep when `(x, z)` is nearly collinear
+ *  with a wall. Bit-for-bit equivalent to calling `rayReach` for every ray. */
+function castAllWallRays(x: number, z: number): void {
+  rayScratch.fill(FAR);
+  for (let w = 0; w < walls.length; w++) {
+    const wall = walls[w];
+    const ox = wall.x0 - x;
+    const oz = wall.z0 - z;
+    const ex = wall.x1 - wall.x0;
+    const ez = wall.z1 - wall.z0;
+    const ox1 = wall.x1 - x;
+    const oz1 = wall.z1 - z;
+    const a0 = Math.atan2(oz, ox);
+    const a1 = Math.atan2(oz1, ox1);
+    let d = a1 - a0;
+    if (d > Math.PI) d -= TAU;
+    else if (d <= -Math.PI) d += TAU;
+    let i0: number, i1: number;
+    if (Math.abs(d) > Math.PI - 0.05) {
+      i0 = 0;
+      i1 = RAYS - 1;
+    } else {
+      const lo = d >= 0 ? a0 : a1;
+      const hi = d >= 0 ? a0 + d : a1 - d;
+      i0 = Math.floor((lo / TAU + 0.5) * RAYS - 0.5) - 1;
+      i1 = Math.ceil((hi / TAU + 0.5) * RAYS - 0.5) + 1;
+      if (i1 - i0 >= RAYS) { i0 = 0; i1 = RAYS - 1; }
+    }
+    const crossO = ox * ez - oz * ex;
+    for (let k = i0; k <= i1; k++) {
+      const i = (k + RAYS * 2) & (RAYS - 1);
+      const dx = RAY_COS[i];
+      const dz = RAY_SIN[i];
+      const facing = dx * ez - dz * ex;
+      if (Math.abs(facing) < 1e-6) continue;
+      const along = crossO / facing;
+      if (along <= 0 || along >= rayScratch[i]) continue;
+      const on = (ox * dz - oz * dx) / facing;
+      if (on >= 0 && on <= 1) rayScratch[i] = along;
+    }
+  }
+}
+
 function castRays(x: number, z: number, ox: number, oz: number): void {
   const jumped = Math.hypot(x - ox, z - oz) > EYE_JUMPS;
+  if (within === null) castAllWallRays(x, z);
   for (let i = 0; i < RAYS; i++) {
     // (as the shader reads them: an angle by `atan(z, x)`, from -pi to pi over the strip, a ray at a texel's middle)
-    const angle = ((i + 0.5) / RAYS - 0.5) * Math.PI * 2;
-    const now = within === null ? rayReach(x, z, Math.cos(angle), Math.sin(angle)) : within * mistEdge(angle);
+    const now = within === null ? rayScratch[i] : within * mistEdge(((i + 0.5) / RAYS - 0.5) * TAU);
     const change = now - to[i];
     if (jumped || within !== null) {
       from[i] = now;
@@ -357,11 +423,21 @@ function showRays(moved: boolean, by: number): void {
   if (!any) return;
   for (let i = 0; i < RAYS; i++) {
     const growing = to[i] > from[i];
-    strip[i * 4] = toHalfFloat(growing ? from[i] : to[i]);
-    strip[i * 4 + 1] = toHalfFloat(growing ? to[i] : from[i]);
-    strip[i * 4 + 2] = toHalfFloat(growing ? faded[i] : 1 - faded[i]);
-    strip[i * 4 + 3] = toHalfFloat(to[i]);
+    const r0 = growing ? from[i] : to[i];
+    const r1 = growing ? to[i] : from[i];
+    const r2 = growing ? faded[i] : 1 - faded[i];
+    const r3 = to[i];
+    const base = i * 4;
+    stripFloat[base] = r0;
+    stripFloat[base + 1] = r1;
+    stripFloat[base + 2] = r2;
+    stripFloat[base + 3] = r3;
+    strip[base] = toHalfFloat(r0);
+    strip[base + 1] = toHalfFloat(r1);
+    strip[base + 2] = toHalfFloat(r2);
+    strip[base + 3] = toHalfFloat(r3);
   }
+  revision++;
   sightTexture.needsUpdate = true;
 }
 
@@ -447,18 +523,26 @@ function castDoor(door: SightDoor, hx: number, hz: number): void {
     az = door.z + (hz - door.z) * fromDoor;
     wedged = !wedgeLeft && fromDoor > 0;
   }
+  if (within === null) castAllWallRays(x, z);
+  const halfOne = toHalfFloat(1);
   for (let i = 0; i < RAYS; i++) {
-    const angle = ((i + 0.5) / RAYS - 0.5) * Math.PI * 2;
-    const dx = Math.cos(angle);
-    const dz = Math.sin(angle);
-    const seen = Math.min(rayReach(x, z, dx, dz), wedged ? wedgeReach(door, ax, az, x, z, dx, dz, withDepth) : FAR);
+    const dx = RAY_COS[i];
+    const dz = RAY_SIN[i];
+    const wallHit = within === null ? rayScratch[i] : mistReach(within, dx, dz);
+    const seen = Math.min(wallHit, wedged ? wedgeReach(door, ax, az, x, z, dx, dz, withDepth) : FAR);
     const reach = toHalfFloat(seen);
-    strip[row + i * 4] = reach;
-    strip[row + i * 4 + 1] = reach;
-    strip[row + i * 4 + 2] = toHalfFloat(1);
-    strip[row + i * 4 + 3] = reach;
+    const base = row + i * 4;
+    stripFloat[base] = seen;
+    stripFloat[base + 1] = seen;
+    stripFloat[base + 2] = 1;
+    stripFloat[base + 3] = seen;
+    strip[base] = reach;
+    strip[base + 1] = reach;
+    strip[base + 2] = halfOne;
+    strip[base + 3] = reach;
   }
   SIGHT.uSightDoor.value.set(x, z, door.nx, door.nz);
+  revision++;
   sightTexture.needsUpdate = true;
 }
 
@@ -474,7 +558,9 @@ function seeThroughDoor(x: number, z: number, rate: number, moved: boolean): voi
     doorCast = door;
   }
   const on = SIGHT.uSightDoorOn;
+  const prevOn = on.value;
   on.value += Math.max(-rate, Math.min(rate, (door ? 1 : 0) - on.value));
+  if (on.value !== prevOn) revision++;
 }
 
 /** The hero at (x, z), the requested share of fog (0 to 1), and the most it may change in this frame of `dt` seconds. */
@@ -494,7 +580,10 @@ export function seeFrom(x: number, z: number, wanted: number, rate: number, dt: 
   }
   showRays(moved, dt / FADES_OVER);
   seeThroughDoor(x, z, rate, moved);
+  const prevFromX = SIGHT.uSightFrom.value.x;
+  const prevFromZ = SIGHT.uSightFrom.value.y;
   SIGHT.uSightFrom.value.set(x, z);
+  if (x !== prevFromX || z !== prevFromZ) revision++;
   const inside = building && x > building.x && x < building.z && z > building.y && z < building.w;
   const shut = SIGHT.uSightShut;
   shut.value += Math.max(-rate, Math.min(rate, (building && !inside && within === null ? 1 : 0) - shut.value));
@@ -555,18 +644,22 @@ function seenThroughDoorAt(x: number, z: number): number {
   return past > 0 ? seenAround(dx, dz, 1) * past * on : 0;
 }
 
+const SEEN_SPAN = SIGHT_LOOK.wall - SIGHT_LOOK.wallFrom;
+function seenPast(away: number, reach: number): number {
+  const past = (away - reach - SIGHT_LOOK.wallFrom) / SEEN_SPAN;
+  if (past <= 0) return 1;
+  if (past >= 1) return 0;
+  return 1 - past * past * (3 - 2 * past);
+}
+
 /** How far a place `away` m off is seen along the ray at `across` (a share of the strip) of `row` (0 his, 1 the door's),
  *  as `seenAlong` reads it. */
 function seenAlongRay(across: number, away: number, row: number): number {
-  const ray = ((Math.floor(across * RAYS) % RAYS) + RAYS) % RAYS + row * RAYS;
-  const seenPast = (reach: number): number => {
-    const span = SIGHT_LOOK.wall - SIGHT_LOOK.wallFrom;
-    const past = Math.min(1, Math.max(0, (away - reach - SIGHT_LOOK.wallFrom) / span));
-    return 1 - past * past * (3 - 2 * past);
-  };
-  const nearer = seenPast(fromHalfFloat(strip[ray * 4]));
-  const further = seenPast(fromHalfFloat(strip[ray * 4 + 1]));
-  return nearer + (further - nearer) * fromHalfFloat(strip[ray * 4 + 2]);
+  const ray = (((Math.floor(across * RAYS) % RAYS) + RAYS) & (RAYS - 1)) + row * RAYS;
+  const base = ray * 4;
+  const nearer = seenPast(away, stripFloat[base]);
+  const further = seenPast(away, stripFloat[base + 1]);
+  return nearer + (further - nearer) * stripFloat[base + 2];
 }
 
 /** For a harness (tools/lab): how far (x, z) is seen now, 0 to 1, as `SIGHT_GLSL` reads it off the rays (a harness can't
@@ -589,8 +682,9 @@ function seenAround(dx: number, dz: number, row: number): number {
 /** how far apart a room's floor is tried for whether he sees any of it (m), how far in from its walls (past the
  *  fog's soft end beyond a wall, `SIGHT_LOOK.wall`, which sees no room), and how far seen a place counts */
 const ROOM_SEEN = { step: 0.7, inset: 0.9, share: 0.5 };
-/** the room last asked of, where he stood and how far the door's rays were on then, and the answer */
-const roomSeen = { key: '', seen: false };
+/** per-room cache of `seesIntoRoom`: `SeeKinds.write` queries multiple wall boxes every frame, so a single-entry
+ *  cache thrashed and re-sampled every room's floor grid on every frame */
+const roomSeenCache = new Map<string, { state: string; seen: boolean }>();
 
 /** Whether he sees any of the floor of `room` (its least x and z, its most) from where he stands, by the rays:
  *  in it, or through a door or a gap from outside it. A roof over a room he sees into is gone whole (the
@@ -601,19 +695,26 @@ export function seesIntoRoom(room: readonly [number, number, number, number]): b
   const from = SIGHT.uSightFrom.value;
   const door = SIGHT.uSightDoor.value;
   const on = SIGHT.uSightDoorOn.value;
-  const key = [room.join(), from.x.toFixed(2), from.y.toFixed(2), door.x.toFixed(2), door.y.toFixed(2), on.toFixed(2)].join();
-  if (key === roomSeen.key) return roomSeen.seen;
-  roomSeen.key = key;
-  roomSeen.seen = false;
+  const roomKey = `${room[0]},${room[1]},${room[2]},${room[3]}`;
+  const state = `${revision}:${from.x.toFixed(2)},${from.y.toFixed(2)},${door.x.toFixed(2)},${door.y.toFixed(2)},${on.toFixed(2)}`;
+  const cached = roomSeenCache.get(roomKey);
+  if (cached && cached.state === state) return cached.seen;
+  let seen = false;
   const { step, inset, share } = ROOM_SEEN;
-  for (let x = room[0] + inset; x <= room[2] - inset && !roomSeen.seen; x += step) {
+  for (let x = room[0] + inset; x <= room[2] - inset && !seen; x += step) {
     for (let z = room[1] + inset; z <= room[3] - inset; z += step) {
       if (seenShareAt(x, z) < share) continue;
-      roomSeen.seen = true;
+      seen = true;
       break;
     }
   }
-  return roomSeen.seen;
+  if (cached) {
+    cached.state = state;
+    cached.seen = seen;
+  } else {
+    roomSeenCache.set(roomKey, { state, seen });
+  }
+  return seen;
 }
 
 /** The frame's camera told to the fog, as it's about to be drawn. */

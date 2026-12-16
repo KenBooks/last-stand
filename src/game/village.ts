@@ -4,7 +4,7 @@
 // off; and his skills cast in the training yard alone. In the top view the pointer picks an object; in the close views
 // the one he's near, E using it.
 import { Box3, Color, Frustum, Mat4, Maths, Node, Ray, Raycaster, Vec2, Vec3 } from '../engine/api/index.ts';
-import { seeFrom, seenShareAt, sightWalls } from '../core/sight';
+import { seeFrom, seenShareAt, sightRevision, sightWalls } from '../core/sight';
 import {
   columnsKeepAllDepth, fadeHallDoor, fadeWhole, type HallWallKind, columnsSeen, hallSightCone,
   propsLeftWhole, ROOF_GHOST_ABOVE,
@@ -1151,10 +1151,16 @@ export function holdDoorMiddleOff(held: boolean): void {
 const onTerrace = (x: number, z: number): boolean =>
   Math.abs(x - TERRACE.x) < Math.max(TERRACE.half, HALL.half) && z < TERRACE.front && z > HALL.wall;
 
+/** per-wall memoization of `hidesSeenFloor` keyed by camera eye + sight revision + harness flags */
+const hidesCache = new Map<string, { key: string; hides: boolean }>();
+
 /** Whether `span`, a wall named `name`, hides floor he sees from the camera: the sight through places on it met with
  *  the floor behind (the terrace's, else the village's ground), read off the fog's rays. */
 function hidesSeenFloor(name: string, span: WallSpan): boolean {
   const eye = G.camera.position;
+  const key = `${sightRevision()}:${eye.x.toFixed(2)},${eye.y.toFixed(2)},${eye.z.toFixed(2)}:${seenFloorHeld ? 1 : 0}:${frontOutsideThinsHeld ? 1 : 0}`;
+  const cached = hidesCache.get(name);
+  if (cached && cached.key === key) return cached.hides;
   let seen = 0;
   const where: string[] = [];
   for (const up of seenFloorHeld ? [] : HIDES.up) {
@@ -1179,6 +1185,12 @@ function hidesSeenFloor(name: string, span: WallSpan): boolean {
   const hides = seen >= (hidingSeen.has(name) ? HIDES.stay : HIDES.on);
   if (hides) hidingSeen.add(name);
   else hidingSeen.delete(name);
+  if (cached) {
+    cached.key = key;
+    cached.hides = hides;
+  } else {
+    hidesCache.set(name, { key, hides });
+  }
   return hides;
 }
 

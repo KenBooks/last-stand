@@ -31,6 +31,7 @@
 // the arrangement as it's let go; a curio put on the spot in its place starts its own way (from play, Kenneth's: "If
 // new item is swapped for old one, rotation resets to default"). Nothing turns while a curio chosen is shown there.
 import { closedFrom, villageObject } from '../../../game/village';
+import { cachedId } from '../../domCache';
 import { villageUse } from '../../../game/villageUses';
 import {
   curioColour, curioNamed, DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, SPOT_IDS, spotOfObject, spotStack,
@@ -144,7 +145,9 @@ function sameRow(a: SpotId, b: SpotId): boolean {
 
 /** Whether the dialog is up. */
 export const curioSpotOpen = (): boolean => {
-  const list = $('#curio-spot').classList;
+  const el = cachedId('curio-spot');
+  if (!el) return false;
+  const list = el.classList;
   return !list.contains('hidden') && !list.contains('leaving');
 };
 
