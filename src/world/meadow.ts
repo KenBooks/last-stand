@@ -489,7 +489,6 @@ export function holdMeadowOcclusion(held: boolean): void {
 }
 registerCull('the grass behind walls', holdMeadowOcclusion);
 
-
 /** how many times as hard the wind pushed a tuft before it was eased (`holdGrassWindWild`) */
 const WIND_WAS = 3;
 
