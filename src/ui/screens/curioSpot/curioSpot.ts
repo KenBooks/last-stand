@@ -31,6 +31,7 @@
 // the arrangement as it's let go; a curio put on the spot in its place starts its own way (from play, Kenneth's: "If
 // new item is swapped for old one, rotation resets to default"). Nothing turns while a curio chosen is shown there.
 import { closedFrom, villageObject } from '../../../game/village';
+import { cachedId } from '../../domCache';
 import { villageUse } from '../../../game/villageUses';
 import {
   curioColour, curioNamed, DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, SPOT_IDS, spotOfObject, spotStack,
@@ -46,7 +47,7 @@ import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
 import { picture, pictureOf } from '../../curioPicture';
-import { showHomeDecor } from '../../../world/homeDecor';
+import { decorShownRevision, showHomeDecor } from '../../../world/homeDecor';
 import { stageCamera, type Shot } from '../../../core/renderer';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { spotShot, type Covered } from './spotShot';
@@ -144,7 +145,9 @@ function sameRow(a: SpotId, b: SpotId): boolean {
 
 /** Whether the dialog is up. */
 export const curioSpotOpen = (): boolean => {
-  const list = $('#curio-spot').classList;
+  const el = cachedId('curio-spot');
+  if (!el) return false;
+  const list = el.classList;
   return !list.contains('hidden') && !list.contains('leaving');
 };
 
@@ -171,7 +174,7 @@ export const curioSpotShown = (): SpotId | null => (curioSpotOpen() ? spot : nul
 let arrangedNow: { key: string; profile: object; shown: ReturnType<typeof arrangementOf> } | null = null;
 function arrangementNow(): ReturnType<typeof arrangementOf> {
   const p = G.profile;
-  const key = `${G.time} ${p.decorShown?.at ?? 0} ${p.decor?.length ?? 0} ${!!p.questHollis?.done}`;
+  const key = `${decorShownRevision()} ${p.decorShown?.at ?? 0} ${p.decor?.length ?? 0} ${!!p.questHollis?.done}`;
   if (arrangedNow && arrangedNow.profile === p && arrangedNow.key === key) return arrangedNow.shown;
   arrangedNow = { key, profile: p, shown: arrangementOf(p) };
   return arrangedNow.shown;
@@ -474,8 +477,9 @@ function nameSpots(): void {
     if (!o) continue;
     Object.defineProperty(o, 'name', {
       get: () => {
-        const id = standingOn(shownOf(at));
-        return id ? DECOR[id].name : DISPLAY_SPOTS[shownOf(at)].name;
+        const shown = shownOf(at);
+        const id = standingOn(shown);
+        return id ? DECOR[id].name : DISPLAY_SPOTS[shown].name;
       },
       configurable: true,
     });

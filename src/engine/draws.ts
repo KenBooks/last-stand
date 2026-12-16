@@ -88,6 +88,9 @@ export class Draws {
   private instanced = new Map<InstancedMesh, { set: number; shown: boolean }>();
   /** the frame's key every record reads (the casting switches, the views' layers): all written again as it moves */
   private frameKey = '';
+  /** the frame's `grade.casterLeast` tracked separately so quality jumps (`low -> high`) rewrite only the few still
+   *  meshes whose radius crosses the new threshold instead of dropping and rewriting every mesh in the scene */
+  private casterLeast = -1;
   private under: number[] = [];
   private scratch = new Float32Array(RECORD * 8);
   private scratchCount = 0;
@@ -209,12 +212,28 @@ export class Draws {
   frame(seen: (node: Node) => boolean): void {
     const view = this.view!;
     const key = frameKeyOf(view);
+    const caster = view.grade.casterLeast ?? 0;
     if (key !== this.frameKey) {
       this.frameKey = key;
+      this.casterLeast = caster;
       // (written again whatever their own inputs: what they're written under is theirs alone, `underOf`)
       for (const [mesh, entry] of this.entries) {
         entry.under = [];
         this.pending.add(mesh);
+      }
+    } else if (caster !== this.casterLeast) {
+      const prev = this.casterLeast;
+      this.casterLeast = caster;
+      if (TUNE.castAll) {
+        const lo = Math.min(prev, caster), hi = Math.max(prev, caster);
+        for (const [mesh, entry] of this.entries) {
+          if (mesh.castShadow || !mesh.receiveShadow || (mesh as SkinnedMesh).isSkinnedMesh) continue;
+          const r = radiusOf(mesh);
+          if (r >= lo && r < hi) {
+            entry.under = [];
+            this.pending.add(mesh);
+          }
+        }
       }
     }
     this.seeKinds.noteFlagChanges();
@@ -696,9 +715,8 @@ function frameKeyOf(view: View): string {
   const arms = view.arms ? view.arms.layers.mask : -1;
   const see = `${TUNE.see}|${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
   const quarter = `${TUNE.effectsQuarter}|${BARE.level}`;
-  const caster = view.grade.casterLeast ?? 0;
   const switches = `${TUNE.castAll}|${TUNE.lowRes}|${TUNE.sharpDrawn}`;
-  return `${switches}|${caster}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
+  return `${switches}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
 }
 
 /** each still mesh's radius in the world (m), found once: it doesn't move */

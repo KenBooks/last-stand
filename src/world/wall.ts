@@ -59,6 +59,7 @@ export const FENCE = 'fence';
 /** The name of a mesh in the wall that stands free (the notice board): hiding the hero, it thins as the props do, not as
  *  what's built. */
 export const STANDS_FREE = 'standsFree';
+const _standPos = { x: 0, z: 0 };
 
 /** A part of the wall: its geometry where it stands, the sphere round it there, what it's made of and what it is;
  *  met by its convex hull's planes (`hull`, in its own frame: `inverse` takes the world there), else its triangles. */
@@ -384,6 +385,53 @@ export class Wall {
   /** The furthest what bounds the floor reaches (m): the floor a grid over it must cover. */
   get most(): number {
     return Math.max(...this.reach);
+  }
+
+  /** Fast test for whether a body of `radius` at `(x, z)` is moved less than `tolerance` by `keepIn`: rejects points
+   *  outside the boundary in one stretch check without running `ontoLine` or multi-pass projection, and accepts points
+   *  clear of every stretch and outline on the first pass. Matches `keepIn` + distance `< tolerance` exactly. */
+  standsIn(x: number, z: number, radius: number, tolerance: number): boolean {
+    const r = Math.hypot(x, z);
+    if (r + radius < this.least || r < 1e-6) return true;
+    const pos = _standPos;
+    pos.x = x;
+    pos.z = z;
+    if (this.past(pos)) return false;
+    const span = Math.ceil((Math.asin(Math.min(1, radius / Math.max(r, radius))) / TAU) * BINS) + 1;
+    const middle = binOf(Math.atan2(z, x));
+    const r2 = radius * radius;
+    const clear = Math.max(0, radius - tolerance);
+    const clear2 = clear * clear;
+    let borderline = false;
+    for (let k = -span; k < span; k++) {
+      const s = this.nearestOn(pos, (middle + k + BINS) % BINS);
+      const ox = x - s.cx, oz = z - s.cz;
+      const d2 = ox * ox + oz * oz;
+      if (d2 <= clear2) return false;
+      if (d2 < r2) borderline = true;
+    }
+    const up = standsAloft();
+    const stamp = ++this.casts;
+    let moved = false;
+    for (let k = -span; k <= span; k++) {
+      for (const part of this.outlined[(middle + k + BINS) % BINS]) {
+        if (part.seen === stamp) continue;
+        part.seen = stamp;
+        if (part.aloft !== undefined && part.aloft !== up) continue;
+        const bx = pos.x, bz = pos.z;
+        pushOff(part.outline!, pos, radius);
+        if (pos.x !== bx || pos.z !== bz) {
+          moved = true;
+          const dx = pos.x - x, dz = pos.z - z;
+          if (dx * dx + dz * dz >= tolerance * tolerance) return false;
+        }
+      }
+    }
+    if (!borderline && !moved) return true;
+    pos.x = x;
+    pos.z = z;
+    this.keepIn(pos, radius);
+    return Math.hypot(pos.x - x, pos.z - z) < tolerance;
   }
 
   /** A body of `radius` at `pos` kept inside what bounds the floor and off it by its radius: back onto the line if

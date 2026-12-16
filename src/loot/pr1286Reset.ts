@@ -17,12 +17,18 @@ const HOLLIS = 'scholar';
 /** the heroes reset this page, by their kept profile's key */
 const resetThisPage = new Set<string>();
 let resetSlot: number | undefined;
+let cachedSearch = '';
+let cachedQuestReset = false;
 
 /** Whether the page asks for the reset: `?quest=reset` on PR 1286's preview or in a dev build. */
 export function pr1286ResetAsked(): boolean {
   if (typeof location === 'undefined') return false;
   if (location.hostname !== HOST && !import.meta.env.DEV) return false;
-  if (new URLSearchParams(location.search).get('quest') !== 'reset') return false;
+  if (location.search !== cachedSearch) {
+    cachedSearch = location.search;
+    cachedQuestReset = new URLSearchParams(cachedSearch).get('quest') === 'reset';
+  }
+  if (!cachedQuestReset) return false;
   resetSlot ??= saveSlot();
   return resetSlot === saveSlot();
 }

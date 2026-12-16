@@ -55,13 +55,13 @@ export function stands(x: number, z: number, radius: number, up = standsAloft())
 
 function standsHere(x: number, z: number, radius: number, up: boolean): boolean {
   const margin = G.arena.room ? ROOM_MARGIN : MARGIN;
+  const pad = radius + margin;
   for (const o of G.arena.obstacles) {
     if (o.h < 0.3 || o.moves || (o.aloft !== undefined && o.aloft !== up)) continue;
-    if (Math.hypot(x - o.x, z - o.z) < o.r + radius + margin) return false;
+    const dx = x - o.x, dz = z - o.z, rr = o.r + pad;
+    if (dx * dx + dz * dz < rr * rr) return false;
   }
-  const at = { x, z };
-  G.arena.wall.keepIn(at, radius + margin);
-  return Math.hypot(at.x - x, at.z - z) < STANDS;
+  return G.arena.wall.standsIn(x, z, pad, STANDS);
 }
 
 /** What of the place's obstacles a body walks round, as a key: the props' revision changes as they're restored after
@@ -99,16 +99,39 @@ function makeRows(m: GridMaking, budgetMs = Infinity): boolean {
   const { n, half, open, radius, up, cell } = m.grid;
   const unlimited = !Number.isFinite(budgetMs);
   const began = unlimited ? 0 : perfClock.now();
+  const margin = G.arena.room ? ROOM_MARGIN : MARGIN;
+  const pad = radius + margin;
+  // Pre-filter static obstacles for this floor once into flat [x, z, r2] triples so the inner loop avoids per-cell
+  // property/flag checks and `Math.hypot`.
+  const obsRaw = G.arena.obstacles;
+  const obsX: number[] = [], obsZ: number[] = [], obsR2: number[] = [];
+  for (let o = 0; o < obsRaw.length; o++) {
+    const ob = obsRaw[o];
+    if (ob.h < 0.3 || ob.moves || (ob.aloft !== undefined && ob.aloft !== up)) continue;
+    obsX.push(ob.x);
+    obsZ.push(ob.z);
+    const rr = ob.r + pad;
+    obsR2.push(rr * rr);
+  }
+  const obsCount = obsX.length;
+  const wall = G.arena.wall;
   let done = false;
   onStorey(up, () => {
     let j = Math.max(1, m.row);
     let i = Math.max(1, m.col);
     let checked = 0;
     while (j < n - 1) {
-      open[j * n + i] = standsHere((i + 0.5) * cell - half, (j + 0.5) * cell - half, radius, up) ? 1 : 0;
+      const cx = (i + 0.5) * cell - half;
+      const cz = (j + 0.5) * cell - half;
+      let clear = true;
+      for (let o = 0; o < obsCount; o++) {
+        const dx = cx - obsX[o], dz = cz - obsZ[o];
+        if (dx * dx + dz * dz < obsR2[o]) { clear = false; break; }
+      }
+      open[j * n + i] = clear && wall.standsIn(cx, cz, pad, STANDS) ? 1 : 0;
       i++;
       if (i >= n - 1) { i = 1; j++; }
-      if (!unlimited && (++checked & 3) === 0 && perfClock.now() - began >= budgetMs) {
+      if (!unlimited && (++checked & 7) === 0 && perfClock.now() - began >= budgetMs) {
         m.row = j;
         m.col = i;
         return;
@@ -264,9 +287,9 @@ function shortest(g: StandGrid, from: number, to: number, reached?: Uint8Array):
   return cells.reverse();
 }
 
-/** time budget per animation frame while preparing a walk grid behind the lobby (ms): Homestead's 0.25 m room grid
- *  takes ~25–45 ms for a single full row against both rooms' walls, so cells advance within a 1.5 ms slice per frame */
-const SLICE_MS = 1.5;
+/** time budget per animation frame while preparing a walk grid behind the lobby (ms): kept under 0.75 ms so 144 Hz
+ *  frames (~6.9 ms) stay smooth while the optimized grid finishes in a few frames */
+const SLICE_MS = 0.75;
 
 const nextWalkFrame = (fn: () => void): void => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn);

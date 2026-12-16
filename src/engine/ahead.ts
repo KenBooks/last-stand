@@ -132,10 +132,11 @@ export class Ahead {
         for (const args of queue) await boot(...args);
         queue.length = 0;
       } else this.prepareMesh(mesh);
-      if (webgl) {
-        // (under the boot loading screen or a biome/room readying bar, use fast macrotask slices; only pace to 1 ms
-        // per rAF when handing meshes over behind a live playable frame)
-        const live = !Number.isFinite(PIPELINES.waitLeft) && !(AHEAD.readying?.() ?? false);
+      const live = !Number.isFinite(PIPELINES.waitLeft) && !(AHEAD.readying?.() ?? false);
+      if (webgl || live) {
+        // (under the boot loading screen or a biome/room readying bar, WebGPU uses `handOverPaced` and WebGL2 uses
+        // 25 ms macrotask slices; once the lobby is live, pace both backends to 1 ms per rAF so background warm-ups
+        // never push 144 Hz frames past 6.9 ms)
         const took = perfClock.now() - lastYield;
         if (took >= (live ? 1 : 25)) {
           if (live) {
@@ -153,6 +154,7 @@ export class Ahead {
           }
           lastYield = perfClock.now();
         }
+        if (!webgl) await handOverPaced();
       } else {
         await handOverPaced();
       }

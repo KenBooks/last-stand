@@ -31,6 +31,7 @@ import {
 import { rarityOf } from '../../../loot/items';
 import { input } from '../../../core/input';
 import { picture, pictureOf } from '../../curioPicture';
+import { idOpen } from '../../domCache';
 import { showHomeDecor } from '../../../world/homeDecor';
 import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
@@ -91,7 +92,7 @@ let held: { id: DecorId; x: number; y: number; ghost: HTMLElement | null; over: 
 let dropped = false;
 
 /** Whether the menu is up. */
-export const curiosOpen = (): boolean => !$('#curios').classList.contains('hidden');
+export const curiosOpen = (): boolean => idOpen('curios');
 
 /** Whether the two steps are tabs (a phone's layouts). */
 const tabbed = (): boolean => matchMedia(TABBED).matches;

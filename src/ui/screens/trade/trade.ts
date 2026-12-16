@@ -17,7 +17,7 @@ import { isTouch } from '../../touch';
 import { nameOf } from '../../coop';
 import { markNew, renderMenu } from '../../menus';
 import { sfx } from '../../../core/audio';
-import { idOpen } from '../../domCache';
+import { cachedId, idOpen } from '../../domCache';
 import type { Item } from '../../../types';
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -58,7 +58,7 @@ function initTrade(): void {
 function updateTradeUi(): void {
   const n = tradeNote();
   const shown = !!n && performance.now() / 1000 - n.at < NOTE_SHOWN && !tradeView();
-  const el = $('#trade-note');
+  const el = cachedId('trade-note')!;
   if (el.classList.contains('hidden') === shown) el.classList.toggle('hidden', !shown);
 }
 

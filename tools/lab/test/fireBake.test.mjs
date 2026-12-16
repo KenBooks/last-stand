@@ -3,7 +3,9 @@
 // every frame read back whole. The bake itself runs here, about 4 s.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bakeFlames, BUDGET_KB, decodeFrame, FRAME_CELLS, LOOP, loopSizesKb } from '../../../src/world/fireBake.ts';
+import {
+  bakeFlames, BUDGET_KB, decodeFrame, decodeFrameInto, FRAME_CELLS, KEPT_SIZE, LOOP, loopSizesKb, TILES,
+} from '../../../src/world/fireBake.ts';
 
 const baked = bakeFlames();
 
@@ -29,4 +31,17 @@ test('a frame read with a run cut short throws (the canary)', () => {
   const cut = { ...baked, starts: baked.starts.slice() };
   cut.starts[1] -= 2;
   assert.throws(() => decodeFrame(cut, 0, new Uint8Array(FRAME_CELLS)));
+});
+
+test('sparse strided decode matches full strided decode byte-for-byte across consecutive frames', () => {
+  const stride = KEPT_SIZE.x * TILES.across;
+  const size = stride * KEPT_SIZE.y * KEPT_SIZE.z;
+  const full = new Uint8Array(size);
+  const sparse = new Uint8Array(size);
+  const track = { offsets: new Int32Array(32768), count: 0 };
+  for (const frame of [0, 1, 24, 59, 0]) {
+    decodeFrameInto(baked, frame, full, KEPT_SIZE.x, stride);
+    decodeFrameInto(baked, frame, sparse, KEPT_SIZE.x, stride, track);
+    assert.deepEqual(sparse, full, `frame ${frame} diverged between sparse and full decode`);
+  }
 });

@@ -15,6 +15,7 @@ import { sfx } from '../core/audio';
 import { aboveKeyboard } from './aboveKeyboard';
 import { leaveFullScreen, suspendAutoFullScreen } from './autoFullScreen';
 import { fullScreenTrip } from './fullScreenTrip';
+import { idOpen } from './domCache';
 import type { Item, Profile } from '../types';
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -57,7 +58,7 @@ export function closeAccountMenu(): boolean {
   return Boolean(open);
 }
 
-export const cloudDialogOpen = (): boolean => !$('#cloud-dialog').classList.contains('hidden');
+export const cloudDialogOpen = (): boolean => idOpen('cloud-dialog');
 let cancelGoogle: (() => void) | null = null;
 export function closeDialog(): void {
   cancelGoogle?.();

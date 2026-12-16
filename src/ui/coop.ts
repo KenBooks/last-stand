@@ -28,7 +28,7 @@ import { drawText, measure, OUTLINE, type TextStyle } from './overlay/paint';
 import { renderLobbyOptions } from './menus';
 import { openSaves } from './saves';
 import { isTouch } from './touch';
-import { cachedId } from './domCache';
+import { cachedId, idOpen } from './domCache';
 import { sfx } from '../core/audio';
 import { lookFacing, viewSettled } from '../core/renderer';
 import { reportLinks, bindReportLinks } from './netHud';
@@ -310,7 +310,7 @@ export function layOutCoopAhead(look: typeof server | null): void {
 }
 
 /** Whether the room dialog is up. */
-export const coopOpen = (): boolean => !$('#coop').classList.contains('hidden');
+export const coopOpen = (): boolean => idOpen('coop');
 dialog({ open: () => coopOpen(), close: () => openCoop(false) });
 
 export function openCoop(open: boolean, tab?: Pane): void {

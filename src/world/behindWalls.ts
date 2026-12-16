@@ -18,7 +18,7 @@
 // The roof isn't asked for: from the square facing the hall he sees in through its door, and the roof is opened
 // whole then, so the doorway's own cull doesn't run, while the walls still stand whole. Over the shoulder the eye is
 // 9 m up, over the walls' tops. Like every cull it's held to the frame drawn whole from every stand of the sweep.
-import { Box3, boundsOf, Mesh, Node, Ray, Vec3 } from '../engine/api/index.ts';
+import { Box3, boundsOf, Mesh, Node, Vec3 } from '../engine/api/index.ts';
 
 /** what a doorway's building hides behind it: the box its walls stand in, solid but for its openings */
 export interface Behind {
@@ -33,7 +33,6 @@ const BEHIND_DEPTH = 2;
 /** each part's bounds, kept as first read: what the village builds stands still */
 const boundsKept = new WeakMap<Node, Box3 | null>();
 
-const _ray = new Ray(), _way = new Vec3(), _met = new Vec3(), _point = new Vec3();
 const _above = new Box3();
 
 /** `box` from the ground (y 0) up, into `_above`. */
@@ -54,24 +53,51 @@ function boundsOfPart(part: Node): Box3 | null {
   return bounds;
 }
 
-/** Whether the line from `eye` to `point` goes through `walls` before it reaches it. */
-function lineThrough(eye: Vec3, point: Vec3, walls: Box3): boolean {
-  const way = _way.copy(point).sub(eye);
-  const far = way.length();
-  _ray.set(eye, way.normalize());
-  const met = _ray.intersectBox(walls, _met);
-  return met !== null && met.distanceTo(eye) < far;
+/** Whether the line segment from `eye` to `(px, py, pz)` intersects `walls` strictly before reaching the endpoint.
+ *  Pure slab test with zero `sqrt` or `Ray` allocation. */
+function lineThrough(eye: Vec3, px: number, py: number, pz: number, walls: Box3): boolean {
+  const dx = px - eye.x, dy = py - eye.y, dz = pz - eye.z;
+  let tmin = 0, tmax = 1;
+  if (dx === 0) {
+    if (eye.x < walls.min.x || eye.x > walls.max.x) return false;
+  } else {
+    const inv = 1 / dx;
+    let t1 = (walls.min.x - eye.x) * inv, t2 = (walls.max.x - eye.x) * inv;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return false;
+  }
+  if (dy === 0) {
+    if (eye.y < walls.min.y || eye.y > walls.max.y) return false;
+  } else {
+    const inv = 1 / dy;
+    let t1 = (walls.min.y - eye.y) * inv, t2 = (walls.max.y - eye.y) * inv;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return false;
+  }
+  if (dz === 0) {
+    if (eye.z < walls.min.z || eye.z > walls.max.z) return false;
+  } else {
+    const inv = 1 / dz;
+    let t1 = (walls.min.z - eye.z) * inv, t2 = (walls.max.z - eye.z) * inv;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return false;
+  }
+  return tmin < 1 && tmax >= 0;
 }
 
 /** Whether every corner of `box` is seen from `eye` through `walls` alone. */
 function wholeBehind(box: Box3, eye: Vec3, walls: Box3): boolean {
   for (let k = 0; k < 8; k++) {
-    const point = _point.set(
-      k & 1 ? box.max.x : box.min.x,
-      k & 2 ? box.max.y : box.min.y,
-      k & 4 ? box.max.z : box.min.z,
-    );
-    if (!lineThrough(eye, point, walls)) return false;
+    const px = k & 1 ? box.max.x : box.min.x;
+    const py = k & 2 ? box.max.y : box.min.y;
+    const pz = k & 4 ? box.max.z : box.min.z;
+    if (!lineThrough(eye, px, py, pz, walls)) return false;
   }
   return true;
 }

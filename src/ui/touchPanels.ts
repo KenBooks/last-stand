@@ -234,10 +234,13 @@ function markGhosts(): void {
   for (const ghost of document.querySelectorAll(GHOSTS)) ghost.classList.toggle('kit-ghost', true);
 }
 
+let wasTouch = false;
+
 /** The touch controls brought up to the page's. */
 function follow(): void {
-  if (kitFrame() % GHOSTS_EVERY === 0) markGhosts();
   const touch = document.body.classList.contains('touch');
+  if (touch && (!wasTouch || kitFrame() % GHOSTS_EVERY === 0)) markGhosts();
+  wasTouch = touch;
   if (!root && !touch) return;
   rootOf().show(touch);
   if (!touch) return;

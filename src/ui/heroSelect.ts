@@ -168,13 +168,23 @@ function readied(): void {
   chooseLabel();
 }
 
+/** Cached static hero-select elements so `placeChoice` avoids per-frame `document.querySelector` walks. */
+let hsPanelEl: HTMLElement | null = null;
+let hsChooseEl: HTMLElement | null = null;
+let hsTabsEl: HTMLElement | null = null;
+const cachedEl = (cur: HTMLElement | null, sel: string): HTMLElement =>
+  (cur && cur.isConnected ? cur : $(sel));
+const panelEl = (): HTMLElement => (hsPanelEl = cachedEl(hsPanelEl, '.hs-panel'));
+const chooseEl = (): HTMLElement => (hsChooseEl = cachedEl(hsChooseEl, '.hs-choose'));
+const tabsEl = (): HTMLElement => (hsTabsEl = cachedEl(hsTabsEl, '.hs-tabs'));
+
 /** The choice's words: what a click on the hero it stands on does (the one in focus chosen, another brought into
  *  focus), or how far he is from ready (it waits till he is). */
 function chooseLabel(): void {
   const i = labelled(), slot = hallSlots()[i], { id } = slot;
   const cls = CLASSES[id];
   const share = hallProgress(slot);
-  const button = $('.hs-choose');
+  const button = chooseEl();
   button.classList.toggle('cold', share < 1);
   button.classList.toggle('queued', share < 1 && pendingChoice === slot);
   // (in the colour of the hero it stands on, as his name below is: from play, "match color of label on hero on hover
@@ -347,7 +357,7 @@ export function placeChoice(): void {
   if (!heroSelectOpen() || !hallOpen()) return;
   if (filling) {
     filling = false;
-    const namesAt = shownBox($('.hs-tabs')).top;
+    const namesAt = shownBox(tabsEl()).top;
     for (const [i, slot] of hallSlots().entries()) {
       const share = hallProgress(slot);
       if (share < 1) filling = true;
@@ -369,7 +379,7 @@ export function placeChoice(): void {
   const loading = hallProgress(hallSlots()[labelled()]) < 1;
   const y = loading ? at.top - (at.bottom - at.top) * 0.06 : at.bottom - (at.bottom - at.top) * CHOICE_UP;
   const x = at.x + CHOICE_PLACE.aside;
-  $('.hs-choose').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+  chooseEl().style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
 }
 
 /** The label shown while the mouse is over a hero (outlined), on him, hidden as it leaves. */
@@ -517,7 +527,7 @@ export const heroSelectShift = (): { x: number; y: number } => shift;
 let laidOutBy = '';
 
 /** The panel's box as it's shown (css px): where the kit draws it (`heroesSheet.ts`), else the page's. */
-const panelBox = (): DOMRect => shownBox($('.hs-panel'));
+const panelBox = (): DOMRect => shownBox(panelEl());
 
 function layOut(): void {
   if (!heroSelectOpen()) return;
