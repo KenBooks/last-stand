@@ -224,8 +224,8 @@ async function skinRoundTheFire(lab: Lab, lines: string[], problems: string[], m
   }
   const said = `${(worst.share * 100).toFixed(2)}% burned, ${worst.away} m out at ${worst.angle.toFixed(2)} rad, `
     + `at ${worst.hour} h`;
-  lines.push(`his skin round the fire at worst: ${said}`);
-  if (worst.share > SKIN_MOST) problems.push(`his skin beside the campfire: ${said}`);
+  lines.push(`Hero and equipment, worst fire highlights: ${said}`);
+  if (worst.share > SKIN_MOST) problems.push(`Hero and equipment beside the campfire: ${said}`);
   if (close) {
     moments.push(close);
     lines.push('Campfire mask, ' + close.notes[0]);
@@ -236,7 +236,7 @@ async function skinRoundTheFire(lab: Lab, lines: string[], problems: string[], m
   G.player.place(new Vec3(x, groundHeight(x, z), z), worst.angle + Math.PI);
   faceCamera(worst.angle);
   await lab.step(QUIVER_SETTLE);
-  moments.push(await lab.screen('his skin at its worst beside the fire', []));
+  moments.push(await lab.screen('View from the worst fire angle', []));
   holdHour(0);
 }
 

@@ -15,6 +15,7 @@ import { ARENA } from '../data/balance';
 import { spawnEnemy } from '../entities/spawner';
 import { basesFor } from '../loot/items';
 import { keepChatBeside } from '../ui/chatPanels';
+import { loadingLeft } from '../ui/loading';
 import { drawnAt } from '../ui/kit/press';
 import { observePerfHud, perfHudStats, setPerfHudSize, perfHudSize, type PerfHudSize } from '../ui/perfHud';
 import type { ScenePart } from '../perf/sceneParts';
@@ -156,7 +157,8 @@ export function initPanel(h: DevHooks): void {
   });
   $<HTMLSelectElement>('[data-in=biome]').value = G.arena.biome;
   setFreeCamLabels(true);
-  renderParts();
+  // Reading the frame's switches while WebGL2 links a shader re-enters the borrowed engine.
+  void loadingLeft.then(renderParts);
 }
 
 function refreshScrollCue(): void {
