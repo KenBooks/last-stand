@@ -1,7 +1,7 @@
 // Short recordings share the film's clock. A late chunk joins at the current frame. Keep the
 // Opus joins on the sample clock even when an actor's line crosses one of them.
 import { musicBytes } from './musicBytes';
-import { chunksOf } from './musicStream';
+import { chunkFader, chunksOf } from './musicStream';
 
 interface Cut { cut: number; delay: number; level: number }
 
@@ -26,11 +26,7 @@ export function filmTrack(id: Parameters<typeof chunksOf>[0], whole: string,
           const start = Math.max(ctx.currentTime, at + origin, at + left - half);
           const end = at + right;
           if (start >= end - half) continue;
-          const fade = ctx.createGain();
-          fade.gain.setValueAtTime(0, start);
-          fade.gain.linearRampToValueAtTime(level, Math.min(start + 2 * half, end - half));
-          fade.gain.setValueAtTime(level, end - half);
-          fade.gain.linearRampToValueAtTime(0, end + half);
+          const fade = chunkFader(ctx, start, end, half, level);
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           source.connect(fade).connect(bus);
