@@ -21,7 +21,8 @@ import { cullNames, holdCullsOff } from '../../../src/world/culls';
 import { qualityLevel, useQuality } from '../../../src/core/quality';
 import { heroDetail, setHeroDetail } from '../../../src/entities/models/detail';
 import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
-import { ROOM_IDS, insideOf, type RoomId } from '../../../src/data/houses';
+import { AHEAD, pipelinesReady } from '../../../src/engine/pipelinesAside';
+import { HOUSES, ROOM_IDS, insideOf, type RoomId } from '../../../src/data/houses';
 import type { QualityLevel } from '../../../src/data/quality';
 import { VILLAGE_SPOT } from './draws';
 import { changedShare, countedFrame, viewBy, type Counted } from './villageHallCull';
@@ -38,6 +39,13 @@ import { MUG_COUNT } from '../../../src/data/tavern';
 import { byPlace } from './rustCensus';
 import { drawnApart, drawnByMesh } from './drawnByMesh';
 import { countSettled } from './grassCount';
+
+type TrialsQuest = typeof import('../../../src/game/trialsQuest');
+
+/** the Trials' quest where the commit has it (none before #1286): an A/B copies the lab's page code into the other
+ *  commit's tree, and a module imported by name that the tree hasn't got stops every command loading there */
+const TRIALS_QUEST = Object.values(
+  import.meta.glob<TrialsQuest>('../../../src/game/trialsQuest.ts', { eager: true }))[0];
 
 /** the hours read, and the frames given to settle after a move, a turn of the hour or the culls let run again (the
  *  heroes held still are merged a slice a frame) */
@@ -143,11 +151,46 @@ function readFrame(lab: Lab): { frame: Counted; counts: Budget; engine: string }
   return { frame, counts, engine: engineCounts() };
 }
 
+/** how long a room built for the sweep may wait for its pipelines (ms), as the trial's fight waits for the Deep's */
+const BUILT_PIPELINES_MOST = 15000;
+
+/** `room` built where it's built only as it's first needed (the Guardian's Deep, as a trial first needs it), and its
+ *  pipelines handed over and waited for, as the trial's fight readies it (game/trialFight.ts) */
+async function builtFirst(room: RoomId): Promise<void> {
+  // (a commit before the Deep builds every room at boot, and has no way to ask: an A/B's other side)
+  const arena: Partial<typeof G.arena> = G.arena;
+  if (!arena.roomIsBuilt || arena.roomIsBuilt(room)) return;
+  await G.arena.buildRoom(room);
+  await AHEAD.handOver?.([G.arena.rooms[room].group]);
+  await pipelinesReady(BUILT_PIPELINES_MOST);
+}
+
+/** The hero out of the room he's in, out to the village. A room reached from another (the Deep, from the chamber,
+ *  `HOUSES[id].from`) is left as a run's start leaves it, quietly, and he's stood at the village's spawn: its way
+ *  back is a scene on the game's clock that puts him in the chamber as it goes dark, and every stand read after the
+ *  Deep was read there (the square from above read the chamber's 70 draws for the village's 185). */
+function outOfRooms(): void {
+  const here = roomHere();
+  if (!here) return;
+  if (!HOUSES[here].from) {
+    leaveRoom();
+    return;
+  }
+  leaveRoom(true, true);
+  G.player.walkTo = null;
+  G.player.place(G.player.spawn, G.player.facing);
+}
+
 /** The hero taken into `room` as the door's E takes him (out of the one he's in first), or out to the village. */
 async function goInto(lab: Lab, room: RoomId | undefined): Promise<void> {
   if ((roomHere() ?? undefined) === room) return;
-  if (roomHere()) leaveRoom();
+  outOfRooms();
   if (!room) return;
+  // (the Trials' chamber is shut till its quest opens the ruins, and its waking would seize him: taken as open and
+  // awake for this page, as the lab's other pages that go down take it, game/trialsQuest.ts)
+  TRIALS_QUEST?.openRuinsForPage();
+  TRIALS_QUEST?.wakeChamberForPage();
+  await builtFirst(room);
   enterRoom(room);
   for (let frame = 0; frame < DOOR_FRAMES && roomHere() !== room; frame++) await lab.step(1);
   if (roomHere() !== room) throw new Error(`lab: village: sweep: the ${room}'s door never opened`);
@@ -379,7 +422,8 @@ export async function sweepWithinBudgets(lab: Lab, canary: boolean, census?: num
   const reads: Read[] = [];
   let taken: { lines: string[]; problems: string[] } = { lines: [], problems: [] };
   try {
-    for (const level of levels) {
+    // (a census alone reads its one stand: every stand's reading first took 4 minutes for one stand's breakdown)
+    for (const level of census === undefined ? levels : []) {
       useQuality(level);
       // (the heroes held at the boot's detail: switched, the hall's were built again on the lab's page, where the
       // game builds their pieces in its worker, and the next check's hero built whole in the suite took a frame of

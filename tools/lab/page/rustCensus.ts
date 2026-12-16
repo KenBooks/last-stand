@@ -145,9 +145,53 @@ function placesUnder(scene: Node): Node[] {
   return places;
 }
 
+/** The names of the meshes the engine draws on each node (`userData.drawnOn`: a body drawn as one, on its root),
+ *  shown or not, every node under `scene` read. */
+function drawnOnNodes(scene: Node): Map<Node, string[]> {
+  const names = new Map<Node, string[]>();
+  const visit = (node: Node): void => {
+    const on = node.userData.drawnOn as Node | undefined;
+    if (on) names.set(on, [...(names.get(on) ?? []), node.name || '?']);
+    node.children.forEach(visit);
+  };
+  visit(scene);
+  return names;
+}
+
+/** What an unnamed node holds, as a name for it: its meshes, by their material's kind and colour, and their
+ *  triangles, so its row says what it draws (summed by name alone, the village's unnamed nodes were one row of
+ *  98 draws, "village > Node (38 of them)", and nothing said what any was). */
+function heldBy(node: Node): string {
+  const kinds = new Map<string, { meshes: number; triangles: number }>();
+  node.traverse((each) => {
+    const mesh = each as Mesh;
+    if (!mesh.isMesh) return;
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const colour = (material as { color?: { getHexString(): string } })?.color?.getHexString();
+    const kind = `${material?.constructor.name ?? '?'}${colour ? ` #${colour}` : ''}`;
+    const index = mesh.geometry?.index?.count ?? mesh.geometry?.attributes.position?.count ?? 0;
+    const sum = kinds.get(kind) ?? { meshes: 0, triangles: 0 };
+    sum.meshes++;
+    sum.triangles += Math.floor(index / 3);
+    kinds.set(kind, sum);
+  });
+  const said = [...kinds].map(([kind, sum]) => `${sum.meshes} ${kind} (${sum.triangles} tris)`);
+  return said.length ? `of ${said.join(', ')}` : 'of no mesh';
+}
+
+/** A node's own name; an unnamed one its kind's, with what the engine draws on it where it draws anything (the
+ *  village's unnamed nodes were one row, "village > Node (33 of them)", 38 draws more on its square than #1316's and
+ *  nothing to say which). */
+function ownName(node: Node, drawnOn: Map<Node, string[]>): string {
+  if (node.name) return node.name;
+  const on = drawnOn.get(node);
+  if (on) return `${node.constructor.name} drawing ${[...new Set(on)].sort().join(', ')}`;
+  return `${node.constructor.name} ${heldBy(node)}`;
+}
+
 /** A place's name: its own and its parent's under the scene (`?` for one unnamed, its kind's name). */
-function nameOf(node: Node, scene: Node): string {
-  const own = node.name || node.constructor.name;
+function nameOf(node: Node, scene: Node, drawnOn: Map<Node, string[]>): string {
+  const own = ownName(node, drawnOn);
   return node.parent && node.parent !== scene ? `${node.parent.name || '?'} > ${own}` : own;
 }
 
@@ -173,8 +217,9 @@ export function byPlace(lab: Lab, scene: Node): string[] {
   const all = drawnNow(lab);
   const taken = new Map<string, Taken>();
   const { turns, passed } = hiddenInTurn(placesUnder(scene), scene, () => drawnNow(lab));
+  const drawnOn = drawnOnNodes(scene);
   for (const { place, without } of turns) {
-    const name = nameOf(place, scene);
+    const name = nameOf(place, scene, drawnOn);
     const sum = taken.get(name) ?? { draws: 0, triangles: 0, nodes: 0 };
     sum.draws += all.draws - without.draws;
     sum.triangles += all.triangles - without.triangles;
@@ -186,17 +231,17 @@ export function byPlace(lab: Lab, scene: Node): string[] {
   const said = rows.map(([name, sum]) => placeLine(name, sum));
   const frame = `the frame's ${all.draws} draws and ${all.triangles} triangles`;
   const head = `  what each place under the scene takes of ${frame}, hidden in turn:`;
-  return [head, ...said, ...passedLines(passed, scene)];
+  return [head, ...said, ...passedLines(passed, scene, drawnOn)];
 }
 
 /** The places `byPlace` passed over, names of one reason summed, in a line each: why each wasn't read by hiding it. */
-function passedLines(passed: readonly PassedOver[], scene: Node): string[] {
+function passedLines(passed: readonly PassedOver[], scene: Node, drawnOn: Map<Node, string[]>): string[] {
   const counted = new Map<string, number>();
-  for (const { place, drawnOn } of passed) {
-    const why = drawnOn
-      ? `drawn on ${drawnOn.name || drawnOn.constructor.name}, read with the place that holds it`
+  for (const { place, drawnOn: on } of passed) {
+    const why = on
+      ? `drawn on ${ownName(on, drawnOn)}, read with the place that holds it`
       : 'hidden or out of the scene since the places were listed';
-    const line = `${nameOf(place, scene)}: ${why}`;
+    const line = `${nameOf(place, scene, drawnOn)}: ${why}`;
     counted.set(line, (counted.get(line) ?? 0) + 1);
   }
   if (!counted.size) return [];
