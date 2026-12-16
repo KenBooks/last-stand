@@ -6,7 +6,8 @@
 //   changed here only -> uploaded over the version it came from;
 //   changed in the cloud only -> downloaded (in the lobby: a run's hero is never swapped under the player);
 //   changed on both -> a hero's is the player's choice (`conflicts`), never merged, never picked; `shared` takes
-//   the cloud's (settings, not progress). Changed on both by bytes is weighed by progress first (cloudSettle.ts):
+//   the cloud's (settings, not progress), but for what's been seen, joined with this device's (`SEEN_LISTS`).
+//   Changed on both by bytes is weighed by progress first (cloudSettle.ts):
 //   a save's stamps and his gear shared out again between his stores are no change, so a side moved by those
 //   alone never asks.
 // Offline, slot 1 plays as a local save and syncs once the server answers again. A change still waiting to go up as
@@ -16,7 +17,9 @@
 import { CLASS_IDS } from '../data/classes/index';
 import { readCookie, writeCookie } from '../core/cookies';
 import * as api from './cloudApi';
-import { CLASS_ENTRY, readHero, writeHero, readSlot, rearrangeSlots, slotEmpty, type Entries } from './slotData';
+import {
+  CLASS_ENTRY, SEEN_LISTS, writeSeen, readHero, writeHero, readSlot, rearrangeSlots, slotEmpty, type Entries,
+} from './slotData';
 import { SAVE_SLOTS, setSaveSlot } from './saveSlots';
 import { openGoogleWindow, type GoogleReply } from './googleWindow';
 import { nextWriteAt, recentWrites } from './cloudPace';
@@ -32,6 +35,9 @@ const SHARED_ENTRIES: { name: string; cookie: boolean }[] = [
   { name: 'last-stand.colour.v1', cookie: false },
   { name: 'last-stand-volume', cookie: true },
   ...CLASS_IDS.map((id) => ({ name: `last-stand.portrait.${id}.v1`, cookie: false })),
+  // (slot 1's lists of what it has seen once, joined with the cloud's copy as they come down, never taken over by it:
+  // a scene seen on any device is seen on every one, slotData.ts `SEEN_LISTS`)
+  ...SEEN_LISTS.map((name) => ({ name, cookie: false })),
 ];
 /** a sync after a save waits this long for more (a bank saves several times) */
 const SETTLE_MS = 3_000;
@@ -155,13 +161,31 @@ function readShared(): Entries {
   return out;
 }
 
+/** A list of what's been seen, as stored ([] if it isn't one). */
+function seenList(text: string | null): unknown[] {
+  try {
+    const list: unknown = JSON.parse(text ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+/** The cloud's list of what's been seen joined with this device's: every id either holds, this device's first. */
+function seenUnion(name: string, cloud: string): string {
+  let here: string | null = null;
+  try { here = localStorage.getItem(name); } catch { /* unavailable */ }
+  return JSON.stringify([...new Set([...seenList(here), ...seenList(cloud)])]);
+}
+
 function writeShared(entries: Entries): void {
   for (const { name, cookie } of SHARED_ENTRIES) {
-    const value = entries[name] ?? null;
+    const cloud = entries[name] ?? null;
+    // (what's been seen is kept from both sides: a list that differs from the cloud's goes up at the next sync)
+    const value = cloud !== null && SEEN_LISTS.includes(name) ? seenUnion(name, cloud) : cloud;
     // a setting the cloud hasn't stays as this device has it
     if (value === null) continue;
     try {
       if (cookie) writeCookie(name, value);
+      else if (SEEN_LISTS.includes(name)) writeSeen(name, 1, value);
       else localStorage.setItem(name, value);
     } catch { /* unavailable */ }
   }

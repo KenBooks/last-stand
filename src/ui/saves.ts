@@ -13,6 +13,7 @@ import { peekProfile, eraseProfiles } from '../loot/profile';
 import { SKILL_KEYS, loadLoadout, eraseLoadouts } from '../loot/loadout';
 import { computeStats, gearOf, itemPower, rarityOf } from '../loot/items';
 import { eraseStashFilters } from './stashFilter';
+import { eraseSeen } from '../loot/slotData';
 import { ATTRIBUTE_GROUPS } from './attributes';
 import { itemIconSVG, slotPlaceholderSVG } from './itemIcons';
 import { bindTooltip, hideTooltip, itemTooltipHTML } from './tooltip';
@@ -278,6 +279,7 @@ function erase(n: number): void {
   eraseProfiles(n);
   eraseLoadouts(n);
   eraseStashFilters(n);
+  eraseSeen(n);
   sfx.salvage();
   askDelete(0);
   // the slot in play: its hero starts over where it stands

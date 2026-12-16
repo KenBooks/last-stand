@@ -12,7 +12,8 @@ import { groundHeight } from '../../../src/world/ground';
 import { showVillageCard } from '../../../src/ui/villageCard';
 import { CLASS_ENTRY, readHero, writeSlot, type Entries } from '../../../src/loot/slotData';
 import { loadProfile, peekProfile, saveProfile } from '../../../src/loot/profile';
-import { SAVE_SLOTS } from '../../../src/loot/saveSlots';
+import { SAVE_SLOTS, saveKey, saveSlot, setSaveSlot } from '../../../src/loot/saveSlots';
+import * as slotData from '../../../src/loot/slotData';
 import * as cloud from '../../../src/loot/cloud';
 import { isReadying, readyingLabel } from '../../../src/game/warm';
 import { openSaves } from '../../../src/ui/saves';
@@ -130,6 +131,126 @@ const PACES = import.meta.glob<{ PACE: { limits: readonly unknown[] } }>('../../
  *  saves service, which allows as much (node/savesService.mjs). */
 export async function cloudUnpaced(): Promise<void> {
   for (const load of Object.values(PACES)) (await load()).PACE.limits = [];
+}
+
+/** which battlegrounds' first-visit scenes this device counts as seen (src/game/biomeIntroSeen.ts), where the commit
+ *  has it */
+const INTROS_SEEN = import.meta.glob<{
+  introSeen: (biome: 'crypt' | 'forest') => boolean;
+  seeIntro: (biome: 'crypt' | 'forest') => void;
+  forgetIntros: () => void;
+}>('../../../src/game/biomeIntroSeen.ts');
+
+/** The intros' seen list as the game keeps it (it throws where the commit has none). */
+async function introsSeen() {
+  const load = Object.values(INTROS_SEEN)[0];
+  if (!load) throw new Error('lab: cloud: this commit keeps no biome intros seen (src/game/biomeIntroSeen.ts)');
+  return load();
+}
+
+/** Every battleground's first-visit scene forgotten on this device, as `?intro=reset` forgets them. */
+export async function cloudIntrosForget(): Promise<void> {
+  (await introsSeen()).forgetIntros();
+}
+
+/** A run begun in `biome` by its portal, as `beginIntro` (src/game/biomeIntro.ts) takes it for its scene: whether
+ *  the scene plays (not seen yet), and seen from then on. */
+export async function cloudIntroEnter(biome: 'crypt' | 'forest'): Promise<boolean> {
+  const seen = await introsSeen();
+  if (seen.introSeen(biome)) return false;
+  seen.seeIntro(biome);
+  return true;
+}
+
+/** The battlegrounds whose scene would play on this device now (not seen), in order. */
+export async function cloudIntrosDue(): Promise<string[]> {
+  const seen = await introsSeen();
+  return (['crypt', 'forest'] as const).filter((biome) => !seen.introSeen(biome));
+}
+
+/** a scene of the Trials' seen once by the player (src/game/discovered.ts `Discovery`) */
+type Discovery = 'ruins' | 'chamber' | 'key';
+
+/** what the player has discovered (src/game/discovered.ts), where the commit has it */
+const DISCOVERIES = import.meta.glob<{
+  discovered: (scene: Discovery) => boolean;
+  discover: (scene: Discovery) => void;
+  forgetDiscovered: (scene?: Discovery) => void;
+}>('../../../src/game/discovered.ts');
+
+/** What's been discovered, as the game keeps it (it throws where the commit has none). */
+async function discoveries() {
+  const load = Object.values(DISCOVERIES)[0];
+  if (!load) throw new Error('lab: cloud: this commit keeps no discoveries (src/game/discovered.ts)');
+  return load();
+}
+
+/** Every Trials' scene forgotten on this device, as PR 1286's reset forgets them. */
+export async function cloudDiscoveriesForget(): Promise<void> {
+  (await discoveries()).forgetDiscovered();
+}
+
+/** A Trials' scene come to, as its own module takes it (game/keyScene.ts, ruinsWake.ts, trialsQuest.ts): whether it
+ *  plays (not discovered yet), and discovered from then on. Read as the game reads it, from what the page keeps. */
+export async function cloudDiscover(scene: Discovery): Promise<boolean> {
+  const kept = await discoveries();
+  if (kept.discovered(scene)) return false;
+  kept.discover(scene);
+  return true;
+}
+
+/** The Trials' scenes that would play on this device now (not discovered), in order. */
+export async function cloudDiscoveriesDue(): Promise<string[]> {
+  const kept = await discoveries();
+  return (['key', 'ruins', 'chamber'] as const).filter((scene) => !kept.discovered(scene));
+}
+
+/** The save slot the scenes are read and seen in from now (`setSaveSlot` alone: the hero in play isn't built again,
+ *  and nothing is saved meanwhile), and the one it was. */
+export function cloudSceneSlot(slot: number): number {
+  const was = saveSlot();
+  setSaveSlot(slot);
+  return was;
+}
+
+/** the lists of what's been seen once, slot 1's names (src/loot/slotData.ts `SEEN_LISTS`) */
+const SEEN_NAMES = ['last-stand.biome-intros', 'last-stand.discovered'];
+/** set once the device's lists were given to each slot (src/loot/slotData.ts `seenPerSlot`) */
+const SEEN_PER_SLOT = 'last-stand.seen-per-slot.v1';
+
+/** Storage keys read and put back as they were. */
+function keptKeys(keys: string[]): () => void {
+  const was = keys.map((key) => [key, localStorage.getItem(key)] as const);
+  return () => {
+    for (const [key, value] of was) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    }
+  };
+}
+
+/**
+ * An update met by a device whose lists were one a device (before `seenPerSlot`): slot 2 holding a hero and no
+ * lists of its own, the device's lists slot 1's. Whether slot 2 is given the device's lists (`given`), has none
+ * (`none`: a commit that reads one list a device for every slot), or something else; everything put back after.
+ */
+export function cloudSeenGiven(): string {
+  const slot2 = SEEN_NAMES.map((name) => saveKey(name, 2));
+  const hero2 = saveKey(profileEntry('mage'), 2);
+  const putBack = keptKeys([SEEN_PER_SLOT, ...slot2, hero2]);
+  try {
+    localStorage.removeItem(SEEN_PER_SLOT);
+    for (const key of slot2) localStorage.removeItem(key);
+    if (localStorage.getItem(hero2) === null) localStorage.setItem(hero2, localStorage.getItem(profileEntry('mage')) ?? '{}');
+    const perSlot = (slotData as { seenPerSlot?: () => void }).seenPerSlot;
+    perSlot?.();
+    const given = slot2.map((key) => localStorage.getItem(key));
+    if (given.every((list) => list === null)) return 'none';
+    const device = SEEN_NAMES.map((name) => localStorage.getItem(name));
+    return given.every((list, i) => list === device[i]) ? 'given' : `other: ${given.join(' ')}`;
+  } finally {
+    putBack();
+  }
 }
 
 /** A curio `id` bought by slot 1's hero of `classId` and set out on `spot` as the slot's newest arrangement, saved

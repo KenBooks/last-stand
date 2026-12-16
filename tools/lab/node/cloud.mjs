@@ -6,6 +6,8 @@
 //   link     A makes an account and chooses slot 2 as the cloud save: slots 1 and 2 swap, the service holds slot 2's
 //   download B signs in by A's code with every slot full: the dialog names the slot lost before anything changes;
 //            confirmed, slot 1 holds the cloud's heroes and the others shift along, the last one gone
+//   scenes   A's first Crypt run and the Trials' key scene, B's first Thornwood run and the ruins' waking, each play
+//            once; synced, none plays on either device (once for the player's save, not once a device)
 //   conflict the mage changed on both while B was offline: B is asked, keeps the cloud's, and its own copy is lost as
 //            the dialog said (no slot free); then the warrior so on A, whose own copy goes to its free slot 3
 //   merge    different heroes changed on each: both sync with no question, each ending with both changes
@@ -18,7 +20,8 @@
 //   expired  B's session refused (401) as it syncs: it is signed out, and the lobby says so (on the save slots
 //            screen's bar alone, a player who never opened it played on unsynced)
 // The screen is pictured signed out, signed in and in each dialog at a phone's, a tablet's and desktops' sizes
-// (`out/cloud`). `--canary` drops the mage's items from every copy of him B downloads: `download` must fail.
+// (`out/cloud`). `--canary` drops the mage's items from every copy of him B downloads (`download` must fail), the
+// scenes seen from B's `shared` (`scenes` must) and A's change from the hero B plays after its reboot (`reboot` must).
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,6 +33,10 @@ import { OUT } from './paths.mjs';
 const PICTURES = join(OUT, 'cloud');
 /** a hero's profile entry, as slot 1 names it (src/loot/slotData.ts) */
 const PROFILE = (classId) => `last-stand.profile.${classId}.v1`;
+/** the battlegrounds' first-visit scenes seen, as `shared` carries them (src/game/biomeIntroSeen.ts `SEEN_KEY`) */
+const INTROS_SEEN = 'last-stand.biome-intros';
+/** the Trials' scenes seen, as `shared` carries them (src/game/discovered.ts `DISCOVERED_KEY`) */
+const DISCOVERED = 'last-stand.discovered';
 
 /** what the browser logs for a call a device made while offline (`Device.offline`) */
 const CUT_LINK = 'net::ERR_INTERNET_DISCONNECTED';
@@ -37,7 +44,9 @@ const CUT_LINK = 'net::ERR_INTERNET_DISCONNECTED';
 const REFUSED_SESSION = 'status of 401 (Unauthorized)';
 
 /** Each scenario's name, in the order they run (each builds on the ones before it). */
-export const CLOUD_SCENARIOS = ['link', 'download', 'conflict', 'merge', 'reboot', 'house', 'closed', 'expired'];
+export const CLOUD_SCENARIOS = [
+  'link', 'download', 'scenes', 'conflict', 'merge', 'reboot', 'house', 'closed', 'expired',
+];
 
 /** the curios the house scenarios buy, and the spots they're set out on */
 const BOUGHT = { house: { id: 'candlesticks', spot: 'mantel-1' }, closed: { id: 'helm', spot: 'stack-2' } };
@@ -52,8 +61,8 @@ const TOAST_SCREENS = [
   { name: '844x390', width: 844, height: 390, ratio: 3 },
 ];
 
-/** The scenarios a canary run plays: the two it plants a fault in, and the one they build on. */
-const CANARY_SCENARIOS = ['link', 'download', 'reboot'];
+/** The scenarios a canary run plays: the three it plants a fault in, and the one they build on. */
+const CANARY_SCENARIOS = ['link', 'download', 'scenes', 'reboot'];
 
 /** A device's slots as a line: `1: mage[A2-mage] warrior[A2-warrior] | 2: ... | 3: empty`. */
 export function slotsText(slots) {
@@ -114,10 +123,10 @@ export async function runCloud(side, { canary = false, pictures = true } = {}) {
 async function runScenarios(run) {
   const lines = [];
   const problems = [];
-  const steps = { link, download, conflict, merge, reboot, house, closed, expired };
+  const steps = { link, download, scenes, conflict, merge, reboot, house, closed, expired };
   const results = {};
   for (const name of CLOUD_SCENARIOS) {
-    // (the canary plants a fault in the download and in the reboot: the scenarios between them need the download whole)
+    // (the canary plants a fault in the download, the scenes and the reboot: the scenarios between need the download whole)
     if (run.canary && !CANARY_SCENARIOS.includes(name)) continue;
     let result;
     try {
@@ -136,6 +145,7 @@ async function runScenarios(run) {
   // (each plant must fail its scenario, and a plant gone unseen is the only problem the command reports then)
   const canaries = [
     { name: 'download', what: 'the mage\'s items dropped from B\'s download' },
+    { name: 'scenes', what: 'the scenes seen dropped from B\'s downloads' },
     { name: 'reboot', what: 'A\'s change dropped from the hero B plays after its slow boot' },
   ];
   const missed = [];
@@ -254,6 +264,118 @@ async function download(run) {
   if (run.canary) await b.context.unroute(`${run.service.url}/saves/save/hero.mage`);
   const lines = [`code dialog said: ${oneLine(asked.dialog.text)}`, `B's slots: ${slotsText(slots)}`,
     'A\'s code made by the game\'s call'];
+  return { lines, problems };
+}
+
+/** The canary's drop: the lists of scenes seen (the battlegrounds' first visits, the Trials') taken out of every `shared` part B reads from the
+ *  service, as a build that never synced it reads it (its writes go on as they are: their answer is no part). */
+async function dropScenesSeen(route) {
+  if (route.request().method() !== 'GET') {
+    await route.continue();
+    return;
+  }
+  const answer = await route.fetch();
+  const value = JSON.parse(gunzipSync(await answer.body()).toString('utf8'));
+  delete value[INTROS_SEEN];
+  delete value[DISCOVERED];
+  await route.fulfill({ response: answer, body: gzipSync(JSON.stringify(value)) });
+}
+
+/** The scenes that would play on a device now (a battleground's first visit, a Trials' scene), as a line. */
+async function scenesDue(device) {
+  const due = [...await device.call('cloudIntrosDue'), ...await device.call('cloudDiscoveriesDue')];
+  return due.length ? due.join(',') : 'none';
+}
+
+/** Both devices' scenes due, as a line. */
+async function bothDue(run) {
+  return `A ${await scenesDue(run.a)}, B ${await scenesDue(run.b)}`;
+}
+
+/** Whether a scene played, as a report says it. */
+const played = (shown) => (shown ? 'played' : 'held');
+
+/**
+ * The scenes once a save slot (from the owner: "fight cutscene should display once per account/save slot", the
+ * Trials' scenes once for every hero of it): on A, slot 2 forgets its own and plays the Crypt's and the key's, which
+ * slot 1 had seen; back in slot 1, its own still seen, and slot 2's still due there. Then a device's lists from
+ * before they were a slot's: slot 2 with a hero must be given them. Its lines, its problems added to `problems`.
+ */
+async function scenesBySlot(device, problems) {
+  const was = await device.call('cloudSceneSlot', 2);
+  await device.call('cloudIntrosForget');
+  await device.call('cloudDiscoveriesForget');
+  const crypt = await device.call('cloudIntroEnter', 'crypt');
+  const key = await device.call('cloudDiscover', 'key');
+  await device.call('cloudSceneSlot', was);
+  const one = await scenesDue(device);
+  await device.call('cloudSceneSlot', 2);
+  const two = await scenesDue(device);
+  await device.call('cloudSceneSlot', was);
+  const given = await device.call('cloudSeenGiven');
+  expect(problems, 'slot 2\'s first Crypt run played its scene, seen in slot 1', crypt, true);
+  expect(problems, 'slot 2\'s key scene played, seen in slot 1', key, true);
+  expect(problems, 'A\'s slot 1 due after slot 2 played its scenes', one, 'chamber');
+  expect(problems, 'A\'s slot 2 due after it played the Crypt\'s and the key\'s', two, 'forest,ruins,chamber');
+  expect(problems, 'slot 2 given the device\'s lists as it updates', given, 'given');
+  return [`A's slot 2: the Crypt ${played(crypt)}, the key ${played(key)}; due then: slot 1 ${one}, slot 2 ${two}`,
+    `lists one a device, slot 2 with a hero: ${given}`];
+}
+
+/**
+ * `scenes`: the scenes a player sees once, once for his save (from the owner: "crypt (and probably forest) video
+ * shows once per device, and not once per account"): the battlegrounds' first visits and the Trials' (the Sunken
+ * Key handed over, the ruins woken). Both devices forget every scene and sync; A enters the Crypt (its scene plays,
+ * and not again) and is handed the key, B the Thornwood and wakes the ruins; both sync. Each must count all four
+ * seen, so none plays again on either device (B's Crypt and key, A's ruins: each seen on the other device alone),
+ * read as each game reads it, from what its page keeps; the chamber, seen by neither, is still due on both.
+ * `--canary` takes the seen lists out of B's downloads.
+ */
+async function scenes(run) {
+  const { a, b } = run;
+  const problems = [];
+  for (const device of [a, b]) {
+    await device.call('cloudIntrosForget');
+    await device.call('cloudDiscoveriesForget');
+  }
+  await a.call('cloudSync');
+  await b.call('cloudSync');
+  if (run.canary) await b.context.route(`${run.service.url}/saves/save/shared`, dropScenesSeen);
+  const fresh = await bothDue(run);
+  const all = 'crypt,forest,key,ruins,chamber';
+  expect(problems, 'the scenes due once forgotten', fresh, `A ${all}, B ${all}`);
+  const crypt = await a.call('cloudIntroEnter', 'crypt');
+  const again = await a.call('cloudIntroEnter', 'crypt');
+  const key = await a.call('cloudDiscover', 'key');
+  expect(problems, 'A\'s first Crypt run played its scene', crypt, true);
+  expect(problems, 'A\'s second Crypt run played its scene', again, false);
+  expect(problems, 'A\'s key scene played', key, true);
+  const thornwood = await b.call('cloudIntroEnter', 'forest');
+  const ruins = await b.call('cloudDiscover', 'ruins');
+  expect(problems, 'B\'s first Thornwood run played its scene', thornwood, true);
+  expect(problems, 'B\'s ruins woke with their scene', ruins, true);
+  // (A's seen goes up, B's meets it changed on both sides, then each side's join goes up and comes down)
+  await a.call('cloudSync');
+  await b.call('cloudSync');
+  await b.call('cloudSync');
+  await a.call('cloudSync');
+  const synced = await bothDue(run);
+  expect(problems, 'the scenes due after both synced', synced, 'A chamber, B chamber');
+  const cryptOnB = await b.call('cloudIntroEnter', 'crypt');
+  const keyOnB = await b.call('cloudDiscover', 'key');
+  const ruinsOnA = await a.call('cloudDiscover', 'ruins');
+  expect(problems, 'B\'s first Crypt run played the scene A saw', cryptOnB, false);
+  expect(problems, 'B played the key scene A saw', keyOnB, false);
+  expect(problems, 'A played the ruins\' scene B saw', ruinsOnA, false);
+  if (run.canary) await b.context.unroute(`${run.service.url}/saves/save/shared`);
+  const slots = await scenesBySlot(a, problems);
+  const lines = [`due once forgotten: ${fresh}`,
+    `A: the Crypt ${played(crypt)}, then ${played(again)}; the key ${played(key)}`,
+    `B: the Thornwood ${played(thornwood)}; the ruins ${played(ruins)}`,
+    `due after both synced: ${synced}`,
+    `seen on the other device: B's Crypt ${played(cryptOnB)}, B's key ${played(keyOnB)}, `
+      + `A's ruins ${played(ruinsOnA)}`,
+    ...slots];
   return { lines, problems };
 }
 
