@@ -1,6 +1,6 @@
 // Public information only. Seat choices describe the two jobs before anyone receives a key.
 import { GOAL, DAWN } from '../../../data/wordwatch';
-import { roleAt, score, rivals, type View } from './rules';
+import { actor, roleAt, score, rivals, type View } from './rules';
 import { capacity, host, resizeTable, claim, myPlace, ready, type Table } from './table';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { scrollToTop } from '../../kit/drawn';
@@ -23,9 +23,10 @@ function badge(mark: string) {
 export function seatChoices({ seats }: Table): void {
   const n = seats.length, teams = root('roles'), me = myPlace();
   teams.replaceChildren();
+  teams.classList.toggle('together', n < 4);
   const limits = root('limits');
   limits.classList.toggle('hidden', !host());
-  limits.replaceChildren(line('claim', 'Seats'), ...[4, 5, 6, 7, 8].map(max => {
+  limits.replaceChildren(line('claim', 'Seat limit'), ...[4, 5, 6, 7, 8].map(max => {
     const b = document.createElement('button');
     b.className = 'ww-button ww-limit' + (capacity() === max ? ' active' : '');
     b.textContent = String(max);
@@ -52,10 +53,17 @@ export function seatChoices({ seats }: Table): void {
       button.className = 'ww-role' + (mine ? ' mine' : full ? ' occupied' : '');
       button.disabled = full && !mine;
       const names = taken.map(s => s.id === me?.id ? 'You' : Array.from(s.name).slice(0, 10).join('')).join(' + ');
-      const action = [names, mine ? 'Release' : full ? '' : names ? 'Join' : 'Choose'].filter(Boolean).join('  ·  ');
+      const action = mine ? 'Release' : full ? 'Full' : names ? 'Join' : 'Choose';
       const job = gives ? 'Keeper' : n === 3 ? 'Reader ' + i : 'Reader';
-      button.setAttribute('aria-label', jobs(n)[i] + ' · ' + action);
-      button.append(line('job', job), line('task', gives ? 'See the key and give clues' : 'Use clues to pick cards'), line('claim', action));
+      button.setAttribute('aria-label', jobs(n)[i] + ' · ' + names + ' · ' + action);
+      button.setAttribute('aria-pressed', String(mine));
+      const head = line('job-row'), icon = line('glyph');
+      icon.dataset.icon = gives ? 'keeper' : 'reader';
+      const titleRow = line('job-title');
+      titleRow.append(icon, line('job', job));
+      head.append(titleRow, line('choice', action));
+      button.append(head, line('task', gives ? 'Read the key and give clues' : 'Follow clues and pick cards'),
+        line('claim' + (names ? '' : ' empty'), names || 'Open seat'));
       button.onclick = () => { watchSounds.seat(); claim(i); };
       team.append(button);
     }
@@ -68,15 +76,23 @@ export function seatChoices({ seats }: Table): void {
 
 export function standings(v: View): void {
   const race = rivals(v);
-  const pair = (i: number) => v.seats.filter((_, j) => Math.floor(roleAt(v.seats, j) / 2) === i / 2).map(s => Array.from(s.name).slice(0, 9).join('')).join('  /  ');
-  root('gold').textContent = race ? pair(0) : 'Seals found';
-  root('blue').textContent = race ? pair(2) : 'Before dawn';
   root('rival').textContent = race ? 'MOON' : 'CLUES';
   for (const [i, panel] of Array.from(root('wings').children).entries()) {
+    const roster = panel.querySelector('.ww-pair')!;
+    roster.replaceChildren();
+    if (!race) roster.append(line('player', i ? 'Before dawn' : 'Seals found'));
+    else for (const role of [i * 2, i * 2 + 1]) {
+      roster.append(line('position', role % 2 ? 'READER' : 'KEEPER'));
+      v.seats.forEach((s, seat) => {
+        if (roleAt(v.seats, seat) !== role) return;
+        const active = !v.result && seat === actor(v);
+        roster.append(line(active ? 'player current' : 'player', s.id === myPlace()?.id ? 'You' : Array.from(s.name).slice(0, 10).join('')));
+      });
+    }
     const count = i ? race ? score(v, 'moon') : DAWN - v.calls : score(v, 'sun');
     const total = i && !race ? DAWN : GOAL;
     panel.querySelector('.ww-total')!.textContent = count + ' / ' + total;
-    panel.classList.toggle('lit', race && v.turn === (i ? 'moon' : 'sun'));
+    panel.classList.toggle('lit', race && !v.result && v.turn === (i ? 'moon' : 'sun'));
     panel.querySelector('.ww-track')!.replaceChildren(...Array.from({ length: total }, (_, k) => line(k < count ? 'pip on' : 'pip')));
   }
 }
@@ -84,8 +100,8 @@ export function standings(v: View): void {
 const chapters = [
   ['How to play',
     ['Find eight seals', 'There are 25 word cards. Find all eight Suns before the sixth clue runs out. With four or more players, Sun and Moon race to eight instead. Sun goes first.'],
-    ['1    Keeper gives a clue', 'Only keepers see the hidden seals. Link one to four of your words with one clue. Tap the number to say how many cards fit. Never use a word on the board.'],
-    ['2    Reader makes a pick', 'Tap a card to reveal it. A match scores a point. Keep picking up to the clue number, or stop after a hit. A miss ends the turn.'],
+    ['Keeper gives a clue', 'Only keepers see the hidden seals. Link one to four of your words with one clue. Tap the number to say how many cards fit. Never use a word on the board.'],
+    ['Reader makes a pick', 'Tap a card to reveal it. A match scores a point. Keep picking up to the clue number, or stop after a hit. A miss ends the turn.'],
     ['Try this clue', 'Orchard × 2 could mean APPLE and PEAR. Find APPLE first, then risk a second pick or stop.']],
   ['Seals',
     ['Sun', 'A Sun scores for Sun, whoever picks it. Finding the eighth wins immediately.'],
@@ -109,12 +125,17 @@ export function instructions(index = 0): void {
     b.onclick = () => { watchSounds.turn(); instructions(n); };
     return b;
   }));
-  info.replaceChildren(...chapters[index].slice(1).map(entry => {
+  info.replaceChildren(...chapters[index].slice(1).map((entry, infoIndex) => {
     const [title, copy] = entry;
     const row = line('lesson' + (title === 'Try this clue' ? ' example' : ''));
     const body = line('lesson-text');
     body.append(line('ink', title), line('copy', copy));
     if (index === 1) row.append(badge(title.toLowerCase()));
+    else {
+      const icon = line('glyph');
+      icon.dataset.icon = (index === 0 ? ['board', 'keeper', 'reader', 'rules'] : ['reader', 'keeper', 'angle', 'drinks'])[infoIndex];
+      row.append(icon);
+    }
     row.append(body);
     return row;
   }));

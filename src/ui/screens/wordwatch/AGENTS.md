@@ -4,6 +4,7 @@ Use the round table by the Ember & Oak hearth. Keep its top clear for the deal. 
 
 ## Notes by module
 
+- `art.ts` paints the team miniatures and icons. Vary their shared atlas keys by shape and palette only. Use syncView for responsive visibility since the kit excludes `apart` elements even when their media rule is off. Check both the role picker and active roster with lab wordwatchpreview --eight.
 - `board.ts` retains 25 procedural prints at 320 × 190. Board and the kit's hit cells share grid(). Tilt and Room orbit with the grid turned off. Reduce motion skips the stack and the reach. Only a publicly revealed seal can trigger its sound. Stow resting mugs while seated and leave the ledger intact.
 - `frame.ts`: keep the felt out of the sharp lettering pass. It sorts by face centre, so the cloth covered the far rows at low resolution in Room view. Check the full table with lab wordwatchpreview --eight (two browser clients, six lightweight socket guests).
 - `panels.ts` explains seats, turns and seals. The two team columns must keep role order so a host can play as either reader. The scrollable rules body keeps the tabs and return button in reach.

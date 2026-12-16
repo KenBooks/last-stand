@@ -73,9 +73,9 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   const { word, shown, seal } = card;
   const color = seal ? tones[seal] : '#936433';
   const paper = c.createRadialGradient(150, 80, 28, 168, 90, 195);
-  paper.addColorStop(0, shown ? color : '#fff2d0');
-  paper.addColorStop(0.73, shown ? color : '#f4daa2');
-  paper.addColorStop(1, shown ? '#201722' : '#af7946');
+  paper.addColorStop(0, shown ? color : seal === 'moon' ? '#e1f0fc' : '#fff2d0');
+  paper.addColorStop(0.73, shown ? color : seal === 'moon' ? '#b7d4e6' : seal === 'sun' ? '#ffcc90' : '#f4daa2');
+  paper.addColorStop(1, shown ? '#201722' : seal === 'moon' ? '#6184ad' : '#af7946');
   c.fillStyle = paper;
   c.fillRect(0, 0, 320, 190);
   // Fixed grain, so a reveal cannot reshuffle the surface or encode a hidden mark.
@@ -99,8 +99,14 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   }
   c.fillStyle = line;
   for (const y of [40, 152]) {
-    c.fillRect(50, y, 77, 2);
-    c.fillRect(193, y, 77, 2);
+    for (const sign of [-1, 1]) {
+      c.save();
+      c.translate(160, y); c.scale(sign, 1);
+      const inset = seal && y > 100 ? 79 : 32;
+      c.beginPath(); c.moveTo(inset, -1.8); c.lineTo(114, 0); c.lineTo(inset, 1.8); c.fill();
+      c.translate(inset, 0); c.rotate(Math.PI / 4); c.fillRect(-3, -3, 6, 6);
+      c.restore();
+    }
   }
   device(c, seal);
   c.textAlign = 'center';
@@ -114,13 +120,16 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   } else {
     c.beginPath(); c.moveTo(143, 153); c.lineTo(160, 146); c.lineTo(177, 153); c.lineTo(160, 160); c.fill();
   }
-  c.fillStyle = shown ? '#fff9de' : '#2b1a13';
+  c.fillStyle = shown ? '#fff9de' : '#170c08';
+  const name = word.toUpperCase();
   c.font = 'bold 58px Georgia';
+  const width = c.measureText(name).width;
+  if (width > 276) c.font = 'bold ' + Math.max(42, 58 * 276 / width) + 'px Georgia';
   c.strokeStyle = c.fillStyle;
   c.lineWidth = 1.9;
   c.lineJoin = 'round';
-  c.strokeText(word.toUpperCase(), 160, 97, 276);
-  c.fillText(word.toUpperCase(), 160, 97, 276);
+  c.strokeText(name, 160, 97, 276);
+  c.fillText(name, 160, 97, 276);
 }
 
 function makeCard(i: number) {

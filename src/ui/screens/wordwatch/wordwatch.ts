@@ -64,7 +64,7 @@ function drinks(): void {
       order = brew;
       orderedAt = performance.now();
       collectedAt = 0;
-      label('drinks', 'Pouring…');
+      label('drinks-label', 'Pouring…');
       details('');
     };
     return b;
@@ -75,7 +75,7 @@ function service(): void {
   const now = performance.now();
   if (drinkChoice.shown) {
     drinkChoice.choose('drink');
-    label('drinks', 'Drinking');
+    label('drinks-label', 'Drinking');
   } else if (collectedAt && !G.player.casting && aleBoost.waiting && aleBoost.brew === order) {
     clearOrder();
     const v = shown.game;
@@ -84,10 +84,10 @@ function service(): void {
   } else if (now - orderedAt > 90000) clearOrder();
   else if (!G.player.chessPose && now - collectedAt > 1500 && G.arena.rooms.tavern.tavern?.().collectOrder(order)) {
     collectedAt = now;
-    label('drinks', 'Served');
+    label('drinks-label', 'Served');
   }
 }
-function clearOrder(): void { order = undefined; label('drinks', 'Drinks'); }
+function clearOrder(): void { order = undefined; label('drinks-label', 'Drinks'); }
 function exitSeat(): void {
   if (locked() && (isHost() || isGuest())) details('End this deal?');
   else close();
@@ -96,13 +96,23 @@ function exitSeat(): void {
 const views = { board: 'board', angle: 'angle', look: 'room' } as const;
 function syncView(): void {
   const playing = !!shown.game, free = looking();
+  const compact = innerHeight < 530;
+  for (const [selector, hide] of [
+    ['.ww-tools .ww-glyph', compact || innerWidth < 1080],
+    ['.ww-job-row .ww-glyph', innerWidth < 470],
+    ['.ww-task', compact],
+  ] as const) {
+    for (const item of document.querySelectorAll('#wordwatch ' + selector)) item.classList.toggle('hidden', hide);
+  }
   toggle('brand', innerWidth >= 940 && innerHeight >= 480);
   toggle('grid', playing && !free);
   toggle('seats', !playing && !free && !locked());
-  toggle('wings', playing && !free && innerWidth - grid().w > 280 && innerHeight >= 490);
+  const wings = playing && !free && innerWidth - grid().w > 294 && innerHeight >= 510;
+  toggle('wings', wings);
+  toggle('tally', playing && !wings);
+  toggle('danger', playing);
   toggle('resume', free);
   toggle('play', !free);
-  toggle('kicker', innerHeight > 560);
 }
 function chooseView(view: Perspective): void {
   hoverCard(-1);
@@ -198,7 +208,10 @@ function update(t: Table): void {
   toggle('go', !v || v.result ? deal : clue || myTurn(v) && v.left < v.count);
   label('go', !v ? 'Deal' : v.result ? isHost() ? 'Roles' : 'Again' : clue ? 'Give clue' : 'Stop');
   if (!v) {
-    label('score', 'Ember & Oak   ·   ' + t.seats.length + ' / ' + capacity() + ' seated');
+    label('tally', '');
+    label('danger', '');
+    el('turn').classList.remove('sun', 'moon');
+    label('place', 'Ember & Oak   ·   ' + t.seats.length + ' / ' + capacity() + ' seated');
     label('turn', !t.seats.length ? 'Waiting for the host at this table' :
       locked() ? 'Shuffling the deck…' : t.seats.length >= 4 ? 'Sun and Moon · Team race' : 'Co-operative watch');
     label('hint', deal ? 'Ready to play' : isGuest() ? 'Host deals' : 'Waiting for players');
@@ -209,7 +222,10 @@ function update(t: Table): void {
     const sun = 'Sun ' + score(v, 'sun') + '/' + GOAL;
     const other = rivals(v) ? 'Moon ' + score(v, 'moon') + '/' + GOAL : 'Clue ' + v.calls + '/' + DAWN;
     const role = t.seats.length > 1 ? jobs(t.seats.length)[roleAt(v.seats, mySeat())] : 'Reader';
-    label('score', role + '    ·    ' + sun + '    ·    ' + other + '    ·    Crows ' + score(v, 'crow') + '/2');
+    label('place', role);
+    label('tally', sun + '   ·   ' + other);
+    label('danger', 'Crows ' + score(v, 'crow') + '/2');
+    el('danger').classList.toggle('warning', score(v, 'crow') > 0);
     label('turn', v.result || (v.left ? SEALS[v.turn] + '    ·    ' + v.clue.toUpperCase() + '  ×  ' + v.count :
       SEALS[v.turn] + '    ·    ' + (clue ? 'Give a clue' : who + ' is thinking')));
     label('hint', v.result ? 'Watch ended' : v.left ? (myTurn(v) ? 'Pick a word' : who + ' to read') + '  ·  ' + v.left + ' left' :
