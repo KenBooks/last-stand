@@ -14,6 +14,7 @@ import { stand, viewAs } from './houses';
 import { G } from '../../../src/state';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { freeCamOn, placeFreeCam, setFreeCam } from '../../../src/dev/freeCam';
+import { resolveWorld } from '../../../src/world/collision';
 import { groundHeight } from '../../../src/world/ground';
 import { insideOf } from '../../../src/data/houses';
 import { CLIMB, STONE } from '../../../src/data/houses/trials';
@@ -105,6 +106,46 @@ async function freeShot(lab: Lab, label: string, from: Vec3, to: Vec3, note: str
   setFreeCam(false);
   await lab.step(2);
   return shot;
+}
+
+/** Walk up to both carved faces and through the opening. Measure against the drawing, not the wall.
+ * The centre run catches either jamb accidentally closing the passage. */
+export async function portalWalk(lab: Lab, lines: string[], problems: string[], moments: Pictured[]): Promise<void> {
+  await viewAs(lab, 'third');
+  for (const side of [-1, 1, 0]) {
+    const x = side * (PORTAL.open + 0.45);
+    await stand(lab, [x, PORTAL.z - 3], 0);
+    faceCamera(0);
+    settleCamera(G.player.pos);
+    for (let frame = 0; frame < 90 && G.player.pos.z < TUNNEL.stairs[0] + 0.5; frame++)
+      await lab.step(1, () => ({ keys: ['w'] }));
+    await lab.step(6);
+    const z = G.player.pos.z;
+    if (!side) {
+      lines.push(`through the opening to z ${z.toFixed(2)}`);
+      if (z < TUNNEL.stairs[0]) problems.push('blocked before reaching the first step');
+      continue;
+    }
+    const which = side < 0 ? 'west' : 'east';
+    // Also drive the actual body solver straight at the masonry, independent of camera steering.
+    const p = { x, z: PORTAL.z - 3 };
+    for (let i = 0; i < 36; i++) {
+      p.z += 0.1;
+      resolveWorld(p, G.player.radius);
+    }
+    // Held against the corner the hero can slide round it. Read the distance to the
+    // nearest point of the carved face, including its inner edge.
+    const across = Math.max(0, PORTAL.open - side * G.player.pos.x);
+    const gap = Math.hypot(across, PORTAL.z - z) - G.player.radius;
+    const stop = PORTAL.z - p.z - G.player.radius;
+    lines.push(`${which} pillar: ${gap.toFixed(2)} m from body to carved face at x ${G.player.pos.x.toFixed(2)}`
+      + `, straight approach ${stop.toFixed(2)} m at x ${p.x.toFixed(2)}`);
+    if (z > PORTAL.z || gap < 0 || gap > 0.15 || stop < 0 || stop > 0.15 || Math.abs(p.x - x) > 0.01)
+      problems.push(`${which} pillar: the hero stopped off the stone or walked into it`);
+    const at = new Vec3(x, 0.85, PORTAL.z - 1);
+    const eye = new Vec3(x - side * 2.5, 2.3, PORTAL.z - 3.1);
+    moments.push(await freeShot(lab, `portal-${which}`, eye, at, lines[lines.length - 1]));
+  }
 }
 
 /** Ask for the one idle trick that follows him, at the doorway, and read the actual meshes

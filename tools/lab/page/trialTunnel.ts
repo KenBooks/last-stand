@@ -25,6 +25,7 @@ import type { Lab, Pictured, Report } from './lab';
 import { Node, Vec3 } from './sceneApi.ts';
 import { stand, viewAs, DOOR_FRAMES } from './houses';
 import { holdThroughDoor } from './housesDoor';
+import { portalWalk } from './trialsTunnel';
 import { toVillage } from './village';
 import { drawFrame, pixelLight, type Canvas, type CanvasBox } from './light';
 import { G } from '../../../src/state';
@@ -45,7 +46,7 @@ import { builtRoom } from './roomFrame';
 export type TunnelCanary = 'room' | 'chamber' | 'caps' | 'lights';
 
 /** `lab trialtunnel`'s options: the canary planted, if any. */
-export interface TrialTunnelOptions { canary: TunnelCanary | null }
+export interface TrialTunnelOptions { canary: TunnelCanary | null; portal: boolean }
 
 /** A stand along the tunnel: its name, where he stands (x, z), the way along it he faces, and how much of the
  *  chamber it opens onto (0 to 1: the room's `chamberSeenFrom`). */
@@ -476,6 +477,8 @@ export async function trialTunnel(lab: Lab, options: TrialTunnelOptions): Promis
   const moments: Pictured[] = [];
   try {
     await intoChamber(lab);
+    if (!options.canary) await portalWalk(lab, lines, problems, moments);
+    if (options.portal && !options.canary) return { text: lines.join('\n'), problems, moments };
     judged(await eyesAlong(lab, room, options.canary), options.canary, lines, problems);
     const boom = await chamberBoom(lab);
     lines.push(`in the chamber before the mouth the boom reaches ${boom.toFixed(2)} m (the chamber's own)`);
