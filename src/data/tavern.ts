@@ -18,7 +18,7 @@ export const KEEPER_WELCOME = {
     { at: 2.2, words: 'Lovely to see a new face in here.' },
     { at: 4.85, words: 'You look like you could use a drink.' },
     { at: 6.87, words: 'It’s on the house.' },
-    { at: 8.52, words: 'Ale to keep you standing.' },
+    { at: 8.65, words: 'Ale to keep you standing.' },
     { at: 10.32, words: 'Cider to keep you moving.' },
     { at: 12.28, words: 'Bitter if you mean to hit hard.' },
     { at: 15.3, words: 'My father called it bad business.' },

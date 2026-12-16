@@ -6,11 +6,11 @@ The recorded audio here covers music and Hollis’s medallion performance (`musi
 
 - `approach.ts` rotates three lines per villager. `world/chessVisit.ts` cues one within 2.4 m of the chair entry on the way in. Use the world position here and for volume, since Hollis’s root is in his reading desk’s frame. Cancel on a withdrawn invitation and let a playing line finish before the opening commentary.
 - `bertram-welcome.mp3` is the first talk at the Ember & Oak. Bertram Voice - Last Stand in ElevenLabs v4,
-  second take of each part except “ale”. The opening starts at 0.25 s and the offer at 4.91 s.
-  For the single syllable /eɪl/, use 1.310–1.619 s of `bertram/ale2.mp3` at 90% speed from 8.570 s,
-  fading out over the last 42 ms of the source. Resume the drinks take at “to” at 8.936 s.
-  Mono 24 kHz, 64 kb/s, 180 KB limit, fetched only for
-  this conversation. Retiming it means updating `data/tavern.ts` and `bertramSpeech.ts` together.
+  mono 24 kHz, 64 kb/s, 180 KB limit, fetched only for this conversation. The opening starts at
+  0.25 s and the offer at 4.91 s. All three drinks are one continuous take at 8.72 s. Use
+  `/eɪl/ to keep you standing.` in the voice prompt and “Ale” in the caption. Replacing a single
+  word broke the rhythm. Keep edits in the pauses between passages and update `data/tavern.ts`
+  and `bertramSpeech.ts` together when timing changes.
 - `bertram.ts` rotates the [tavern lines](bertram/AGENTS.md) per topic in the save's optional `talk.keeper.next`. Keep the next question with the preceding take in `data/talk.ts`. The accepted order speaks after the card closes, and leaving the tavern cancels it. Check the four visits, voice, beard and portrait in `lab talk` and the seated voice in `lab ui --states chessBertramBoard`.
 - `farewell.ts` cues one goodbye per approach to the inside door, within 0.95 m or as the exit hold starts. Each villager rotates three walk-up lines separately from two short hold lines. Warm the pair on entry and check their decoded length against the remaining hold before starting. A slow fetch used to lose the last word on exit. Check all three doors with `lab talk` and record them with `lab talk --doors`.
 - `hollis.ts` selects the [library replies](hollis/AGENTS.md). The shared lip shapes and timed accents live in `hollis/poses.ts`.
