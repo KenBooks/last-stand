@@ -43,6 +43,9 @@ jobs:
       - name: Say which shared files the PR touches
         run: node scripts/hubs.mjs origin/${{ github.base_ref }}
 
+      - name: Say what the room builders and the workers load of the page (#1506)
+        run: npm run check:worker-imports
+
       - name: Check the engine's build names its Bulwark commit
         run: node scripts/engine-pkg.mjs origin/${{ github.base_ref }}
 

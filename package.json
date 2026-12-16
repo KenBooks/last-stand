@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:engine": "node scripts/engine-pkg.mjs",
     "check:three": "node scripts/three-imports.mjs",
+    "check:worker-imports": "node scripts/worker-imports.mjs",
     "chess:test": "node --test \"src/chess/*.test.ts\"",
     "check:hubs": "node scripts/hubs.mjs",
     "check:images": "node scripts/server-images.mjs",
