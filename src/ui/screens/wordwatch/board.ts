@@ -1,9 +1,9 @@
 // The cloth sits directly on the bare oak table. A single retained set of 25 prints, repainted only on a change.
-import { LitMaterial, Mesh, Node, UnlitMaterial, Vec3 } from '../../../engine/api/index.ts';
+import { Color, LitMaterial, Mesh, Node, UnlitMaterial, Vec3 } from '../../../engine/api/index.ts';
 import { box, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { lettered } from '../../../core/lettered';
-import { stageCamera } from '../../../core/renderer';
+import { holdAdaptation, stageCamera } from '../../../core/renderer';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { tap, TAP_MS } from './tap';
 import { frame } from './frame';
@@ -13,8 +13,9 @@ import { TABLES } from '../../../data/tavern';
 import { SEALS, SIDE } from '../../../data/wordwatch';
 import { G } from '../../../state';
 import { actor, type Card, type View } from './rules';
+import { W, H, grid } from './layout';
 
-const W = 0.91, H = 0.54, high = 1.34;
+const high = 1.34;
 // Fit the far diagonal within a seated reader's reach. Match the camera to
 // the physical print so the overhead layout and all 25 hit cells stay put.
 const printScale = .82;
@@ -43,13 +44,6 @@ export function clearTable(active: boolean): void {
   }
 }
 
-/** Room to breathe on the long edges of a phone, and on either side of a wide monitor. */
-export function grid() {
-  const band = Math.max(61, innerHeight * 0.187);
-  const w = Math.min(innerWidth * 0.924, (innerHeight - band * 2) * W / H);
-  return { w, h: w * H / W };
-}
-
 // Draw a heraldic device instead of relying on glyphs absent on some phones.
 export function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
   c.save();
@@ -74,15 +68,23 @@ export function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
   c.restore();
 }
 
-const wordFont = (size: number) => 'bold ' + size + 'px "Segoe UI", Arial, sans-serif';
+const wordFont = (size: number) => 'bold ' + size + 'px Arial, sans-serif';
 
+// Match the print to the aspect of the physical paper. Only the ornament
+// stretches to the new edges. Typeset both lines at their natural width.
+const printWidth = 352, printHeight = 188;
 function ink(c: CanvasRenderingContext2D, card: Card) {
   const { word, shown, seal } = card;
+  c.save();
+  c.scale(printWidth / 320, printHeight / 190);
   const color = seal ? tones[seal] : '#936433';
-  const paper = c.createRadialGradient(150, 80, 28, 168, 90, 195);
-  paper.addColorStop(0, shown ? color : seal === 'moon' ? '#e1f0fc' : '#fff2d0');
-  paper.addColorStop(0.73, shown ? color : seal === 'moon' ? '#b7d4e6' : seal === 'sun' ? '#ffcc90' : '#f4daa2');
-  paper.addColorStop(1, shown ? '#201722' : seal === 'moon' ? '#6184ad' : '#af7946');
+  const paper = c.createLinearGradient(0, 0, 0, 190);
+  const edge = seal === 'moon' ? '#9dc2e1' : seal === 'sun' ? '#ffbd79' : '#e2bb7e';
+  const ivory = seal === 'moon' ? '#eff9ff' : '#fff5d9';
+  paper.addColorStop(0, shown ? color : edge);
+  paper.addColorStop(.27, shown ? color : ivory);
+  paper.addColorStop(.68, shown ? color : ivory);
+  paper.addColorStop(1, shown ? '#201722' : edge);
   c.fillStyle = paper;
   c.fillRect(0, 0, 320, 190);
   // Keep the seal's colour at the edges but give the pale word a dark ground.
@@ -95,9 +97,6 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
     c.fillStyle = shade;
     c.fillRect(0, 40, 320, 112);
   }
-  // Fixed grain, so a reveal cannot reshuffle the surface or encode a hidden mark.
-  c.fillStyle = 'rgba(80,40,8,.085)';
-  for (let i = 1; i < 2000; i++) c.fillRect((i * 1171) % 319, (i * i * 53) % 189, 2, 1);
   const line = shown ? '#ffe2a3' : color;
   c.strokeStyle = line;
   c.lineWidth = 3;
@@ -125,6 +124,10 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
       c.restore();
     }
   }
+  c.restore();
+  c.save();
+  c.translate(printWidth / 2 - 160, 0);
+  c.fillStyle = line;
   device(c, seal);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -141,17 +144,20 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   // Leave a clear margin inside the frame. Canvas maxWidth can squash long
   // words horizontally, so fit the font itself and draw the ink just once.
   const name = word[0].toUpperCase() + word.slice(1);
-  const size = 51, maxWidth = 262;
+  const size = 54, maxWidth = printWidth - 52;
   c.font = wordFont(size);
   const width = c.measureText(name).width;
   if (width > maxWidth) c.font = wordFont(size * maxWidth / width);
   c.textBaseline = 'alphabetic';
-  c.fillText(name, 160, 94 + c.measureText('H').actualBoundingBoxAscent / 2);
+  const metrics = c.measureText(name);
+  c.fillText(name, 160, Math.round(95 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2));
+  c.restore();
 }
 
 function makeCard(i: number) {
-  const c = canvasOf(320, 190), texture = textureFromCanvas(c);
-  const paper = new Mesh(plane(pitch * 0.936, depth * 0.905), lettered(new UnlitMaterial({ map: texture })));
+  const c = canvasOf(printWidth, printHeight), texture = textureFromCanvas(c);
+  const face = new UnlitMaterial({ map: texture, color: new Color(0xffffff).multiplyScalar(.80) });
+  const paper = new Mesh(plane(pitch * 0.936, depth * 0.905), lettered(face));
   paper.rotation.x = -Math.PI / 2;
   const body = new Node();
   body.name = 'Wordwatch card ' + i;
@@ -218,6 +224,7 @@ export function showCards(v?: View): void {
   reach?.release();
   reach = undefined;
   if (!v) {
+    holdAdaptation(false);
     current = undefined;
     dealtAt = -Infinity;
     tapping = over = -1;
@@ -249,6 +256,9 @@ export function showCards(v?: View): void {
 }
 
 export function focusTable(cut = false): void {
+  // A full screen of pale paper trips the tavern's local exposure control.
+  // Keep ink equally dark in every row, and release it on orbit or exit.
+  holdAdaptation(!!current && !orbit);
   const room = G.arena.rooms.tavern.group, table = TABLES.partyTable;
   const look = room.localToWorld(new Vec3(table.x, table.top + 0.019, table.z));
   if (orbit) {
@@ -263,7 +273,8 @@ export function focusTable(cut = false): void {
     return;
   }
   const pos = room.localToWorld(new Vec3(table.x, table.top + 0.019 + high, table.z + (current ? 0.001 : 0.58)));
-  const fov = 360 / Math.PI * Math.atan((current ? W * printScale : 1.38) * innerHeight / grid().w / (2 * high));
+  const distanceToPrint = current ? high - .004 * printScale : high;
+  const fov = 360 / Math.PI * Math.atan((current ? W * printScale : 1.38) * innerHeight / grid().w / (2 * distanceToPrint));
   stageCamera({ pos, look, fov, ease: still() ? 0 : 0.65, straight: true }, still());
 }
 

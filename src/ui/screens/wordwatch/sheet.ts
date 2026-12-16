@@ -1,22 +1,19 @@
 // The overhead grid and the world use the same camera fit. Rails stay out of the hit cells.
 import type { Sheet } from '../../kit/sheet';
 import { finger as px, windowShare } from '../../modalSheet';
-import { grid, device } from './board';
+import { device } from './board';
+import { barHeight, grid, inlineScore, scale, short, stacked, wideBar } from './layout';
 import { glyph, horizon } from './art';
 import { headerTrim, turnFrame } from './rails';
 import { tankard } from './brew';
 import { SIDE } from '../../../data/wordwatch';
 import type { Seal } from './rules';
 
-const short = () => innerHeight < 530;
 const compact = () => innerHeight < 660 || innerWidth < 740;
 const tight = () => short() || innerWidth < 740;
-const stacked = () => innerWidth < 520 && innerHeight > 560;
-const rail = () => px(Math.max(54, Math.min(108, innerHeight * 0.14)));
-const unit = (n: number) => px(n * Math.min(1.6, Math.max(1, Math.min(innerWidth / 1120, innerHeight / 740))));
+const rail = () => px(barHeight());
+const unit = (n: number) => px(n * scale());
 const size = () => tight() ? px(13) : unit(16);
-export const wideBar = () => innerWidth >= 940 && !short();
-const topHeight = () => stacked() ? px(115) : wideBar() ? Math.min(rail(), unit(78)) : rail();
 const gold = '#ffda91', brass = '#af8652', cream = '#fff1d4', silver = '#c4eaff';
 const center = { alignItems: 'center', justify: 'center' } as const;
 const column = { ...center, direction: 'column' } as const;
@@ -33,9 +30,10 @@ export const WORDWATCH: Sheet = [
   { at: '#wordwatch', look: { fill: 'rgba(0,0,0,0)' }, text },
   { at: '.ww-top, .ww-bottom', flex: true, box: () => ({ ...column, position: 'absolute', width: windowShare(1).w,
     height: rail(), gap: px(short() ? 2 : 7) }) },
-  { at: '.ww-top', box: () => ({ inset: [0, 0, 'auto', 0], height: topHeight(), padding: [0, 0, px(3), 0] }),
+  { at: '.ww-top', box: () => ({ inset: [0, 0, 'auto', 0], height: rail(), padding: [0, 0, px(3), 0] }),
     paint: headerTrim, look: { shadow: shade } },
-  { at: '.ww-top.setup', box: () => ({ height: wideBar() ? topHeight() : stacked() ? px(94) : short() ? px(44) : unit(64) }) },
+  { at: '.ww-top', when: inlineScore, box: () => ({ direction: 'row', gap: px(16) }) },
+  { at: '.ww-top.setup', box: () => ({ height: wideBar() ? rail() : stacked() ? px(94) : short() ? px(44) : unit(64) }) },
   { at: '.ww-setup', flex: true, box: () => ({ ...(innerWidth < 430 ? column : row), gap: unit(compact() ? 6 : 18) }) },
   { at: '.ww-setup .ww-score', box: () => ({ padding: [unit(5), unit(10)], border: 1 }),
     look: { fill: '#101922', border: '#665638', radius: 5 }, text: () => ({ size: size() }) },
@@ -44,7 +42,7 @@ export const WORDWATCH: Sheet = [
     const giving = e.classList.contains('giving') && !e.classList.contains('viewing');
     const narrow = giving && innerWidth < 560;
     return { ...(narrow ? column : row), width: Math.min(windowShare(.97).w, unit(giving ? 722 : e.classList.contains('waiting') ? 380 : 494)),
-      height: Math.min(rail() - px(2), unit(86)), gap: unit(narrow ? 2 : tight() ? 7 : 14),
+      height: Math.min(rail() - px(2), unit(82)), gap: unit(narrow ? 2 : tight() ? 7 : 14),
       padding: [0, unit(tight() ? 14 : 24)] };
   }, paint: turnFrame, look: { shadow: shade } },
   { at: '.ww-prompt', flex: true, box: () => ({ ...stretch, direction: 'column', justify: 'center',
@@ -57,6 +55,7 @@ export const WORDWATCH: Sheet = [
     box: () => ({ ...row, gap: px(tight() ? 3 : 8), shrink: 0 }) },
   { at: '.ww-tools', box: () => ({ width: windowShare(.96).w, direction: stacked() ? 'column' : 'row',
     justify: 'center', gap: px(tight() ? 5 : 12) }) },
+  { at: '.ww-tools', when: inlineScore, box: { width: 'auto' } },
   { at: '.ww-brand', box: { ...stretch, justify: 'start' } },
   { at: '.ww-nameplate', flex: true, box: () => ({ direction: 'column', alignItems: 'start', gap: unit(3) }) },
   { at: '.ww-views', box: () => ({ padding: px(wideBar() ? 4 : 1), gap: px(2), border: 1 }),
@@ -109,10 +108,10 @@ export const WORDWATCH: Sheet = [
   { at: '.ww-line', flex: true, box: { direction: 'row', basis: 0, grow: 1 } },
   { at: '.ww-card', box: () => ({ width: px(grid().w / SIDE), height: px(grid().h / SIDE) }) },
   { at: '.ww-wings', flex: true, shut: true, box: () => ({ ...row, position: 'absolute', inset: 0,
-    padding: [0, px((innerWidth - grid().w) * .054)], justify: 'between' }) },
+    padding: [0, px(grid().inset)], justify: 'between' }) },
   { at: '.ww-banner', flex: true, box: () => ({ ...column, border: 2, gap: unit(6),
-    width: Math.min(unit(182), px((innerWidth - grid().w) * .367)), padding: [0, 0, unit(16), 0] }), look: frame },
-  { at: '.ww-sky', box: () => ({ width: '100%', height: Math.min(unit(86), px((innerWidth - grid().w) * .18)) }), paint: horizon },
+    width: px(grid().banner), padding: [0, 0, unit(16), 0] }), look: frame },
+  { at: '.ww-sky', box: () => ({ width: '100%', height: Math.min(unit(86), px(grid().banner * .49)) }), paint: horizon },
   { at: '.ww-team.sun, .ww-banner.sun', look: sun },
   { at: '.ww-team.moon, .ww-banner.moon', look: moon },
   { at: '.ww-banner.lit', ring: gold, look: { border: gold } },
@@ -150,7 +149,7 @@ export const WORDWATCH: Sheet = [
       } };
     } },
   { at: '.ww-mark', box: () => ({ width: unit(45), height: unit(45) }) },
-  { at: '.ww-seal', box: () => ({ width: unit(tight() ? 34 : 54), height: unit(tight() ? 34 : 54) }) },
+  { at: '.ww-seal', box: () => ({ width: unit(tight() ? 32 : 48), height: unit(tight() ? 32 : 48) }) },
   { at: '.ww-seats, .ww-sheet', flex: true, enters: { time: .18, opacity: 0, shift: [0, 8] }, brackets: true, box: () => ({ direction: 'column', border: 2,
     padding: tight() ? px(10) : unit(22), gap: tight() ? px(5) : unit(12),
     width: Math.min(windowShare(.95).w, unit(690)), maxHeight: windowShare(.94).h }), look: frame },

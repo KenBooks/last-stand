@@ -18,12 +18,13 @@ import { aboveKeyboard } from '../../aboveKeyboard';
 import { drawModal } from '../../modalSheet';
 import { screen } from '../../screenKit';
 import { scrollToTop } from '../../kit/drawn';
-import { wideBar, WORDWATCH } from './sheet';
+import { WORDWATCH } from './sheet';
+import { grid, wideBar } from './layout';
 import { actor, keeper, roleAt, legalClue, rivals, score, type View } from './rules';
 import { capacity, host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { instructions, jobs, seatChoices, standings } from './panels';
-import { cameraOrbit, reactionOrbit, clearTable, grid, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
+import { cameraOrbit, reactionOrbit, clearTable, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
 
 const el = <T extends HTMLElement = HTMLElement>(name: string) => document.querySelector<T>('#wordwatch .ww-' + name)!;
 const toggle = (name: string, on: boolean) => el(name).classList.toggle('hidden', !on);
@@ -122,7 +123,7 @@ function syncView(): void {
   toggle('deck', !playing && !compact && innerWidth >= 620);
   toggle('grid', playing && !free);
   toggle('seats', !playing && !free && !locked());
-  const wings = playing && !free && innerWidth - grid().w > 294 && innerHeight >= 510;
+  const wings = playing && !free && grid().wings;
   toggle('wings', wings);
   toggle('tally', playing && !wings);
   toggle('danger', playing);

@@ -3,9 +3,10 @@
 import { LitMaterial, Mesh, Node, UnlitMaterial } from '../../../engine/api/index.ts';
 import { box, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
+import { rim } from './layout';
 
 export function frame(w: number, h: number): Node {
-  const width = w + .066, height = h + .066;
+  const width = w + 2 * rim, height = h + 2 * rim;
   const W = Math.round(width * 2000), H = Math.round(height * 2000);
   const canvas = canvasOf(W, H), c = ctx2d(canvas);
   const cloth = c.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, W * .57);

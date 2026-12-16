@@ -11,7 +11,7 @@ import { drawnCanvas } from './pixels';
 import { boxOf, middleOf, type Lab, type Pictured, type Report } from './lab';
 import { SCREENS } from './decorMenuText';
 
-async function layouts(lab: Lab, problems: string[], moments: Pictured[]): Promise<void> {
+async function layouts(lab: Lab, problems: string[], moments: Pictured[], canary: boolean): Promise<void> {
   const was = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
   const sizes = [...SCREENS.map(s => s.screen), { width: 384, height: 832, ratio: 3 }, { width: 360, height: 740, ratio: 3 }];
   await lab.reduceMotion(true);
@@ -20,10 +20,27 @@ async function layouts(lab: Lab, problems: string[], moments: Pictured[]): Promi
     await lab.step(6);
     const name = size.width + 'x' + size.height;
     const top = boxOf(part('top')), bottom = boxOf(part('bottom'));
-    for (const card of cells()) {
+    // Measure the rendered slot against the kit's actual hit box, independently of the camera fit.
+    let worst = 0;
+    for (const [index, card] of cells().entries()) {
       const b = boxOf(card);
       if (b.left < -1 || b.right > innerWidth + 1 || b.top < top.bottom - 1 || b.bottom > bottom.top + 1
           || b.width < 35 || b.height < 35) problems.push(name + ' card out of reach');
+      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + index)!;
+      const at = paper.getWorldPosition(new Vec3()).project(G.camera);
+      const dx = (at.x + 1) * innerWidth / 2 - (b.left + b.width / 2);
+      const dy = (1 - at.y) * innerHeight / 2 - (b.top + b.height / 2);
+      worst = Math.max(worst, Math.hypot(dx, dy));
+      if (canary && index === 0 && Math.hypot(dx + b.width / 2, dy) <= 3)
+        problems.push(name + ' missed a half-card offset');
+    }
+    if (!(worst <= 3)) problems.push(name + ' card centres off by ' + worst.toFixed(1) + ' px');
+    const board = boxOf(part('grid'));
+    if (size.width === 1280 || size.width === 1920) {
+      if (board.width < .70 * size.width) problems.push(name + ' board leaves too much space at the sides');
+      const [sun, moon] = Array.from(part('wings').children, boxOf);
+      if (!sun.width || !moon.width || sun.right >= board.left || moon.left <= board.right)
+        problems.push(name + ' team banners missing or over the grid');
     }
     if (size.width === 384 || size.width === 844) {
       await lab.tap(middleOf(part('react')));
@@ -190,7 +207,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     await take(56, 'rules');
     part('back').click();
     await take(26);
-    if (!options.film) await layouts(lab, problems, moments);
+    if (!options.film) await layouts(lab, problems, moments, !!options.canary);
   } finally {
     setTraceConsent(reports);
     lab.drawing = drawing;
