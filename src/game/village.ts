@@ -797,7 +797,9 @@ function hallInside(dt: number): void {
     : (lobby && view === 'top' && hallHidesHim() && !under) || (lobby && view !== 'first' && porticoHidesHim())
       || (roofAway && porticoConeOutsideHeld) ? OUTSIDE_GHOST
       : lobby && view !== 'first' && inside && roomColumnHidesHim() ? ROOM_COLUMN_GHOST : 0;
-  columnFade = Maths.damp(columnFade, columnGhost, CUT_AWAY_FADE, dt);
+  // The engine still handles columns from above during the glide. Prepare the close view for what hides
+  // him there, or the first settled frame inherits the overhead fade even for a column beside him (#1355).
+  columnFade = view !== 'top' && above > 0 ? columnGhost : Maths.damp(columnFade, columnGhost, CUT_AWAY_FADE, dt);
   // (the porch torches' fires go with their baskets as the front wall opens over him from above inside: shown, they
   // hung in the air past the room, from play)
   G.arena.village.porchFires.visible = !(roofAway && inside);

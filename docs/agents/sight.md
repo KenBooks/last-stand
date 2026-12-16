@@ -72,7 +72,10 @@ Keep the village fog on through the last frame of a view switch that still has a
 Previously the fog ran out after a third of a second, while the camera took 0.45 s. For a few frames the hall's
 front wall opened again and the square flashed through it (#737). `npm run lab -- hallglide` checks the fog on
 both sides of the entrance and follows a patch of masonry beside the door from inside. `--canary` lets the fog
-run out early. `--film` records both switches.
+run out early. `--film` records both switches. On the first settled frame the view over the shoulder takes
+over the columns. Letting their overhead fade decay at its own pace left 14% on that frame and the base
+showed through the shaft. During the descent `hallInside` sets the close view's fade by what hides the hero
+so columns beside him stay solid. The normal easing still applies as he walks behind them.
 
 Under the Rust engine a house seen from above is opened by one rule, the engine's (`src/engine/AGENTS.md`, Bulwark's
 `cover_kept`), from the owner's words: "he needs to see the ground, so we thin"; "he only sees the ground he sees,

@@ -57,12 +57,17 @@ export async function glide(lab: Lab, options: { film: boolean; canary: boolean 
       throw new Error(shot + ': expected an open roof and fog from above');
     }
     let moving = 0, early = 0, rise = 0, last = 0, samples = 0;
+    let columnAtRest: number | undefined;
     for (let i = 0; i < FRAMES; i++) {
       if (options.canary && offset < 0 && i === SWITCH) holdSightOff(true);
       await lab.step(1, () => ({ keys: i === SWITCH ? ['v'] : [] }));
       if (!viewSettled()) {
         moving++;
         if (SIGHT.uSightOn.value === 0) early++;
+      } else if (moving && columnAtRest === undefined) {
+        // Neither shot has a column between the shoulder camera and the hero. Check the handoff itself,
+        // before the overhead fade has time to decay and hide a flash through the foreground column.
+        columnAtRest = wholeShare('hallColumn');
       }
       const measure = offset < 0 && i >= SWITCH - 1 && i <= SWITCH + 32;
       if (!options.film && !measure) continue;
@@ -78,11 +83,14 @@ export async function glide(lab: Lab, options: { film: boolean; canary: boolean 
         await send(index++, jpeg.slice(jpeg.indexOf(',') + 1));
       }
     }
-    if (moving < 2 || viewMode() !== 'third' || !viewSettled()) throw new Error(shot + ': no complete glide');
+    if (moving < 2 || viewMode() !== 'third' || !viewSettled() || columnAtRest === undefined) {
+      throw new Error(shot + ': no complete glide');
+    }
     const line = shot + ': ' + moving + ' moving frames, ' + early + ' without fog'
+      + ', column fade on arrival ' + columnAtRest.toFixed(3)
       + (samples ? ', largest wall brightening ' + rise.toFixed(2) + '/255' : '');
     lines.push(line);
-    if (early || rise > 6) problems.push(line);
+    if (early || rise > 6 || columnAtRest > 0) problems.push(line);
     if (SIGHT.uSightOn.value !== 0 || wholeShare('hallRoof') || wholeShare('hallFront')) {
       problems.push(shot + ': still faded in third person');
     }
