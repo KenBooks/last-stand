@@ -37,7 +37,7 @@ normalized to −18 LUFS. Keep the matching cue track with each take. Playback n
 - `deal1` — A pleasure doing business.
 - `deal2` — There we are. A fair swap.
 - `deal3` — [chuckles] You drive a hard bargain.
-- `start` — Gear for gear, no coin. What will it be?
+- `start` — Gear for gear. What will it be?
 - `sold` — Gear for gear, no coin. Curios are sold out today.
 - `ask` — Gear worth as much will do. No change given.
 - `self` — Odo, at your service! Gear for gear and no coin. Coin is for people without taste.
