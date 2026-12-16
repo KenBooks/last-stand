@@ -14,6 +14,7 @@ import { requestGame, finishVisit } from '../../../src/ui/screens/chess/visit';
 import { visiting } from '../../../src/world/chessVisit';
 import { chessSpot } from '../../../src/world/chessTable';
 import { stand } from './houses';
+import { builtRoom } from './roomFrame';
 import { realWait, type Lab, type Report } from './lab';
 import { toVillage } from './village';
 import { recordWalk } from './walkClip';
@@ -25,8 +26,8 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
   enterRoom(home);
   await lab.until(() => G.arena.room === home, 600, home + ' never opened');
   hush();
-  const rooms = G.arena.rooms;
-  const actor = id === 'odo' ? rooms.merchant.odo!()! : id === 'bertram' ? rooms.tavern.keeper!()! : rooms.library.folk!()!;
+  const room = builtRoom(home);
+  const actor = id === 'odo' ? room.odo!()! : id === 'bertram' ? room.keeper!()! : room.folk!()!;
   const who = id === 'hollis' ? 'scholar' : id;
   const head = 'joints' in actor ? actor.joints.head : actor.head.face;
   const here = () => actor.root.getWorldPosition(new Vec3());
@@ -39,15 +40,15 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
   const far: [number, number] = id === 'hollis' ? [2, 2.1] : id === 'bertram' ? [-1.8, 1.2] : [0, door.at[1] - 1.65];
   await stand(lab, far, Math.PI);
   if (id === 'odo') {
-    const life = rooms.merchant.odo!()!.life;
+    const life = room.odo!()!.life;
     life.force('write');
     await lab.until(() => life.doing.quill && life.walker.arrived, 1800, 'Odo never started his ledger');
   } else if (id === 'bertram') {
-    const bar = rooms.tavern.tavern!();
+    const bar = room.tavern!();
     bar.setTask('wipeBar');
     await lab.until(() => bar.doing().step === 'wipe bar', 1800, 'Bertram never wiped the bar');
   } else {
-    rooms.library.rounds!()!.hold = true;
+    room.rounds!()!.hold = true;
   }
   const recording = { odo, bertram, hollis }[id];
   const line = recording('leave3');
@@ -130,7 +131,7 @@ export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; gr
           cam.updateProjectionMatrix();
           cam.lookAt(aim);
           cam.updateMatrixWorld();
-          rooms[home].cutAway(lens);
+          room.cutAway(lens);
         }
         lab.drawing = true;
         render();

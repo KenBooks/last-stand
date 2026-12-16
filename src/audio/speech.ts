@@ -83,7 +83,7 @@ export function addressing(who: Speaker): boolean {
 const atSpeaker = new Vec3(), right = new Vec3();
 function placeVoice(space: VoiceRoom, who: Speaker, start: boolean): void {
   const rooms = G.arena.rooms;
-  const actor = who === 'odo' ? rooms.merchant.odo?.() : who === 'bertram' ? rooms.tavern.keeper?.() : rooms.library.folk?.();
+  const actor = who === 'odo' ? rooms.merchant?.odo?.() : who === 'bertram' ? rooms.tavern?.keeper?.() : rooms.library?.folk?.();
   if (!actor || !G.player) return;
   const head = 'joints' in actor ? actor.joints.head : actor.head.face;
   head.getWorldPosition(atSpeaker).sub(G.player.pos);
