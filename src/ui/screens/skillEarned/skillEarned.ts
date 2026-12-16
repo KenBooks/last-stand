@@ -72,11 +72,11 @@ export function openSkillEarned(got: Earned): void {
   const was = got.displaced && got.displaced.impl !== got.def.impl ? got.displaced.name : null;
   write(card, '.se-bar', `Equipped on ${key}${was ? `  ·  Replaces ${was}` : ''}`);
   write(card, '.se-kept', was ? `${was} is still in your skill book.` : 'This hero keeps the skill permanently.');
-  write(card, '.se-how', touch ? '1. Tap Bag to open your inventory.' : '1. Press I to open your inventory.');
-  write(card, '.se-pick', touch
-    ? '2. Tap a slot on the skill bar, then tap a skill in the book.'
-    : '2. Click a slot on the skill bar, then choose a skill from the book. Right-click a slot to clear it.');
-  write(card, '.se-how2', 'You can change skills in the village or between waves.');
+  write(card, '.se-how', touch ? 'Tap Bag to open your inventory.' : 'Press I to open your inventory.');
+  write(card, '.se-slot', touch ? 'Tap the skill bar slot you want to change.' : 'Click the skill bar slot you want to change.');
+  write(card, '.se-pick', touch ? 'Tap a skill in the book to equip it.' : 'Choose a skill from the book to equip it.');
+  write(card, '.se-how2', (touch ? '' : 'Right-click a slot to clear it. ') + 'Change skills in the village or between waves.');
+  card.querySelector('.se-box')!.setAttribute('aria-labelledby', 'se-name');
   card.querySelector('.se-one')!.classList.remove('hidden');
   card.querySelector('.se-two')!.classList.add('hidden');
   card.classList.remove('hidden');
@@ -91,6 +91,7 @@ export function nextSkillEarned(): void {
   if (skillEarnedStep() === 1) {
     card.querySelector('.se-one')!.classList.add('hidden');
     card.querySelector('.se-two')!.classList.remove('hidden');
+    card.querySelector('.se-box')!.setAttribute('aria-labelledby', 'se-title');
     return;
   }
   card.classList.add('hidden');

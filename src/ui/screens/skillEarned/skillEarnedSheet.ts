@@ -4,14 +4,14 @@
 // change skills; each step's button a finger's height on touch. The page's `#skill-earned` is `skillEarned.ts`'s
 // markup, written and listened to there. Sizes are px of the lobby's scale.
 import { SHORT, TOUCH } from '../../controlsSheet';
-import { accent } from '../../diagFrame';
+import { TRIAL_SEAL } from '../trials/trialSeal';
 import { drawModal, finger, windowShare } from '../../modalSheet';
-import { INK, INK_DIM } from '../../kit/theme';
+import { INK } from '../../kit/theme';
 import { artLoaded } from '../../slotFace';
 import type { Sheet } from '../../kit/sheet';
 
 /** the icon's side (px), and on a short screen */
-const ICON = 88;
+const ICON = 92;
 const ICON_SHORT = 56;
 /** the ring round it (px) */
 const RING = 2;
@@ -62,22 +62,29 @@ export function paintIcon(element: Element, w: number, h: number) {
 }
 
 const CARD: Sheet = [
-  { at: '#skill-earned .se-box', box: () => ({ width: Math.min(464, windowShare(1).w - 24), padding: SHORT() ? [12, 24] : [22, 26] }),
-    ring: 'rgba(255,200,90,.9)' },
+  { at: '#skill-earned .se-box', box: () => ({ width: Math.min(520, windowShare(1).w - 24), padding: SHORT() ? [12, 24] : [22, 26] }),
+    look: { fill: ['#102330', '#090e16'] }, ring: '#987d51', brackets: true },
+  ...TRIAL_SEAL,
   { at: '.se-step', flex: true, box: () => ({ direction: 'column', alignItems: 'center', gap: SHORT() ? 4 : 8 }) },
   { at: '.se-kicker', text: { face: 'display', weight: 700, size: 13, line: 1.2, spacing: 2, upper: true,
-    color: '#ffc85a' } },
+    color: '#8fe4ff' } },
   { at: '.se-icon', box: () => ({ width: iconSide(), height: iconSide() }), paint: paintIcon },
   { at: '.se-icon i', box: { display: 'none' } },
-  { at: '.se-name', text: () => ({ face: 'display', weight: 900, size: 24, line: 1.15, color: accent(),
-    align: 'center' }) },
+  { at: '.se-name', text: { face: 'display', weight: 900, size: 24, line: 1.15, color: '#ffe0a3',
+    align: 'center' } },
   { at: '.se-stats', text: { weight: 700, size: 13, line: 1.3, color: '#9fe8ff', align: 'center' } },
-  { at: '.se-desc', text: { size: 14, line: 1.4, color: INK, align: 'center' } },
+  { at: '.se-desc', text: { size: 15, line: 1.35, color: INK, align: 'center' } },
   { at: '.se-bar', box: { padding: [5, 10], border: 1 },
     look: { fill: '#382b19', border: '#815f2c', radius: 3 }, text: { size: 14, line: 1.4, color: '#ffe6b0', align: 'center' } },
-  { at: ':is(.se-kept, .se-how2)', text: { size: 13, line: 1.4, italic: true, color: INK_DIM, align: 'center' } },
-  { at: ':is(.se-how, .se-pick)', text: { size: 15, line: 1.45, color: INK, align: 'center' } },
-  { at: ':is(.se-next, .se-ok)', box: () => ({ margin: [6, 0, 0, 0], minWidth: 160,
+  { at: ':is(.se-kept, .se-how2)', text: { size: 14, line: 1.35, color: '#aec1ce', align: 'center' } },
+  { at: '.se-row', flex: true, box: () => ({ direction: 'row', alignItems: 'center', alignSelf: 'stretch',
+    padding: SHORT() ? [5, 12] : [10, 14], gap: 14, border: 1 }),
+    look: { fill: '#142b39', border: '#345666', radius: 3 } },
+  { at: '.se-number', box: { width: 28, height: 28, border: 1, shrink: 0, justify: 'center' },
+    look: { fill: '#0a1822', border: '#ad8951', radius: 14 },
+    text: { face: 'display', weight: 700, size: 16, color: '#ffe0a3', align: 'center' } },
+  { at: ':is(.se-how, .se-slot, .se-pick)', box: { shrink: 1 }, text: { size: 16, line: 1.3, color: INK, align: 'start' } },
+  { at: ':is(.se-next, .se-ok)', box: () => ({ margin: [6, 0, 0, 0], minWidth: 210,
     minHeight: TOUCH() ? finger(44) : undefined }) },
 ];
 

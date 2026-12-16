@@ -37,31 +37,35 @@ function progress(card: HTMLElement, current: string): void {
       { questTrials?: { done?: boolean }; trialSkills?: string[] } | null;
     const done = !!profile?.questTrials?.done, earned = !!profile?.trialSkills?.includes(impl);
     if (done) completed++;
-    const row = document.createElement('div');
-    row.className = 'tr-row' + (id === current ? ' current' : '');
+    const seat = document.createElement('div');
+    seat.className = 'tr-slot' + (id === current ? ' current' : '');
     const add = (name: string, text: string): HTMLElement => {
       const el = document.createElement('div');
       el.className = name;
       el.textContent = text;
-      row.append(el);
+      seat.append(el);
       return el;
     };
-    const icon = add('tr-icon', '');
+    const crest = add('tr-crest', '');
+    const icon = document.createElement('div');
+    icon.className = 'tr-icon';
+    crest.append(icon);
     const art = skillArt(skill) ?? '';
     for (const face of id === current ? [icon, card.querySelector<HTMLElement>('.tr-art')!] : [icon]) {
       Object.assign(face.dataset, { art, glyph: skill.icon.glyph, color: skill.icon.color });
       face.style.backgroundImage = art ? `url("${art}")` : '';
     }
     add('tr-class', cls.name);
-    add('tr-result' + (done ? ' won' : ''), done ? 'Complete' : 'Incomplete');
-    add('tr-skill' + (earned ? ' won' : ''), skill.name + (earned ? ' · Earned' : ' · Locked'));
-    roster.append(row);
+    add('tr-skill' + (earned ? ' won' : ''), skill.name);
+    add('tr-result' + (done ? ' won' : ''), (done ? 'Complete' : 'Incomplete') + (earned ? ' · Earned' : ' · Locked'));
+    roster.append(seat);
     if (id === current) {
       card.querySelector('.tr-earn')!.textContent = earned ? `${skill.name} already earned` : `Win to unlock ${skill.name}`;
       card.querySelector('.tr-begin')!.textContent = done ? 'Replay trial' : 'Begin the trial';
     }
   }
-  card.querySelector('.tr-progress')!.textContent = `Save ${slot}   ·   ${completed} of ${roster.childElementCount} trials complete`;
+  card.querySelector('.tr-save')!.textContent = `Save ${slot}`;
+  card.querySelector('.tr-progress')!.textContent = `${completed} of ${roster.childElementCount} trials complete`;
 }
 
 /** The card shown with class `classId`'s trial. */
