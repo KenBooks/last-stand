@@ -216,6 +216,10 @@ async function fullTable(reader, keeper, socketUrl) {
   console.log('Eight private deals OK');
   await pause(2650);
   await reader.screenshot({ path: join(out, 'eight-board.png') });
+  await keeper.screenshot({ path: join(out, 'eight-keeper.png') });
+  await keeper.setViewportSize({ width: 640, height: 360 });
+  await pause(500);
+  await keeper.screenshot({ path: join(out, 'eight-keeper-phone.png') });
   await click(reader, 'look');
   await pause(1350);
   await reader.screenshot({ path: join(out, 'eight-room.png') });

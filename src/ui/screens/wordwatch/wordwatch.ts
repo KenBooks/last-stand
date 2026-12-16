@@ -18,7 +18,7 @@ import { aboveKeyboard } from '../../aboveKeyboard';
 import { drawModal } from '../../modalSheet';
 import { screen } from '../../screenKit';
 import { scrollToTop } from '../../kit/drawn';
-import { WORDWATCH } from './sheet';
+import { wideBar, WORDWATCH } from './sheet';
 import { actor, keeper, roleAt, legalClue, rivals, score, type View } from './rules';
 import { capacity, host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
 import { watchSounds } from '../../../core/sounds/wordwatch';
@@ -104,19 +104,22 @@ function syncView(): void {
   const playing = !!shown.game, free = looking();
   const compact = innerHeight < 530;
   for (const [selector, hide] of [
-    ['.ww-tools .ww-glyph', compact || innerWidth < 1080],
+    ['.ww-tools .ww-glyph', !wideBar()],
     ['.ww-job-row .ww-glyph', innerWidth < 470],
     ['.ww-task', compact],
   ] as const) {
     for (const item of document.querySelectorAll('#wordwatch ' + selector)) item.classList.toggle('hidden', hide);
   }
-  toggle('brand', innerWidth >= 940 && innerHeight >= 480);
+  toggle('brand', wideBar());
   // The count belongs with the seat limit. Only a deal needs a second toolbar row.
   const status = el('score'), bar = el('top');
   bar.classList.toggle('setup', !playing);
-  if (playing && status.parentElement !== bar) bar.append(status);
+  const anchor = wideBar() ? el('nameplate') : bar;
+  if (playing && status.parentElement !== anchor) anchor.append(status);
   if (!playing && status.parentElement !== el('setup')) el('setup').prepend(status);
-  toggle('react-label', innerWidth >= 740 && !compact);
+  toggle('react-label', wideBar() || innerWidth >= 740 && !compact);
+  toggle('seal', innerWidth >= 520 && !(el('console').classList.contains('giving') && innerWidth < 740));
+  toggle('deck', !playing && !compact && innerWidth >= 620);
   toggle('grid', playing && !free);
   toggle('seats', !playing && !free && !locked());
   const wings = playing && !free && innerWidth - grid().w > 294 && innerHeight >= 510;
@@ -124,7 +127,10 @@ function syncView(): void {
   toggle('tally', playing && !wings);
   toggle('danger', playing);
   toggle('resume', free);
-  toggle('play', !free);
+  const waiting = el('go').classList.contains('hidden');
+  toggle('play', !free && !waiting);
+  el('console').classList.toggle('waiting', !free && waiting);
+  el('console').classList.toggle('viewing', free);
 }
 function chooseView(view: Perspective, orbit?: ReturnType<typeof cameraOrbit>): void {
   returnTo = undefined;
@@ -242,7 +248,6 @@ function update(t: Table): void {
   }
   const clue = !!v && myTurn(v) && !v.left;
   document.getElementById('wordwatch')!.classList.remove('typing');
-  syncView();
   toggle('word', clue);
   toggle('number', clue);
   toggle('hint', !clue);
@@ -251,15 +256,21 @@ function update(t: Table): void {
   label('number', '× 1');
   const deal = host() && (!isHost() || ready(t.seats)) && !locked();
   toggle('go', !v || v.result ? deal : clue || myTurn(v) && v.left < v.count);
-  label('go', !v ? 'Deal' : v.result ? isHost() ? 'Roles' : 'Again' : clue ? 'Give clue' : 'Stop');
+  label('go-label', !v ? 'Deal' : v.result ? isHost() ? 'Roles' : 'Again' : clue ? 'Give clue' : 'Stop');
+  const prompt = el('console');
+  prompt.classList.toggle('giving', clue);
+  prompt.classList.toggle('sun', v?.turn === 'sun');
+  prompt.classList.toggle('moon', v?.turn === 'moon');
+  el('seal').dataset.mark = v?.turn ?? 'star';
+  syncView();
   if (!v) {
     label('tally', '');
     label('danger', '');
     el('turn').classList.remove('sun', 'moon');
     label('place', t.seats.length + ' / ' + capacity() + ' seated');
     label('turn', !t.seats.length ? 'Waiting for the host at this table' :
-      locked() ? 'Shuffling the deck…' : t.seats.length >= 4 ? 'Sun and Moon · Team race' : 'Co-operative watch');
-    label('hint', deal ? 'Ready to play' : isGuest() ? 'Host deals' : 'Waiting for players');
+      locked() ? 'Shuffling the deck…' : t.seats.length >= 4 ? 'Sun vs Moon' : 'Co-operative watch');
+    label('hint', deal ? 'Ready to deal' : isGuest() ? 'Waiting for the host' : 'Waiting for players');
   } else {
     el('turn').classList.toggle('moon', v.turn === 'moon');
     el('turn').classList.toggle('sun', v.turn === 'sun');

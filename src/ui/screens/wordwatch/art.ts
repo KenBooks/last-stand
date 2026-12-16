@@ -103,6 +103,7 @@ const paths: Record<string, string> = {
   reader: 'M9 26l-6-1 4-21 10 2 M12 27l4-21 13 3-4 21z M20 13l3 5-4 3-2-5z',
   rules: 'M16 9Q10 4 2 6v19Q10 23 16 28Q22 23 30 25V6Q22 4 16 9V28 M7 12l4 1 M7 17l4 1 M21 13l4-1 M21 18l4-1',
   book: 'M7 5h19q5 0 3 7h-5 M11 22V9q0-4-4-4T3 12h7 M24 9v15q0 4-4 4H7q-5 0-4-6h14q-1 6 4 6 M15 11h5 M15 16h5',
+  smile: 'M3 16a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M11 12v1 M21 12v1 M10 19q6 8 12 0',
   drinks: 'M5 10h17v17H5z M22 13h3q8 0 2 8l-5 2 M6 10q-4-7 4-6q4-4 8 0q8-2 4 6 M11 14v9 M16 14v9',
   leave: 'M15 5H5v22h10 M12 16h17l-7-7 M29 16l-7 7',
   board: 'M4 4h24v24H4z M4 12h24 M4 20h24 M12 4v24 M20 4v24',
@@ -112,7 +113,7 @@ const paths: Record<string, string> = {
 
 export function glyph(e: Element): Painted {
   const id = e.getAttribute('data-icon')!;
-  const dark = e.parentElement!.classList.contains('active');
+  const dark = e.parentElement!.matches('.active, .ww-go');
   return { key: 'ww-icon-' + id + dark, shared: true, size: [96, 96], paint(c) {
     c.scale(3, 3);
     c.lineCap = c.lineJoin = 'round';

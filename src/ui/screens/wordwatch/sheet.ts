@@ -3,6 +3,7 @@ import type { Sheet } from '../../kit/sheet';
 import { finger as px, windowShare } from '../../modalSheet';
 import { grid, device } from './board';
 import { glyph, horizon } from './art';
+import { headerTrim, turnFrame } from './rails';
 import { tankard } from './brew';
 import { SIDE } from '../../../data/wordwatch';
 import type { Seal } from './rules';
@@ -14,6 +15,8 @@ const stacked = () => innerWidth < 520 && innerHeight > 560;
 const rail = () => px(Math.max(54, Math.min(108, innerHeight * 0.14)));
 const unit = (n: number) => px(n * Math.min(1.6, Math.max(1, Math.min(innerWidth / 1120, innerHeight / 740))));
 const size = () => tight() ? px(13) : unit(16);
+export const wideBar = () => innerWidth >= 940 && !short();
+const topHeight = () => stacked() ? px(115) : wideBar() ? Math.min(rail(), unit(78)) : rail();
 const gold = '#ffda91', brass = '#af8652', cream = '#fff1d4', silver = '#c4eaff';
 const center = { alignItems: 'center', justify: 'center' } as const;
 const column = { ...center, direction: 'column' } as const;
@@ -30,24 +33,38 @@ export const WORDWATCH: Sheet = [
   { at: '#wordwatch', look: { fill: 'rgba(0,0,0,0)' }, text },
   { at: '.ww-top, .ww-bottom', flex: true, box: () => ({ ...column, position: 'absolute', width: windowShare(1).w,
     height: rail(), gap: px(short() ? 2 : 7) }) },
-  { at: '.ww-top', box: () => ({ inset: [0, 0, 'auto', 0], border: [0, 0, 1, 0], height: stacked() ? px(115) : rail() }),
-    look: { fill: ['#0b141d', 'rgba(17,26,34,.97)'], border: brass } },
-  { at: '.ww-top.setup', box: () => ({ height: stacked() ? px(94) : short() ? px(44) : unit(62) }) },
+  { at: '.ww-top', box: () => ({ inset: [0, 0, 'auto', 0], height: topHeight(), padding: [0, 0, px(3), 0] }),
+    paint: headerTrim, look: { shadow: shade } },
+  { at: '.ww-top.setup', box: () => ({ height: wideBar() ? topHeight() : stacked() ? px(94) : short() ? px(44) : unit(64) }) },
   { at: '.ww-setup', flex: true, box: () => ({ ...(innerWidth < 430 ? column : row), gap: unit(compact() ? 6 : 18) }) },
   { at: '.ww-setup .ww-score', box: () => ({ padding: [unit(5), unit(10)], border: 1 }),
     look: { fill: '#101922', border: '#665638', radius: 5 }, text: () => ({ size: size() }) },
   { at: '.ww-bottom', box: { inset: ['auto', 0, 0, 0] }, look: { fill: ['rgba(8,6,12,0)', 'rgba(8,6,12,.83)'] } },
-  { at: '.ww-console', flex: true, box: () => ({ ...column, width: Math.min(windowShare(.97).w, unit(456)),
-    height: rail() - px(3), gap: px(short() ? 1 : 5), border: 1 }), look: frame, brackets: true },
-  { at: '.ww-tools, .ww-views, .ww-actions, .ww-brand, .ww-tabs, .ww-row, .ww-team-head', flex: true,
+  { at: '.ww-console', flex: true, box: e => {
+    const giving = e.classList.contains('giving') && !e.classList.contains('viewing');
+    const narrow = giving && innerWidth < 560;
+    return { ...(narrow ? column : row), width: Math.min(windowShare(.97).w, unit(giving ? 722 : e.classList.contains('waiting') ? 380 : 494)),
+      height: Math.min(rail() - px(2), unit(86)), gap: unit(narrow ? 2 : tight() ? 7 : 14),
+      padding: [0, unit(tight() ? 14 : 24)] };
+  }, paint: turnFrame, look: { shadow: shade } },
+  { at: '.ww-prompt', flex: true, box: () => ({ ...stretch, direction: 'column', justify: 'center',
+    alignItems: 'start', gap: unit(short() ? 1 : 4) }) },
+  { at: '.waiting .ww-prompt', box: { grow: 0, basis: 'auto' } },
+  { at: '.ww-play', flex: true, box: () => ({ ...row, gap: unit(tight() ? 5 : 9), shrink: 0 }) },
+  { at: '.giving .ww-play', box: () => ({ width: innerWidth < 560 ? '100%' : unit(innerWidth < 740 ? 300 : 390) }) },
+  { at: '.giving .ww-prompt', when: () => innerWidth < 560, box: { grow: 0, basis: 'auto', alignItems: 'center' } },
+  { at: '.ww-tools, .ww-views, .ww-actions, .ww-brand, .ww-tabs, .ww-team-head', flex: true,
     box: () => ({ ...row, gap: px(tight() ? 3 : 8), shrink: 0 }) },
   { at: '.ww-tools', box: () => ({ width: windowShare(.96).w, direction: stacked() ? 'column' : 'row',
-    justify: innerWidth >= 830 && !short() ? 'between' : 'center', gap: px(tight() ? 5 : 20) }) },
-  { at: '.ww-views', box: () => ({ padding: px(2), gap: px(2) }), look: { fill: '#080d17', radius: 7 } },
-  { at: '.ww-title', text: () => title(22) },
+    justify: 'center', gap: px(tight() ? 5 : 12) }) },
+  { at: '.ww-brand', box: { ...stretch, justify: 'start' } },
+  { at: '.ww-nameplate', flex: true, box: () => ({ direction: 'column', alignItems: 'start', gap: unit(3) }) },
+  { at: '.ww-views', box: () => ({ padding: px(wideBar() ? 4 : 1), gap: px(2), border: 1 }),
+    look: { fill: '#08111b', border: '#665439', radius: 8 } },
+  { at: '.ww-actions', when: wideBar, box: () => ({ ...stretch, justify: 'end', gap: unit(2) }) },
+  { at: '.ww-title', text: () => ({ ...title(23), spacing: 1 }) },
   { at: '.ww-glyph', box: () => ({ width: unit(21), height: unit(21), shrink: 0 }), paint: glyph },
   { at: '.ww-tools .ww-glyph', box: () => ({ width: unit(18), height: unit(18) }) },
-  { at: '.ww-row', box: { width: '93%' } },
   { at: '.ww-word', box: stretch },
   { at: '.ww-ready, .ww-score, .ww-hint, .ww-pair', text: () => ({ size: tight() ? px(12) : unit(15), color: '#d9d5c8', whole: false }) },
   { at: '.ww-score', flex: true, box: () => ({ ...row, gap: px(tight() ? 6 : 14) }),
@@ -57,20 +74,36 @@ export const WORDWATCH: Sheet = [
     look: { border: '#776144' } },
   { at: '.ww-danger', text: { color: '#dfcffd' } },
   { at: '.ww-danger.warning', text: { color: '#ffa392' } },
-  { at: '.ww-turn', text: () => ({ color: gold, size: short() ? px(15) : unit(innerWidth < 510 ? 16 : 23) }) },
+  { at: '.ww-nameplate .ww-score', box: () => ({ gap: unit(9) }), text: () => ({ size: unit(innerWidth < 1070 ? 12 : 14) }) },
+  { at: '.ww-nameplate .ww-tally, .ww-nameplate .ww-danger', box: () => ({ padding: [0, 0, 0, unit(9)] }) },
+  { at: '.ww-turn', text: () => ({ align: 'start', color: gold, size: tight() ? px(15) : unit(22), whole: false }) },
+  { at: '.ww-hint', text: () => ({ align: 'start', color: '#dfdcd2', size: tight() ? px(12) : unit(16) }) },
+  { at: '.ww-turn:not(.moon):not(.sun)', text: () => ({ ...title(tight() ? 15 : 21), align: 'start' }) },
   { at: '.ww-button, .ww-word', box: () => ({ ...center, border: 1, padding: [0, tight() ? px(8) : unit(16)],
     height: short() ? px(28) : unit(35), shrink: 0 }), look: { fill: ['#2b3a44', '#18242e'], border: '#58606a', radius: 5 }, text },
   { at: '.ww-tools .ww-button', flex: true, box: () => ({ ...row, gap: unit(6),
     padding: [0, px(innerWidth < 520 && !stacked() ? 3 : tight() ? 8 : 10)], height: short() ? px(28) : unit(37) }),
     text: () => ({ size: innerWidth < 450 && !stacked() ? px(11) : size() }) },
   { at: '.ww-react', look: { border: '#a67c43', fill: ['#49321b', '#251a10'], radius: 6 } },
-  { at: '.ww-react svg', picture: [22, 22], box: () => ({ width: unit(tight() ? 17 : 20), height: unit(tight() ? 17 : 20) }) },
+  { at: '.ww-smile', paint: glyph, box: () => ({ width: unit(tight() ? 17 : 20), height: unit(tight() ? 17 : 20) }) },
   { at: '.ww-react.off', hits: false, look: { opacity: .36 } },
   { at: '.ww-views .ww-button', look: { fill: '#101622', border: '#101622' } },
   { at: '.ww-button.active, .ww-go, .ww-back', look: { fill: ['#ffe3a1', '#d7a355'], border: gold }, text: { color: '#211617', weight: 700 } },
   { at: '.ww-button', hover: { lit: 1.2, ring: gold } },
   { at: '.ww-leave, .ww-end', look: { fill: '#402430', border: '#995950' }, text: { color: '#ffd3ba' } },
-  { at: '.ww-go', box: () => ({ padding: [0, unit(short() ? 10 : 24)] }) },
+  { at: '.ww-tools .ww-button', when: wideBar, box: () => ({ height: unit(37), padding: [0, unit(innerWidth < 1060 ? 8 : 14)] }) },
+  { at: '.ww-actions .ww-button', when: wideBar, box: () => ({ ...column, height: unit(53),
+    width: unit(innerWidth < 1060 ? 55 : 65), gap: unit(3), border: 0, padding: 0 }),
+    look: { fill: 'rgba(0,0,0,0)', radius: 5 }, text: () => ({ size: unit(14), color: cream }) },
+  { at: '.ww-actions .ww-glyph, .ww-actions .ww-smile', when: wideBar,
+    box: () => ({ width: unit(23), height: unit(23) }) },
+  { at: '.ww-actions .ww-leave', when: wideBar,
+    box: () => ({ border: [0, 0, 0, 1] }), look: { border: '#69513f' }, text: { color: '#ffc4aa' } },
+  { at: '.ww-go, .ww-resume', flex: true, box: () => ({ ...row, gap: unit(8),
+    padding: [0, unit(tight() ? 10 : 22)], height: unit(tight() ? 30 : 44) }),
+    text: () => ({ size: unit(tight() ? 14 : 17) }) },
+  { at: '.ww-play .ww-number, .ww-play .ww-word', box: () => ({ height: unit(tight() ? 30 : 44) }) },
+  { at: '.ww-play .ww-number', look: { fill: '#233b4a', border: brass }, text: { color: gold } },
   { at: '.ww-word', look: { fill: '#080d16', border: brass }, text: { align: 'start' } },
   { at: '.ww-grid', flex: true, box: () => ({ direction: 'column', width: px(grid().w), height: px(grid().h) }) },
   { at: '.ww-line', flex: true, box: { direction: 'row', basis: 0, grow: 1 } },
@@ -116,6 +149,8 @@ export const WORDWATCH: Sheet = [
         device(c, mark === 'star' ? undefined : mark as Seal);
       } };
     } },
+  { at: '.ww-mark', box: () => ({ width: unit(45), height: unit(45) }) },
+  { at: '.ww-seal', box: () => ({ width: unit(tight() ? 34 : 54), height: unit(tight() ? 34 : 54) }) },
   { at: '.ww-seats, .ww-sheet', flex: true, enters: { time: .18, opacity: 0, shift: [0, 8] }, brackets: true, box: () => ({ direction: 'column', border: 2,
     padding: tight() ? px(10) : unit(22), gap: tight() ? px(5) : unit(12),
     width: Math.min(windowShare(.95).w, unit(690)), maxHeight: windowShare(.94).h }), look: frame },
