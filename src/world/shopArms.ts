@@ -15,7 +15,7 @@ import { sword, axe, type WeaponMaterials } from '../entities/models/weapons';
 import { Bow, arrowGeometry } from '../entities/models/bow';
 import { valueNoise3 } from '../core/patterns';
 import { burlap, bowWood, cloth, leather, pbrMaterialMaps, wood } from '../core/textures';
-import { mergeChildren } from './props';
+import { mergeChildren } from './stillMerge';
 import { box, type Mats } from './rooms';
 import { mulberry } from '../util';
 

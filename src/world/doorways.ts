@@ -19,45 +19,11 @@ import {
 import { blendedSolid } from '../core/seeThrough';
 import { hideCellsWhere, isDrawingStill } from './culling';
 import { registerCull } from './culls';
+import { hideBehind } from './behindWalls';
 import { G } from '../state';
+import type { Doorway, Opening } from './doorwayShape';
 
-/**
- * A doorway into a building whose walls and roof hide what's beyond them but for what it shows. Its opening stands
- * upright, `half` either way of `sill` along the wall and `high` up from it, the wall's outer face through `sill`;
- * `out` points out of the building, level (a unit vector).
- */
-export interface Doorway {
-  /** its name, for the lab */
-  name: string;
-  /** the middle of the opening's foot, in the wall's outer face (m) */
-  sill: Vec3;
-  /** the way out through it, level and of unit length */
-  out: Vec3;
-  /** how far either side of its middle the opening reaches, and how high (m) */
-  half: number;
-  high: number;
-  /** the wall's thickness at the doorway (m): an eye in the opening, through the wall, counts as inside */
-  depth: number;
-  /** the building whole, its walls and roof with it: a part meeting it is never culled from inside (what's merged
-   *  spans the village) */
-  box: Box3;
-  /** between its walls' inner faces, as an eye inside it is told (its height not read) */
-  room: Box3;
-  /** what lies wholly in this is seen from outside through the doorway alone */
-  inside: Box3;
-  /** whether its walls and roof are drawn whole now (cut away over the hero, or thinned to a ghost, what's beyond them
-   *  shows, and nothing may be culled by the doorway) */
-  whole(): boolean;
-  /** what its walls and roof stand as now, said for the lab where they aren't whole */
-  wallsSaid?(): string;
-  /** its other openings, each seen through as the doorway is (the hall's windows: from play, "make hall windows
-   *  semi transparent, so they actually show what's outside behind them") */
-  windows?: readonly Opening[];
-}
-
-/** An opening in a building's wall other than its doorway: the middle of its foot in the wall's outer face, the way
- *  out through it (level, of unit length), how far either side of its middle it reaches and how high (m). */
-export interface Opening { sill: Vec3; out: Vec3; half: number; high: number }
+export type { Doorway, Opening } from './doorwayShape';
 
 /** how far past the doorway's own edges the cone reaches (m): the camera's matrices stand as the frame's, and a
  *  part's bounds are its box's sphere, so this is only for what moves in it (a dummy struck, the fountain's foam) */
@@ -141,6 +107,9 @@ function cullOf(kept: Kept, part: Node): Culled {
   else {
     boundsOf(part, _box, true);
     if (!_box.isEmpty() && !_box.intersectsBox(kept.door.box)) how = _box.getBoundingSphere(new Sphere());
+    // (a group of the village's own meeting the building is gone into: the Trials' ruins reach round the hall's back
+    // corners, and their cells, merged apart, were all drawn from inside it)
+    else if (!_box.isEmpty() && part.userData.mergeApart) how = 'children';
   }
   kept.culled.set(part, how);
   return how;
@@ -210,6 +179,15 @@ function conesFrom(door: Doorway, eye: Vec3, inward: boolean): void {
   }
 }
 
+/** The cones set from `eye` (outside, before it) through every window of `door`'s building, whichever way each
+ *  faces: the ways out of it toward what's behind it. A line in by the doorway or over the walls goes on away from
+ *  the eye, and out through a window, or over the walls' tops to what's higher (`behindWalls.ts`): the doorway's own
+ *  cone runs on past the back wall, and taken, everything straight behind the hall read as seen through it. */
+function conesOut(door: Doorway, eye: Vec3): void {
+  conesSet = 0;
+  for (const window of door.windows ?? []) coneFrom(window, eye, fromSill(window, eye).z > DOORWAY_SPARE);
+}
+
 const _boxCorner = new Vec3();
 
 /** Whether `box` meets one of the cones through the building's openings, each side tested by the box's corner
@@ -272,6 +250,12 @@ const lookingOut = (door: Doorway, eye: Vec3): boolean => door.whole() && eyeIns
  *  nothing that blends thinning (a wall thinned, a hole round him, shows what's past it). */
 function lookingIn(door: Doorway, eye: Vec3): boolean {
   if (!door.whole() || !blendedSolid()) return false;
+  return fromSill(door, eye).z > DOORWAY_SPARE && !eyeInside(door, eye);
+}
+
+/** Whether the eye at `eye` stands before `door`, outside, where its walls hide what's behind them. */
+function beforeBehind(door: Doorway, eye: Vec3): boolean {
+  if (!door.behind?.whole()) return false;
   return fromSill(door, eye).z > DOORWAY_SPARE && !eyeInside(door, eye);
 }
 
@@ -359,10 +343,17 @@ function cullFrame(camera: Camera, scene: World, village: Node): void {
     return;
   }
   const into = doorways.find((kept) => lookingIn(kept.door, eye));
-  if (!into) return;
   // (the cone isn't set for the cells and the meadow: they're outside, before the building)
-  conesFrom(into.door, eye, true);
-  hideInside(into, scene, village);
+  if (into) {
+    conesFrom(into.door, eye, true);
+    hideInside(into, scene, village);
+  }
+  // (what's behind a building is hidden by its walls alone: its roof opened as he sees in through its door, the
+  // doorway's own cull above doesn't run)
+  const behind = doorways.find((kept) => beforeBehind(kept.door, eye));
+  if (!behind?.door.behind) return;
+  conesOut(behind.door, eye);
+  hideBehind(behind.door.behind, eye, village, hide, boxThroughDoor, holdsKept);
 }
 
 /** the scene and the village the doorways cull (`cullByDoorways`) */

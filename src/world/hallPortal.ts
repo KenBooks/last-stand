@@ -7,7 +7,7 @@
 // their glass shows what's past it (from play, "make hall windows semi transparent, so they actually show what's
 // outside behind them").
 import { Box3, Node, Vec3 } from '../engine/api/index.ts';
-import { fadedWhole } from '../core/seeThrough';
+import { fadedWhole, hallWallsWhole } from '../core/seeThrough';
 import { SIGHT, nearDoorAt, seesIntoRoom } from '../core/sight';
 import { HALL, TERRACE, inHall } from '../data/village';
 import type { Doorway } from './doorways';
@@ -53,6 +53,15 @@ export function hallDoorway(cutaway: readonly Node[]): Doorway {
     whole: () => cutaway.every((part) => part.visible) && !fadedWhole('hallFront') && !fadedWhole('hallRoof')
       && !seesIntoRoom(HALL_ROOM) && !byDoorInside(),
     windows: hallWindows(),
+    // (its walls' outer faces from the ground to their tops: the Trials' ruins stand behind them)
+    behind: {
+      walls: new Box3(
+        new Vec3(TERRACE.x - HALL.half, 0, HALL.wall),
+        new Vec3(TERRACE.x + HALL.half, TERRACE.high + HALL.wallHigh, HALL.door),
+      ),
+      // (its front wall shown, the second of what's cut away, and none of its walls thinning)
+      whole: () => cutaway[1].visible && hallWallsWhole(),
+    },
     wallsSaid: () => `roof and front shown ${cutaway.every((part) => part.visible)}, `
       + `front thinned ${fadedWhole('hallFront')}, roof thinned ${fadedWhole('hallRoof')}`,
   };
