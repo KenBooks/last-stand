@@ -169,9 +169,7 @@ function trim(box: Panel, bottom: boolean): void {
   edge.picture('wave trim ' + bottom, WIDTH, 10, (c) => {
     c.save();
     if (bottom) c.transform(1, 0, 0, -1, 0, 10);
-    c.strokeStyle = metal(c, WIDTH, 0);
-    c.lineWidth = 1.5;
-    c.stroke(new Path2D(`M1 10V1H${WIDTH - 1}V10M1 10L10 1M${WIDTH - 10} 1l9 9`));
+    // The ring draws all four corners. These strips stretch horizontally as the panel narrows.
     engraving(c, WIDTH, 3);
     c.restore();
   });
