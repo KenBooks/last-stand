@@ -137,5 +137,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1498 No more freeze as the heroes appear in the hall of heroes',
   '2026-12-16 1499 Turning the camera in the village takes less CPU time on WebGPU',
   '2026-12-16 1500 Ranger skills outline every foe they’d hit, even in huge crowds',
+  '2026-12-16 1505 Inlaid oak tables and a granite hearth at the Ember & Oak',
   '2026-12-16 1507 Houses load as you hold their door, so the village uses far less memory',
 ];
