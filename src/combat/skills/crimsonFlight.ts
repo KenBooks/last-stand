@@ -14,6 +14,7 @@ import { arrowBlow, loosedFrom, reloadSound, shotFrom } from './ranger';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
 import type { InstantSkill, Needs } from './types';
+import { outlineTargets } from './targetOutline';
 
 type Def = Needs<'damage' | 'range' | 'duration' | 'speed'>;
 const PASSES = 8;
@@ -164,6 +165,12 @@ const skill: InstantSkill = {
   pitch: () => 0.24,
   hits: (def) => [{ per: 'hit', type: 'physical', base: def.damage!, note: `up to ${PASSES} hits` }],
   canCast: (player, def) => !!seek(player, def.range!, shotFrom(player)),
+  // (held, the foe it would hunt first outlined red: by the aim from half drawn, as `cast` chooses it)
+  charging(player, def, k) {
+    if (!player.local) return;
+    const first = seek(player, def.range!, shotFrom(player), undefined, undefined, k >= 0.5 ? player.shotAim : undefined);
+    outlineTargets(first ? [first] : []);
+  },
   cast(player, raw, target, power) {
     const def = raw as Def;
     sfx.lancewood();

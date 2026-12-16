@@ -16,6 +16,8 @@ import { evades } from '../../entities/evade';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
 import { scatter } from '../../fx/rangerWind';
 import { addEffect, shockwave } from '../../fx/effects';
+import { castMarker } from '../../fx/castMarker';
+import { foesWithin, outlineTargets } from './targetOutline';
 import { burst, debris } from '../../fx/particles';
 import { additive } from '../../core/materials';
 import { floorPatch, lay } from '../../fx/floorPatch';
@@ -123,6 +125,18 @@ function areaColour(p: Player): number {
   return worn ? new Color(worn.swatch).getHex() : LEAF;
 }
 
+/** how light the area's marks are at the least (HSL, sRGB): added light, a dark cloth's colour (purple, blue) was
+ *  next to nothing on the ground, and the area went unseen where it fell */
+const MARK_LIGHT = 0.72;
+const _hsl = { h: 0, s: 0, l: 0 };
+
+/** The area's colour as its marks draw it: the hero's hue, at least MARK_LIGHT light. */
+function markColour(colour: number): Color {
+  const c = new Color(colour);
+  c.getHSL(_hsl, 'srgb');
+  return c.setHSL(_hsl.h, Math.min(_hsl.s, 0.75), Math.max(_hsl.l, MARK_LIGHT), 'srgb');
+}
+
 /** A volley loosed: its arrow up off the bow towards where it splits over the area. */
 function loose(s: RainState): void {
   if (s.gone) return;
@@ -175,7 +189,9 @@ function propAt(p: Vec3, past: Set<Obstacle> | undefined): Obstacle | null {
   return null;
 }
 
-const _rainFoes: Enemy[] = [];
+const _rainFoes: Enemy[] = [], _inArea: Enemy[] = [];
+/** a foe its arrows strike (`struck`'s test) */
+const strikable = (e: Enemy): boolean => e.alive && !e.invulnerable;
 function struck(p: Vec3): Enemy | null {
   queryFoeRadius(p.x, p.z, STRIKE, _rainFoes);
   let hit: Enemy | null = null;
@@ -203,7 +219,11 @@ const skill: ChannelSkill<RainState> = {
       fetch: q && !player.nocked ? q.fetch / pace(player) : 0, rising: [], showers: [], done: false, gone: false, judged: new Set() };
     if (s.fetch) fetchSound(player, s.fetch, 1);
     // the area on the floor, and the showers' arrows as they fall (one instanced mesh)
-    const ringMat = additive(s.colour, 1.2, 0), fillMat = additive(s.colour, 0.35, 0);
+    const mark = markColour(s.colour);
+    const ringMat = additive(mark, 1.4, 0), fillMat = additive(mark, 0.4, 0);
+    // (a marker over its middle, the skill's icon and an arrow down at it: over the shoulder the ring alone, flat on
+    // the floor, was hard to find; a beam of light there was too bright, from play: "it just needs to be a marker")
+    const marker = castMarker(def, `#${mark.getHexString()}`);
     const ringGeo = floorPatch(def.radius * 0.95, def.radius, 1, 256), fillGeo = floorPatch(0, def.radius, 1, 128);
     const ring = new Mesh(ringGeo, ringMat), fill = new Mesh(fillGeo, fillMat);
     ring.frustumCulled = fill.frustumCulled = false;
@@ -219,7 +239,10 @@ const skill: ChannelSkill<RainState> = {
     addEffect({
       update(dt) {
         fade = s.done ? Math.max(0, fade - dt * 2.5) : Math.min(1, fade + dt * 4);
-        ringMat.opacity = 0.55 * fade; fillMat.opacity = 0.18 * fade;
+        ringMat.opacity = 0.8 * fade; fillMat.opacity = 0.22 * fade;
+        marker.set(s.center.x, s.center.z, fade, dt);
+        // (the foes its arrows may strike outlined red while it's held, on his own game alone)
+        if (player.local && !s.done) outlineTargets(foesWithin(s.center.x, s.center.z, def.radius, strikable, _inArea), fade);
         area.position.set(s.center.x, 0, s.center.z);
         if (Math.hypot(laid.x - s.center.x, laid.y - s.center.z) > 0.01) { lay(ringGeo, s.center.x, s.center.z, 0.07); lay(fillGeo, s.center.x, s.center.z, 0.06); laid.set(s.center.x, s.center.z); }
         // the volleys' arrows on their way up, each splitting into its shower at the top
@@ -296,7 +319,7 @@ const skill: ChannelSkill<RainState> = {
         G.scene.remove(area, rain, streaks);
         for (const r of s.rising) G.scene.remove(r.mesh);
         s.rising.length = 0; s.showers.length = 0;
-        ringMat.dispose(); fillMat.dispose(); ringGeo.dispose(); fillGeo.dispose(); rain.dispose(); streaks.dispose();
+        marker.dispose(); ringMat.dispose(); fillMat.dispose(); ringGeo.dispose(); fillGeo.dispose(); rain.dispose(); streaks.dispose();
       },
     });
     return s;
