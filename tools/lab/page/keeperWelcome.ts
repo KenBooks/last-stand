@@ -3,6 +3,7 @@ import { boxOf, realWait, type Lab, type Pictured, type Report } from './lab';
 import { bertramVoice, welcomeLab } from '../../../src/audio/bertramVoice';
 import { canvasOf, readOpaque } from './pixels';
 import { stand, useByE, viewAs } from './houses';
+import { builtRoom } from './roomFrame';
 import { toVillage } from './village';
 import { touchMode } from './uiTouch';
 import { G } from '../../../src/state';
@@ -15,7 +16,7 @@ import { villageObject } from '../../../src/game/village';
 import { checkPrompt, skipByHold } from './sceneHold';
 import { closeTalk, welcomePrompt as skip, talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 
-const mouth = () => G.arena.rooms?.tavern.keeper?.()?.root.getObjectByName('keeper mouth');
+const mouth = () => builtRoom('tavern').keeper?.()?.root.getObjectByName('keeper mouth');
 const caption = () => document.querySelector('#talk .tk-caption div')?.textContent;
 
 // Read the drawn eyes, independent of the target passed to the pose. The guest is hidden during the shot.
@@ -26,7 +27,7 @@ function guestEyes(): Vec3 {
 }
 
 function keeperEyes() {
-  const keeper = G.arena.rooms?.tavern.keeper?.();
+  const keeper = builtRoom('tavern').keeper?.();
   if (!keeper) throw new Error('Missing keeper');
   const eyes = eyesOf(keeper.joints.head);
   if (eyes.length !== 2) throw new Error('Missing keeper eyes');
@@ -151,7 +152,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
   if (talkOpen() || eye.distanceTo(G.camera.position) < 0.1) problems.push('Never returned to play');
   if (!send) {
     // Keep the same light and poses as the return shot, close enough to see the ear roots and collars.
-    const head = G.arena.rooms!.tavern.keeper!()!.joints.head;
+    const head = builtRoom('tavern').keeper!()!.joints.head;
     const at = head.localToWorld(new Vec3(0, 0.055, 0));
     moments.push(lab.picture('keeper', ['left', 'right', 'back'], [], { at, distance: 0.51 }));
     moments.push(lab.picture('guest', ['back', 'right'], [], { focus: 'head', distance: 0.48 }));
