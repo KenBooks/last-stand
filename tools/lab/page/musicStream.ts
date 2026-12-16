@@ -8,7 +8,7 @@ import { realWait } from './lab';
 import type { ChunkManifest, Fade, TrackId } from '../../../src/data/music';
 import { TRACKS } from '../../../src/data/music';
 import { audioContext } from '../../../src/core/audio';
-import { StreamedTrack, chunksOf, type Chunks } from '../../../src/core/musicStream';
+import { STREAM_FADER, StreamedTrack, chunkFader, chunksOf, type Chunks } from '../../../src/core/musicStream';
 import { WholeTrack, type Track } from '../../../src/core/musicTrack';
 import { checkJoins, cleanJoin, type Lateness, type Samples } from '../../music/joins';
 import { Ears } from './musicTap';
@@ -50,6 +50,13 @@ const LAP_SEAM_S = 6;
 const CANARY_LATE = 37;
 /** the rate the chunks are decoded at for their joins (their own: none resampled) */
 const JOIN_RATE = 48000;
+/** non-zero start time (s) for the WebAudio fader check: lands joins a fraction of a sample past integer frames, as a
+ *  live AudioContext does minutes into a session, exposing any GainNode left at its default value (1) before startWhen */
+const FADER_BASE_S = 1.37 + 1e-13;
+/** how many consecutive chunks the WebAudio fader check renders, its constant DC signal, and the largest gain error */
+const FADER_CHUNKS = 5;
+const FADER_DC = 0.5;
+const FADER_ERROR_MOST = 0.002;
 
 /** Samples of a decoded buffer, as the joins' check reads them. */
 function samplesOf(buffer: AudioBuffer): Samples {
@@ -76,6 +83,52 @@ async function joinsLine(id: TrackId, chunks: Chunks, late: Lateness): Promise<{
   const where = failed.map((joined) => `${joined.at.toFixed(3)} s (lag ${joined.lag})`).join(', ');
   const verdict = failed.length ? `${failed.length} heard, at ${where}` : 'clean';
   return { line: `${words}: ${verdict}`, clean: !failed.length };
+}
+
+/** The track's WebAudio crossfade graph rendered at a non-zero context time with a constant signal: catches a single-
+ *  sample full-scale click at `startWhen` when a GainNode defaults to 1 before its first scheduled event. */
+async function faderLine(chunks: Chunks): Promise<{ line: string; clean: boolean }> {
+  const { manifest } = chunks;
+  const sr = manifest.rate;
+  const half = manifest.fade / 2 / sr;
+  const count = Math.min(manifest.chunks.length, FADER_CHUNKS);
+  const totalSpan = (manifest.chunks[count - 1][1] - manifest.chunks[0][0]) / sr;
+  const off = new OfflineAudioContext(1, Math.ceil((FADER_BASE_S + totalSpan + 0.1) * sr), sr);
+  const maxChunk = Math.max(...manifest.chunks.slice(0, count).map(([from, to]) => to - from)) + 2 * manifest.pad;
+  const buf = off.createBuffer(1, maxChunk, sr);
+  buf.getChannelData(0).fill(FADER_DC);
+  let spanAt = FADER_BASE_S;
+  const joins: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const [fromFrame, toFrame] = manifest.chunks[i];
+    const from = fromFrame / sr, to = toFrame / sr;
+    const origin = Math.max(0, fromFrame - manifest.pad) / sr;
+    const playFrom = Math.max(origin, i === 0 ? 0 : from - half);
+    const playTo = to + half;
+    const startWhen = spanAt + (playFrom - from);
+    const endAt = spanAt + (to - from);
+    if (i > 0) joins.push(startWhen);
+    const fader = chunkFader(off, startWhen, endAt, half);
+    fader.connect(off.destination);
+    const source = off.createBufferSource();
+    source.buffer = buf;
+    source.connect(fader);
+    source.start(startWhen, playFrom - origin, playTo - playFrom);
+    spanAt = endAt;
+  }
+  const rendered = (await off.startRendering()).getChannelData(0);
+  let worst = 0;
+  for (const startWhen of joins) {
+    const center = Math.round(startWhen * sr);
+    for (let s = Math.max(0, center - 4); s < Math.min(rendered.length, center + manifest.fade + 4); s++) {
+      worst = Math.max(worst, Math.abs(rendered[s] - FADER_DC));
+    }
+  }
+  const clean = worst <= FADER_ERROR_MOST;
+  return {
+    line: `WebAudio fader over ${joins.length} joins: max gain error ${(worst / FADER_DC).toFixed(4)}: ${clean ? 'clean' : 'click'}`,
+    clean,
+  };
 }
 
 /** What a visit to a track fetched and held. */
@@ -283,6 +336,9 @@ export async function musicStream(lab: Lab, options: MusicStreamOptions): Promis
     const joins = await joinsLine(id, chunks, () => 0);
     if (!joins.clean) problems.push(`${id}'s joins: ${joins.line}`);
     lines.push(`  ${joins.line}`);
+    const fader = await faderLine(chunks);
+    if (!fader.clean) problems.push(`${id}'s fader: ${fader.line}`);
+    lines.push(`  ${fader.line}`);
     const streamed = new StreamedTrack(id, chunks, () => problems.push(`${id}: a chunk wouldn't decode`));
     lines.push(`  ${judgeVisit(id, await visit(ctx, streamed, chunks.urls), problems)}`);
     const held = new StreamedTrack(id, chunks, () => problems.push(`${id}: a chunk wouldn't decode`));
@@ -295,6 +351,9 @@ export async function musicStream(lab: Lab, options: MusicStreamOptions): Promis
     lines.push(canaryLine('the chunks\' bytes let go between the lap\'s two parts', lapCaught, problems));
     const late = await joinsLine(id, chunks, (index) => (index % 2 === 1 ? CANARY_LATE : 0));
     lines.push(canaryLine(`every other chunk ${CANARY_LATE} samples late`, !late.clean, problems));
+    STREAM_FADER.silenceBeforeStart = false;
+    const leaked = await faderLine(chunks).finally(() => { STREAM_FADER.silenceBeforeStart = true; });
+    lines.push(canaryLine('chunk fader left at default gain 1 before start', !leaked.clean, problems));
     const wholeProblems: string[] = [];
     const whole = new WholeTrack(id, WHOLE[id]);
     judgeVisit(id, await visit(ctx, whole, [WHOLE[id]]), wholeProblems);

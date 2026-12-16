@@ -49,6 +49,28 @@ interface Scheduled {
   endAt: number;
 }
 
+/** For a harness (`lab musicstream --canary`): leave a chunk's fader at its default gain (1) before its start. */
+export const STREAM_FADER = { silenceBeforeStart: true };
+
+/** A chunk's crossfade gain node: silent until `startWhen`, ramped in over `2 * half`, held, then ramped out over
+ *  `endAt ± half`. Setting the gain to 0 at time 0 prevents a single-sample full-scale click when floating-point
+ *  rounding puts `startWhen` a fraction of a sample past an integer frame on a 48 kHz context (`source.start` begins
+ *  one sample before `setValueAtTime(0, startWhen)` takes effect while the default gain is still 1). */
+export function chunkFader(ctx: BaseAudioContext, startWhen: number, endAt: number, half: number, level = 1): GainNode {
+  const fader = ctx.createGain();
+  if (STREAM_FADER.silenceBeforeStart) {
+    fader.gain.value = 0;
+    fader.gain.setValueAtTime(0, 0);
+  }
+  const fadeOutStart = Math.max(startWhen, endAt - half);
+  const fadeInEnd = Math.min(startWhen + 2 * half, fadeOutStart);
+  fader.gain.setValueAtTime(0, startWhen);
+  fader.gain.linearRampToValueAtTime(level, fadeInEnd);
+  fader.gain.setValueAtTime(level, fadeOutStart);
+  fader.gain.linearRampToValueAtTime(0, endAt + half);
+  return fader;
+}
+
 /** A track streamed in chunks. `undecodable` is told when a chunk can't be decoded (no Opus in this browser). */
 export class StreamedTrack extends Track {
   private readonly decodedChunks = new Map<number, AudioBuffer>();
@@ -180,11 +202,7 @@ export class StreamedTrack extends Track {
     const playTo = piece.to + half;
     const startWhen = spanAt + (playFrom - piece.from);
     const endAt = spanAt + (piece.to - piece.from);
-    const fader = ctx.createGain();
-    fader.gain.setValueAtTime(0, startWhen);
-    fader.gain.linearRampToValueAtTime(1, startWhen + 2 * half);
-    fader.gain.setValueAtTime(1, endAt - half);
-    fader.gain.linearRampToValueAtTime(0, endAt + half);
+    const fader = chunkFader(ctx, startWhen, endAt, half);
     fader.connect(this.heardThrough);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
