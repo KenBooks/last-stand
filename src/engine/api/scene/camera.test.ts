@@ -95,3 +95,22 @@ test('a sun\'s shadow camera stands at it looking at its target, its matrix thre
   near(sun.shadow.matrix.elements, [0.004650408, -0.012605042, -0.004568298, 0, 0, 0.006302521, -0.010151774, 0,
     -0.013951225, -0.004201681, -0.001522766, 0, 0.523252042, 0.521008403, 0.245096343, 1], 1e-8, 'matrix');
 });
+
+test('the shadow view can hold a world position while the light moves and release it again', () => {
+  const sun = new DirectionalLight();
+  sun.position.set(10, 20, 5);
+  const shadow = sun.shadow;
+  shadow.viewOrigin = sun.position.clone();
+  shadow.updateMatrices(sun);
+  const view = shadow.matrix.clone();
+  sun.position.x += 0.01;
+  shadow.updateMatrices(sun);
+  assert.deepEqual(shadow.matrix.elements, view.elements);
+  const copy = sun.clone();
+  assert.notEqual(copy.shadow.viewOrigin, shadow.viewOrigin);
+  assert.deepEqual(copy.shadow.viewOrigin, shadow.viewOrigin);
+  shadow.viewOrigin = null;
+  shadow.updateMatrices(sun);
+  assert.notDeepEqual(shadow.matrix.elements, view.elements);
+  assert.ok(shadow.camera.position.equals(sun.position));
+});

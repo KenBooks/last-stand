@@ -295,12 +295,16 @@ function sunShadowInTurns(): void {
   const fast = frameMean < SHADOW_IN_TURNS_MS;
   lastFrameAt = now;
   const turns = shadowInTurns || fast;
-  const skip = turns && shadowDrawnLast && !SHADOW_EVERY_FRAME;
+  // Never hold the previous projection as the village's light moves to a new sample. On a
+  // time-lapse or a photo slider that left every other frame with the previous hour's shadows.
+  const shadow = G.arena.moon.shadow;
+  const moved = shadow.viewOrigin && !shadow.viewOrigin.equals(shadow.camera.position);
+  const skip = turns && shadowDrawnLast && !SHADOW_EVERY_FRAME && !moved;
   shadowDrawnLast = !skip;
   // (where the sun's shadow is the still world's alone, it's drawn with the still shadows, by no frame of its own)
   // (nor where its map is kept, the village's: set to draw here every frame, the whole map was drawn again, every
   // tree, the palisade and the hero, 430k triangles of a frame's 1.3M on High, and the kept copy then laid over it)
-  G.arena.moon.shadow.autoUpdate = !skip && !sunShadowStill() && !moonShadowKept();
+  shadow.autoUpdate = !skip && !sunShadowStill() && !moonShadowKept();
 }
 
 /** top-down (the default), over the shoulder, or through the character's eyes */

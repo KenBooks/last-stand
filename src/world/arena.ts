@@ -8,7 +8,7 @@
 // The hemisphere light and the shadow-casting moon are shared; the place shown sets their look, the village's by the
 // hour (`setHour`).
 import {
-  Color, DirectionalLight, Fog, HemisphereLight, Node, OrthoCamera, PointLight, World,
+  Color, DirectionalLight, Fog, HemisphereLight, Node, OrthoCamera, PointLight, Vec3, World,
 } from '../engine/api/index.ts';
 import { ARENA } from '../data/balance';
 import { BIOME_IDS, type BiomeId, type PlaceId } from '../data/biomes';
@@ -24,6 +24,7 @@ import { GHOST_COUNT_LAYER } from '../core/layers';
 import { trimShadowCasters } from './culling';
 import { packWhileDrawn } from '../core/lightBounds';
 import { holdMoonShadow } from './moonShadow';
+import { SKY_LIGHT_FAR, skyLightDir } from './skyClock';
 import { hallDoorway } from './hallPortal';
 import { addDoorway, cullByDoorways } from './doorways';
 import { buildCrypt, buildCryptSteps } from './crypt';
@@ -70,9 +71,6 @@ export type Arena = Awaited<ReturnType<typeof buildArena>>;
 /** the canopy's shade at its fullest (`setShade`): how much of the sky's light, the sun's and the surroundings' it
  *  takes away, and how long it takes to close or open (s: slow, nothing large changes faster than the flash rule) */
 const SHADE = { sky: 0.55, sun: 0.72, around: 0.5, ease: 2.5 };
-
-/** how finely the sun's place is read for its kept shadow to be drawn again (a step's 1/n m, of its 60 m off or so) */
-const SUN_STEPS = 8;
 
 /** The moon's shadow camera as it's placed for a biome's `look` (the box it draws round the middle). */
 function shadowCameraFor(moon: DirectionalLight, look: BiomeLook): OrthoCamera {
@@ -305,7 +303,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   let shown: PlaceId = 'village';
   let active = placeOf(shown).b;
   /** the place and the props' revision its still shadows were last drawn for (`drawStillShadows`) */
-  const stillDrawn = { place: null as PlaceId | 'hall' | RoomId | null, rev: -1, lamps: 0, sun: '' };
+  const stillDrawn = { place: null as PlaceId | 'hall' | RoomId | null, rev: -1, lamps: 0, sunChanged: false };
   /** the props' revision each place's breakables' shadows were last made at: in a frame's update they're made in one
    *  frame and the still shadows drawn in the next (in one, a run's start held its frame up 24 ms for both) */
   const breakablesAt = new Map<PlaceId, number>();
@@ -342,6 +340,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   }
   /** the village's look now (`setHour`: it changes with the hour, applied every frame while it's shown) */
   const villageLook: BiomeLook = { ...village.look };
+  const villageShadow = new Vec3();
   let hour = FIRST_HOUR;
 
   /** `id` the run's biome (shown if a run is on: the lobby stands in the village). */
@@ -384,6 +383,8 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     fog.color.set(L.fog.color); fog.near = L.fog.near; fog.far = L.fog.far;
     hemi.color.set(L.hemi.sky); hemi.groundColor.set(L.hemi.ground); hemi.intensity = L.hemi.intensity;
     moon.color.set(L.moon.color); moon.intensity = L.moon.intensity; moon.position.set(...L.moon.pos);
+    moon.shadow.viewOrigin = L === villageLook
+      ? skyLightDir(hour, villageShadow, moon.shadow.mapSize.x).multiplyScalar(SKY_LIGHT_FAR) : null;
     scene.environmentIntensity = L.envIntensity;
     setAdaptScale(L.adapt ?? 1);
   }
@@ -533,14 +534,10 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       const now = (room && sceneOf(room)) ?? (hallShown ? 'hall' : shown);
       // (and a lamp's, as it takes a casting light: `lampShadow`)
       const lamps = lampShadowsAsked();
-      // (and the sun's where it's kept: as it goes round, a redraw every 20 s or so)
+      // Bulwark tracks the sun's view itself. Keep the lamp maps independent of the moving sky.
       const held = holdMoonShadow(moon, now === 'village');
-      const sun = now === 'village' ? moon.position.toArray().map((v) => Math.round(v * SUN_STEPS)).join() : '';
-      // (each drawn again only when it changed: the sun's step drew the lights' twelve to twenty-four cube faces
-      // with its own map, and a lamp's hand-over the sun's 4 million triangles, a hitch every 20 s and at every lamp
-      // he walked past by night, from play "FPS is not stable, even on high end hardware")
       const all = held || stillDrawn.place !== now || stillDrawn.rev !== propState.rev;
-      const lampsMoved = stillDrawn.lamps !== lamps, sunMoved = stillDrawn.sun !== sun;
+      const lampsMoved = stillDrawn.lamps !== lamps, sunMoved = stillDrawn.sunChanged;
       if (all || lampsMoved || sunMoved) {
         // (and its breakables' shadows cast as one, each standing prop's, a frame before: `world/breakableShadows.ts`)
         if (!hallShown && !room && breakablesAt.get(shown) !== propState.rev) {
@@ -553,7 +550,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
         stillDrawn.place = now;
         stillDrawn.rev = propState.rev;
         stillDrawn.lamps = lamps;
-        stillDrawn.sun = sun;
+        stillDrawn.sunChanged = false;
         return;
       }
       // (a lamp's cube at the lamp its light moved to, a face a frame: `drawLampShadows`)
@@ -566,7 +563,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     },
     /** The sun's still shadow drawn again at the next frame: its map was made anew, or it's the still world's now. */
     sunShadowChanged(): void {
-      stillDrawn.sun = 'changed';
+      stillDrawn.sunChanged = true;
     },
     /** The still shadows drawn again by the next update, the sun's too where it's the still world's: what casts them
      *  changed with no prop broken or rolled (the developer mode's trees taken out of what's drawn,
