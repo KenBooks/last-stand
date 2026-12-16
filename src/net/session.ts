@@ -388,7 +388,7 @@ function receiveColours(m: Record<string, unknown>): void {
     }
   }
   const ack = m.ack as { slot?: number; request?: number } | undefined;
-  if (pendingColour && ack?.slot === G.player.slot && ack.request === pendingColour.request) {
+  if (pendingColour && ack?.slot === villageSlot() && ack.request === pendingColour.request) {
     if (pendingColour.id === null || pendingColour.id === mine) saveColour(pendingColour.id);
     pendingColour = null;
   }

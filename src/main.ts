@@ -801,7 +801,7 @@ function start() {
 }
 
 function launch(wave: number, training: boolean, topts: TrainingOpts) {
-  if (extendedParty()) return banner('Four heroes per run', 'Close the table and have extra guests leave the party');
+  if (extendedParty()) return banner('Training supports four heroes', 'Use a portal to choose a smaller party for a battle');
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
@@ -814,7 +814,7 @@ function launch(wave: number, training: boolean, topts: TrainingOpts) {
 /** The host begins the duel as set up at the rack (ui/pvpMenu.ts): every game in the room goes to its battleground. */
 function startDuel() {
   if (!isHost() || G.mode !== 'menu' || partnerInRun()) return;
-  if (extendedParty()) return banner('Four heroes per duel', 'Close the table and have extra guests leave the party');
+  if (extendedParty()) return banner('Four heroes per duel', 'Duels require a village group of four or fewer');
   const setup = setupNow();
   if (!biomeReady(setup.ground)) { void readyBiome(setup.ground).then(startDuel); return; }
   const seed = nextSeed;
