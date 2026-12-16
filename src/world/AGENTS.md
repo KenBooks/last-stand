@@ -89,10 +89,7 @@ See [Trials and skill notes](../../docs/agents/trials-modules.md#rooms-and-ruins
 - `foeEngraving.ts`, `foePlate.ts`, `plateShown.ts`: the library's bestiary plate (#964), engraved from the
   guide's picture of each foe: [`docs/agents/insights.md`](../../docs/agents/insights.md)'s The library's
   pictures. `lab foeplates`.
-- `fountain.ts`, `fountainStone.ts`: the limestone already repeats twice per UV unit. Cut each face on a bias and
-  close a turned piece on whole tiles in both directions. Keep the basin and tiers indexed, one mesh per obstacle.
-  Check the spills with `lab village --only fountainWaterFlows --film --screen 960x720@1`. Check `heroBehindProps`
-  at the lab's default resolution. At 960×720 the fountain, lamp post and hall column all failed its visibility test.
+- `fountain.ts`, `fountainStone.ts`: see [fountain](../../docs/agents/fountain.md).
 - `gemTray.ts`: Odo's stones lie on a silver salver on his counter, on a burgundy velvet pad, one in the middle and
   six round it, tables up (from Kenneth's play of #1114: "they are a little small, maybe they should be placed on a
   silver plate or something, just laying on the counter"). In a dark wooden bowl sunk in the counter, heaped and half
