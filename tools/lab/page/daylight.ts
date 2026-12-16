@@ -1,8 +1,8 @@
 // The same village frame with different daylight. Like photo mode, refresh the light without advancing the clock.
-import { START_SPOTS } from '../../../src/data/village';
+import { DAY, START_SPOTS } from '../../../src/data/village';
 import { heldHour, holdHour } from '../../../src/game/clock';
 import { G } from '../../../src/state';
-import { NOON } from '../../../src/world/village';
+import { NOON, villageDaylight } from '../../../src/world/village';
 import { tileOf } from './hallGlow';
 import type { Lab, Pictured, Report } from './lab';
 import { drawFrame, lightLine, lightOf } from './light';
@@ -72,6 +72,17 @@ export async function compareDaylight(lab: Lab, options: DaylightOptions): Promi
   const moments: Pictured[] = [];
   const lines: string[] = [];
   const problems: string[] = [];
+  // The moon also crosses high over the horizon. Only the sun may reduce bloom and mist.
+  let previous = villageDaylight(0);
+  for (let minute = 0; minute <= 24 * 60; minute++) {
+    const at = minute / 60, share = villageDaylight(at);
+    const night = at <= DAY.dawn || at >= DAY.dusk;
+    if (!(share >= 0 && share <= 1) || (night && share !== 0) || Math.abs(share - previous) > 0.02) {
+      problems.push('Unexpected daylight at minute ' + minute + ': ' + share);
+      break;
+    }
+    previous = share;
+  }
   await lab.setup({ view: 'third' });
   try {
     for (const place of ['square', 'cottages', 'overhead']) {
@@ -79,6 +90,7 @@ export async function compareDaylight(lab: Lab, options: DaylightOptions): Promi
       await standAt(lab, ...spot.at, spot.facing, 12);
       if (place === 'overhead') await viewBy(lab, 'top');
       if (G.arena.place !== 'village' || heldHour() !== 12) throw new Error('Expected the village at noon');
+      if (G.arena.villageDaylight !== 1) problems.push('Village daylight did not reach full strength at noon');
       drawFrame(lab);
       let reference = 0;
       for (const [name, palette] of Object.entries(palettes)) {
@@ -97,6 +109,17 @@ export async function compareDaylight(lab: Lab, options: DaylightOptions): Promi
       }
       Object.assign(NOON, game);
     }
+    // Vary the sunlight on a frozen moonlit scene. This also exercises the actual sky uniforms.
+    const spot = START_SPOTS[0];
+    await standAt(lab, ...spot.at, spot.facing, 0);
+    if (G.arena.villageDaylight !== 0) problems.push('Daylight reached the village at midnight');
+    drawFrame(lab);
+    const night = lightOf(lit(lab, game));
+    const check = lightOf(lit(lab, { ...game, sky: [4, 0, 0], lightI: 50, hemiI: 20 }));
+    if (!(night.mean > 0) || Math.abs(night.mean - check.mean) > 0.0001) {
+      problems.push('Changing the sun altered the midnight frame');
+    }
+    lines.push('midnight ' + lightLine(night));
   } finally {
     Object.assign(NOON, game);
     holdHour(hour);

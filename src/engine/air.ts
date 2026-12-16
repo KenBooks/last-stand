@@ -59,11 +59,12 @@ export class Air {
 
   /** The air for this frame in `place`: `cells` across (the level's: 0 none), none for a scene apart (a guide's
    *  portrait). */
-  tell(cells: number, apart: boolean, place: PlaceId, contacts: boolean): void {
+  tell(cells: number, apart: boolean, place: PlaceId, contacts: boolean, daylight: number): void {
     const numbers = this.numbers;
     const on = cells > 0 && !apart && AIR.on > 0;
     numbers[AT.on] = on ? 1 : 0;
-    numbers[AT.thick] = AIR.thick;
+    // Thin the outdoor village mist as the sun rises. Keep shafts through the canopy.
+    numbers[AT.thick] = AIR.thick * (1 - 0.48 * daylight);
     numbers[AT.halves] = AIR.halves;
     numbers[AT.ground] = 0;
     numbers[AT.far] = AIR.far;

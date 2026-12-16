@@ -210,11 +210,11 @@ const COINS_LEAST = 3;
 // (a bright moonlit night, a golden evening, a clear spring day)
 const NIGHT = { fog: 0x1c2640, sky: [0.02, 0.03, 0.08] as RGB, hemi: 0x6a7cb8, ground: 0x18201a, hemiI: 1.0, light: 0xbcccff, lightI: 1.4, env: 0.32, adapt: 1 };
 const TWILIGHT = { fog: 0xc89a80, sky: [0.16, 0.2, 0.42] as RGB, hemi: 0xd8b49a, ground: 0x3a3418, hemiI: 1.0, light: 0xffaa60, lightI: 2.8, env: 0.5, adapt: 1.5 };
-// Lift shaded timber and faces with skylight and reflected light, easing the direct sun a little.
+// Keep warm ground bounce under the eaves without filling the whole scene with white light.
 export const NOON = tunable('villageDay', {
-  fog: 0xdfe6ed, sky: [0.44, 0.60, 0.86] as RGB,
-  hemi: 0xf3f8ff, ground: 0xc6c0b5, hemiI: 2.95,
-  light: 0xfffaf2, lightI: 3.65, env: 0.75, adapt: 2.3,
+  fog: 0x9fc5e5, sky: [0.065, 0.265, 0.73] as RGB,
+  hemi: 0xecf4ff, ground: 0xbdb29c, hemiI: 2.62,
+  light: 0xfff4e3, lightI: 3.5, env: 0.69, adapt: 2.15,
 });
 /** how far the key light (the sun, or by night the moon) stands from the middle, along its way (m) */
 const SKY_LIGHT_FAR = 42;
@@ -1052,18 +1052,21 @@ const _a = new Color(), _b = new Color();
 /** `a` to `b` by `k`, as a hex colour. */
 const mixHex = (a: number, b: number, k: number): number => _a.set(a).lerp(_b.set(b), k).getHex();
 
+/** The share of daytime light above twilight. The sky, fog and grade follow the same sun. */
+export const villageDaylight = (hour: number): number => Maths.smoothstep(sunHeight(hour), 0.02, 0.5);
+
 /** The village's look at `hour`: night to twilight as the sun nears the horizon, twilight to day as it climbs. */
 function lookAt(hour: number): Omit<BiomeLook, 'env'> {
   const s = sunHeight(hour);
   const toTwilight = Maths.smoothstep(s, -0.35, -0.02);
-  const toDay = Maths.smoothstep(s, 0.02, 0.5);
+  const toDay = villageDaylight(hour);
   const low = s < 0.02;
   const [from, to, k] = low ? [NIGHT, TWILIGHT, toTwilight] as const : [TWILIGHT, NOON, toDay] as const;
   const fog = mixHex(from.fog, to.fog, k);
   const dir = skyLightDir(hour).multiplyScalar(SKY_LIGHT_FAR);
   return {
     background: fog,
-    fog: { color: fog, near: 26, far: 135 },
+    fog: { color: fog, near: 26 + 10 * toDay, far: 135 },
     hemi: { sky: mixHex(from.hemi, to.hemi, k), ground: mixHex(from.ground, to.ground, k), intensity: Maths.lerp(from.hemiI, to.hemiI, k) },
     moon: { color: mixHex(from.light, to.light, k), intensity: Maths.lerp(from.lightI, to.lightI, k), pos: [dir.x, dir.y, dir.z] },
     envIntensity: Maths.lerp(from.env, to.env, k),
@@ -1076,7 +1079,7 @@ function lookAt(hour: number): Omit<BiomeLook, 'env'> {
 function buildDaySky(): { mesh: Mesh; update: Updater; set(hour: number): void } {
   const uniforms = {
     uHorizon: { value: new Color() }, uZenith: { value: new Color() }, uSun: { value: new Vec3(0, 1, 0) },
-    uDay: { value: 0 }, uTime: { value: 0 },
+    uDay: { value: 0 }, uDaylight: { value: 0 }, uTime: { value: 0 },
   };
   const mesh = new Mesh(shapes.sphere(150, 32, 16), villageSkyMaterial(uniforms));
   mesh.renderOrder = 100;
@@ -1091,6 +1094,7 @@ function buildDaySky(): { mesh: Mesh; update: Updater; set(hour: number): void }
       uniforms.uZenith.value.setRGB(...(k < 0.5 ? lerpRGB(NIGHT.sky, TWILIGHT.sky, k * 2) : lerpRGB(TWILIGHT.sky, NOON.sky, k * 2 - 1)));
       skyLightDir(hour, uniforms.uSun.value);
       uniforms.uDay.value = day;
+      uniforms.uDaylight.value = villageDaylight(hour);
     },
   };
 }
