@@ -107,8 +107,18 @@ fn sky_village(direction: vec3f, horizon: vec3f, zenith: vec3f, sun: vec3f, day:
   let p = d.xz / max(d.y, 0.08) * 1.6 + vec2f(time * 0.01, time * 0.004);
   var cl = sky_value(p) * 0.55 + sky_value(p * 2.3 + 5.0) * 0.3 + sky_value(p * 5.1 + 9.0) * 0.15;
   cl = smoothstep(0.52, 0.82, cl) * smoothstep(0.04, 0.3, y);
-  let cloud = mix(horizon * mix(0.7, 1.25, day), vec3f(0.88, 0.93, 1.0), daylight);
-  c = mix(c, cloud + vec3f(0.1, 0.06, 0.03) * pow(m, 4.0), cl * 0.6);
+  // Keep a warm horizon when the sun is low and keep the zenith blue.
+  let facing = pow(m, 4.0);
+  let low = 4.0 * daylight * (1.0 - daylight) * facing;
+  c += vec3f(0.34, 0.087, 0.008) * low * (1.0 - smoothstep(0.12, 0.64, y));
+  var cloud = mix(horizon * mix(0.7, 1.25, day), vec3f(0.88, 0.93, 1.0), daylight);
+  if (daylight > 0.0) {
+    // Break up the edges without moving the large masses or shading the night sky.
+    let detail = sky_value(p * 12.9 + 8.0) - 0.5;
+    cl = mix(cl, smoothstep(0.06, 0.94, cl + detail * 0.28), daylight);
+    cloud *= (1.0 + detail * 0.22 * daylight) * (vec3f(1.0) + vec3f(0.28, -0.08, -0.34) * low);
+  }
+  c = mix(c, cloud + vec3f(0.1, 0.06, 0.03) * facing, cl * 0.6);
   return c;
 }
 ` + domeSurface('sky_village(in.c0.xyz, m.c[0].xyz, m.c[1].xyz, m.c[2].xyz, m.c[3].x, m.c[3].y, g.cam_pos.w)'),

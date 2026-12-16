@@ -22,7 +22,9 @@ export function worldGrade(grade: Grade, place: PlaceId, daylight: number): Grad
   // halo independently of the Bloom option, which still controls its render passes.
   const bloom = grade.look.bloom * (1 - 0.58 * daylight);
   tone.exposure *= 1 - 0.045 * daylight;
-  tone.saturation += 0.17 * daylight;
+  // Ease contrast just enough to keep the timber visible under the eaves.
+  tone.contrast -= 0.013 * daylight;
+  tone.saturation += 0.105 * daylight;
   tone.filterMix *= 1 - 0.72 * daylight;
   return {
     ...grade, vignette,
