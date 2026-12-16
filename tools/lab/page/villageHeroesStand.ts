@@ -98,7 +98,10 @@ export async function heroesStandInPieces(lab: Lab, canary: boolean): Promise<Li
     + `${Player.built - built - extra - 2} heroes built for it, no frame's update over ${MOST_OF_WHOLE} of a hero `
     + 'built whole';
   const held = longest > whole * MOST_OF_WHOLE;
-  if (canary) return { lines: [line], problems: [], caught: held, moments: [] };
+  // (a line of its own, the times differing from run to run: an S25 held a frame of 520 ms here, trace AT6X-8WER)
+  const timed = `the longest frame ${longest.toFixed(0)} ms, ${stood} stood after ${frames} frames, a hero whole `
+    + `${whole.toFixed(0)} ms`;
+  if (canary) return { lines: [line, timed], problems: [], caught: held, moments: [] };
   const problems: string[] = [];
   if (stood < wanted) problems.push(`${line}: they never stood`);
   if (Player.built - built - 2 <= 0) problems.push(`${line}: none was built (the measure's own: they weren't let go)`);
@@ -107,5 +110,5 @@ export async function heroesStandInPieces(lab: Lab, canary: boolean): Promise<Li
     problems.push(`${line}: a frame took ${longest.toFixed(0)} ms (${piece}; ${slowestParts}), `
       + `a hero whole ${whole.toFixed(0)}`);
   }
-  return { lines: [line], problems, caught: null, moments: [] };
+  return { lines: [line, timed], problems, caught: null, moments: [] };
 }
