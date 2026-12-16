@@ -29,7 +29,7 @@ The directions in brackets are for the voice performance. The player reads the s
 ### At the door
 
 - `hold1` — [warmly] Farewell.
-- `hold2` — [warmly] Godspeed.
+- `hold2` — [warmly] Take heart.
 - `leave1` — [warmly] Go well.
 - `leave2` — [warmly] Until next time.
 - `leave3` — [warmly] Read on, my friend.
