@@ -787,8 +787,7 @@ export function clearOverlays(): void {
 
 export function markNew(items: Item[]): void { for (const it of items) newIds.add(it.id); }
 
-/** The portal's card: its battleground's starting wave and its way in (a co-op guest sees the host's, and its way in
- *  waits for it). */
+/** The portal's card: its battleground's starting wave and access to the party picker. */
 export function renderLobbyOptions(): void { renderStart(); renderWaveOptions(); renderTrainingOpts(); for (const f of lobbyRenders) f(); }
 /** what else draws the lobby's choice as it's drawn (the war table's card, ui/warTable.ts) */
 const lobbyRenders: (() => void)[] = [];
@@ -815,10 +814,10 @@ function parseSVG(markup: string): Element {
 }
 
 function renderStart(): void {
-  // a co-op host waits for a partner still finishing a run; a guest, for the host
-  const guest = isGuest(), grounds = trainingSelected();
+  // Only training still gathers the entire room.
+  const grounds = trainingSelected(), guest = isGuest() && grounds;
   const start = $<HTMLButtonElement>('#btn-start');
-  const busy = !guest && isHost() && partnerInRun();
+  const busy = grounds && isHost() && partnerInRun();
   const pending = !guest && grounds && choosingChallenge();
   const disabled = guest || busy || pending;
   if (start.disabled !== disabled) start.disabled = disabled;
@@ -827,7 +826,7 @@ function renderStart(): void {
     : busy ? 'Your partner is still in a run' : pending ? 'Select a challenge'
     : grounds && warTableChosen() ? (warMode() === 'custom' ? 'Begin the Battle' : warMode() === 'challenge' ? 'Begin the Challenge'
       : TRIALS[warMode() as keyof typeof TRIALS].begin)
-      : grounds ? 'Enter the Training Grounds' : `Enter ${BIOMES[G.arena.biome].title}`);
+      : grounds ? 'Enter the Training Grounds' : isCoop() ? 'Choose party' : `Enter ${BIOMES[G.arena.biome].title}`);
   const title = pending ? 'Choose a challenge first.' : !grounds ? '' : warTableChosen() && warMode() !== 'custom' ? 'On the clock, your time kept. No loot or score.'
     : `${warTableChosen() ? 'Your battle, as the table has it' : 'Replay any wave'}. No loot, score or progress.`;
   if (start.title !== title) start.title = title;
@@ -846,7 +845,7 @@ function renderStart(): void {
 
 // The War Table uses the training controller. A guest follows the host's choice.
 let grounds = false;
-export const trainingSelected = (): boolean => isGuest() ? session.training : grounds;
+export const trainingSelected = (): boolean => isGuest() ? warTableChosen() && session.training : grounds;
 /** Whether the player chose the War Table or a portal. */
 export function selectTraining(on: boolean): void {
   if (on === grounds || isGuest()) return;
@@ -907,7 +906,7 @@ export function offerStartsUpTo(wave: number): void {
 }
 
 function stepWave(d: number): void {
-  if (isGuest()) return;   // the host picks
+  if (isGuest() && trainingSelected()) return;   // the host picks at the War Table
   const w = Math.min(Math.max(startWave + d, 1), maxWave);
   if (w !== startWave) { startWave = w; renderWaveOptions(); for (const f of lobbyRenders) f(); hooks.lobbyChanged(); }
 }
@@ -1016,7 +1015,7 @@ function renderWaveOptions(): void {
     maxWave = grounds ? Math.max(best, devStarts, WAVES.trainingMost) : Math.max(best, devStarts);
   }
   // a co-op guest plays the host's choice
-  const guest = isGuest(), wave = guest ? session.wave : startWave;
+  const guest = isGuest() && grounds, wave = guest ? session.wave : startWave;
   const box = $('#opt-wave');
   const html = `Wave ${wave}${wave % WAVES.bossEvery === 0 ? ' <small>Boss</small>' : ''}`;
   if (html !== lastWaveHTML) {

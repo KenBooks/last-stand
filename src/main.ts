@@ -11,6 +11,8 @@ import { frameSent } from './perf/gpuAhead';
 import { RUST, rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
+import { chooseParty } from './ui/screens/expedition/expedition';
+import { extendedParty, onExpedition, returnToVillage, takePortal, session } from './net/session';
 import { START_SPOTS, YARD_DUMMIES, YARD_DUMMY_FACING, biomeOfHour, inHall, type VillageObject } from './data/village';
 import { initInput, updateInputRay, endInputFrame, input, isDown, wasPressed, wantPointerLock, pointerLocked, onPointerLockLost, escapeSpentOnLock, releaseInput } from './core/input';
 import { initAudio, setCombatPaused, sfx } from './core/audio';
@@ -592,6 +594,7 @@ const EXIT_APART = 1.2;
 function enterMenu(keepSummary = false) {
   endIntro(true);
   G.mode = 'menu';
+  returnToVillage();
   G.paused = G.menuOpen = G.player.idle = false;
   releaseInput();
   runOver = false;
@@ -624,10 +627,11 @@ function enterMenu(keepSummary = false) {
   } else if (cameThrough) {
     const exit = G.arena.village.exits[cameThrough];
     // (a party side by side across the way, by slot: each game put its hero on the one spot, all standing in one another)
-    const beside = isCoop() ? (G.player.slot - (COOP.maxPlayers - 1) / 2) * EXIT_APART : 0;
+    const beside = isCoop() ? (G.player.slot % COOP.maxPlayers - (COOP.maxPlayers - 1) / 2) * EXIT_APART : 0;
     const at = exit.at.clone();
-    at.x += Math.cos(exit.facing) * beside;
-    at.z -= Math.sin(exit.facing) * beside;
+    const row = isCoop() ? Math.floor(G.player.slot / COOP.maxPlayers) * EXIT_APART : 0;
+    at.x += Math.cos(exit.facing) * beside + Math.sin(exit.facing) * row;
+    at.z += Math.cos(exit.facing) * row - Math.sin(exit.facing) * beside;
     G.player.place(at, exit.facing);
     faceCamera(exit.facing);
   }
@@ -669,9 +673,9 @@ const cardUse = (use: (o: VillageObject) => void): UseOf => ({ use, shows: (o) =
 
 // the lobby's own kinds of object (a talk's and Odo's counter are ui/talk.ts's and ui/merchant.ts's)
 villageUse('portal', cardUse((o) => {
-  // (the portal's battleground the run's, a co-op host's shown its guests; a guest's card waits for the host)
+  // (the portal's battleground the run's, each hero can lead a group)
   chooseWarTable(false);
-  if (o.biome && !isGuest()) { G.arena.setBiome(o.biome); selectTraining(false); sendLobbyChoice(); }
+  if (o.biome) { G.arena.setBiome(o.biome); selectTraining(false); sendLobbyChoice(); }
   openPanels(null);
   showVillageCard(o);
 }));
@@ -772,8 +776,19 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
 
 const tableBattle = (training: boolean, opts: TrainingOpts) => training && !!(opts.trial || opts.knobs);
 
-/** The lobby's start: solo, or the host (whose guests come along). A guest waits for the host. */
+/** At a portal, any hero can lead a party. Training remains host-led. */
 function start() {
+  const portal = villageCardOf();
+  if (isCoop() && portal?.use === 'portal' && portal.biome) {
+    const biome = portal.biome, wave = selectedWave();
+    if (!onExpedition()) chooseParty(biome, wave, party => {
+      if (isHost() && !extendedParty() && !partnerInRun() && party.length === G.players.length && party.length > 1
+          && G.arena.biome === biome && biomeReady(biome) && session.max <= COOP.maxPlayers) {
+        launch(wave, false, selectedTrainingOpts());
+      } else takePortal(party, biome, wave);
+    });
+    return;
+  }
   if (isGuest() || (isHost() && partnerInRun()) || (trainingSelected() && choosingChallenge())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
@@ -789,6 +804,7 @@ function start() {
 }
 
 function launch(wave: number, training: boolean, topts: TrainingOpts) {
+  if (extendedParty()) return banner('Training supports four heroes', 'Use a portal to choose a smaller party for a battle');
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
@@ -801,6 +817,7 @@ function launch(wave: number, training: boolean, topts: TrainingOpts) {
 /** The host begins the duel as set up at the rack (ui/pvpMenu.ts): every game in the room goes to its battleground. */
 function startDuel() {
   if (!isHost() || G.mode !== 'menu' || partnerInRun()) return;
+  if (extendedParty()) return banner('Four heroes per duel', 'Duels require a village group of four or fewer');
   const setup = setupNow();
   if (!biomeReady(setup.ground)) { void readyBiome(setup.ground).then(startDuel); return; }
   const seed = nextSeed;
@@ -873,7 +890,7 @@ function joinWhenShown() {
   if (!isJoining()) return;
   // (a watch whose run ended meanwhile, the party back in the village: nothing to watch)
   if (watchAsked && partnerInRun()) watchSeen = true;
-  if (!isGuest() || G.mode !== 'menu' || (watchAsked && watchSeen && !partnerInRun())) { joinAsked = null; watchAsked = null; showJoining(false); return; }
+  if ((!isGuest() && !onExpedition()) || G.mode !== 'menu' || (watchAsked && watchSeen && !partnerInRun())) { joinAsked = null; watchAsked = null; showJoining(false); return; }
   if (!watchAsked) sendReadying(joiningShare());
   if (!joinAsked || --joinAsked.frames > 0) return;
   const { biome, wave, seed, training, topts, watch } = joinAsked;
@@ -899,7 +916,7 @@ function guestStart(biome: BiomeId, wave: number, seed: number, training: boolea
   beginRun(wave, seed, training, null, false, topts);
   showJoining(false);
   // (the host's countdown held till now: a slow device's readying outlasted it, and the wave came without it)
-  sendInRun();
+  if (fightGuest()) sendInRun();
 }
 
 function beginRun(wave: number, seed: number, training = false, duel: DuelSetup | null = null, watching = false, topts: TrainingOpts = fairTrainingOpts()) {

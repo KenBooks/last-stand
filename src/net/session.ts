@@ -4,7 +4,7 @@
 // fight (net/sync). Each partner's reports are played out on its own timeline (net/timeline), a
 // little behind the freshest, so its character moves smoothly and casts in step with its body
 // whatever the link's jitter. The host hands out the party slots (0 is the host) and starts the
-// runs. Built for up to COOP.maxPlayers.
+// runs. Up to COOP.villagePlayers in the village, COOP.maxPlayers per run.
 import { awayToSay, heardFrom } from './afk';
 import { readingHeard, readingSaid } from './reading';
 import { ROOM_IDS, type RoomId } from '../data/houses';
@@ -18,7 +18,7 @@ import { netLog, serverPings } from './netlog';
 import { mine, freshNumbers, type RunNumbers } from '../game/stats';
 import { setTrainingNet } from '../game/run';
 import { fairTrainingOpts, readTrainingOpts, type TrainingOpts } from '../types';
-import { fight, fightHost, readying, role } from './role';
+import { expedition, fight, fightHost, readying, role } from './role';
 import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
 import { serverGoneMidRun } from './fightTakeover';
 import { handedOn, handoverNote, runHandedOn } from './hostHandover';
@@ -44,7 +44,8 @@ import { fireShare, heroFire, setHeroFireNet } from '../game/friendlyFire';
 import { foeFire, foeFireShare } from '../combat/foeFire';
 
 import { setChatNet, chatNote, clearChat } from './chat';
-import { hearerOf } from './messages';
+import { Departures, type Departure } from './expeditions';
+import { onMessages, hearerOf } from './messages';
 import { setTradeNet, tradePeerLeft, endRoomTrades, endTrades, updateTrade } from './trade';
 
 import type { Profile } from '../types';
@@ -189,6 +190,150 @@ export const session = {
 };
 
 let link: Link | null = null;
+let tableLimit: number = COOP.maxPlayers;
+export function privateTableSize(n: number): boolean {
+  if (role.current !== 'host' || session.kind !== 'private' || session.max !== COOP.maxPlayers ||
+      !Number.isInteger(n) || n < COOP.maxPlayers || n > 8 || !link?.tableSeats?.(n)) return false;
+  tableLimit = n;
+  return true;
+}
+
+/** Combat still uses only the first four slots, including after a host handoff. */
+export function extendedParty(): boolean {
+  return role.current === 'host' && (G.player.slot >= COOP.maxPlayers
+    || [...session.peers.values()].some(p => p.slot >= COOP.maxPlayers));
+}
+// The room host serializes departures, even while playing in a different group.
+// A village slot is stable across runs. Only the players in a fight use its 0..3 slots.
+const departures = new Departures();
+let active: Departure | undefined;
+let originalSlot = 0;
+const villageSlot = () => active ? originalSlot : G.player.slot;
+const simulator = () => active?.party[0] ?? fightPeer(session.hostId);
+export const onExpedition = () => !!active;
+export const occupied = (id: string) => departures.occupied.get(id)?.biome;
+export const unavailable = (id: string) => !!occupied(id) || !!session.peers.get(id)?.inRun;
+const alongside = (id: string) => !active || departures.together(id, active.key);
+
+function publishDeparture(d: Departure): void {
+  send('ctl', { t: 'depart', d });
+  depart(d);
+}
+
+export function takePortal(party: string[], biome: BiomeId, wave: number): void {
+  if (!link || G.mode !== 'menu' || active) return;
+  if (role.current === 'host') arrange(link.self, party, biome, wave);
+  else sendControl({ t: 'depart?', party, biome, wave });
+}
+
+function arrange(from: string, party: string[], biome: BiomeId, wave: number): void {
+  if (!link || role.current !== 'host' || !Array.isArray(party) || party[0] !== from ||
+      !BIOME_IDS.includes(biome) || !Number.isSafeInteger(wave) || wave < 1 || wave > 100000) return;
+  const d = { party, biome, wave, key: crypto.randomUUID(), seed: Math.floor(Math.random() * 2 ** 31) };
+  // A legacy run (including dedicated fights and duels) owns the entire village.
+  if ((!active && G.mode === 'run') || !departures.reserve(d, id =>
+    id === selfId() ? G.mode === 'menu' : !!session.peers.get(id)?.player && !session.peers.get(id)?.inRun)) {
+    if (from === selfId()) chatNote('That group is no longer available.');
+    else sendPeer({ t: 'departBusy' }, from);
+    return;
+  }
+  publishDeparture(d);
+}
+
+function depart(d: Departure): void {
+  const index = d.party.indexOf(selfId());
+  for (const id of d.party) {
+    const peer = session.peers.get(id);
+    if (peer) peer.inRun = true;
+  }
+  if (index >= 0 && !active && G.mode === 'menu') {
+    originalSlot = G.player.slot;
+    active = d;
+    expedition.role = d.party.length === 1 ? 'solo' : index === 0 ? 'host' : 'guest';
+    serverFightOff();
+    hostSync();
+    endTrades('a run started');
+    G.player.slot = index;
+    for (const peer of session.peers.values()) {
+      const p = peer.player;
+      if (!p) continue;
+      const slot = d.party.indexOf(peer.id);
+      if (slot < 0) {
+        const at = G.players.indexOf(p);
+        if (at >= 0) G.players.splice(at, 1);
+        p.away = true;
+        p.show(false);
+      } else {
+        p.slot = slot;
+        peer.readying = index === 0;
+        peer.readyShare = 0;
+      }
+    }
+    actions = [];
+    syncReadying();
+    placeSpawns();
+    hooks.startRun(d.biome, d.wave, d.seed, false, fairTrainingOpts());
+  }
+  syncAway();
+  hooks.changed();
+}
+
+function returned(id: string, key: string): void {
+  if (!departures.release(id, key)) return;
+  const peer = session.peers.get(id);
+  if (peer) {
+    peer.inRun = false;
+    peer.readying = false;
+    peer.placed = false;
+    peer.track = new Track();
+    peer.smooth = new Smoother();
+    peer.actions = new Playout();
+  }
+  syncAway();
+  syncReadying();
+  hooks.changed();
+}
+
+export function returnToVillage(): void {
+  if (!active) return;
+  const { key } = active;
+  active = undefined;
+  expedition.role = null;
+  G.player.slot = originalSlot;
+  stopSync();
+  actions = [];
+  for (const peer of session.peers.values()) {
+    peer.readying = false;
+    const p = peer.player;
+    if (!p) continue;
+    p.slot = peer.slot;
+    if (!G.players.includes(p)) G.players.push(p);
+  }
+  placeSpawns();
+  send('ctl', { t: 'returned', key });
+  returned(selfId(), key);
+}
+
+onMessages(['depart?', 'depart', 'returned', 'departBusy'], (m, from) => {
+  if (m.t === 'depart?') return arrange(from, m.party as string[], m.biome as BiomeId, m.wave as number);
+  if (m.t === 'returned') return returned(from, String(m.key));
+  if (from !== session.hostId || role.current !== 'guest') return;
+  if (m.t === 'departBusy') return chatNote('That group is no longer available.');
+  const d = m.d as Departure;
+  if (!d || typeof d.key !== 'string' || !BIOME_IDS.includes(d.biome) ||
+      !Number.isSafeInteger(d.seed) || !Number.isSafeInteger(d.wave) ||
+      !departures.reserve(d, () => true)) return;
+  depart(d);
+});
+
+// Village chat, colours, admission and the campfire keep using the room link.
+// Fight packets carry a run key as well as a recipient so successive runs by
+// the same people cannot consume one another's old actions, votes or hits.
+const combatControl = new Set(['inrun', 'rdy', 'vote', 'bank', 'abandon', 'foes?', 'foes', 'ffh', 'ffr', 'ping']);
+function scoped(ch: string, data: unknown): boolean {
+  return ch === 'ctl' ? combatControl.has((data as { t?: string })?.t ?? '') : ch !== 'hello' && ch !== 'look';
+}
+
 let hooks: SessionHooks;
 let joinTimer: ReturnType<typeof setTimeout> | undefined;
 let sendT = 0;
@@ -222,15 +367,15 @@ export function chooseColour(id: HeroColourId | null): void {
 }
 
 function publishColours(ack?: { slot: number; request: number }): void {
-  const list = [{ slot: G.player.slot, col: ownColour()! },
+  const list = [{ slot: villageSlot(), col: ownColour()! },
     ...[...session.peers.values()].map(p => ({ slot: p.slot, col: p.colour! }))];
   roomColours = new Map(list.map(p => [p.slot, p.col]));
   send('ctl', { t: 'colours', list, ack });
 }
 
 function receiveColours(m: Record<string, unknown>): void {
-  const next = roomColoursOf(m.list, COOP.maxPlayers);
-  const mine = next?.get(G.player.slot);
+  const next = roomColoursOf(m.list, 8);
+  const mine = next?.get(villageSlot());
   if (!next || !mine) return;
   roomColours = next;
   wearRoomColour(mine);
@@ -243,7 +388,7 @@ function receiveColours(m: Record<string, unknown>): void {
     }
   }
   const ack = m.ack as { slot?: number; request?: number } | undefined;
-  if (pendingColour && ack?.slot === G.player.slot && ack.request === pendingColour.request) {
+  if (pendingColour && ack?.slot === villageSlot() && ack.request === pendingColour.request) {
     if (pendingColour.id === null || pendingColour.id === mine) saveColour(pendingColour.id);
     pendingColour = null;
   }
@@ -354,7 +499,7 @@ export async function hostRoom(tag: string, plan: RoomPlan = { kind: 'private', 
   session.passwordAsked = false;
   session.kind = plan.kind;
   session.roomName = roomNameOf(plan.name, session.tag);
-  session.max = Math.max(2, Math.min(COOP.maxPlayers, Math.round(plan.max)));
+  session.max = Math.max(2, Math.min(COOP.villagePlayers, Math.round(plan.max)));
   session.friends = plan.friends !== false;
   heroFire.share = fireShare(plan.heroFire);
   foeFire.share = foeFireShare(plan.foeFire);
@@ -382,6 +527,8 @@ export async function hostRoom(tag: string, plan: RoomPlan = { kind: 'private', 
   // (left, or another room asked for, while it opened: this link isn't wanted)
   if (session.status !== 'hosting' || session.code !== code) { opened.leave(); return; }
   link = opened;
+  session.max = Math.min(session.max, link.villageLimit?.() ?? COOP.villagePlayers);
+  tableLimit = session.max;
   session.opening = false;
   wire(link);
   hostSync();
@@ -446,6 +593,9 @@ export async function joinRoom(code: string, tag: string, password = ''): Promis
 
 /** Leave the room (the partners' characters go with it). */
 export function leaveRoom(): void {
+  returnToVillage();
+  departures.occupied.clear();
+  tableLimit = COOP.maxPlayers;
   clearTimeout(joinTimer);
   clearInterval(cardTimer);
   clearPendingRoom();
@@ -513,7 +663,11 @@ function wire(l: Link): void {
   // (the relay told how fit this machine is to host the room, as its host may leave: net/machinePower.ts)
   reportMachine(l);
   l.onMessage((ch, data, from, at) => {
-    const m = data as Record<string, unknown>;
+    let m = data as Record<string, unknown>;
+    if (m?.expedition) {
+      if (!active || m.expedition !== active.key || !alongside(from) || !m.packet || !scoped(ch, m.packet)) return;
+      m = m.packet as Record<string, unknown>;
+    } else if (scoped(ch, m) && (active || occupied(from))) return;
     if (ch === 'hello') onHello(from, m);
     else if (ch === 'look') onLook(from, m as unknown as Look);
     else if (ch === 'pl') onState(from, m as unknown as StateMsg, at);
@@ -580,7 +734,7 @@ function wire(l: Link): void {
  *  the host's slot). */
 const hello = () => ({
   v: PROTOCOL, look: myLook(), tag: session.tag, host: role.current === 'host', col: ownColour() ?? '',
-  slot: session.status === 'joining' ? -1 : G.player.slot,
+  slot: session.status === 'joining' ? -1 : villageSlot(),
 });
 
 /** Whether `tag` is already someone else's in the room (the host's own, or a guest's), `from` aside. */
@@ -589,7 +743,13 @@ function tagTaken(tag: string, from: string): boolean {
   return [...session.peers.values()].some((p) => p.id !== from && sameTag(tag, p.tag));
 }
 
-function send(ch: Parameters<Link['send']>[0], data: unknown, to?: string): void { link?.send(ch, data, to); }
+function send(ch: Parameters<Link['send']>[0], data: unknown, to?: string): void {
+  if (active && scoped(ch, data)) {
+    for (const id of active.party) {
+      if (id !== selfId() && (!to || to === id) && alongside(id)) link?.send(ch, { expedition: active.key, packet: data }, id);
+    }
+  } else link?.send(ch, data, to);
+}
 
 function onHello(from: string, m: Record<string, unknown>): void {
   netLog(`hello from ${from.slice(0, 6)} (protocol ${String(m.v)}${m.host ? ', host' : ''})`);
@@ -617,18 +777,18 @@ function onHello(from: string, m: Record<string, unknown>): void {
     // its name tag must be one the room hasn't got: the host decides, and the guest is asked for another
     if (tagProblem(tag) || tagTaken(tag, from)) { send('ctl', { t: 'refuse', why: 'name', tag }, from); return; }
     // (the host's own slot: 0, unless the room was handed on to it, net/hostHandover.ts)
-    const used = new Set([G.player.slot, ...[...session.peers.values()].map((p) => p.slot)]);
+    const used = new Set([villageSlot(), ...[...session.peers.values()].map((p) => p.slot)]);
     let slot = 0;
     while (used.has(slot)) slot++;
-    if (slot >= COOP.maxPlayers) { send('ctl', { t: 'refuse', why: 'full' }, from); return; }
+    if (slot >= tableLimit || used.size >= tableLimit) { send('ctl', { t: 'refuse', why: 'full' }, from); return; }
     // its colour: its pick if no one in the room wears it, else one no one does (the host decides, as for the slots)
     const colour = freeColour([ownColour(), ...[...session.peers.values()].map((p) => p.colour)], colourOf(m.col));
     addPeer(from, slot, look, tag, colour);
     const welcome = {
       t: 'welcome', slot, col: colour, biome: G.arena.biome, wave: session.wave, training: session.training,
-      topts: session.topts, inRun: G.mode === 'run', tz: ownOffset(), rm: roomIndex(),
+      topts: session.topts, away: [...departures.occupied], inRun: !active && G.mode === 'run', tz: ownOffset(), rm: roomIndex(),
       kind: session.kind, name: session.roomName, max: session.max, fr: session.friends, ff: heroFire.share,
-      fff: foeFire.share, rw: runToWatch(),
+      fff: foeFire.share, rw: active ? undefined : runToWatch(),
     };
     send('ctl', welcome, from);
     send('ctl', { t: 'gall', list: groundDrops() }, from);
@@ -651,7 +811,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
   } else if (known && slot >= 0 && known.slot !== slot) {
     // (met before the host gave it its slot)
     known.slot = slot;
-    if (known.player) known.player.slot = slot;
+    if (known.player && !active) known.player.slot = slot;
     placeSpawns();
   }
   // (the colour the host gave it, said once it's in)
@@ -694,12 +854,20 @@ function onControl(from: string, m: Record<string, unknown>): void {
   // (a feature's own messages, each registered by its module: chat, pings, trades, a duel's hits; net/messages.ts)
   const hearer = hearerOf(m.t);
   if (hearer) { hearer(m, from, session.peers.get(from)?.player ?? undefined); return; }
-  if (role.current === 'guest') {
+  if (active && combatControl.has(String(m.t))) {
+    if (expedition.role === 'guest') {
+      if (from === simulator() && m.t === 'foes') foesTold(m.list as SpawnEvent[]);
+      return;
+    }
+  } else if (role.current === 'guest') {
     if (m.t === 'welcome') {
       netLog(`welcomed into slot ${String(m.slot)}`);
       clearTimeout(joinTimer);
       session.status = 'joined';
       session.hostId = from;
+      if (Array.isArray(m.away)) for (const pair of m.away.slice(0, COOP.villagePlayers)) {
+        if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1]?.key === 'string') departures.occupied.set(pair[0], pair[1]);
+      }
       G.player.slot = m.slot as number;
       wearRoomColour(colourOf(m.col));
       session.biome = m.biome as BiomeId;
@@ -709,7 +877,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       // (the room as its host opened it, for this player's friends: a room friends may not see stays unsaid)
       if (m.kind === 'public' || m.kind === 'private' || m.kind === 'password') session.kind = m.kind;
       if (typeof m.name === 'string') session.roomName = roomNameOf(m.name, '');
-      if (typeof m.max === 'number') session.max = Math.max(2, Math.min(COOP.maxPlayers, Math.round(m.max)));
+      if (typeof m.max === 'number') session.max = Math.max(2, Math.min(COOP.villagePlayers, Math.round(m.max)));
       session.friends = m.fr === true;
       // (the room's friendly fire, as its host set it: game/friendlyFire.ts)
       heroFire.share = fireShare(m.ff);
@@ -736,7 +904,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       netLog(`refused: ${String(m.why)}`);
       if (m.why === 'name') fail(`Someone in that room is already called ${session.tag}: pick another name tag to join.`, true);
       else fail(m.why === 'full' ? 'That room is full.' : 'That game is on another version: both reload the page to play together.');
-    } else if (m.t === 'lobby') {
+    } else if (m.t === 'lobby' && !active && from === session.hostId) {
       session.biome = m.biome as BiomeId;
       session.wave = m.wave as number;
       session.training = m.training === true;
@@ -768,7 +936,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       duelWord(m);
     } else if (m.t === 'foes' && from === session.hostId) {
       foesTold(m.list as SpawnEvent[]);
-    } else if (m.t === 'start' && G.mode === 'menu') {
+    } else if (m.t === 'start' && !active && from === session.hostId && G.mode === 'menu') {
       endTrades('a run started');
       serverFightTold(typeof m.fs === 'string' && link?.isServer(m.fs) ? m.fs : '');
       const host = session.peers.get(from);
@@ -1047,7 +1215,7 @@ function onActions(from: string, m: ActionsMsg, at: number): void {
 }
 
 function onFight(from: string, m: WorldMessage, at: number): void {
-  if (from !== fightPeer(session.hostId)) return;
+  if (from !== simulator()) return;
   const clock = fight.server ? fightServer.clock : session.peers.get(from)?.clock;
   if (!clock) return;
   clock.heard(m.t, at);
@@ -1077,7 +1245,7 @@ export interface PartnerBoard { player: Player; tag: string; numbers: RunNumbers
 export function partnerBoards(): PartnerBoard[] {
   const own = serverPings().rtt;
   return [...session.peers.values()].flatMap((peer) => {
-    if (!peer.player) return [];
+    if (!peer.player || !alongside(peer.id)) return [];
     const wait = peer.clock.started && !Number.isNaN(peer.clock.behind) ? peer.clock.behind : null;
     const behind = wait === null ? null : wait + ((own ?? 0) + (peer.rtt ?? 0)) / 2;
     return [{ player: peer.player, tag: peer.tag, numbers: peer.numbers, rtt: peer.rtt, pings: peer.pings, behind }];
@@ -1100,9 +1268,9 @@ export function playSession(dt: number): void {
   if (!link) return;
   for (const peer of session.peers.values()) {
     const p = peer.player;
-    if (!p || !peer.clock.started) continue;
+    if (!alongside(peer.id) || !p || !peer.clock.started) continue;
     const at = peer.clock.advance(stepNow());
-    if (peer.id === session.hostId && !fight.server) playWorld(at, dt);
+    if (peer.id === simulator() && !fight.server) playWorld(at, dt);
     if (peer.track.at(at, _pose)) {
       playState(p, peer.smooth.follow(_pose, peer.track, dt, _shown), peer.track.dataAt(at)!);
       // (where his reports have him at last: shown from here, never on the spawn he was made on)
@@ -1134,7 +1302,7 @@ function playState(p: Player, pose: Pose, m: StateMsg): void {
 function addPeer(id: string, slot: number, look: Look, tag: string, colour: HeroColourId | null): void {
   const spacing = 1000 / COOP.sendRate;
   const peer: Peer = {
-    id, slot, tag, colour, player: null, look, inRun: false, room: 0, readying: false, readyShare: 0, clock: new Timeline(spacing), track: new Track(), smooth: new Smoother(), actions: new Playout(),
+    id, slot, tag, colour, player: null, look, inRun: !!occupied(id), room: 0, readying: false, readyShare: 0, clock: new Timeline(spacing), track: new Track(), smooth: new Smoother(), actions: new Playout(),
     numbers: freshNumbers(), rtt: null, pings: [], placed: false,
   };
   session.peers.set(id, peer);
@@ -1150,12 +1318,12 @@ function makePlayer(peer: Peer, made = false): void {
   const look = heroLookOf(CLASSES[peer.look.cls].model, peer.look.hl), built = buildableLook(peer.look.cls, look);
   if (!made && built.preset !== look.preset) restyleWhenMade(peer, look);
   const p = new Player(peer.look.cls, peer.look.eq, false, undefined, made ? look : built);
-  p.slot = peer.slot;
+  p.slot = active && alongside(peer.id) ? active.party.indexOf(peer.id) : peer.slot;
   p.tag = peer.tag;
   receivePortrait(p, peer.look.av ?? null);
   p.setColour(peer.colour);
   peer.player = p;
-  G.players.push(p);
+  if (alongside(peer.id)) G.players.push(p);
   placeSpawns();
   p.reset();
   syncAway();
@@ -1181,7 +1349,7 @@ function dropPlayer(peer: Peer): void {
   const p = peer.player;
   if (!p) return;
   p.dispose();
-  G.players.splice(G.players.indexOf(p), 1);
+  if (G.players.includes(p)) G.players.splice(G.players.indexOf(p), 1);
   for (const e of G.enemies) if (e.target === p) e.target = null;
   peer.player = null;
 }
@@ -1202,6 +1370,12 @@ function peerLeft(id: string, heir = ''): void {
   const peer = session.peers.get(id);
   if (!peer) return;
   const wasHost = id === session.hostId;
+  const led = active?.party[0] === id;
+  departures.occupied.delete(id);
+  if (led) {
+    if (G.mode === 'run') hooks.hostGone();
+    else returnToVillage();
+  }
   if (peer.tag) chatNote(`${peer.tag} left`);
   // (a trade with it off, nothing moved: the host rules every trade of its off)
   tradePeerLeft(id);
@@ -1230,7 +1404,7 @@ function handOver(gone: string, heir: string): void {
   if (ours) becomeHost(gone);
   else session.hostId = heir;
   chatNote(handoverNote(ours, session.peers.get(heir)?.tag ?? ''));
-  runHandedOn(ours, () => hooks.hostGone());
+  if (!active) runHandedOn(ours, () => hooks.hostGone());
   syncReadying();
   hooks.changed();
 }
@@ -1238,6 +1412,7 @@ function handOver(gone: string, heir: string): void {
 /** This game the room's host, handed it as its host left: its slots, colours and card, the trades it rules (the old
  *  host's are off), the tavern's keeper, and the room's fight server if one is in it. */
 function becomeHost(gone: string): void {
+  tableLimit = session.max;
   role.current = 'host';
   session.status = 'hosting';
   session.hostId = '';
@@ -1273,7 +1448,7 @@ const SPAWN_APART = 1.6;
 
 /** Spawn points side by side, by slot, the row of every slot the party can have centred (solo: the middle). */
 function placeSpawns(): void {
-  const n = role.current === 'solo' ? 1 : COOP.maxPlayers;
+  const n = active?.party.length ?? (role.current === 'solo' ? 1 : COOP.maxPlayers);
   for (const p of G.players) p.spawn.set((p.slot - (n - 1) / 2) * SPAWN_APART, 0, 3);
 }
 
@@ -1323,7 +1498,7 @@ export function syncAway(): void {
     const together = inOwnHouse(peer.room)
       ? inOwnHouse(here) && sharesHome(selfId(), peer.id, peer.visiting ?? '')
       : peer.room === here && !aloneIn(peer.room);
-    p.away = peer.inRun !== (G.mode === 'run')
+    p.away = !alongside(peer.id) || (!!occupied(peer.id) || peer.inRun) !== (G.mode === 'run')
       || (G.mode !== 'run' && !together && !placesIgnored);
     syncTable(peer, p);
     p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed && !heldHidden(p));
@@ -1433,7 +1608,7 @@ export function sendControl(m: Record<string, unknown>): void { if (session.host
 /** A message of the fight's (a choice in the run, readying it, a foe asked about) to whoever simulates it: the room's
  *  host, or our server (net/fightServer.ts). */
 export function sendFight(m: Record<string, unknown>): void {
-  const to = fightPeer(session.hostId);
+  const to = simulator();
   if (to) send('ctl', m, to);
 }
 
@@ -1444,7 +1619,7 @@ export const partners = (): Player[] => [...session.peers.values()].flatMap((p) 
 export const peerIdOf = (p: Player): string | null => [...session.peers.values()].find((peer) => peer.player === p)?.id ?? null;
 
 /** A partner still in a run (finishing one, or one we're not in). */
-export const partnerInRun = (): boolean => [...session.peers.values()].some((p) => p.inRun);
+export const partnerInRun = (): boolean => [...session.peers.values()].some((p) => p.inRun || occupied(p.id));
 
 
 /** Every frame: report the local player (and the fight, on the host) at the send rate. */
@@ -1454,7 +1629,7 @@ export function updateSession(dt: number, raising: number): void {
   const t = Math.round(stepNow() * 10) / 10;
   if (actions.length) { send('ev', { t, a: actions } satisfies ActionsMsg); actions = []; }
   const hits = takeHits();
-  if (hits && fightPeer(session.hostId)) send('dmg', hits, fightPeer(session.hostId));
+  if (hits && simulator()) send('dmg', hits, simulator());
   numbersT -= dt;
   if (numbersT <= 0) {
     numbersT = 1;

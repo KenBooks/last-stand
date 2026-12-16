@@ -4,10 +4,12 @@
 // it. Each is shown by its name and a figure in its pose (ui/screens/emotes/emoteIcons.ts).
 
 /** what an emote is called on the wire and in code */
-export type EmoteId = 'wave' | 'cheer' | 'clap' | 'dance' | 'sit';
+type WheelId = 'wave' | 'cheer' | 'clap' | 'dance' | 'sit';
+type ChessId = 'think' | 'nod' | 'shake';
+export type EmoteId = WheelId | ChessId;
 
-export interface EmoteDef {
-  id: EmoteId;
+export interface EmoteDef<Id extends EmoteId = EmoteId> {
+  id: Id;
   /** its slice's word */
   name: string;
   /** how long it plays before he lets it go by himself (s): none plays on until he moves (the dance, the sit) */
@@ -15,7 +17,7 @@ export interface EmoteDef {
 }
 
 /** every emote, in the wheel's order (the first at the top, then clockwise: its number key is its place) */
-export const EMOTES: readonly EmoteDef[] = [
+export const EMOTES: readonly EmoteDef<WheelId>[] = [
   { id: 'wave', name: 'Wave', lasts: 2.6 },
   { id: 'cheer', name: 'Cheer', lasts: 2.4 },
   { id: 'clap', name: 'Clap', lasts: 3 },
@@ -23,8 +25,16 @@ export const EMOTES: readonly EmoteDef[] = [
   { id: 'sit', name: 'Sit' },
 ];
 
+/** Extra reactions at the board. Keep the village wheel's slices and number keys unchanged. */
+export const CHESS_REACTIONS: readonly EmoteDef<ChessId>[] = [
+  { id: 'think', name: 'Think', lasts: 3.4 },
+  { id: 'nod', name: 'Nod', lasts: 2.35 },
+  { id: 'shake', name: 'Shake head', lasts: 2.6 },
+];
+
 /** The emote of id `id`, if it is one (an id heard over the link is checked by it). */
-export const emoteOf = (id: unknown): EmoteDef | undefined => EMOTES.find((e) => e.id === id);
+export const emoteOf = (id: unknown): EmoteDef | undefined =>
+  EMOTES.find(e => e.id === id) ?? CHESS_REACTIONS.find(e => e.id === id);
 
 export const EMOTE = {
   /** the key that opens the wheel while it is held (an unbound one: Z is autopickup's, beside it) */

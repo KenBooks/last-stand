@@ -132,18 +132,18 @@ const ROOM: Sheet = [
 
 /** A card a place: one height for every card, its parts in columns as wide on every card. */
 const CARDS: Sheet = [
-  { at: '.coop-party .coop-list', flex: true, box: (_, party) => {
+  { at: '.coop-party .coop-list', flex: true, scrolls: true, box: (_, party) => {
     const drawn = party?.rect();
     if (drawn) partyWidth = drawn.w / uiScales.ui;
-    return { direction: 'column', gap: 6, margin: 0, padding: 0 };
+    return { direction: 'column', gap: 5, margin: 0, padding: 0, overflow: 'scroll', minHeight: 120, shrink: 1 };
   } },
   {
     at: '.coop-list > .coop-card',
     flex: true,
-    box: () => {
-      const tall = SHORT() ? (TOUCH() ? Math.max(46, finger(42)) : 46) : 72;
+    box: element => {
+      const tall = SHORT() ? (TOUCH() ? Math.max(46, finger(42)) : 46) : (element.parentElement?.childElementCount ?? 0) > 4 ? 58 : 72;
       const sides = SHORT() ? [8, 8] : narrow(420) ? [10, 8] : [16, 12];
-      return { direction: 'row', alignItems: 'center', gap: columnGap(), height: tall,
+      return { direction: 'row', alignItems: 'center', gap: columnGap(), height: tall, shrink: 0,
         padding: [0, sides[0], 0, sides[1]] };
     },
   },

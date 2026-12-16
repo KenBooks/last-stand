@@ -248,6 +248,8 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `wearswaps`: gear put on and taken off by drag with the inventory full or one cell free: worn gear onto a stored piece swaps, a two-hander over a one-hander and a shield needs one free cell, a shield or a one-hander over a two-hander none, the second piece off into the stash only where it's open, a refused click said (Inventory full), a worn one-hander to the other hand; `--canary swaps|silent`
 - `wind`: the loading screen's exit as it hands over to the lobby's logo (run on the lab's clock, the window resized as the particles fly with `--resize`: the particles' picture as each column of it rests, read from the exit's canvas, against the logo once the exit is done, at the screen's own pixels: the pixels apart and which way the logo stands from them)
 - `winding`: which way every model's, the library's scholar's and biome's faces point (each mesh split into its parts, each judged by its signed volume: a part wound inside out on a one-sided material shows its inside)
+- `wordwatch`: play Wordwatch at the tavern, checking private four-seat deals and a reader’s turn (--film records it) (in full: [`commands/wordwatch.md`](commands/wordwatch.md))
+- `wordwatchpreview`: seat four players on the live Wordwatch PR preview, verify hidden seals and record both Sun seats (in full: [`commands/wordwatchpreview.md`](commands/wordwatchpreview.md))
 - `yard`: every skill the hero can cast with his gear, cast in the training yard at each dummy, four empty spots and past its fence: each must land where aimed, strike the dummy aimed at and send nothing past the fence (in full: [`commands/yard.md`](commands/yard.md))
 <!-- end of the list `npm run lab -- docs` makes -->
 

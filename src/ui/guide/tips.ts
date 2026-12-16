@@ -168,7 +168,8 @@ export const TIPS_PAGES: Tip[] = [
   {
     id: 'coop', title: 'Playing together',
     html: () => points('', [
-      `Up to ${COOP.maxPlayers} heroes play together. Open a room at the campfire (Play together) and share its code.`,
+      `Up to ${COOP.villagePlayers} heroes can share a village. Open Play together at the campfire and share the room code.`,
+      'At either portal, choose who goes with you. Tap names or drag them into your party. Select all fills up to four places including yours. Choose Solo to go alone. Anyone still in the village can start a separate fight. Heroes in battle are unavailable until they return.',
       'A public room is listed for anyone to join; a private one is joined by its code; a password room is listed but needs its password.',
       'To invite someone home, choose <b>Guests</b> beside your name in <b>Play together</b>. Only invited players can visit. They can see your trophies, records and curios. Your stash and displays stay under your control. Revoke an invitation there to send a visitor outside.',
       'With an invitation, press <b>E</b> once at the Homestead door. Choose <b>1</b> for your home or <b>2–4</b> for an inviting player’s home. You can also tap a name. Invitations last until revoked or either player leaves the party.',
@@ -211,6 +212,11 @@ export const TIPS_PAGES: Tip[] = [
   WAR_TABLE_TIP,
   // (studying foes in the library: ui/guide/insights.ts)
   INSIGHT_TIP,
+  {
+    id: 'wordwatch', title: 'Wordwatch',
+    html: () => para('Use the round table by the hearth in the Ember & Oak. Practise with the Wisp or form a party and choose your roles. Tap your role again to release it. With two or three players, find eight Suns in six clues. With four to eight players, two teams race to uncover their own eight seals. The host can play either role.')
+      + para('Keepers see the seals and give one word and a number. Readers choose up to that many cards. A wrong seal ends the turn. The second Crow loses the game for whoever turns it. Press X or tap Emotes to react from your seat. Open Rules at the table for seats and examples.'),
+  },
   {
     id: 'folk', title: 'Folk of the village',
     html: () => para(`Some of the village's houses have someone in them. Walk up and press <b>E</b> (or tap Use, or click them); they get right to it: a short word and your choices together, with a few things to ask them about underneath. Pick one with a click, a tap, its number's key, or the arrows and Enter. The × or Esc ends the talk.`)

@@ -194,7 +194,7 @@ export const TUTORIAL: readonly Station[] = [
       {
         id: 'campfire', title: 'Use the campfire', at: 'campfire',
         how: 'Click the campfire, or walk to it and press E.', touch: 'Tap the campfire, or walk to it and tap Use.',
-        why: 'Open a room and give a friend its code, or join theirs: up to four heroes. Each keeps their own spoils, gear thrown on the ground can be taken by a friend, and a fallen hero can be raised by a teammate before bleeding out.',
+        why: 'Open a room and give a friend its code, or join theirs. Up to eight heroes share the village. At either portal, go alone or take up to three friends. Each keeps their own spoils, gear thrown on the ground can be taken by a friend, and a fallen hero can be raised by a teammate before bleeding out.',
       },
     ],
   },

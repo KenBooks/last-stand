@@ -11,8 +11,11 @@ export type Channel = 'hello' | 'look' | 'pl' | 'ev' | 'w' | 'dmg' | 'st' | 'ctl
 export interface Link {
   /** this peer's id in the room */
   readonly self: string;
+  villageLimit?(): number;
   /** a public room's card, sent to the relay by its host for the list (`server/relay/rooms.mjs`) */
   card(c: RoomCard): void;
+  /** Temporary private tavern capacity. Older relays keep the normal party size. */
+  tableSeats?(seats: number): boolean;
   send(ch: Channel, data: unknown, to?: string): void;
   /** each message as it comes, with when it arrived (`performance.now()`: in a worker, before the frame that hands
    *  it over; a partner's play-out judges the link's lateness by it, `Timeline.heard`) */
@@ -164,6 +167,7 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
   /** the peers the relay vouches for as our fight server, the relay's version, a host's ask on its way */
   const servers = new Set<string>();
   let relayVersion = 0;
+  let tableMax = 4, tableSeats = 4;
   /** what this game last said of its machine (ms; 0 nothing yet), said again on every hi: a restarted relay forgot it */
   let powerSaid = 0;
   let fightAsked: ((answer: FightAnswer) => void) | null = null;
@@ -178,6 +182,13 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         ws?.send(JSON.stringify(to ? { ch, d: data, to } : { ch, d: data }));
       },
       card(c) { toServer({ t: 'card', c }); },
+      villageLimit: () => tableMax,
+      tableSeats(seats) {
+        if (seats > tableMax) return false;
+        tableSeats = seats;
+        toServer({ t: 'table', seats });
+        return true;
+      },
       onMessage(fn) { onMsg = fn; },
       onJoin(fn) { join = fn; },
       onLeave(fn) { gone = fn; },
@@ -217,7 +228,7 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
       sock.onRtt = serverRtt;
       sock.onmessage = (text, at) => {
         let m: {
-          t?: string; p?: string; peers?: string[]; ch?: Channel; d?: unknown; from?: string; n?: number; v?: number; why?: string;
+          t?: string; p?: string; peers?: string[]; ch?: Channel; d?: unknown; from?: string; n?: number; v?: number; why?: string; table?: number;
           fs?: string[] | number; ok?: boolean; host?: string;
         };
         try { m = JSON.parse(text); } catch { return; }
@@ -236,6 +247,8 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         if (m.t === 'fight') { fightAsked?.({ ok: m.ok === true, why: typeof m.why === 'string' ? m.why : '' }); return; }
         if (m.t === 'hi') {
           relayVersion = m.v ?? 0;
+          tableMax = m.table === 8 ? 8 : 4;
+          if (tableSeats > 4 && tableMax >= tableSeats) toServer({ t: 'table', seats: tableSeats });
           if (Array.isArray(m.fs)) for (const p of m.fs) servers.add(p);
           // (a public or password room needs a relay that lists and locks rooms: an older one would let anyone in)
           if (opening && (opening.pub || opening.password) && !((m.v ?? 0) >= ROOMS_RELAY)) {
@@ -325,6 +338,7 @@ function localLink(code: string): Link {
   return {
     self,
     card() { /* (no relay: nothing lists a room) */ },
+    tableSeats: () => true,
     send(ch, data, to) { post({ ch, data, to }); },
     onMessage(fn) { onMsg = fn; },
     onJoin(fn) { join = fn; },

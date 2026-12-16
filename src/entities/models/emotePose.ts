@@ -26,6 +26,8 @@ export const EMOTE_POSE = tunable('emote', {
    *  second; and how far each wrist stands from the middle as the palms meet (the rig's units: a hand's half depth,
    *  and a little air, so the palms meet and don't pass into each other) */
   clap: [0, -0.15, 0.46], clapOpen: 0.3, clapRate: 2.5, clapShut: 0.02, clapHand: [0.1, 0.05],
+  /** Think: wrist to the right of the chin, below it and in front of the head pivot (rig metres). */
+  think: [-0.072, -0.126, 0.148], thinkHand: [1.16, 0.025],
   /** a dance: beats a second, his back's sway side to side (rad: bent, twisted), his chest against it, his head's nod,
    *  his fists before him (from each shoulder), rolled up and down each in turn (`roll`) and swung with his back */
   danceBeat: 2, danceBend: 0.14, danceTwist: 0.22, danceChest: 0.05, danceNod: 0.07,
@@ -168,6 +170,20 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
   still = false): void {
   if (w <= 0 || id === 'sit') return;
   const k = smooth(Math.min(1, w)), P = EMOTE_POSE;
+  // Look up at the other player before answering. Two beats, the second smaller.
+  // Chess has its own camera, so the seated hero can move his head without steering it.
+  if (id === 'nod' || id === 'shake') {
+    const beat = Math.max(0, Math.min(2, (t - 0.45) / (id === 'nod' ? 0.77 : 0.88)));
+    const strength = k * (1 - 0.2 * beat);
+    const pitch = -0.12 * k + (id === 'nod' ? 0.39 * strength * Math.sin(Math.PI * beat) ** 2 : 0);
+    const yaw = id === 'shake' ? 0.56 * strength * Math.sin(2 * Math.PI * beat) : 0;
+    j.neck.rotation.x += pitch * 0.42;
+    j.head.rotation.x += pitch * 0.58;
+    j.neck.rotation.y += yaw * 0.6;
+    j.head.rotation.y += yaw * 0.4;
+    j.head.updateWorldMatrix(true, true);
+    return;
+  }
   for (const name of JOINTS) posed.get(name)!.copy(j[name].quaternion);
   // --- his back and head ---
   if (!still) {
@@ -183,11 +199,25 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
       j.head.rotation.z -= P.danceChest * sway;
     }
   }
+  if (id === 'think') {
+    // Hold the gaze down the board even while the idle pose shifts the chest.
+    j.chest.getWorldQuaternion(_q).invert().multiply(j.root.getWorldQuaternion(_hand));
+    j.neck.quaternion.copy(_q).multiply(pitch.setFromAxisAngle(across, 0.34));
+    j.head.rotation.set(0, 0, -0.085);
+  }
   frame(j);
   body = bodies.get(j);
   if (!body) bodies.set(j, (body = bodyShape(j, hands && { L: hands.L.vis, R: hands.R.vis })));
   // --- his arms ---
   switch (id) {
+    case 'think': {
+      // Rest the chin against loosely curled knuckles, elbow tucked under the hand.
+      const [side, up, ahead] = P.think;
+      j.head.getWorldPosition(_h);
+      _h.addScaledVector(_l, side * size).addScaledVector(UP, up * size).addScaledVector(_f, ahead * size);
+      reach(j, false, _h, way(_fingers, 0.85, 1, -0.16), way(_palm, 0.45, 0, -1), way(_e, -0.35, -1, 0.55));
+      break;
+    }
     case 'wave': {
       // (his right hand up beside his head, palm out, swung out and in from the elbow, the hand tipping with it)
       const swing = Math.sin(2 * Math.PI * P.waveRate * t), [side, up, ahead] = P.wave;
@@ -249,6 +279,10 @@ export function emotePose(j: Joints, hands: { L: Hand; R: Hand } | undefined, id
   }
   j.root.updateMatrixWorld(true);
   // --- his fingers ---
+  if (id === 'think') {
+    fingers(hands?.R, P.thinkHand[0], P.thinkHand[1], k);
+    return;
+  }
   const hand = id === 'wave' ? P.waveHand : id === 'cheer' ? P.cheerHand : id === 'clap' ? P.clapHand : P.danceHand;
   if (id !== 'wave') fingers(hands?.L, hand[0], hand[1], k);
   fingers(hands?.R, hand[0], hand[1], k);

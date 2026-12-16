@@ -1,0 +1,56 @@
+// The seats arrive one at a time. Both keepers play and both readers pick on a full table.
+export async function wordwatch(pair, lines, pictures) {
+  const problems = [];
+  const act = (i, action = {}) => pair.call(pair.pages[i], 'coopWordwatch', action);
+  const read = () => Promise.all(pair.pages.map((_, i) => act(i)));
+  const four = pair.pages.length === 4;
+  // The third and fourth pages opened their links after the pair, resetting their wire clocks.
+  await pair.resync();
+  const places = [[-1.88, -1.9], [-3.2, -3.05], [-4.53, -1.7], [-2.67, -0.35]];
+  await Promise.all(pair.pages.map(page => pair.call(page, 'coopEnterHouse', { id: 'tavern' })));
+  for (let i = 0; i < 20 && !(await read()).every(s => s.here); i++) await pair.run(30);
+  for (const [i, page] of pair.pages.entries()) {
+    const [x, z] = places[i];
+    await pair.call(page, 'coopTavernStandAt', { x, z, facing: 0 });
+  }
+  await pair.run(60);
+  for (const i of pair.pages.keys()) {
+    await act(i, { sit: true });
+    await pair.run(36);
+  }
+  for (let n = 0; n < 6 && !(await read()).every(s => s.score.includes(pair.pages.length + ' / 4')); n++) await pair.run(24);
+  lines.push('Table: ' + (await read()).map(s => s.score).join(' / '));
+  for (const i of pair.pages.keys()) await act(i, { role: i });
+  await pair.run(68);
+  await act(0, { go: true });
+  await pair.run(210);
+  for (let n = 0; n < 6 && !(await read()).every(s => s.cards.every(Boolean)); n++) await pair.run(24);
+  const dealt = await read();
+  for (const [i, page] of dealt.entries()) {
+    const keeper = i === 0 || four && i === 2;
+    const seals = page.cards.filter(c => c.includes(',')).length;
+    lines.push('Seat ' + (i + 1) + ' sees ' + seals + ' seals');
+    if (seals !== (keeper ? 25 : 0) || !page.cards.every(Boolean)) problems.push('Wrong deal for seat ' + (i + 1));
+  }
+  if (problems.length) return problems;
+  if (pictures) await pair.picture('wordwatch');
+  for (const n of [0, 1]) {
+    const giver = four ? n * 2 : 0;
+    const reader = four ? giver + 1 : Math.min(1 + n, pair.pages.length - 1);
+    const colour = four && n ? 'Moon' : 'Sun';
+    const index = (await act(giver)).cards.findIndex(c => c.endsWith(', ' + colour));
+    await act(giver, { clue: n ? 'Moonward' : 'Sunward', go: true });
+    await pair.run(45);
+    const pages = await read();
+    if (!pages.every((s, i) => i === reader ? s.active === 25 - n : !s.active)) problems.push('Wrong active reader on ' + colour);
+    await act(reader, { pick: index });
+    await pair.run(65);
+    const after = await read();
+    if (!after.every(s => s.cards[index]?.endsWith(', revealed') && s.score === after[0].score)) problems.push('Reveal differed on ' + colour);
+    lines.push(after[0].score);
+  }
+  await act(1, { leave: true });
+  await pair.run(48);
+  if (!(await act(0)).score.includes('seated')) problems.push('Deal survived a seat leaving');
+  return problems;
+}

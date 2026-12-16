@@ -118,6 +118,7 @@ export const ROOTED = {
 };
 
 export const COOP = {
+  villagePlayers: 8,
   maxPlayers: 4,
   /** the longest the host's countdown holds for a guest still readying its run (s): from play, "readying the fight for
    *  slower device takes forever, and first wave already launched, we should display waiting for player instead.. and

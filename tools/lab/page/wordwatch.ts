@@ -1,0 +1,219 @@
+// Compare the actual per-recipient payloads. Play practice through the tavern's buttons on the lab clock.
+import { emotePlaying } from '../../../src/game/emotes';
+import { frameRect } from '../../../src/core/renderer';
+import { Vec3 } from '../../../src/engine/api/index.ts';
+import { G } from '../../../src/state';
+import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consent';
+import { FAMILIES } from '../../../src/data/wordwatch';
+import { actor, deal, play, view } from '../../../src/ui/screens/wordwatch/rules';
+import { approach, cells, part, sitDown } from './uiStates/wordwatch';
+import { drawnCanvas } from './pixels';
+import { boxOf, middleOf, type Lab, type Pictured, type Report } from './lab';
+import { SCREENS } from './decorMenuText';
+
+async function layouts(lab: Lab, problems: string[], moments: Pictured[], canary: boolean): Promise<void> {
+  const was = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
+  const sizes = [...SCREENS.map(s => s.screen), { width: 384, height: 832, ratio: 3 }, { width: 360, height: 740, ratio: 3 }];
+  await lab.reduceMotion(true);
+  for (const size of sizes) {
+    await lab.showOn(size);
+    await lab.step(6);
+    const name = size.width + 'x' + size.height;
+    const top = boxOf(part('top')), bottom = boxOf(part('bottom'));
+    // Measure the rendered slot against the kit's actual hit box, independently of the camera fit.
+    let worst = 0;
+    for (const [index, card] of cells().entries()) {
+      const b = boxOf(card);
+      if (b.left < -1 || b.right > innerWidth + 1 || b.top < top.bottom - 1 || b.bottom > bottom.top + 1
+          || b.width < 35 || b.height < 35) problems.push(name + ' card out of reach');
+      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + index)!;
+      const at = paper.getWorldPosition(new Vec3()).project(G.camera);
+      const dx = (at.x + 1) * innerWidth / 2 - (b.left + b.width / 2);
+      const dy = (1 - at.y) * innerHeight / 2 - (b.top + b.height / 2);
+      worst = Math.max(worst, Math.hypot(dx, dy));
+      if (canary && index === 0 && Math.hypot(dx + b.width / 2, dy) <= 3)
+        problems.push(name + ' missed a half-card offset');
+    }
+    if (!(worst <= 3)) problems.push(name + ' card centres off by ' + worst.toFixed(1) + ' px');
+    const board = boxOf(part('grid'));
+    if (size.width === 1280 || size.width === 1920) {
+      if (board.width < .88 * size.width) problems.push(name + ' board leaves too much space at the sides');
+      const sun = boxOf(part('sun-team')), moon = boxOf(part('moon-team')), prompt = boxOf(part('console'));
+      if (!sun.width || !moon.width || sun.top < board.bottom || moon.top < board.bottom ||
+          sun.right > prompt.left + 1 || moon.left < prompt.right - 1)
+        problems.push(name + ' team banners missing or overlapping the board or prompt');
+    }
+    if (size.width === 384 || size.width === 844) {
+      await lab.tap(middleOf(part('react')));
+      await lab.step(12);
+      if (part('cover').classList.contains('hidden')) problems.push(name + ' reactions did not open on tap');
+      const paper = boxOf(part('paper'));
+      for (const option of part('gestures').querySelectorAll<HTMLButtonElement>('.table-emote')) {
+        const b = boxOf(option);
+        if (b.width < 44 || b.height < 44 || b.left < paper.left - 1 || b.right > paper.right + 1 ||
+            b.top < paper.top - 1 || b.bottom > paper.bottom + 1) problems.push(name + ' gesture out of reach');
+      }
+      moments.push(await lab.screen('reactions-' + name));
+      part('back').click();
+      await lab.step(4);
+      await lab.tap(middleOf(part('rules')));
+      await lab.step(8);
+      if (part('cover').classList.contains('hidden')) problems.push(name + ' rules did not open on tap');
+      moments.push(await lab.screen('rules-' + name));
+      part('back').click();
+      await lab.step(4);
+      moments.push(await lab.screen('table-' + name));
+    }
+  }
+  await lab.showOn(was);
+}
+
+function checkDeals(canary: boolean, problems: string[]): void {
+  for (const size of [2, 3, 4]) {
+    const seats = ['Ash', 'Oak', 'Pine', 'Yew'].slice(0, size).map(name => ({ id: name, name }));
+    const d = deal(seats);
+    if (new Set(d.cards.map(c => c.word)).size !== 25) problems.push('Duplicate word');
+    for (const [i, seat] of seats.entries()) {
+      const sent = JSON.parse(JSON.stringify(view(d, seat.id))) as ReturnType<typeof view>;
+      if (i === 0 || i === 2 && size === 4) {
+        if (sent.cards.some(c => !c.seal)) problems.push('Missing keeper seal');
+      } else {
+        if (canary) sent.cards[0].seal = 'sun';
+        const leaked = sent.cards.some(c => 'seal' in c) || 'pairs' in sent;
+        if (leaked !== canary) problems.push(canary ? 'Leak canary missed' : 'Key reached reader');
+      }
+    }
+    const clue = { kind: 'clue', word: 'Sunward', count: 2 } as const;
+    const pick = (index: number) => ({ kind: 'pick', index } as const);
+    const fog = d.cards.findIndex(c => c.seal === 'fog');
+    if (play(d, 'Oak', 0, clue) || !play(d, 'Ash', 0, clue) || play(d, 'Ash', 1, pick(fog))
+        || play(d, 'Oak', 0, pick(fog)) || !play(d, 'Oak', 1, pick(fog))) problems.push('Out-of-turn action');
+    const next = size === 4 ? 'Pine' : 'Ash';
+    if (!play(d, next, 2, clue) || actor(d) !== size - 1) problems.push('Wrong second seat');
+    if (view(d, 'Oak').cards.filter(c => c.seal).length !== 1) problems.push('Wrong reveal count');
+  }
+}
+
+export async function watch(lab: Lab, options: { film: boolean; canary: boolean }): Promise<Report> {
+  const problems: string[] = [], moments: Pictured[] = [];
+  checkDeals(options.canary, problems);
+  await lab.abandonRun();
+  await approach(lab);
+  await lab.reduceMotion(false);
+  const canvas = document.createElement('canvas');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const drawing = lab.drawing;
+  let checkSlot: (() => void) | undefined;
+  const reaches: string[] = [];
+  async function take(frames: number, name?: string): Promise<void> {
+    if (!options.film) {
+      await lab.step(frames * 3, undefined, checkSlot);
+      if (name) moments.push(await lab.screenNow(name));
+      return;
+    }
+    for (let i = 0; i < frames; i++) {
+      lab.drawing = false;
+      await lab.step(2, undefined, checkSlot);
+      lab.drawing = true;
+      await lab.step(1, undefined, checkSlot);
+      const { left, top, width, height } = frameRect();
+      ctx.drawImage(drawnCanvas(), left, top, width, height, 0, 0, canvas.width, canvas.height);
+      const png = canvas.toDataURL('image/png');
+      moments.push({ label: 'wordwatch-' + moments.length, notes: [], tiles: [{ view: 'screen', png, width: canvas.width, height: canvas.height }] });
+      if (moments.length % 20 === 0) await window.__labClock.realFrame();
+    }
+  }
+  // A slow boot can put the report prompt over the toolbar mid-game, stealing the phone taps.
+  const reports = traceConsent();
+  try {
+    setTraceConsent('off');
+    putAway();
+    await take(16);
+    sitDown();
+    await take(55, 'deal');
+    const clue = part('turn').textContent!.split('·')[1]?.split('×')[0].trim().toLowerCase();
+    const words = FAMILIES.find(f => f[0].toLowerCase() === clue);
+    if (!words) throw Error('No Wisp clue at the table');
+    const targets = cells().filter(c => words.includes(c.ariaLabel!));
+    if (targets.length !== 2) throw Error('Wisp did not name two cards');
+    // Always exercise the reported top-centre crossing and the longest diagonal,
+    // regardless of which targets the Wisp happened to draw.
+    const picks = new Set([...targets, cells()[2], cells()[0]]);
+    for (const [index, card] of Array.from(picks).entries()) {
+      const slot = cells().indexOf(card);
+      const paper = G.arena.rooms.tavern.group.getObjectByName('Wordwatch card ' + slot)!;
+      const home = paper.getWorldPosition(new Vec3()), at = new Vec3();
+      let drift = 0;
+      checkSlot = () => {
+        paper.getWorldPosition(at);
+        drift = Math.max(drift, Math.hypot(at.x - home.x, at.z - home.z));
+      };
+      if (options.canary && slot === 2) {
+        // Reproduce a slide toward the card below, then restore it before drawing.
+        const z = paper.position.z;
+        paper.position.z += .08;
+        checkSlot();
+        paper.position.z = z;
+        if (drift <= .0001) problems.push('Missed the sliding card canary');
+        drift = 0;
+      }
+      await lab.mouseTo(middleOf(card));
+      await take(8);
+      await lab.clickOn(card);
+      await take(11, 'reach' + index);
+      if (!(part('react') as HTMLButtonElement).disabled) problems.push('Reactions available during a tap');
+      const hands = G.player.model.hands!;
+      const misses = [hands.L, hands.R].map(h => {
+        const d = h.f[0];
+        const pad = d.j[2].localToWorld(new Vec3(0, -d.len[2] + d.r * .42, 0));
+        pad.y -= d.r * h.vis.getWorldScale(new Vec3()).x;
+        return pad.distanceTo(paper.getWorldPosition(at));
+      });
+      const miss = Math.min(...misses);
+      if (miss > .028) problems.push('Reader missed slot ' + slot + ' by ' + Math.round(miss * 1000) + ' mm');
+      await take(18, 'shown' + index);
+      checkSlot = undefined;
+      if (drift > .0001) problems.push('Card left slot ' + slot + ' by ' + Math.round(drift * 1000) + ' mm');
+      reaches.push('Slot ' + slot + ' · drift ' + Math.round(drift * 1000) + ' mm · fingertip ' + Math.round(miss * 1000) + ' mm');
+      if (G.player.chessPose) problems.push('Reach still owns the seated pose');
+      if (!card.ariaLabel?.includes(index < 2 ? 'Sun, revealed' : ', revealed')) problems.push('Word missed by click');
+      if (index === 1 && !part('score').textContent?.includes('2/8')) problems.push('Pair did not score');
+    }
+    await lab.clickOn(part('drinks'));
+    await lab.step(12);
+    if (part('cover').classList.contains('hidden')) problems.push('Drinks did not open');
+    if (!options.film) moments.push(await lab.screenNow('drinks'));
+    part('back').click();
+    await lab.step(4);
+    const gestures = ['wave', 'cheer', 'clap', 'think', 'nod', 'shake'];
+    for (const [i, id] of gestures.entries()) {
+      if (i === 0) await lab.step(1, () => ({ keys: ['x'] }));
+      else await lab.clickOn(part('react'));
+      await take(i ? 5 : 18, i ? undefined : 'reactions');
+      const buttons = [...part('gestures').querySelectorAll<HTMLButtonElement>('.table-emote')];
+      if (part('cover').classList.contains('hidden') || buttons.map(b => b.dataset.emote).join() !== gestures.join())
+        throw Error('Missing Wordwatch reactions for ' + id);
+      await lab.clickOn(buttons[i]);
+      await take(23, id);
+      if (emotePlaying() !== id || !part('look').classList.contains('active')) problems.push('No Room preview for ' + id);
+      const manual = id === 'shake' && !options.film;
+      if (manual) await lab.clickOn(part('angle'));
+      await take(id === 'think' ? 54 : 46);
+      if (!part(manual ? 'angle' : 'board').classList.contains('active') || emotePlaying()) problems.push('Wrong view after ' + id);
+      if (manual) await lab.clickOn(part('board'));
+    }
+    await lab.clickOn(part('rules'));
+    await take(56, 'rules');
+    part('back').click();
+    await take(26);
+    if (!options.film) await layouts(lab, problems, moments, !!options.canary);
+  } finally {
+    setTraceConsent(reports);
+    lab.drawing = drawing;
+    await lab.reduceMotion(true);
+    part('leave').click();
+  }
+  return { text: 'Checked 2, 3 and 4 seats, private views, turns, two Wisp picks and all six reactions.\n' + reaches.join('\n'), problems, moments };
+}

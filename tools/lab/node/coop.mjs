@@ -840,6 +840,7 @@ const SLOW_GUEST_CANARY = 'the host\'s wave came while the guest readied the run
 export async function runCoop(side, options) {
   const { scenarios, ping = DEFAULT_PING, jitter = DEFAULT_JITTER, pictures = false, party = 2, canary } = options;
   const hiddenHost = scenarios?.includes('hidden-host');
+  if (scenarios?.includes('wordwatch') && scenarios.length !== 1) throw labError('coop: wordwatch runs alone');
   const swarm = scenarios?.find((name) => name === 'swarm' || name === 'outline-battle');
   if (swarm && (scenarios.length !== 1 || party !== 2)) throw labError(`coop: ${swarm} runs alone, on a pair`);
   const duelDamage = scenarios?.includes('duel-damage');
@@ -917,6 +918,12 @@ export async function runCoop(side, options) {
     const settle = await side.page.evaluate(async () => (await import('/tools/lab/page/coop.ts')).SETTLE_FRAMES);
     const pair = new Pair({ pages: [side.page, ...partners], ping, jitter, frameMs });
     const lines = [`a link of ${ping} ms round trip, each way up to ${jitter} ms later`];
+    if (scenarios?.length === 1 && scenarios[0] === 'wordwatch') {
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      const { wordwatch } = await import('./coopWordwatch.mjs');
+      problems.push(...await wordwatch(pair, lines, pictures));
+      return { text: lines.join('\n'), problems };
+    }
     if (scenarios?.length === 1 && scenarios[0] === 'colours') {
       return await changeColours(pair, { ping, jitter }, lines, canary);
     }

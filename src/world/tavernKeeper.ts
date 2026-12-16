@@ -654,6 +654,7 @@ export interface TavernKeeper {
   keeper(): Keeper | undefined;
   /** a beer asked for by `hero` (this game's own): false if he isn't seated */
   serve(hero: Player, brew?: BrewId): boolean;
+  collectOrder(brew: BrewId): boolean;
   /** the mugs' ledger (tools/lab `tavern`) */
   readonly mugs: MugLedger;
   /** Send the current ledger to a newly welcomed guest, even if no mug has moved. */
@@ -3066,6 +3067,17 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
       tellGuests(dt);
     },
     keeper: () => keeper,
+    collectOrder(brew) {
+      if (!takeFree() || !G.player.sitting.sat) return false;
+      const mug = ledger.mugs.find(m => m.place.at === 'bar' && m.for === myId() && m.brew === brew
+        && m.full > 0.5 && m.id !== sliding?.id);
+      if (!mug) return false;
+      // Table service. The seated hero lifts from his place, never reaches across the entire room.
+      takenFrom = null;
+      takenPlace = null;
+      tell({ t: 'tv?', a: 'took', id: mug.id }, () => takeFor(mug.id, myId()));
+      return true;
+    },
     serve(hero, brew = 'ale') {
       if (!keeper || offDuty('bertram') || hero !== G.player) return false;
       if (isGuest()) tavernLink.send({ t: 'tv?', a: 'ale', brew }, tavernLink.host());

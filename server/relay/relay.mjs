@@ -130,7 +130,8 @@ export function startRelay({
       return;
     }
     const asHost = url.searchParams.get('host') === '1';
-    const opening = asHost ? openingOf(url.searchParams, ROOM_MAX) : null;
+    // Older clients omit max and still expect four. Only an explicit choice opens a larger village.
+    const opening = asHost ? openingOf(url.searchParams, 8) : null;
     wss.handleUpgrade(req, socket, head, (ws) => arrive(ws, key, id, { site: siteOf(origin), opening, address: addressOf(req) }));
   });
 
@@ -152,7 +153,7 @@ export function startRelay({
         card: null, cardAt: 0, since: room.meta?.since ?? Date.now() };
     }
     if (!room) rooms.set(key, (room = { peers: new Map(), meta: null }));
-    const max = room.meta?.max ?? ROOM_MAX;
+    const max = room.meta?.table ?? room.meta?.max ?? ROOM_MAX;
     if (!known && fights.players(room) >= max) { deny(ws, 'full'); dropIfEmpty(key, room); return; }
     const lock = room.meta?.lock;
     if (known || !lock || room.meta.owner === id) { enter(ws, key, room, id); return; }
@@ -196,7 +197,10 @@ export function startRelay({
   async function fromHost(room, id, m) {
     const meta = room.meta;
     if (!meta || meta.owner !== id) return;
-    if (m.t === 'lock' && meta.lock === 'pending') {
+    if (m.t === 'table' && !meta.pub && !meta.lock && meta.max === ROOM_MAX
+        && Number.isInteger(m.seats) && m.seats >= ROOM_MAX && m.seats <= 8) {
+      meta.table = m.seats;
+    } else if (m.t === 'lock' && meta.lock === 'pending') {
       const pw = passwordOf(m.pw);
       if (pw) meta.lock = await hashPassword(pw);
     } else if (m.t === 'card' && (meta.pub || faults.listPrivate)) {
@@ -221,7 +225,7 @@ export function startRelay({
     }
     log('join', key, id, `(${peers.size} in the room${fight ? ', the fight server' : ''})`);
     const servers = [...peers].filter(([p, other]) => p !== id && other.fight).map(([p]) => p);
-    const hi = { t: 'hi', self: id, peers: [...peers.keys()].filter((p) => p !== id), v: RELAY_VERSION };
+    const hi = { t: 'hi', self: id, peers: [...peers.keys()].filter((p) => p !== id), v: RELAY_VERSION, table: 8 };
     ws.send(JSON.stringify(servers.length ? { ...hi, fs: servers } : hi));
     const bucket = { msgs: RATE.msgs * 2, bytes: RATE.bytes * 2, at: Date.now() };
     ws.alive = true;
@@ -242,7 +246,7 @@ export function startRelay({
       try { m = JSON.parse(raw.toString()); } catch { return; }
       // (the game's own ping, answered straight back for its round trip)
       if (m?.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', n: m.n })); return; }
-      if (m?.t === 'lock' || m?.t === 'card') { void fromHost(room, id, m); return; }
+      if (m?.t === 'lock' || m?.t === 'card' || m?.t === 'table') { void fromHost(room, id, m); return; }
       if (m?.t === 'power') { peer.power = powerOf(m); return; }
       // (the host's ask for its fights on our server, answered by the service: fights.mjs)
       if (m?.t === 'fight?') {
@@ -262,7 +266,7 @@ export function startRelay({
         // broken up, and only the new host may say what the room is: its card, its fights on our server)
         const heir = room.meta?.owner === id ? heirOf(room) : '';
         // (its card the old host's: the room listed again once the new one sends its own)
-        if (heir) Object.assign(room.meta, { owner: heir, card: null, cardAt: 0 });
+        if (heir) Object.assign(room.meta, { owner: heir, card: null, cardAt: 0, table: undefined });
         log('leave', key, id, `(${peers.size} in the room${heir ? `, ${heir} its host now` : ''})`);
         others(room, id, JSON.stringify({ t: 'leave', p: id, ...(heir ? { host: heir } : {}) }));
         dropIfEmpty(key, room);
