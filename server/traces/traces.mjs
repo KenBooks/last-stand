@@ -34,6 +34,7 @@ import { readersService } from './readers.mjs';
 import { reportsService } from './reports.mjs';
 import { BEAT_MAX_BYTES, checkBeat, statsLimits, statsService } from './stats.mjs';
 import { openStore, write } from './store.mjs';
+import { trustedService } from './trusted.mjs';
 
 const env = process.env;
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
@@ -117,6 +118,8 @@ let reports = null;
 let stats = null;
 /** the collaborators who read with tokens of their own (readers.mjs), opened at each start */
 let readers = null;
+/** the addresses never held to an address's own limits (trusted.mjs): the setting's and the dashboard's */
+let trusted = null;
 
 function newCode() {
   const bytes = randomBytes(8);
@@ -508,11 +511,12 @@ async function handle(req, res) {
   if (req.method === 'POST' && path === '/traces/reports') return reportUpload(req, res);
   if (req.method === 'POST' && path === '/traces/beat') return beat(req, res);
   const readersPath = path === '/traces/readers' || path.startsWith('/traces/readers/');
-  if (readersPath && !(req.method === 'GET' && PAGES.has(path) && wantsPage(req) && pageBuilt())) {
+  const trustedPath = path === '/traces/trusted' || path.startsWith('/traces/trusted/');
+  if ((readersPath || trustedPath) && !(req.method === 'GET' && PAGES.has(path) && wantsPage(req) && pageBuilt())) {
     // (the owner's alone: never a reader's token)
-    if (!settings.token) return answer(res, 503, 'no TRACES_TOKEN set: no one manages readers');
+    if (!settings.token) return answer(res, 503, 'no TRACES_TOKEN set: no one manages readers or addresses');
     if (!owner(req)) return answer(res, 401, "the owner's token or session, please");
-    return readers.route(req, res, path, answer);
+    return readersPath ? readers.route(req, res, path, answer) : trusted.route(req, res, path, url, answer);
   }
   if (req.method !== 'GET' || !path.startsWith('/traces')) return answer(res, 404, 'not here');
   const file = /^\/traces\/([^/]+\.(?:js|css))$/.exec(path);
@@ -624,6 +628,9 @@ export async function start(port, overrides = {}) {
   reports = reportsService(settings, { log, newCode, db });
   await reports.load();
   readers = readersService({ log, db });
+  // (every limit asks settings.trusted as it counts: the setting's addresses, and the database's)
+  trusted = trustedService({ log, db, fromSetting: settings.trusted, addressOf });
+  settings.trusted = trusted;
   stats = statsService(settings, { log, db });
   await stats.load();
   const http = createServer((req, res) => {

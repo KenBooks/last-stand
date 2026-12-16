@@ -34,6 +34,12 @@ export const reportPictureUrl = (code: string): string => `${reportUrl(code)}.jp
 export const readersUrl = `${BASE}/readers`;
 export const readerUrl = (name: string): string => `${readersUrl}/${encodeURIComponent(name)}`;
 
+/** The addresses never held to the daily limits (trusted.mjs), and one of them: added (PUT, a note on whose it
+ *  is) or removed (DELETE). */
+export const trustedUrl = `${BASE}/trusted`;
+export const trustedAddressUrl = (address: string, note = ''): string =>
+  `${trustedUrl}/${encodeURIComponent(address)}${note ? `?${new URLSearchParams({ note })}` : ''}`;
+
 /** The header that says a call managing readers comes from this page (OWNER_HEADER in traces.mjs): a session's
  *  cookie alone, sent by another site's page, manages nothing. */
 export const ownerHeaders = { 'x-traces-dashboard': '1' };

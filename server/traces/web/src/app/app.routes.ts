@@ -15,7 +15,7 @@ export const routes: Routes = [
   },
   {
     path: 'readers',
-    title: 'Readers · Last Stand',
+    title: 'Access · Last Stand',
     loadComponent: () => import('./readers/readers-page').then((m) => m.ReadersPage),
   },
   {

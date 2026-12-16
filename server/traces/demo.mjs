@@ -141,6 +141,10 @@ async function startWithSample() {
   });
   for (let i = 0; i < TRACES; i++) await post('/traces', sample(i));
   for (let i = 0; i < LIVE_PLAYERS; i++) await post('/traces/beat', heartbeat(i));
+  for (const [address, note] of [['203.0.113.7', 'home'], ['198.51.100.4', 'tester']]) {
+    await fetch(`http://127.0.0.1:${PORT}/traces/trusted/${address}?note=${note}`,
+      { method: 'PUT', headers: { authorization: `Bearer ${TOKEN}` } });
+  }
   for (const name of READERS) {
     const made = await fetch(`http://127.0.0.1:${PORT}/traces/readers/${name}`,
       { method: 'PUT', headers: { authorization: `Bearer ${TOKEN}` } });
