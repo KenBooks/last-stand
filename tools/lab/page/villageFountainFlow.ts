@@ -5,7 +5,8 @@ import { lookOf } from '../../../src/engine/custom';
 import { heldHour, holdHour } from '../../../src/game/clock';
 import { holdAdaptation } from '../../../src/core/renderer';
 import { canvasSize, drawFrame, type Canvas, type CanvasBox } from './light';
-import type { Lab } from './lab';
+import { tileOf } from './hallGlow';
+import type { Lab, Pictured } from './lab';
 import type { LightsChecked } from './villageLights';
 
 const PHASE_STEP = 0.29;
@@ -24,7 +25,7 @@ function changedPixels(first: Canvas, next: Canvas): number {
 }
 
 /** Reads the curtains and the jets separately so motion in one cannot hide a frozen texture in the other. */
-export async function fountainWaterFlows(lab: Lab, canary: boolean): Promise<LightsChecked> {
+export async function fountainWaterFlows(lab: Lab, canary: boolean, film = false): Promise<LightsChecked> {
   const fountain = G.scene.getObjectByName('fountain');
   if (!fountain?.parent) throw new Error('lab: village: the fountain was not found');
   const falls = fountain.children.filter((node): node is Mesh => node instanceof Mesh
@@ -46,8 +47,21 @@ export async function fountainWaterFlows(lab: Lab, canary: boolean): Promise<Lig
   };
   const lines: string[] = [];
   const problems: string[] = [];
+  const moments: Pictured[] = [];
   holdAdaptation(true);
   try {
+    if (film) {
+      // Two full cycles of both scrolls (1.6 and 2.4 tiles/s) at 20 fps.
+      camera.position.set(2.3, 3.9, 7.55);
+      camera.lookAt(new Vec3(0, 1.3, 0));
+      camera.updateMatrixWorld(true);
+      for (let frame = 0; frame < 50; frame++) {
+        G.time = time + frame / 20;
+        G.arena.update(0, G.time);
+        const tiles = [tileOf('fountain', drawFrame(lab))];
+        moments.push({ label: `flow-${frame}`, tiles, notes: [] });
+      }
+    }
     camera.position.set(3.5, 2.4, 4.2);
     camera.lookAt(new Vec3(0, 1.25, 0));
     camera.updateMatrixWorld(true);
@@ -80,5 +94,5 @@ export async function fountainWaterFlows(lab: Lab, canary: boolean): Promise<Lig
     camera.updateMatrixWorld(true);
     holdAdaptation(false);
   }
-  return { lines, problems: canary ? [] : problems, caught: canary ? problems.length === falls.length : null, moments: [] };
+  return { lines, problems: canary ? [] : problems, caught: canary ? problems.length === falls.length : null, moments };
 }
