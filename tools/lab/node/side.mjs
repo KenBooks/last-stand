@@ -805,7 +805,7 @@ export class Side {
       window.__labMapsAs = name;
     }, mapsCodeOf(this.root));
     if (noOpus) await page.addInitScript(refuseOpus);
-    page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
+    page.on('pageerror', (error) => this.errors.push(`${prefix}${error.stack || String(error)}`));
     // (a renderer that died under a command, said as the page's error: its page reloaded and the command said only
     // "Execution context was destroyed")
     page.on('crash', () => this.errors.push(`${prefix}the page crashed: its renderer process died`));

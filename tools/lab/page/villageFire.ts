@@ -17,6 +17,7 @@ import { boxRound, glowOf } from './hallGlow';
 import { changedShare, viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 import { flameUniforms } from './villageFires';
+import { bodyBurned } from './villageFirePixels';
 
 /** the hours and views read, how far before it he stands (m), the frames given to settle */
 const HOURS = [0, 12];
@@ -197,6 +198,7 @@ const SKIN_MOST = 0.009;
 async function skinRoundTheFire(lab: Lab, lines: string[], problems: string[], moments: Pictured[]): Promise<void> {
   await viewBy(lab, 'top');
   let worst = { share: -1, angle: 0, away: 0, hour: 0 };
+  let close: Pictured | null = null;
   for (const hour of SKIN_HOURS) {
     holdHour(hour);
     for (const away of ROUND_FIRE) {
@@ -207,29 +209,36 @@ async function skinRoundTheFire(lab: Lab, lines: string[], problems: string[], m
         G.player.place(new Vec3(x, groundHeight(x, z), z), angle + Math.PI);
         faceCamera(angle);
         await lab.step(QUIVER_SETTLE);
-        const share = bodyBurned(lab);
-        if (share > worst.share) worst = { share, angle, away, hour };
+        const { share, picture } = bodyBurned(lab, theFlames(), campfireLight(), FIGURE_BURNED);
+        // Keep the same portrait even if another angle becomes the highest reading.
+        if (hour === 0 && away === ROUND_FIRE[1] && way === 0) {
+          moments.push(lab.picture('facing the fire at midnight', ['left', 'front', 'right'], [],
+            { at: G.player.pos.clone().add(new Vec3(0, 1.64, 0)), distance: 2.4 }));
+        }
+        if (share > worst.share) {
+          worst = { share, angle, away, hour };
+          close = picture();
+        }
       }
     }
   }
   const said = `${(worst.share * 100).toFixed(2)}% burned, ${worst.away} m out at ${worst.angle.toFixed(2)} rad, `
     + `at ${worst.hour} h`;
-  lines.push(`his skin round the fire at worst: ${said}`);
-  if (worst.share > SKIN_MOST) problems.push(`his skin beside the campfire: ${said}`);
+  lines.push(`Hero and equipment, worst fire highlights: ${said}`);
+  if (worst.share > SKIN_MOST) problems.push(`Hero and equipment beside the campfire: ${said}`);
+  if (close) {
+    moments.push(close);
+    lines.push('Campfire mask, ' + close.notes[0]);
+  }
   holdHour(worst.hour);
   const x = CAMPFIRE[0] + Math.sin(worst.angle) * worst.away;
   const z = CAMPFIRE[1] + Math.cos(worst.angle) * worst.away;
   G.player.place(new Vec3(x, groundHeight(x, z), z), worst.angle + Math.PI);
   faceCamera(worst.angle);
   await lab.step(QUIVER_SETTLE);
-  moments.push(await lab.screen('his skin at its worst beside the fire', []));
+  moments.push(await lab.screen('View from the worst fire angle', []));
   holdHour(0);
 }
-
-/** how far a pixel must change with him hidden to be one of him (of the screen's white), and the fewest such pixels
- *  that say he was drawn at all */
-const HIS_PIXEL = 0.04;
-const HIS_FEWEST = 200;
 
 /** Every fire's flames, their light left on: drawn over him, they count as his in a frame with him and without. */
 export function theFlames(): Node[] {
@@ -238,35 +247,6 @@ export function theFlames(): Node[] {
     if (flameUniforms(object)?.uFrame && object.visible) flames.push(object);
   });
   return flames;
-}
-
-/** The share of his own pixels that's burned out: the frame drawn with him and without, for the grass in the sun and
- *  the flames round him (in his box, they read 1.3% burned with no skin burned in the picture). */
-function bodyBurned(lab: Lab): number {
-  const flames = theFlames();
-  for (const mesh of flames) mesh.visible = false;
-  const withHim = drawFrame(lab).pixels.slice();
-  const light = campfireLight();
-  const lit = light.intensity;
-  light.intensity = 0;
-  const unlit = drawFrame(lab).pixels.slice();
-  light.intensity = lit;
-  G.player.obj.visible = false;
-  const without = drawFrame(lab).pixels;
-  G.player.obj.visible = true;
-  for (const mesh of flames) mesh.visible = true;
-  let burned = 0;
-  let his = 0;
-  for (let pixel = 0; pixel < withHim.length; pixel += 4) {
-    const moved = Math.abs(withHim[pixel] - without[pixel]) + Math.abs(withHim[pixel + 1] - without[pixel + 1]);
-    if (moved < HIS_PIXEL) continue;
-    his++;
-    // (what's burned with its light off is the sun's or a lamp's on his steel, none of the fire's doing)
-    const burnedUnlit = Math.max(unlit[pixel], unlit[pixel + 1], unlit[pixel + 2]) > FIGURE_BURNED;
-    if (!burnedUnlit && Math.max(withHim[pixel], withHim[pixel + 1], withHim[pixel + 2]) > FIGURE_BURNED) burned++;
-  }
-  if (his < HIS_FEWEST) throw new Error(`lab: village: only ${his} pixels of him drawn beside the fire`);
-  return burned / his;
 }
 
 /** Stood as near the campfire as he can, and at its own stand, by midnight, in each view: his figure not burned out. */
