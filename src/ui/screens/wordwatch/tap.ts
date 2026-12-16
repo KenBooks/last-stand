@@ -5,6 +5,7 @@ import { poseHand } from '../../../entities/models/hands';
 import { clampWrist } from '../../../entities/models/anatomy';
 import { reachArm } from '../../../entities/models/rig';
 import { partnerPlayer } from '../../../net/session';
+import { dropEmoteOf, stopEmote } from '../../../game/emotes';
 import { G } from '../../../state';
 import { myPlace } from './table';
 
@@ -19,6 +20,9 @@ export function tap(id: string, board: Node, card: Vec3, began: number) {
   const reader = myPlace()?.id === id ? G.player : partnerPlayer(id);
   const hands = reader?.model.hands;
   if (!reader || !hands || reader.chessPose) return;
+  // On all clients a pick takes the hand, even if its reader was gesturing.
+  if (reader.local) stopEmote();
+  dropEmoteOf(reader);
   const target = board.localToWorld(card.clone());
   const side = (h: typeof hands.L) => h.vis.parent!.parent!.parent!.getWorldPosition(new Vec3()).distanceTo(target);
   const hand = side(hands.L) < side(hands.R) ? hands.L : hands.R;

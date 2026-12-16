@@ -20,7 +20,7 @@ const PARTS = [
   'chess-visitor-1: cgw names a visiting opponent at the tavern table',
   'colossus-form-3: Colossus Form, colossusGrip and colossusQuake, StateMsg cs and ch for time and extra Health, optional carry kind after root in HitReport (1 grip, 2 quake)',
   'colour-wheel-1: a hero colour may be picked on the wheel, said as its #rrggbb (data/heroColours.ts customColourId)',
-  'emotes-1: a hero\'s emote told to the party as it begins and ends (a wave, a cheer, a clap, a dance), ctl emote e (game/emotes.ts)',
+  'emotes-2: hero gestures including chess think, nod and shake, ctl emote e (game/emotes.ts)',
   'expeditions-1: eight village members, independent portal parties with compact fight slots and scoped packets',
   'fight-gear-1: the fight\'s party says each player\'s worn gear and best wave, its hits held to them on the server (FightStart party, combat/hitMost.ts)',
   'fight-server-1: a run\'s fight on our server, a peer that is no player: its hello fs, the host\'s ctl fight (the run and the party), the start\'s fs (net/fightServer.ts)',

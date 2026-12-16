@@ -1,4 +1,5 @@
 // Compare the actual per-recipient payloads. Play practice through the tavern's buttons on the lab clock.
+import { emotePlaying } from '../../../src/game/emotes';
 import { frameRect } from '../../../src/core/renderer';
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { G } from '../../../src/state';
@@ -24,6 +25,18 @@ async function layouts(lab: Lab, problems: string[], moments: Pictured[]): Promi
           || b.width < 35 || b.height < 35) problems.push(name + ' card out of reach');
     }
     if (size.width === 384 || size.width === 844) {
+      await lab.tap(middleOf(part('react')));
+      await lab.step(12);
+      if (part('cover').classList.contains('hidden')) problems.push(name + ' reactions did not open on tap');
+      const paper = boxOf(part('paper'));
+      for (const option of part('gestures').querySelectorAll<HTMLButtonElement>('.table-emote')) {
+        const b = boxOf(option);
+        if (b.width < 44 || b.height < 44 || b.left < paper.left - 1 || b.right > paper.right + 1 ||
+            b.top < paper.top - 1 || b.bottom > paper.bottom + 1) problems.push(name + ' gesture out of reach');
+      }
+      moments.push(await lab.screen('reactions-' + name));
+      part('back').click();
+      await lab.step(4);
       await lab.tap(middleOf(part('rules')));
       await lab.step(8);
       if (part('cover').classList.contains('hidden')) problems.push(name + ' rules did not open on tap');
@@ -127,6 +140,7 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
       await take(8);
       await lab.clickOn(card);
       await take(11, 'reach' + index);
+      if (!(part('react') as HTMLButtonElement).disabled) problems.push('Reactions available during a tap');
       const hands = G.player.model.hands!;
       const misses = [hands.L, hands.R].map(h => {
         const d = h.f[0];
@@ -144,13 +158,28 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
       if (!card.ariaLabel?.includes(index < 2 ? 'Sun, revealed' : ', revealed')) problems.push('Word missed by click');
       if (index === 1 && !part('score').textContent?.includes('2/8')) problems.push('Pair did not score');
     }
-    for (const page of ['drinks', 'react']) {
-      await lab.clickOn(part(page));
-      await lab.step(12);
-      if (part('cover').classList.contains('hidden')) problems.push(page + ' did not open');
-      if (!options.film) moments.push(await lab.screenNow(page));
-      part('back').click();
-      await lab.step(4);
+    await lab.clickOn(part('drinks'));
+    await lab.step(12);
+    if (part('cover').classList.contains('hidden')) problems.push('Drinks did not open');
+    if (!options.film) moments.push(await lab.screenNow('drinks'));
+    part('back').click();
+    await lab.step(4);
+    const gestures = ['wave', 'cheer', 'clap', 'think', 'nod', 'shake'];
+    for (const [i, id] of gestures.entries()) {
+      if (i === 0) await lab.step(1, () => ({ keys: ['x'] }));
+      else await lab.clickOn(part('react'));
+      await take(i ? 5 : 18, i ? undefined : 'reactions');
+      const buttons = [...part('gestures').querySelectorAll<HTMLButtonElement>('.table-emote')];
+      if (part('cover').classList.contains('hidden') || buttons.map(b => b.dataset.emote).join() !== gestures.join())
+        throw Error('Missing Wordwatch reactions for ' + id);
+      await lab.clickOn(buttons[i]);
+      await take(23, id);
+      if (emotePlaying() !== id || !part('look').classList.contains('active')) problems.push('No Room preview for ' + id);
+      const manual = id === 'shake' && !options.film;
+      if (manual) await lab.clickOn(part('angle'));
+      await take(id === 'think' ? 54 : 46);
+      if (!part(manual ? 'angle' : 'board').classList.contains('active') || emotePlaying()) problems.push('Wrong view after ' + id);
+      if (manual) await lab.clickOn(part('board'));
     }
     await lab.clickOn(part('rules'));
     await take(56, 'rules');
@@ -162,5 +191,5 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     await lab.reduceMotion(true);
     part('leave').click();
   }
-  return { text: 'Checked 2, 3 and 4 seats, private views, turns and two Wisp picks.\n' + reaches.join('\n'), problems, moments };
+  return { text: 'Checked 2, 3 and 4 seats, private views, turns, two Wisp picks and all six reactions.\n' + reaches.join('\n'), problems, moments };
 }

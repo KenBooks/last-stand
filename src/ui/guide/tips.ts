@@ -214,8 +214,8 @@ export const TIPS_PAGES: Tip[] = [
   INSIGHT_TIP,
   {
     id: 'wordwatch', title: 'Wordwatch',
-    html: () => para('Use the round table by the hearth in the Ember & Oak. Practise with the Wisp or form a party and choose your roles. Tap your role again to release it. With two or three players, find eight Suns in six clues. With four, two pairs race to uncover their own eight seals. The host can play either role.')
-      + para('Keepers see the seals and give one word and a number. Readers choose up to that many cards. A wrong seal ends the turn. The second Crow loses the game for whoever turns it. Open Rules at the table for seats and examples.'),
+    html: () => para('Use the round table by the hearth in the Ember & Oak. Practise with the Wisp or form a party and choose your roles. Tap your role again to release it. With two or three players, find eight Suns in six clues. With four to eight players, two teams race to uncover their own eight seals. The host can play either role.')
+      + para('Keepers see the seals and give one word and a number. Readers choose up to that many cards. A wrong seal ends the turn. The second Crow loses the game for whoever turns it. Press X or tap Emotes to react from your seat. Open Rules at the table for seats and examples.'),
   },
   {
     id: 'folk', title: 'Folk of the village',

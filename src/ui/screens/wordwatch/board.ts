@@ -7,6 +7,8 @@ import { stageCamera } from '../../../core/renderer';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { tap, TAP_MS } from './tap';
 import { frame } from './frame';
+import { tableSeat } from '../../../world/wordwatchSeats';
+import { myPlace } from './table';
 import { TABLES } from '../../../data/tavern';
 import { SEALS, SIDE } from '../../../data/wordwatch';
 import { G } from '../../../state';
@@ -172,11 +174,22 @@ export const looking = () => orbit;
 export const dealing = () => !still() && (performance.now() - dealtAt < 2360 ||
   tapping >= 0 && performance.now() - began < TAP_MS);
 export type Perspective = 'board' | 'angle' | 'room';
-export function setLook(view: Perspective): void {
+/** Keep the exact orbit for the return from a temporary Room preview. */
+let portrait = false;
+export function cameraOrbit() { return { yaw, tilt, distance, portrait }; }
+
+export function reactionOrbit() {
+  const me = myPlace(), facing = me && tableSeat(me.chair)?.faces;
+  if (!facing) return;
+  return { yaw: Math.atan2(facing.x, facing.z) - .28, tilt: .19, distance: 1.35, portrait: true };
+}
+
+export function setLook(view: Perspective, saved?: ReturnType<typeof cameraOrbit>): void {
   orbit = view !== 'board';
-  yaw = 0;
-  tilt = view === 'angle' ? 1.03 : 0.75;
-  distance = view === 'angle' ? 1.43 : 3.2;
+  portrait = !!saved?.portrait;
+  yaw = saved?.yaw ?? 0;
+  tilt = saved?.tilt ?? (view === 'angle' ? 1.03 : 0.75);
+  distance = saved?.distance ?? (view === 'angle' ? 1.43 : 3.2);
   focusTable();
 }
 
@@ -228,8 +241,12 @@ export function focusTable(cut = false): void {
   const look = room.localToWorld(new Vec3(table.x, table.top + 0.019, table.z));
   if (orbit) {
     const r = distance * Math.cos(tilt);
-    const pos = room.localToWorld(new Vec3(table.x + r * Math.sin(yaw), table.top + distance * Math.sin(tilt),
-      table.z + r * Math.cos(yaw)));
+    const me = portrait && myPlace(), facing = me && tableSeat(me.chair)?.faces;
+    const cx = table.x - (facing ? facing.x * .91 : 0), cz = table.z - (facing ? facing.z * .91 : 0);
+    const height = table.top + (facing ? .39 : 0);
+    if (facing) look.copy(room.localToWorld(new Vec3(cx, height, cz)));
+    const pos = room.localToWorld(new Vec3(cx + r * Math.sin(yaw), height + distance * Math.sin(tilt),
+      cz + r * Math.cos(yaw)));
     stageCamera({ pos, look, fov: Math.min(97, Math.max(53, 52 / G.camera.aspect)), ease: 0.48, straight: true }, cut || still());
     return;
   }

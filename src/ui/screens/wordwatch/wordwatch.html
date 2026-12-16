@@ -10,7 +10,14 @@
       <div class="ww-actions">
         <button class="ww-button ww-rules"><span class="ww-glyph" data-icon="rules"></span><span class="ww-rules-label">Rules</span></button>
         <button class="ww-button ww-book"><span class="ww-glyph" data-icon="book"></span><span class="ww-book-label">Log</span></button>
-        <button class="ww-button ww-react"><span class="ww-glyph" data-icon="react"></span><span class="ww-react-label">Emotes</span></button>
+        <button class="ww-button ww-react" aria-label="Emotes" title="Emotes (X)" aria-expanded="false" aria-controls="ww-gestures">
+          <svg width="64" height="64" viewBox="0 0 32 32" aria-hidden="true" fill="#ffdf96">
+            <circle cx="16" cy="16" r="13" fill="none" stroke="#ffdf96" stroke-width="2"/>
+            <circle cx="11.5" cy="13" r="1.8"/><circle cx="20.5" cy="13" r="1.8"/>
+            <path d="M9 18Q16 22 23 18Q21 24 16 24T9 18Z"/>
+          </svg>
+          <span class="ww-react-label">Emotes</span>
+        </button>
         <button class="ww-button ww-drinks"><span class="ww-glyph" data-icon="drinks"></span><span class="ww-drinks-label">Drinks</span></button>
         <button class="ww-button ww-leave"><span class="ww-glyph" data-icon="leave"></span><span class="ww-leave-label">Leave</span></button>
       </div>
@@ -40,7 +47,9 @@
   </div>
   <div class="ww-seats hidden">
     <div class="ww-heading">Choose your role</div>
-    <div class="ww-limits hidden"></div>
+    <div class="ww-setup">
+      <div class="ww-limits hidden"></div>
+    </div>
     <div class="ww-roles"></div>
     <div class="ww-ready"></div>
   </div>
@@ -63,7 +72,7 @@
       <div class="ww-paper">
         <div class="ww-info"></div>
         <div class="ww-orders hidden"></div>
-        <div class="ww-gestures hidden"></div>
+        <div id="ww-gestures" class="ww-gestures hidden"></div>
       </div>
       <button class="ww-button ww-end hidden">End deal and leave</button>
       <button class="ww-button ww-back">Back to the table</button>

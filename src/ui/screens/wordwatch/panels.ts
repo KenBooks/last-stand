@@ -112,7 +112,7 @@ const chapters = [
     ['Solo and co-op', 'Alone, you read clues from the Wisp. With two, choose a keeper and a reader. A third player takes alternate clues as the second reader.'],
     ['Four to eight players', 'The host sets the seat limit. Each team needs a keeper and a reader. Up to two can share each job and take turns on alternate clues. Leaving ends the deal.'],
     ['Board, Tilt and Room', 'Pick words in Board. In Tilt or Room, drag to orbit and scroll to zoom. Return to Board to make a pick.'],
-    ['At the table', 'Log lists the players and recent turns. Order a free brew from Bertram or use Emotes to wave, clap or cheer. See your hero in Room view.']],
+    ['At the table', 'Log lists the players and recent turns. Order a free brew from Bertram. Press X or tap Emotes to wave, cheer, clap, think, nod or shake your head. Room shows the gesture and returns you to your view.']],
 ] as const;
 
 export function instructions(index = 0): void {

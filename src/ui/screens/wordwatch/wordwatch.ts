@@ -1,6 +1,9 @@
 // The round table beside the hearth, a dialog so Escape and walking away both give back the camera.
 import { fillStools, tableSeat } from '../../../world/wordwatchSeats';
-import { tableEmotes } from '../../tableEmotes';
+import { wasPressed } from '../../../core/input';
+import { EMOTE } from '../../../data/emotes';
+import { emotePlaying, stopEmote } from '../../../game/emotes';
+import { handsFree, tableEmotes } from '../../tableEmotes';
 import { aleBoost } from '../../../game/aleBoost';
 import { seatSpot } from '../../../world/seats';
 import { BREW_IDS, BREWS, TABLES, type BrewId } from '../../../data/tavern';
@@ -20,7 +23,7 @@ import { actor, keeper, roleAt, legalClue, rivals, score, type View } from './ru
 import { capacity, host, locked, myPlace, ready, connected, leave, move, mySeat, seated, sit, start, type Table } from './table';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { instructions, jobs, seatChoices, standings } from './panels';
-import { clearTable, grid, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
+import { cameraOrbit, reactionOrbit, clearTable, grid, type Perspective, looking, setLook, turnView, dealing, animateCards, focusTable, hoverCard, showCards } from './board';
 
 const el = <T extends HTMLElement = HTMLElement>(name: string) => document.querySelector<T>('#wordwatch .ww-' + name)!;
 const toggle = (name: string, on: boolean) => el(name).classList.toggle('hidden', !on);
@@ -94,6 +97,9 @@ function exitSeat(): void {
 }
 
 const views = { board: 'board', angle: 'angle', look: 'room' } as const;
+let camera: Perspective = 'board';
+let returnTo: { view: Perspective; orbit: ReturnType<typeof cameraOrbit> } | undefined;
+
 function syncView(): void {
   const playing = !!shown.game, free = looking();
   const compact = innerHeight < 530;
@@ -105,6 +111,12 @@ function syncView(): void {
     for (const item of document.querySelectorAll('#wordwatch ' + selector)) item.classList.toggle('hidden', hide);
   }
   toggle('brand', innerWidth >= 940 && innerHeight >= 480);
+  // The count belongs with the seat limit. Only a deal needs a second toolbar row.
+  const status = el('score'), bar = el('top');
+  bar.classList.toggle('setup', !playing);
+  if (playing && status.parentElement !== bar) bar.append(status);
+  if (!playing && status.parentElement !== el('setup')) el('setup').prepend(status);
+  toggle('react-label', innerWidth >= 740 && !compact);
   toggle('grid', playing && !free);
   toggle('seats', !playing && !free && !locked());
   const wings = playing && !free && innerWidth - grid().w > 294 && innerHeight >= 510;
@@ -114,9 +126,11 @@ function syncView(): void {
   toggle('resume', free);
   toggle('play', !free);
 }
-function chooseView(view: Perspective): void {
+function chooseView(view: Perspective, orbit?: ReturnType<typeof cameraOrbit>): void {
+  returnTo = undefined;
+  camera = view;
   hoverCard(-1);
-  setLook(view);
+  setLook(view, orbit);
   for (const [name, mode] of Object.entries(views)) {
     el(name).classList.toggle('active', mode === view);
     el(name).setAttribute('aria-pressed', String(mode === view));
@@ -133,6 +147,7 @@ function cameraControls(): void {
   }, true);
   addEventListener('pointermove', e => {
     if (!drag || !seated() || panel || !looking()) return;
+    returnTo = undefined;
     turnView(e.clientX - drag.x, e.clientY - drag.y);
     drag = { x: e.clientX, y: e.clientY };
   }, true);
@@ -141,13 +156,43 @@ function cameraControls(): void {
     if (!seated() || panel || !looking()) return;
     e.preventDefault();
     e.stopPropagation();
+    returnTo = undefined;
     turnView(0, 0, e.deltaY);
   }, { capture: true, passive: false });
+}
+
+function previewReaction(): void {
+  details('');
+  if (returnTo) return;
+  const previous = { view: camera, orbit: cameraOrbit() };
+  chooseView('room', reactionOrbit());
+  returnTo = previous;
+}
+
+function toggleReactions(): void {
+  if (panel === 'Emotes') details('');
+  else if (!panel && handsFree()) details('Emotes');
+}
+
+function updateReactions(): void {
+  const button = el<HTMLButtonElement>('react');
+  const busy = !handsFree();
+  if (button.disabled !== busy) {
+    button.disabled = busy;
+    button.classList.toggle('off', busy);
+    button.title = busy ? 'Wait until your hands are free' : 'Emotes (X)';
+  }
+  if (busy && panel === 'Emotes') details('');
+  const focus = document.activeElement;
+  if (wasPressed(EMOTE.key) && !G.menuOpen && !(focus instanceof HTMLInputElement || focus instanceof HTMLTextAreaElement
+      || (focus instanceof HTMLElement && focus.isContentEditable))) toggleReactions();
+  if (returnTo && !emotePlaying()) chooseView(returnTo.view, returnTo.orbit);
 }
 
 function details(name: string): void {
   if (name && panel !== name) watchSounds.turn();
   panel = name;
+  el('react').setAttribute('aria-expanded', String(name === 'Emotes'));
   toggle('cover', !!panel);
   if (!panel) return;
   label('panel-title', name === 'Drinks' ? 'Ember & Oak' : name);
@@ -160,9 +205,9 @@ function details(name: string): void {
     label('info', '');
     const hint = document.createElement('div');
     hint.className = 'ww-copy';
-    hint.textContent = 'Choose a reaction to see your hero in Room view.';
+    hint.textContent = 'Choose a gesture to show the table.';
     el('info').append(hint);
-    tableEmotes(el('gestures'), () => { details(''); chooseView('room'); },
+    tableEmotes(el('gestures'), previewReaction,
       () => { hint.textContent = 'Wait for your hero to finish first.'; });
     return;
   }
@@ -211,7 +256,7 @@ function update(t: Table): void {
     label('tally', '');
     label('danger', '');
     el('turn').classList.remove('sun', 'moon');
-    label('place', 'Ember & Oak   ·   ' + t.seats.length + ' / ' + capacity() + ' seated');
+    label('place', t.seats.length + ' / ' + capacity() + ' seated');
     label('turn', !t.seats.length ? 'Waiting for the host at this table' :
       locked() ? 'Shuffling the deck…' : t.seats.length >= 4 ? 'Sun and Moon · Team race' : 'Co-operative watch');
     label('hint', deal ? 'Ready to play' : isGuest() ? 'Host deals' : 'Waiting for players');
@@ -261,6 +306,8 @@ function open(): void {
 
 function close(): void {
   if (!seated()) return;
+  returnTo = undefined;
+  stopEmote();
   leave();
   fillStools([]);
   if (G.player.sitting.guided) G.player.sitting.stand();
@@ -298,7 +345,7 @@ function init(): void {
     }
     el('grid').append(line);
   }
-  el('react').onclick = () => details('Emotes');
+  el('react').onclick = toggleReactions;
   el('rules').onclick = () => details('Rules');
   el('book').onclick = () => details('Log');
   el('back').onclick = () => details('');
@@ -325,6 +372,7 @@ screen({ init, frame() {
   else {
     sitOnStool();
     service();
+    updateReactions();
     clearTable(true);
     animateCards();
   }
