@@ -59,7 +59,7 @@ function refresh(returned = false): void {
   object.tall = cases.reduce((h, box) => h + CASE_STEP * box.scale, 0) * HOME_DELIVERY.scale;
   object.label = object.tall + .34;
   next = Math.min(Infinity, ...deadlines.filter(at => at > now));
-  if (atHome()) showShipment(G.arena.rooms.records, cases, !reducedMotion());
+  if (atHome()) showShipment(G.arena.roomOf('records'), cases, !reducedMotion());
   else leaveShipment();
 }
 

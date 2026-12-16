@@ -564,6 +564,8 @@ export function writeRecords(): void {
 /** The player's house shown as the save slot has it: its curios as arranged (world/homeDecor.ts). */
 export function writeHome(draft?: import('../data/furniture').Layout): void {
   const owner = visitedHome();
-  showFurniture(G.arena.rooms.home, owner?.layout ?? draft ?? furnitureOf(G.profile));
+  const home = G.arena.rooms.home;
+  if (!home) return;
+  showFurniture(home, owner?.layout ?? draft ?? furnitureOf(G.profile));
   showHomeDecor(owner?.pieces ?? arrangementOf(G.profile), true, owner?.turns ?? turnsOf(G.profile));
 }

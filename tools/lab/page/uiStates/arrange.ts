@@ -7,6 +7,7 @@ import { writeHome } from '../../../../src/game/rooms';
 import { peekProfile, saveProfile } from '../../../../src/loot/profile';
 import { saveSlot } from '../../../../src/loot/saveSlots';
 import { G } from '../../../../src/state';
+import { builtRoom } from '../roomFrame';
 import { holdShopClock } from '../../../../src/game/decorShop';
 import { loftThinned } from '../../../../src/world/homeLoft';
 import { Vec3 } from '../../../../src/engine/api/index.ts';
@@ -138,7 +139,7 @@ const STATE: Steps = {
     await lab.step(4);
     const expected = offset({ x: 0.75, z: 2.75, turn: 1 }, HOURGLASS.x, HOURGLASS.z);
     const glass = HOUSE_OBJECTS.find(o => o.id === 'hourglass')!;
-    const pivot = G.arena.rooms.records.hourglass!.pivot.getWorldPosition(new Vec3());
+    const pivot = builtRoom('records').hourglass!.pivot.getWorldPosition(new Vec3());
     for (const [x, z] of [glass.at, [pivot.x, pivot.z]]) {
       if (Math.hypot(x - expected[0], z - expected[1]) > 0.002) {
         found.problems.push(`Hourglass at ${x}, ${z} instead of ${expected.join(', ')}. ${status()}`);

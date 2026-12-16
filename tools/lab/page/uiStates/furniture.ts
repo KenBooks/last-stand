@@ -31,6 +31,7 @@ import { curioOrdersOf, slotCopies, furnitureOf, keepFurniture, ordersOf } from 
 import { peekProfile, saveProfile } from '../../../../src/loot/profile';
 import { saveSlot } from '../../../../src/loot/saveSlots';
 import { G } from '../../../../src/state';
+import { builtRoom } from '../roomFrame';
 import { Mesh, Vec3, type Node } from '../../../../src/engine/api/index.ts';
 import { DOVE_CYCLE } from '../../../../src/world/joineryDove';
 import { furnitureNode } from '../../../../src/world/furniture';
@@ -470,7 +471,7 @@ async function gallery(lab: Lab): Promise<void> {
     const close = { pos: gem.clone().add(new Vec3(-.612, .488, .028)), look: gem, fov: 29 };
     stageCamera(close, true);
     let flames = 0;
-    G.arena.rooms.home!.group.traverse(node => {
+    builtRoom('home').group.traverse(node => {
       if (!node.userData.fireFlames) return;
       flames++;
       const u = node.userData.flames;
@@ -489,7 +490,7 @@ async function gallery(lab: Lab): Promise<void> {
       stageCamera({ pos: new Vec3(2.35, 3.73, shift + 3.5), look: new Vec3(-1.63, .88, shift + .74), fov: 54 }, true);
       await lab.step(5);
       let panels = 0;
-      G.arena.rooms.home!.group.traverse(o => {
+      builtRoom('home').group.traverse(o => {
         if (o.userData.railStyle === undefined) return;
         if (o.visible !== (o.userData.railStyle === stairs)) throw new Error('Stale railing');
         if (o.visible) panels++;
@@ -639,7 +640,7 @@ async function shopDetails(lab: Lab) {
     await lab.step(6);
     if (!el('#merchant').classList.contains('hidden')) await lab.press('Escape');
     await lab.step(6);
-    const room = G.arena.rooms.merchant.group;
+    const room = builtRoom('merchant').group;
     const suit = room.getObjectByName('armour stand');
     if (!suit) throw new Error('Missing armour display in the shop');
     const look = suit.localToWorld(new Vec3(0, 1.17, 0));
@@ -808,7 +809,7 @@ async function fragileDelivery(lab: Lab) {
   const crates = villageObject('odoDelivery')!;
   const [x, z] = crates.at;
   await standAt(lab, x + .27, z + .72, -2.78);
-  const pile = G.arena.rooms.records.group.getObjectByName('Furniture delivery')!;
+  const pile = builtRoom('records').group.getObjectByName('Furniture delivery')!;
   holdShopClock(start + 119999);
   await lab.step(4);
   if (pile.visible || !crates.away?.()) throw new Error('Curios ready before two minutes');
@@ -876,9 +877,9 @@ const STATE: Steps = {
     const fail = (message: string) => found.problems.push(message);
     const saved = () => peekProfile(profile.classId, saveSlot())!;
     const counter = shopNow(), crates = villageObject('odoDelivery')!;
-    const stack = () => G.arena.rooms.records.group.getObjectByName('Furniture delivery')!;
+    const stack = () => builtRoom('records').group.getObjectByName('Furniture delivery')!;
     const visible = () => stack().visible;
-    const blocked = () => G.arena.rooms.records.obstacles.some(o => Math.hypot(o.x - crates.at[0], o.z - crates.at[1]) < .001);
+    const blocked = () => builtRoom('records').obstacles.some(o => Math.hypot(o.x - crates.at[0], o.z - crates.at[1]) < .001);
     const checkDrop = () => {
       const pos = stack().getWorldPosition(new Vec3());
       if (!visible() || !blocked() || crates.away?.() || Math.hypot(pos.x - crates.at[0], pos.z - crates.at[1]) > .001)
@@ -1000,7 +1001,7 @@ const STATE: Steps = {
       if (el('.db-card .db-tag b').textContent !== '0:01') fail('Odo did not show one second remaining');
       if (film) pictures.push(await lab.screen('last-second'));
       await click('.db-list-close');
-      const shop = G.arena.rooms.merchant.group;
+      const shop = builtRoom('merchant').group;
       if (crates.room !== 'records' || shop.getObjectByName('Furniture delivery') || !shop.getObjectByName('Shop packing crates')?.visible)
         fail('Wrong destination or missing ordinary shop stock');
       if (!crates.away?.() || ordersOf(profile).trestle === 0) fail('Early delivery');

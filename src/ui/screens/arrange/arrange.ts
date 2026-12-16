@@ -143,7 +143,7 @@ function paint(): void {
 function switchFloor(up: boolean): void {
   if (upstairs() === up || drag || orbit) return;
   const transfer = canTransfer();
-  G.arena.rooms.home.arranging = up ? 'loft' : 'ground';
+  G.arena.roomOf('home').arranging = up ? 'loft' : 'ground';
   angle = 0;
   frameHouse(angle, true);
   AHEAD.propsRev++;

@@ -15,7 +15,7 @@ import { blendLoft } from '../../../world/homeLoft';
 /** The normal room fog is tuned to a hero's view. A portrait camera can be over 40 m away.
  *  Restore it and the room's ordinary lighting when the player takes the camera back. */
 export function stageHouse(): () => void {
-  const { scene } = G, room = G.arena.rooms.home;
+  const { scene } = G, room = G.arena.roomOf('home');
   const { fog, environmentIntensity } = scene;
   scene.fog = null;
   scene.environmentIntensity = .48;
@@ -33,7 +33,7 @@ export function stageHouse(): () => void {
   };
 }
 
-export const upstairs = () => G.arena.rooms.home.arranging === 'loft';
+export const upstairs = () => G.arena.rooms.home?.arranging === 'loft';
 
 // Interpolate the orbit around the floor, not the camera's world height. The ordinary
 // room flight changes height first and briefly looks past the house on a portrait screen.
