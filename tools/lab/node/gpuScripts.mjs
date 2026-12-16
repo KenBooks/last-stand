@@ -164,3 +164,87 @@ export function gpuUse() {
   wrap('createRenderPipeline', pipeline);
   wrap('createRenderPipelineAsync', pipeline);
 }
+
+/**
+ * Every texture and buffer the page's WebGPU devices hold, by what each takes on the GPU, kept as
+ * `window.__labGpuHeld` (`page/gpuHeld.ts`): made, it's added; destroyed, it's taken out. The bytes are its texels
+ * by its format's size, every level of its chain and every sample, as the device allots them at the least (a
+ * driver pads some), so a measure can say what a part of the game holds against the whole.
+ */
+export function gpuHeld() {
+  const device = globalThis.GPUDevice?.prototype;
+  if (!device) return;
+  /** bytes a texel (a compressed format's block's bytes over its texels) */
+  const texelBytes = (format) => {
+    if (/^bc[14]|^etc2-rgb8|^eac-r11/.test(format)) return 0.5;
+    if (/^bc|^etc2|^eac|^astc-4x4/.test(format)) return 1;
+    if (/^astc-(\d+)x(\d+)/.test(format)) {
+      const [, w, h] = format.match(/^astc-(\d+)x(\d+)/);
+      return 16 / (w * h);
+    }
+    if (/32float|32uint|32sint/.test(format) && /^rgba/.test(format)) return 16;
+    if (/^rgba16|^rg32/.test(format)) return 8;
+    if (/^r8|^stencil8/.test(format)) return 1;
+    if (/^rg8|^r16/.test(format)) return 2;
+    if (/^depth24plus-stencil8|^depth32float-stencil8/.test(format)) return format.startsWith('depth32') ? 5 : 4;
+    return 4;
+  };
+  const bytesOf = (descriptor) => {
+    const size = Array.isArray(descriptor.size)
+      ? { width: descriptor.size[0], height: descriptor.size[1] ?? 1, depthOrArrayLayers: descriptor.size[2] ?? 1 }
+      : descriptor.size;
+    let width = size.width ?? 1;
+    let height = size.height ?? 1;
+    const layers = size.depthOrArrayLayers ?? 1;
+    const deep = descriptor.dimension === '3d';
+    let depth = deep ? layers : 1;
+    let texels = 0;
+    for (let level = 0; level < (descriptor.mipLevelCount ?? 1); level++) {
+      texels += width * height * depth;
+      width = Math.max(1, width >> 1);
+      height = Math.max(1, height >> 1);
+      if (deep) depth = Math.max(1, depth >> 1);
+    }
+    const copies = (deep ? 1 : layers) * (descriptor.sampleCount ?? 1);
+    return Math.ceil(texels * copies * texelBytes(descriptor.format ?? ''));
+  };
+  /** each texture or buffer held, by a number of its own: its kind, label, size and bytes, when it was made
+   *  (`performance.now`) and the thing itself, weakly (the ledger must keep nothing on the GPU itself) */
+  const held = new Map();
+  const ids = new WeakMap();
+  let next = 0;
+  // (one let go unseen, wgpu's web backend dropping it, goes as the page's garbage collector finds it)
+  const gone = new FinalizationRegistry((id) => held.delete(id));
+  window.__labGpuHeld = held;
+  const keep = (name, kind, describe) => {
+    const made = device[name];
+    device[name] = function (descriptor) {
+      const result = made.call(this, descriptor);
+      try {
+        const id = next++;
+        ids.set(result, id);
+        held.set(id, { kind, ...describe(descriptor ?? {}), at: performance.now(), thing: new WeakRef(result) });
+        gone.register(result, id);
+      } catch {
+        // (a descriptor this doesn't read: left uncounted rather than breaking the page)
+      }
+      return result;
+    };
+  };
+  keep('createTexture', 'texture', (descriptor) => {
+    const size = Array.isArray(descriptor.size) ? descriptor.size : [descriptor.size.width,
+      descriptor.size.height ?? 1, descriptor.size.depthOrArrayLayers ?? 1];
+    return { label: descriptor.label ?? '', what: `${size.join('x')} ${descriptor.format}`, bytes: bytesOf(descriptor) };
+  });
+  keep('createBuffer', 'buffer', (descriptor) => ({ label: descriptor.label ?? '', what: 'buffer',
+    bytes: descriptor.size ?? 0 }));
+  for (const kind of ['GPUTexture', 'GPUBuffer']) {
+    const proto = globalThis[kind]?.prototype;
+    if (!proto) continue;
+    const destroy = proto.destroy;
+    proto.destroy = function () {
+      held.delete(ids.get(this));
+      return destroy.call(this);
+    };
+  }
+}
