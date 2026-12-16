@@ -176,12 +176,14 @@ function chooseLabel(): void {
   const share = hallProgress(slot);
   const button = $('.hs-choose');
   button.classList.toggle('cold', share < 1);
+  button.classList.toggle('queued', share < 1 && pendingChoice === slot);
   // (in the colour of the hero it stands on, as his name below is: from play, "match color of label on hero on hover
   // to the hero color we are using below")
   button.style.setProperty('--cc', cls.accent);
   if (share < 1) {
-    const action = pendingChoice === slot ? 'Play as ' : '';
-    button.textContent = `${action}${cls.name} · ${Math.min(99, Math.round(share * 100))}%`;
+    const action = pendingChoice === slot ? 'Queued · ' : '';
+    const label = `${action}${Math.min(99, Math.round(share * 100))}%`;
+    if (button.textContent !== label) button.textContent = label;
     return;
   }
   // (another hero under the mouse: a click brings him into focus, as his name does; from play, "missing label for
@@ -345,10 +347,11 @@ export function placeChoice(): void {
   if (!heroSelectOpen() || !hallOpen()) return;
   if (filling) {
     filling = false;
+    const namesAt = shownBox($('.hs-tabs')).top;
     for (const [i, slot] of hallSlots().entries()) {
       const share = hallProgress(slot);
       if (share < 1) filling = true;
-      placeSilhouette(slot.id, share, share < 1 ? onScreen(i) : null);
+      placeSilhouette(slot.id, share, share < 1 ? onScreen(i) : null, namesAt);
     }
     const current = hallSlots()[hallFocus()];
     if (current.hero && current.hero !== displayed) showDetails(current);
@@ -363,7 +366,8 @@ export function placeChoice(): void {
   if (r.width > 0 && `${r.left} ${r.top} ${r.width} ${r.height}` !== laidOutBy) layOut();
   const at = onScreen(labelled());
   if (!at) return;
-  const y = at.bottom - (at.bottom - at.top) * CHOICE_UP;
+  const loading = hallProgress(hallSlots()[labelled()]) < 1;
+  const y = loading ? at.top - (at.bottom - at.top) * 0.06 : at.bottom - (at.bottom - at.top) * CHOICE_UP;
   const x = at.x + CHOICE_PLACE.aside;
   $('.hs-choose').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
 }

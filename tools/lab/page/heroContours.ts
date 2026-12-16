@@ -1,10 +1,11 @@
 // npm run lab -- heropick --silhouettes --boot high --screen 1920x1080@1
-// Render the actual hall models flat in the studio, then follow every boundary of the resulting
-// masks (including gaps between arms and torso). Keep the projection relative to the plinth.
+// Render the actual hall models twice in the studio. The flat pass defines the silhouette and holes.
+// Four thresholds of the lit pass describe the folds, faces and gear in the same plinth coordinates.
 import { hallHeroes, hallPlinth, hallReady, hallShot } from '../../../src/game/hall';
 import { CLASS_IDS } from '../../../src/data/classes';
-import { PerspectiveCamera, World } from './sceneApi';
+import { Color, PerspectiveCamera } from './sceneApi';
 import { maskOf, type Mask } from './hoodOpening';
+import { studio, studioPicture } from './studio';
 import { realWait, type Lab, type Report } from './lab';
 
 type Point = [number, number];
@@ -26,7 +27,7 @@ function simplify(points: Point[], start: number, end: number, out: Point[]): vo
   }
 }
 
-function trace({ covered, width, height }: Mask, foot: number, scale: number): string {
+function trace({ covered, width, height }: Mask, foot: number, scale: number, minEdge = 16): string {
   const stride = width + 1;
   const edges = new Map<number, number[]>();
   const add = (from: number, to: number) => {
@@ -53,12 +54,38 @@ function trace({ covered, width, height }: Mask, foot: number, scale: number): s
       if (!exits.length) edges.delete(i);
       i = next;
     } while (i !== start);
-    if (ring.length < 16) continue;
+    if (ring.length < minEdge) continue;
     ring.push(ring[0]);
     simplify(ring, 0, ring.length - 1, kept);
     if (kept.length >= 3) path += 'M' + kept.map(([x, y]) => x + ' ' + y).join(' ') + 'Z';
   }
   return path;
+}
+
+/** Rank tones within each mask so dark cloth and bright steel both retain their highlights.
+ * Smooth a pixel either side before tracing to leave the renderer's grain out of the artwork. */
+function relief(picture: ImageData, mask: Mask, foot: number, scale: number): string[] {
+  const { width, height, covered } = mask;
+  const values = new Uint8Array(width * height), histogram = new Uint32Array(256);
+  let area = 0;
+  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+    if (!covered(x, y)) continue;
+    let total = 0;
+    for (let v = y - 1; v <= y + 1; v++) for (let u = x - 1; u <= x + 1; u++) {
+      const p = (v * width + u) * 4;
+      total += 3 * picture.data[p] + 6 * picture.data[p + 1] + picture.data[p + 2];
+    }
+    const tone = Math.round(total / 90);
+    values[y * width + x] = tone;
+    histogram[tone]++;
+    area++;
+  }
+  return [0.32, 0.6, 0.8, 0.94].map(quantile => {
+    let cutoff = 0, count = 0;
+    while (count < area * quantile && cutoff < 255) count += histogram[cutoff++];
+    const pass = (x: number, y: number) => values[y * width + x] >= cutoff;
+    return trace({ covered: pass, width, height }, foot, scale, 32);
+  });
 }
 
 /** Compare the simplified path, filled as the game fills it, against the engine's source pixels. */
@@ -88,7 +115,8 @@ export async function traceHeroes(lab: Lab, canary: boolean): Promise<Report & {
   const lines: string[] = [], problems: string[] = [], shapes: string[] = [];
   const shot = hallShot();
   for (const [i, { id, player }] of hallHeroes().entries()) {
-    const scene = new World(), camera = new PerspectiveCamera(shot.fov + 5, 1, 0.01, 50);
+    const scene = studio(), camera = new PerspectiveCamera(shot.fov + 5, 1, 0.01, 50);
+    scene.background = new Color(0);
     const base = hallPlinth(i);
     const shift = base.clone().sub(hallPlinth(0));
     camera.position.copy(shot.pos).add(shift);
@@ -98,15 +126,17 @@ export async function traceHeroes(lab: Lab, canary: boolean): Promise<Report & {
     player.heroAsOne.pause();
     scene.add(player.obj);
     try {
+      const lit = await studioPicture(lab, scene, camera);
       const mask = await maskOf(lab, scene, camera, () => true, []);
       const y = (up: number) => (1 - base.clone().setY(base.y + up).project(camera).y) * mask.height / 2;
       const foot = y(0), scale = 512 / (foot - y(2));
       const path = trace(mask, foot, scale);
       const score = overlap(mask, path, foot, scale, canary);
-      const line = id + ' silhouette overlap ' + (100 * score).toFixed(2) + '%, ' + path.length + ' characters';
+      const layers = [path, ...relief(lit, mask, foot, scale)];
+      const line = id + ' silhouette overlap ' + (100 * score).toFixed(2) + '%, layer sizes ' + layers.map(layer => layer.length);
       lines.push(line);
-      if ((score < 0.96) !== canary) problems.push(line);
-      shapes.push('  ' + id + ": '" + path + "',");
+      if ((score < 0.96) !== canary || layers.some(layer => !layer)) problems.push(line);
+      shapes.push('  ' + id + ': [', ...layers.map(layer => "    '" + layer + "',"), '  ],');
     } finally {
       parent.add(player.obj);
       player.heroAsOne.resume();
@@ -115,7 +145,8 @@ export async function traceHeroes(lab: Lab, canary: boolean): Promise<Report & {
   const contours = [
     '// First-visit plinth poses, 512 units per two metres, origin at the feet.',
     '// npm run lab -- heropick --silhouettes --boot high --screen 1920x1080@1',
-    'export const HERO_CONTOURS: Record<string, string> = {', ...shapes, '};', '',
+    '// Outer contour, then the four relief layers in order of increasing brightness.',
+    'export const HERO_CONTOURS: Record<string, string[]> = {', ...shapes, '};', '',
   ].join('\n');
   return { text: lines.join('\n'), problems, contours };
 }

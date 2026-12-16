@@ -53,6 +53,10 @@ const STATE: Steps = {
         await lab.step(5);
         const form = document.querySelector(`.hs-form[data-c="${focused.id}"]`)!;
         const mask = boxOf(form), panel = boxOf(document.querySelector('.hs-panel')!);
+        const label = boxOf(document.querySelector('.hs-choose')!), tabs = boxOf(document.querySelector('.hs-tabs')!);
+        if (label.top < 0 || label.bottom > mask.top + mask.height * 0.04 || mask.bottom > tabs.top + 1) {
+          problems.push(`${width}x${height}: progress at ${Math.round(label.top)}–${Math.round(label.bottom)}, silhouette at ${Math.round(mask.top)}–${Math.round(mask.bottom)}, names at ${Math.round(tabs.top)} overlap`);
+        }
         if (mask.height <= 0 || mask.top < -1 || mask.bottom > height + 1 || mask.left < -1 || mask.right > width + 1
           || (mask.right > panel.left + 1 && mask.bottom > panel.top + 1)) {
           problems.push(`${width}x${height}: silhouette ${Math.round(mask.left)},${Math.round(mask.top)}–${Math.round(mask.right)},${Math.round(mask.bottom)} crosses panel ${Math.round(panel.left)},${Math.round(panel.top)} or window`);
@@ -64,7 +68,7 @@ const STATE: Steps = {
       await lab.showOn(original);
       await lab.step(8);
     }
-    lines.push(`  focused silhouette checked across ${layouts.length} layouts`);
+    lines.push(`  focused silhouette and labels checked across ${layouts.length} layouts`);
     return { lines, problems };
   },
   pictures: async () => pictures,
