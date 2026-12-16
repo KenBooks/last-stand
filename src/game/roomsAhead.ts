@@ -9,10 +9,29 @@
 // set: it's never built twice) and gives up its geometry on the GPU, handed over again at the next hold.
 import { G } from '../state';
 import { houseDoor, HOUSES, ROOM_IDS, roomsOfScene, sameScene, sceneOf, type RoomId } from '../data/houses';
-import type { Mesh } from '../engine/api/index.ts';
+import { BackSide, LitMaterial, Mesh, plane, type Node } from '../engine/api/index.ts';
 import { AHEAD } from '../engine/pipelinesAside';
 import { partnersInHouses } from '../net/session';
+import { lettered } from '../core/lettered';
 import { perfClock } from '../core/perfClock';
+import { seeThrough } from '../core/seeThrough';
+
+/**
+ * What a room draws with that the village never does, as samples the lobby's warm-up hands over (game/warmup.ts): the
+ * pipelines the rooms ask for that no other place does, asked for under the loading screen. A lettered lit face, ghosted and
+ * drawn back-faced (the back of the page the library's scholar turns: lettered, drawn sharp too): in the scene from the boot, the rooms had the
+ * engine's walk ask for it there; built at the door, it was first asked for in play (a report from play, HDCG-Q0M7;
+ * `lab ui --states roomsHeld` names each house's).
+ */
+export function roomSamples(): Node[] {
+  // (as the page's back is made: the book's print, ghosted as the room's built things are (world/roomGhosts.ts), cloned
+  // by the scholar seated after and turned back-faced)
+  const material = seeThrough(lettered(new LitMaterial({ color: 0xffffff })), 'built');
+  material.side = BackSide;
+  const back = new Mesh(plane(0.1, 0.1), material);
+  back.name = 'back-faced';
+  return [back];
+}
 
 /** A harness's switches (`lab ui --states roomsAhead --canary`): a hold that builds nothing (`on` off, all left for
  *  the bar), rooms built wherever he stands (`anywhere`, as at boot before), none let go (`letsGo` off), and what the
@@ -20,9 +39,9 @@ import { perfClock } from '../core/perfClock';
 export const ROOMS_AHEAD = { on: true, anywhere: false, letsGo: true, whole: false };
 
 /** what a held door builds a frame (ms by `perfClock`, pieces): one piece, a section of a house (its bar, its
- *  hearth...: `yield` between them in world/houses/), the longest some 100 ms on the owner's 4070 Ti. Smooth at 144
- *  frames a second wants the builds off the main thread (a worker builds the rooms, the page puts them together a
- *  slice a frame: the issue this PR's body names) */
+ *  hearth...: `yield` between them in world/houses/), the longest some 390 ms on the owner's 4070 Ti (the Homestead's
+ *  war table). Smooth at 144 frames a second wants the builds off the main thread: a worker builds the rooms, the page
+ *  puts them together a slice a frame (#1506) */
 export const WHILE_HELD = { ms: 0, most: 1 };
 /** what's built a frame of a room a partner stands in, behind the lobby (its keeper serves him: the host's game
  *  simulates him) */

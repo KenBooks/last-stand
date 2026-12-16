@@ -46,6 +46,7 @@ import { compileOutline, warmOutline, type OutlineTarget } from '../ui/overlay/o
 import { pingSamples } from '../ui/ping';
 import { leavesSamples } from '../ui/villageMapLeaves';
 import { buildHallAhead, hallOpen, heroBuildStep, prepareSpareHero } from './hall';
+import { roomSamples } from './roomsAhead';
 import {
   approached, heroWarming, isReadying, isWarm, markWarm, want, wanted, warming, warmingRuns, type Need,
 } from './warm';
@@ -242,6 +243,7 @@ export async function compileTheLobby(): Promise<void> {
   const extra: Node[] = [
     ...named('cores', coreSamples()), ...named('drops', groundSamples()), ...named('swing trail', swingTrailSamples()),
     ...skillSamples(G.player.cls.model), ...named('ping', pingSamples()), ...named('village map leaves', leavesSamples()),
+    ...named('rooms', roomSamples()),
   ];
   lobbyExtras = extra;
   await nextTask();

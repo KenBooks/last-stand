@@ -8,6 +8,7 @@ import type { Mesh, Node } from '../../../../src/engine/api/index.ts';
 import { HOUSES, ROOM_IDS, sceneOf, type RoomId } from '../../../../src/data/houses';
 import { enterRoom, leaveRoom } from '../../../../src/game/rooms';
 import { isReadying } from '../../../../src/game/warm';
+import { PIPELINES, PIPELINES_ASKED } from '../../../../src/engine/pipelinesAside';
 import { G } from '../../../../src/state';
 import { perfClock } from '../../../../src/core/perfClock';
 import * as houseBuilds from '../../../../src/world/houses';
@@ -77,6 +78,12 @@ async function awayInVillage(lab: Lab): Promise<void> {
  *  the Homestead's war table the longest (some 390 ms on the 4070 Ti), till the rooms are built in a worker */
 const PIECE_MOST_MS = 600;
 
+/** The scene pipelines asked for since `from` (`PIPELINES_ASKED`'s length then), each named by the mesh being made
+ *  ready as it was asked for (a dev build's), else by what it is. */
+function askedSince(from: number): string[] {
+  return PIPELINES_ASKED.slice(from).map((asked) => `${asked.mesh || '(no mesh named)'}: ${asked.what}`);
+}
+
 /** The houses walked into from the village: one door a scene. */
 const houses = (): RoomId[] => [...new Set(ROOM_IDS.filter((id) => !HOUSES[id].later && !HOUSES[id].from)
   .filter((id) => !HOUSES[id].within).map((id) => id))];
@@ -86,6 +93,8 @@ async function walkHouses(found: Found, lab: Lab): Promise<void> {
   const timed = (houseBuilds as { PIECES_TIMED?: number[] }).PIECES_TIMED ?? [];
   for (const id of houses()) {
     timed.length = 0;
+    const lateBefore = PIPELINES.late;
+    const askedBefore = PIPELINES_ASKED.length;
     enterRoom(id);
     await lab.step(SHUT_AFTER);
     // (a way in still shut, the stone chamber's till Hollis's quest begins: nothing opens, and nothing is read)
@@ -99,6 +108,13 @@ async function walkHouses(found: Found, lab: Lab): Promise<void> {
     const geometry = room ? megabytes(geometryBytes(room.group)) : '?';
     found.lines.push(`${ledgerLine(`in ${HOUSES[id].name}`)}; its geometry ${geometry} MB`);
     found.lines.push(`  its build: ${timed.length} pieces`);
+    // (a pipeline first asked for in play compiles as he plays: the boot's warm-ups ask for every one a room draws)
+    const late = PIPELINES.late - lateBefore;
+    found.lines.push(`  pipelines first asked for in play as it opened: ${late}`);
+    if (late) {
+      for (const asked of askedSince(askedBefore)) found.lines.push(`    ${asked}`);
+      found.problems.push(`${HOUSES[id].name}: ${late} pipelines first asked for in play as it opened`);
+    }
     // (the browser's own time: said in a problem alone, a line must read the same on every run)
     const longest = Math.max(0, ...timed);
     if (longest > PIECE_MOST_MS) found.problems.push(`${HOUSES[id].name}: a piece of its build held the page ${Math.round(longest)} ms`);
