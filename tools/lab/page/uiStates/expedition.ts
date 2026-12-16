@@ -9,7 +9,7 @@ import { boxOf, middleOf } from '../lab';
 const part = (name: string) => document.querySelector<HTMLButtonElement>('#expedition .' + name)!;
 let previous: Role;
 const STATE: Steps = {
-  order: 498,
+  order: 179,
   async open(lab) {
     previous = role.current;
     role.current = 'host';
