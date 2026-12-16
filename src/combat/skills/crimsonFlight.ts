@@ -1,4 +1,4 @@
-// Crimson Flight. The Ranger looses one arrow and can act again while it hunts.
+// Seeker. The Ranger looses one arrow and can act again while it hunts.
 // One continuous path, even when a foe dies before contact. Keep the outgoing tangent
 // at each strike so the arrow flies through the body before banking into its next pass.
 import { Vec3 } from '../../engine/api/index.ts';
@@ -10,6 +10,7 @@ import { burst } from '../../fx/particles';
 import { crimsonArrow, crimsonSamples } from '../../fx/crimsonArrow';
 import { yardAimBlocked } from '../../game/yardBounds';
 import { lineClear } from '../../world/navigation';
+import { groundHeight } from '../../world/arena';
 import { arrowBlow, loosedFrom, reloadSound, shotFrom } from './ranger';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -33,8 +34,7 @@ function seek(player: Player, range: number, from: Vec3, hits?: Map<Enemy, numbe
   let best: Enemy | null = null, score = Infinity;
   for (const e of G.enemies) {
     if (!available(player, e, range)) continue;
-    // A held shot prefers the body under the reticle, then the nearest visible
-    // body to the release point. A tap and all subsequent passes are autonomous.
+    // Both taps and holds pick at release. Only later passes rank by distance from the arrow.
     const distance = aim ? (player.aimFoe === e ? -1 :
       Math.max(0, Math.hypot(e.pos.x - aim.x, e.pos.z - aim.z) - e.radius))
       : Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
@@ -46,17 +46,32 @@ function seek(player: Player, range: number, from: Vec3, hits?: Map<Enemy, numbe
   return best;
 }
 
-function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
+function fly(player: Player, def: Def, origin: Vec3, aim: Vec3) {
   const hits = new Map<Enemy, number>();
   const pos = origin.clone(), previous = pos.clone(), start = pos.clone(), exit = new Vec3();
   const bank = new Vec3(), end = new Vec3(), velocity = new Vec3();
-  const dir = new Vec3(Math.sin(player.facing), 0.24, Math.cos(player.facing)).normalize();
+  // Start along the actual release line, including a tap aimed into open space. The
+  // input point is relative to the floor. Let the skill turn before it reaches the floor.
+  const dir = aim.clone();
+  dir.y += groundHeight(aim.x, aim.z);
+  dir.sub(origin);
+  const distance = dir.length();
+  if (distance > 0.001) dir.divideScalar(distance);
+  else dir.set(Math.sin(player.facing), 0, Math.cos(player.facing));
   const arrow = crimsonArrow(pos);
   let foe: Enemy | null = null, last: Enemy | undefined;
   let strikes = 0, elapsed = 0, leg = 0, duration = 0, remainder = 0;
   let finished = false;
+  let first = seek(player, def.range, pos, undefined, undefined, aim);
+  const aimed = first && (first === player.aimFoe || Math.hypot(aim.x - first.pos.x, aim.z - first.pos.z) <= first.radius + 1);
+  let lead = Math.min(distance * 0.55, 4);
+  let direct = false;
 
   function point(t: number, out: Vec3) {
+    if (direct) {
+      out.lerpVectors(start, end, t);
+      return;
+    }
     const u = 1 - t;
     out.copy(start).multiplyScalar(u ** 3).addScaledVector(exit, 3 * u * u * t)
       .addScaledVector(end, (3 * u + t) * t * t).addScaledVector(bank, 3 * u * t * t);
@@ -80,12 +95,17 @@ function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
     return true;
   }
 
-  function turn(next: Enemy) {
+  function turn(next: Enemy, straight = false) {
     foe = next;
     start.copy(pos);
     leg = 0;
     const dx = next.pos.x - pos.x, dz = next.pos.z - pos.z;
     const span = Math.hypot(dx, dz);
+    direct = straight;
+    if (direct) {
+      duration = Math.max(STEP, Math.hypot(span, chest(next) - pos.y) / def.speed);
+      return;
+    }
     // A close target needs room for a full loop. A distant one gets a shallower bend.
     const loop = span < 2;
     const side = strikes % 2 ? -1 : 1;
@@ -107,6 +127,23 @@ function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
 
   function advance(): boolean {
     if (!player.alive || elapsed >= def.duration) return false;
+    if (lead > 0) {
+      const step = Math.min(lead, def.speed * STEP);
+      previous.copy(pos);
+      pos.addScaledVector(dir, step);
+      if (!clear(previous, pos)) {
+        pos.copy(previous);
+        sfx.ricochet();
+        return false;
+      }
+      arrow.sample(pos);
+      lead -= step;
+      return true;
+    }
+    if (first) {
+      if (available(player, first, def.range)) turn(first, !!aimed);
+      first = null;
+    }
     if (!foe || !available(player, foe, def.range)) {
       const next = seek(player, def.range, pos, hits, last);
       if (!next) return false;
@@ -140,9 +177,6 @@ function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
     return ++strikes < PASSES;
   }
 
-  // Lock the first pass at release. Later passes keep hunting independently.
-  const picked = aim && seek(player, def.range, origin, undefined, undefined, aim);
-  if (picked) turn(picked);
   addEffect({
     update(dt) {
       remainder += dt;
@@ -162,20 +196,24 @@ function fly(player: Player, def: Def, origin: Vec3, aim?: Vec3) {
 const skill: InstantSkill = {
   anim: 'bow',
   warm: crimsonSamples,
-  pitch: () => 0.24,
+  pitch(player, _def, _power, target) {
+    const from = shotFrom(player);
+    return Math.atan2(groundHeight(target.x, target.z) + target.y - from.y,
+      Math.max(0.5, Math.hypot(target.x - from.x, target.z - from.z)));
+  },
   hits: (def) => [{ per: 'hit', type: 'physical', base: def.damage!, note: `up to ${PASSES} hits` }],
   canCast: (player, def) => !!seek(player, def.range!, shotFrom(player)),
-  // (held, the foe it would hunt first outlined red: by the aim from half drawn, as `cast` chooses it)
-  charging(player, def, k) {
+  // Preview the same first foe for a tap and a held release, from the start of the draw.
+  charging(player, def) {
     if (!player.local) return;
-    const first = seek(player, def.range!, shotFrom(player), undefined, undefined, k >= 0.5 ? player.shotAim : undefined);
+    const first = seek(player, def.range!, shotFrom(player), undefined, undefined, player.shotAim);
     outlineTargets(first ? [first] : []);
   },
-  cast(player, raw, target, power) {
+  cast(player, raw, target) {
     const def = raw as Def;
     sfx.lancewood();
     reloadSound(player, def.castTime);
-    fly(player, def, loosedFrom(player), power >= 0.5 ? target : undefined);
+    fly(player, def, loosedFrom(player, target), target);
   },
 };
 

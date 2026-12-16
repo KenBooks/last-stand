@@ -62,8 +62,8 @@ const ranger: ClassDef = {
       icon: { glyph: '⇊', color: '#6f9bff' },
     },
     {
-      key: '3', impl: 'crimsonFlight', name: 'Crimson Flight',
-      desc: 'Tap to hunt automatically. Hold until half drawn and release to choose the first target near your aim. The arrow hunts within 22 metres for 5 seconds, striking up to 8 times. It circles back on a lone foe.',
+      key: '3', impl: 'crimsonFlight', name: 'Seeker',
+      desc: 'Aim at your first target and tap, or hold to adjust your aim before releasing. The arrow hunts within 22 metres for 5 seconds, striking up to 8 times. It circles back on a lone foe.',
       // The last skill listed on 3 remains the default until the Trial is won.
       tags: ['physical'], cost: 40, cooldown: 25, castTime: 0.45, draw: 1.5, minDraw: 0.23, onPress: true, freeMove: true,
       range: 22, damage: 175, speed: 32, duration: 5,

@@ -18,7 +18,7 @@ export async function flight(lab: Lab, options: FlightOptions): Promise<Report> 
 async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
   const moments: Pictured[] = [], problems: string[] = [], lines: string[] = [];
   for (const count of options.film || options.canary ? [3] : [3, 2, 1]) {
-    await lab.setup({ ...options.fixture, at: [-10, -9.5], facing: Math.PI / 2, nocked: true });
+    await lab.setup({ ...options.fixture, at: [-10, -9.5], facing: count === 2 ? 0 : Math.PI / 2, nocked: true });
     bindKnown('crimsonFlight');
     buildHotbar(G.player);
     const { key } = skillNamed('crimsonFlight');
@@ -38,7 +38,7 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
       }
     };
     hold();
-    // Point near the farther enemy in both runs. A tap should ignore the aim.
+    // Tap and hold near the farther foe. With one foe, aim wide to check the launch before it turns.
     const aim = count > 1 ? pack[1].spot.clone().add(new Vec3(0.9, 0, 0.45)) : away;
     await lab.step(12, () => ({ aim }), hold);
     const hits: number[] = [];
@@ -46,6 +46,7 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
       if (G.arena.obstacles.some(o => o.h > 0.8 && Math.hypot(o.x - spot.x, o.z - spot.z) < o.r + foe.radius))
         throw new Error('the flight fixture placed a foe in cover');
     }
+    let release: Vec3 | undefined, drift: number | undefined;
     let frames = 0, trail = 0, far = 0;
     const find = (name: string) => G.scene.getObjectByName(name);
     setLogSink((hit) => {
@@ -59,7 +60,18 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
           problems.push(`the shot never began (${G.player.refused})`);
         const arrow = find('crimson-arrow'), wake = find('crimson-wake');
         if (arrow?.visible) {
+          if (!release) {
+            const { pos, facing } = G.player;
+            const yaw = Math.atan2(aim.x - pos.x, aim.z - pos.z);
+            if (Math.cos(facing - yaw) < 0.98) problems.push('Ranger faced away from the release aim');
+          }
           frames++;
+          release ??= arrow.position.clone();
+          const dx = arrow.position.x - release.x, dz = arrow.position.z - release.z;
+          if (drift === undefined && Math.hypot(dx, dz) >= 1) {
+            const yaw = Math.atan2(dx, dz), wanted = Math.atan2(aim.x - release.x, aim.z - release.z);
+            drift = Math.acos(Math.cos(yaw - wanted)) * 180 / Math.PI;
+          }
           if (options.canary && wake) wake.visible = false;
           if (wake?.visible) trail++;
           if (hits.length && hits.length < 8) far = Math.max(far, arrow.position.distanceTo(pack[0].spot));
@@ -74,8 +86,9 @@ async function runFlight(lab: Lab, options: FlightOptions): Promise<Report> {
       }
     } finally { setLogSink(null); }
     lines.push(`${count} foes, hits ${hits.join(' ')}, flight ${frames} frames, wake ${trail}`);
-    if (count === 2 && hits[0] !== 1) problems.push('ignored the farther foe under the aim');
-    if (count === 3 && hits[0] !== 0) problems.push('a tap stopped picking the nearest foe');
+    lines.push(`release off aim: ${drift?.toFixed(2)} degrees`);
+    if (drift === undefined || drift > 3) problems.push('launch missed the aim');
+    if (count > 1 && hits[0] !== 1) problems.push('ignored the farther foe under the aim');
     if (hits.length !== 8 || hits.includes(-1) || new Set(hits.slice(0, count)).size !== count)
       problems.push('wrong pass count or target order');
     if (frames < (options.film ? 45 : 60) || (count === 1 && far < 2)) problems.push('arrow did not loop back');

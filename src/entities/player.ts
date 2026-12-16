@@ -149,6 +149,8 @@ const angleOff = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(
 
 /** a shot from a bow (posed as one, not channelled): it looses the arrow on the string */
 const isBowShot = (s: KnownSkill): boolean => s.impl.anim === 'bow' && !s.impl.channel;
+// Seeker keeps full movement speed while drawing, but the body still tracks the aim.
+const facesAim = (s: KnownSkill): boolean => !s.def.freeMove || isBowShot(s);
 
 /** `replay`: a remote player's cast, shown for its pose and charge; its owner says when it fires. A drawn shot
  *  (`SkillDef.draw`) has `drawT`, the time to full draw, and no end or firing time until it's loosed (`key` the key
@@ -1174,7 +1176,7 @@ export class Player {
       // drawn while the key is held, loosed when it's let go (update)
       const drawT = s.def.draw / this.haste;
       this.casting = { skill: s, t: 0, dur: Infinity, fireAt: Infinity, fired: false, target, key, drawT, nockT };
-      if (!s.def.freeMove) this.faceTowards(target);
+      if (facesAim(s)) this.faceTowards(target);
       actionSink?.({ t: 'cast', s: s.def.impl, dur: drawT, x: target.x, z: target.z, h: 1, ...n });
       if (this.local) emit('skillUsed', s.def.impl);
       return true;
@@ -1638,7 +1640,7 @@ export class Player {
       c.t += dt;
       // (cast as a dash runs, it lands the way the dash goes: turned to the aim, the charge ran on with the body
       // wheeled off its way)
-      if (!c.skill.def.freeMove && !this.dashRunning()) this.faceTowards(this.aim);
+      if (facesAim(c.skill) && !this.dashRunning()) this.faceTowards(this.aim);
       const impl = c.skill.impl;
       if (c.drawT) {
         // a drawn shot: loosed when its key is let go, once it's drawn at least as far as its least draw (and the arrow is on the string)
@@ -1715,7 +1717,7 @@ export class Player {
     // goes and back: held attacks while backing off or moving sideways would swing the body half round at every blow)
     // (the tavern's ale isn't fighting: held on his aim through it, he was never free to sit with a mug in hand, and E
     // on a stool did nothing, Kenneth's round 5)
-    const fighting = (this.casting && !this.casting.skill.def.freeMove && !this.casting.skill.def.ale) || this.channel;
+    const fighting = (this.casting && facesAim(this.casting.skill) && !this.casting.skill.def.ale) || this.channel;
     this.aimHold = fighting ? AIM_HOLD : Math.max(0, this.aimHold - dt);
     this.facesWay = false;
     // (sat, or going down or up: the sit turns him)
@@ -1726,7 +1728,7 @@ export class Player {
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
     // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
     // 36 degrees out past its range, Kenneth's round 6)
-    else if ((!this.casting || this.casting.skill.def.freeMove || this.casting.skill.def.ale) && !this.channel && speed > 0.5) {
+    else if (!fighting && speed > 0.5) {
       const eased = angleDamp(this.facing, Math.atan2(this.vel.x, this.vel.z), 14, dt);
       this.facing += Math.max(-TURN_MOST * dt, Math.min(TURN_MOST * dt, eased - this.facing));
       this.facesWay = true;
