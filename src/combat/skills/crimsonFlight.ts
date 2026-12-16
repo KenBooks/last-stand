@@ -20,6 +20,9 @@ import { outlineTargets } from './targetOutline';
 type Def = Needs<'damage' | 'range' | 'duration' | 'speed'>;
 const PASSES = 8;
 const STEP = 1 / 90;
+// Keep the start of a shot on the reticle. Give a nearby victim one metre of aim assist
+// beyond its silhouette. A larger miss still gets the full banking turn.
+const LAUNCH = { share: 0.55, metres: 4, assist: 1 };
 
 function available(player: Player, e: Enemy, range: number): boolean {
   return e.alive && !e.ally && !e.spawning && !e.invulnerable && e.struckBy(player)
@@ -63,16 +66,17 @@ function fly(player: Player, def: Def, origin: Vec3, aim: Vec3) {
   let strikes = 0, elapsed = 0, leg = 0, duration = 0, remainder = 0;
   let finished = false;
   let first = seek(player, def.range, pos, undefined, undefined, aim);
-  const aimed = first && (first === player.aimFoe || Math.hypot(aim.x - first.pos.x, aim.z - first.pos.z) <= first.radius + 1);
-  let lead = Math.min(distance * 0.55, 4);
+  const aimed = first && (first === player.aimFoe || Math.hypot(aim.x - first.pos.x, aim.z - first.pos.z) <= first.radius + LAUNCH.assist);
+  let lead = Math.min(distance * LAUNCH.share, LAUNCH.metres);
   let direct = false;
 
   function point(t: number, out: Vec3) {
+    const u = 1 - t;
     if (direct) {
-      out.lerpVectors(start, end, t);
+      // Ease from the release tangent into the moving target without a sharp corner.
+      out.copy(start).multiplyScalar(u * u).addScaledVector(exit, 2 * u * t).addScaledVector(end, t * t);
       return;
     }
-    const u = 1 - t;
     out.copy(start).multiplyScalar(u ** 3).addScaledVector(exit, 3 * u * u * t)
       .addScaledVector(end, (3 * u + t) * t * t).addScaledVector(bank, 3 * u * t * t);
     out.y += (strikes % 2 ? 0.5 : 1.25) * Math.sin(Math.PI * t) ** 2;
@@ -103,7 +107,9 @@ function fly(player: Player, def: Def, origin: Vec3, aim: Vec3) {
     const span = Math.hypot(dx, dz);
     direct = straight;
     if (direct) {
-      duration = Math.max(STEP, Math.hypot(span, chest(next) - pos.y) / def.speed);
+      const reach = Math.hypot(span, chest(next) - pos.y);
+      exit.copy(pos).addScaledVector(dir, reach / 2);
+      duration = Math.max(STEP, reach / def.speed);
       return;
     }
     // A close target needs room for a full loop. A distant one gets a shallower bend.
@@ -150,7 +156,7 @@ function fly(player: Player, def: Def, origin: Vec3, aim: Vec3) {
       turn(next);
     }
     const target = foe!;
-    // Cubic Bezier with the last two controls following the live target.
+    // Let the end of the curve follow the live target.
     leg += STEP;
     const t = Math.min(1, leg / duration);
     end.set(target.pos.x, chest(target), target.pos.z);
