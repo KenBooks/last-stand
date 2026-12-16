@@ -6,14 +6,16 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'cloud saves end to end, two devices each with a passkey against a saves service of the lab\'s own (an '
     + 'account made and slot 2 chosen as the cloud save, a second device signed in by a code with every slot full, a '
+    + 'scene played once for the save across both devices and once a save slot (a battleground\'s first visit, a '
+    + 'Trials\' scene), a '
     + 'hero changed on both while one was offline, different heroes changed on each, the second device opened again '
     + 'cold with a change waiting in the cloud and its play saved before its warm-up ends (#556), curios bought by '
     + 'one hero and arranged on the first device and the second\'s house redrawn as they come down, the first\'s '
     + 'page closed within a second of a change (sent as it leaves), and a session refused (401) said on a card in '
     + 'the lobby: each device\'s '
     + 'slots and the service\'s save read back; the bar and dialogs pictured within the window at desktops\', a '
-    + 'tablet\'s and a phone\'s sizes, `out/cloud`; `--canary` drops an item from a download, and the cloud\'s change '
-    + 'from the hero played after the reboot)',
+    + 'tablet\'s and a phone\'s sizes, `out/cloud`; `--canary` drops an item from a download, the scenes seen from '
+    + 'the second device\'s downloads, and the cloud\'s change from the hero played after the reboot)',
   variants: {
     '--google': 'real sign-in controls/window and lightweight callback, with local OAuth replies: no game reload, one '
       + 'nonce-bound finish, link, cancel and blocked-popup redirect; `--canary` supplies an invalid code.',
@@ -36,8 +38,8 @@ export default {
     pictures: { kind: 'switch', help: 'picture the screen at each moment (=false: the checks alone)' },
     canary: {
       kind: 'switch',
-      help: 'the mage\'s items dropped from the second device\'s download, and the cloud\'s change from the '
-        + 'hero it plays after its reboot: each caught',
+      help: 'the mage\'s items dropped from the second device\'s download, the scenes seen dropped from its '
+        + 'downloads, and the cloud\'s change from the hero it plays after its reboot: each caught',
     },
     ...COMMON_OPTIONS,
   },
