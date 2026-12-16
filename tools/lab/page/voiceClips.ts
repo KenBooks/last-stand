@@ -1,4 +1,4 @@
-// lab talk --voices: compare the same recording at two ranges, then film a real invitation.
+// lab talk --voices and --greetings: compare levels at work or record a whole rotation of chess invitations.
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { G } from '../../../src/state';
 import { PLAYERS, type Villager } from '../../../src/chess/villagers';
@@ -18,7 +18,7 @@ import { realWait, type Lab, type Report } from './lab';
 import { toVillage } from './village';
 import { recordWalk } from './walkClip';
 
-export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Report & { clips: Record<string, string> }> {
+export async function voiceClips(lab: Lab, { id, greetings }: { id: Villager; greetings: boolean }): Promise<Report & { clips: Record<string, string> }> {
   await toVillage(lab);
   await lab.useView('third');
   const { home, speaker } = PLAYERS[id];
@@ -49,12 +49,13 @@ export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Re
   } else {
     rooms.library.rounds!()!.hold = true;
   }
-  const line = { odo, bertram, hollis }[id]('leave3');
+  const recording = { odo, bertram, hollis }[id];
+  const line = recording('leave3');
   const clock = window.__labClock;
   const aim = new Vec3(), lens = new Vec3();
   let distance = 0;
 
-  async function take(kind: 'far' | 'near' | 'board'): Promise<void> {
+  async function take(kind: 'far' | 'near' | 'board'): Promise<string> {
     const walking = kind === 'board';
     const result = await recordWalk(lab, effectsOutput(), async () => {
       if (kind === 'near') {
@@ -88,7 +89,7 @@ export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Re
       const start = clock.realNow(), elapsed = () => (clock.realNow() - start) / 1000;
       let previous = start, began = -1, ended = -1, asked = false, mouth = 0, moved = 0;
       const origin = new Vec3();
-      while (ended < 0 || elapsed() < ended + 0.95) {
+      while (ended < 0 || elapsed() < ended + (greetings ? 0.48 : 0.95)) {
         if (elapsed() > 13) throw new Error(id + ' ' + kind + ' missed voice, visit ' + visiting()?.elapsed);
         const now = clock.realNow();
         clock.frame = Math.min(50, Math.max(1, now - previous));
@@ -116,10 +117,12 @@ export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Re
           moved = Math.max(moved, here().distanceTo(origin));
         } else if (began >= 0 && ended < 0) ended = elapsed();
         const at = head.getWorldPosition(new Vec3());
-        aim.lerp(at.setY(at.y - (walking ? 0.25 : 0.21)), 0.13);
+        // Hollis passes close to the lens. Keep his eyes in frame through longer greetings.
+        const close = walking ? Math.max(0, Math.min(1, 2.1 - lens.distanceTo(at))) : 0;
+        aim.lerp(at.setY(at.y - (walking ? 0.25 - close * 0.18 : 0.21)), 0.13);
         const cam = G.camera;
         cam.position.copy(lens);
-        cam.fov = walking ? 42 : 33;
+        cam.fov = walking ? 42 + 16 * close : 33;
         cam.near = 0.05;
         cam.updateProjectionMatrix();
         cam.lookAt(aim);
@@ -134,12 +137,39 @@ export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Re
       lines.push(kind + ' ended ' + ended.toFixed(2) + ' s, moved ' + moved.toFixed(2) + ' m, jaw ' + mouth.toFixed(2));
       return { text: '', problems: [] };
     });
-    clips[id + '-' + kind] = result.clip;
+    return result.clip;
   }
 
-  await take('far');
-  await take('near');
-  await take('board');
-  finishVisit();
+  if (!greetings) {
+    clips[id + '-far'] = await take('far');
+    clips[id + '-near'] = await take('near');
+    clips[id + '-board'] = await take('board');
+    finishVisit();
+  } else {
+    // Observe the game's real draws. Never choose a line or replace the voice on the recording.
+    const names = ['arrive1', 'arrive2', 'arrive3'] as const;
+    const byUrl = new Map(names.map(name => [recording(name).url, name]));
+    const fetch = window.fetch;
+    const heard: string[] = [];
+    window.fetch = (url, init) => {
+      const name = byUrl.get(String(url));
+      if (name) heard.push(name);
+      return fetch(url, init);
+    };
+    try {
+      for (let i = 0; i < names.length; i++) {
+        if (i) await lab.until(() => !visiting() && !G.player.sitting.under, 2400, id + ' never returned to work');
+        const clip = await take('board');
+        finishVisit();
+        if (heard.length !== i + 1 || new Set(heard).size !== heard.length) {
+          throw new Error(id + ': expected one distinct greeting per approach, got ' + heard.join(', '));
+        }
+        lines.push('invitation ' + (i + 1) + ': ' + heard[i]);
+        clips[id + '-' + heard[i]] = clip;
+      }
+    } finally {
+      window.fetch = fetch;
+    }
+  }
   return { clips, text: lines.join('\n'), problems };
 }

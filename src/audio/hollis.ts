@@ -8,6 +8,7 @@ export const clips = {
   again: new URL('./hollis/again.mp3', import.meta.url).href,
   arrive1: new URL('./hollis/arrive1.mp3', import.meta.url).href,
   arrive2: new URL('./hollis/arrive2.mp3', import.meta.url).href,
+  arrive3: new URL('./hollis/arrive3.mp3', import.meta.url).href,
   black: new URL('./hollis/black.mp3', import.meta.url).href,
   brilliant: new URL('./hollis/brilliant.mp3', import.meta.url).href,
   castle: new URL('./hollis/castle.mp3', import.meta.url).href,

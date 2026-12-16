@@ -18,19 +18,23 @@ export default {
       + 'card\'s × closed nothing, and turn each of the folk\'s portraits\' heads off the camera, each of which must be '
       + 'found' },
     doors: { kind: 'switch', help: 'record the three exits with live voices and effects in out/talk/doors' },
+    greetings: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
+      help: 'film three invitations and check that each chess greeting plays once' },
     voices: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
       help: 'record a distance comparison and the approach to chess in out/talk/voices' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    if (options.voices) return side.command('voiceClips', { id: options.voices }, { ms: 55000, at: 'filming a villager' });
+    const id = options.greetings ?? options.voices;
+    if (id) return side.command('voiceClips', { id, greetings: !!options.greetings },
+      { ms: options.greetings ? 75000 : 55000, at: 'filming a villager' });
     if (options.doors) return side.command('doorClips', {}, { ms: 65000, at: 'recording the village doors' });
     return side.command('talk', { canary: Boolean(options.canary) });
   },
   // (its moments written: the card at a first meeting, the briefing, the ×'s presses)
   finish(results, options, session) {
-    if (!options.doors && !options.voices) return textWithMoments(results, session.outFor('talk'), session.browser);
-    const dir = join(session.outFor('talk'), options.voices ? 'voices' : 'doors');
+    if (!options.doors && !options.voices && !options.greetings) return textWithMoments(results, session.outFor('talk'), session.browser);
+    const dir = join(session.outFor('talk'), options.greetings ? 'greetings' : options.voices ? 'voices' : 'doors');
     mkdirSync(dir, { recursive: true });
     for (const [side, result] of results) {
       for (const [room, data] of Object.entries(result.clips)) {

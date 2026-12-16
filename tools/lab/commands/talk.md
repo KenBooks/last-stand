@@ -8,6 +8,10 @@ while he works, with the hero across the room and up close. Compare them at the 
 The third invites him through the game's chess visit and films the final approach. Check that he
 speaks while moving near his chair, turns toward the hero and keeps his feet on his route.
 
+Use `npm run lab -- talk --greetings odo --screen 960x540@1` (also `bertram` and `hollis`) for three
+successive invitations. The lab waits for the villager to return to work between visits, checks that
+the game selects a different recording each time and saves the walks by line in `out/talk/greetings/`.
+
 Use `npm run lab -- talk --doors --screen 960x540@1` for real-time captures with the game's voices and effects in
 `out/talk/doors/`. Walk to each exit once, then hold twice from farther back. Release the first hold
 after the short line and finish the second one. Both voices must settle before the door opens.

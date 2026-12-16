@@ -5,7 +5,7 @@ import { recording as hollis } from './hollis';
 import { recording as odo } from './odo/poses';
 import { lineBag, playVoice } from './speech';
 
-const choices = () => lineBag('arrive1', 'arrive2');
+const choices = () => lineBag('arrive1', 'arrive2', 'arrive3');
 const arrivals = {
   bertram: { next: choices(), recording: bertram },
   hollis: { next: choices(), recording: hollis },

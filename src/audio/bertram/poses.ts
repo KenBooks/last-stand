@@ -6,6 +6,7 @@ import { articulate, type Recording } from '../speech';
 const takes = {
   arrive1: [0.8, 0.6, '0x 12A 31i 48x 74e 94s 107E 130A 160i 178s 199O 225s 238x'],
   arrive2: [0.8, 0.6, '0x 9A 16f 22m 33i 48u 60E 85i 98f 111o 129a 141U 170E 195m 211x'],
+  arrive3: [0.8, 0.6, '0x 11e 25s 35i 48f 55E 70s 77m 90O 111s 120a 132i 145e 158E 178s 188e 203s 219A 237s 246x'],
   hold1: [0.8, 0.6, '0x 6s 17E 31i 46s 65x'],
   hold2: [0.8, 0.6, '0x 10s 23O 37A 49o 67x'],
   leave1: [0.8, 0.6, '0x 5s 17E 31i 42s 52f 67E 82e 106x'],
