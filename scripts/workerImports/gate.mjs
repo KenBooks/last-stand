@@ -98,8 +98,8 @@ export function summary(verdicts, union) {
   const lines = [
     '### Worker imports',
     '',
-    'What the houses\' room builders and the workers\' modules load of the page (#1506). Warnings until an entry is',
-    'held (`scripts/workerImports/entries.mjs`).',
+    'What the houses\' room builders and the workers\' modules load of the page (#1506). A held entry fails on it:',
+    'every worker by default, a builder once untangled (`scripts/workerImports/entries.mjs`).',
     '',
     '| Entry | Modules | The page\'s | Crossings | Held |',
     '| --- | --- | --- | --- | --- |',

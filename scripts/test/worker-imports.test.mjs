@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { ENTRIES } from '../workerImports/entries.mjs';
+import { ENTRIES, policyOf } from '../workerImports/entries.mjs';
 import { crossingLine, fails, judge, summary } from '../workerImports/gate.mjs';
 import { entriesIn, moduleReader, resolveImport, walk } from '../workerImports/graph.mjs';
 import { blanked, domNamesIn, importsOf, typeOnly } from '../workerImports/source.mjs';
@@ -34,6 +34,7 @@ const TREE = {
   'state.ts': 'export const G = {};',
   'events.ts': 'export const bus = {};',
   'engine/index.ts': 'export const engine = 1;',
+  'world/oven.worker.ts': 'import { keys } from \'../core/input\';\nexport const heat = keys;',
 };
 
 /** A disk of the planted tree, `changes` (path to text, or null to take a file away) over it. */
@@ -48,6 +49,12 @@ function plantedDisk(changes = {}) {
 function innVerdict(changes = {}, policy = { held: true, allowed: {} }) {
   const reached = walk(resolve(SRC, 'world/houses/inn.ts'), moduleReader(SRC, plantedDisk(changes)));
   return judge('src/world/houses/inn.ts', reached, policy);
+}
+
+/** An entry's verdict on the planted disk under the policy its path gives it, named or not. */
+function verdictByPath(entry) {
+  const reached = walk(resolve(ROOT, entry), moduleReader(SRC, plantedDisk()));
+  return judge(entry, reached, policyOf(entry));
 }
 
 const paths = (modules) => modules.map((module) => module.path).sort();
@@ -135,4 +142,21 @@ test('entries: the houses\' builders and every worker, never a test; the policy 
     assert.equal(typeof policy.held, 'boolean');
     for (const why of Object.values(policy.allowed)) assert.ok(why.length > 10);
   }
+});
+
+test('entries: a worker no one named is held and fails on its first page import; a builder only warns', () => {
+  const worker = verdictByPath('src/world/oven.worker.ts');
+  assert.equal(worker.held, true);
+  assert.deepEqual(worker.crossings.map(crossingLine), ['core/input.ts (core/input)']);
+  assert.equal(fails(worker), true);
+  const builder = verdictByPath('src/world/houses/inn.ts');
+  assert.equal(builder.held, false);
+  assert.ok(builder.page.length > 0);
+  assert.equal(fails(builder), false);
+});
+
+test('entries: the list overrides an entry\'s kind; one it doesn\'t name gets its kind\'s, allowed nothing', () => {
+  for (const [entry, policy] of Object.entries(ENTRIES)) assert.equal(policyOf(entry), policy);
+  assert.deepEqual(policyOf('src/core/new.worker.ts'), { held: true, allowed: {} });
+  assert.deepEqual(policyOf('src/world/houses/new.ts'), { held: false, allowed: {} });
 });

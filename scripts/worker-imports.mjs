@@ -4,13 +4,14 @@
 // place (the engine's bridge, the renderer, input, audio, state, events, net, ui) or by naming the DOM or storage.
 //
 // Each entry gets its count, the page's modules among them and its crossings: where a module that isn't the page's
-// imports one that is, the places to untangle. A warning in the PR checks' summary, never a failure, but for an
-// entry its policy holds (`workerImports/entries.mjs`). `--entry <path>` lists every page module one entry reaches.
+// imports one that is, the places to untangle. A held entry fails on any of them (every worker, by its path, but
+// those `workerImports/entries.mjs` lets off); the rest are a warning in the PR checks' summary, never a failure.
+// `--entry <path>` lists every page module one entry reaches.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { ENTRIES, UNNAMED } from './workerImports/entries.mjs';
+import { ENTRIES, policyOf } from './workerImports/entries.mjs';
 import { crossingLine, fails, headline, judge, summary } from './workerImports/gate.mjs';
 import { diskOf, entriesIn, moduleReader, ROOT, walk } from './workerImports/graph.mjs';
 
@@ -58,7 +59,7 @@ function reportToCi(verdicts, union) {
 
 function listEntry(entry, read) {
   const reached = walk(join(ROOT, entry), read);
-  const verdict = judge(entry, reached, ENTRIES[entry] ?? UNNAMED);
+  const verdict = judge(entry, reached, policyOf(entry));
   console.log(headline(verdict));
   for (const module of verdict.page) console.log(`  ${crossingLine(module)}`);
 }
@@ -78,7 +79,7 @@ function main() {
   }
   const entries = entriesIn(files);
   const walks = new Map(entries.map((entry) => [entry, walk(join(ROOT, entry), read)]));
-  const verdicts = entries.map((entry) => judge(entry, walks.get(entry), ENTRIES[entry] ?? UNNAMED));
+  const verdicts = entries.map((entry) => judge(entry, walks.get(entry), policyOf(entry)));
   const union = unionOfHouses(walks);
   const gone = namedButGone(entries);
   report(verdicts, union, gone);
