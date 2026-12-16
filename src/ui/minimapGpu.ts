@@ -273,14 +273,14 @@ export class MinimapGpu {
       const view = { zoom, dx: middle.x - midX, dz: middle.z - midZ };
       this.lastBgKey = `${baseKey}|${zoom.toFixed(4)}|${yawBin}|${middle.x.toFixed(2)},${middle.z.toFixed(2)}`;
       const paint = paintMap(inRun, room, yawBin / YAW_QUANT, side, size, whole, view);
-      this.ground.picture(this.lastBgKey, size, size, paint);
+      this.ground.picture(this.lastBgKey, size, size, paint, 'stream');
       MINIMAP_VIEW.paints++;
     }
     this.placeGround(inner, (inner + 2 * this.painted.margin) * grown, slide);
     const rimKey = `mm-rim|${side.toFixed(2)}|${this.lastBgYawBin}`;
     if (rimKey !== this.rimKey) {
       this.rimKey = rimKey;
-      this.rimLayer.picture(rimKey, side, side, paintRim(this.lastBgYawBin / YAW_QUANT, side, rim));
+      this.rimLayer.picture(rimKey, side, side, paintRim(this.lastBgYawBin / YAW_QUANT, side, rim), 'stream');
     }
 
     const bgYaw = this.lastBgYawBin / YAW_QUANT;
