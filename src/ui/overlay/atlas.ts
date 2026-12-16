@@ -1,7 +1,7 @@
 // The atlas the world's overlays are drawn from (ui/overlay): one texture, every label painted into a slot of its
 // own when it changes, and the slots painted in a frame sent together as it's drawn (`atlasRows.ts`).
 import { RUST } from '../../engine';
-import { overlayAtlas } from '../../engine/overlay';
+import { overlayAtlas, overlayPaint } from '../../engine/overlay';
 import { AtlasRows } from './atlasRows';
 
 /** the atlas's side, px, for each canvas pixel a px of a label's art takes (the canvas's ratio times the UI's scale;
@@ -59,7 +59,7 @@ let full = false;
 /** the area of the last slot asked for that didn't fit (px) */
 let wantedArea = 0;
 /** the rows labels are painted on, sent to the atlas as the frame is drawn */
-let rows = new AtlasRows(side, GUTTER);
+let rows = new AtlasRows(side, GUTTER, overlayPaint);
 let warned = false;
 /** how many times its ratio's side the atlas is: doubled each time what's shown filled it with nothing to give
  *  back (a guide page's words at a ratio of 1 took more than its 2048 px square, `lab ui --states guideKeys`) */
@@ -165,7 +165,7 @@ export function clearAtlas(ratio: number): void {
   const wanted = sideFor(ratio);
   if (wanted !== side) {
     side = wanted;
-    rows = new AtlasRows(side, GUTTER);
+    rows = new AtlasRows(side, GUTTER, overlayPaint);
   }
   shelves.length = 0;
   spare.clear();

@@ -3,7 +3,7 @@
 // frame is drawn (`sendPainted`). A slot sent alone as it was painted was a copy of its own: a guide's page is a
 // label a word, some 950 of them, and the copies were 2 to 3 s of a walk through its pages (`lab guide`). New
 // labels of one height take the slots after each other on their shelf, so a page's words go in a few copies.
-import { overlayPaint } from '../../engine/overlay';
+import type { overlayPaint } from '../../engine/overlay';
 
 /** A slot of the atlas: its place and size (px). */
 interface Box { x: number; y: number; w: number; h: number }
@@ -60,7 +60,15 @@ export class AtlasRows {
   /** the row the label being painted is on, and its slot */
   private painting: { row: Row; slot: Box } | null = null;
 
-  constructor(private readonly side: number, private readonly gutter: number) {}
+  private readonly side: number;
+  private readonly gutter: number;
+  private readonly upload: typeof overlayPaint;
+
+  constructor(side: number, gutter: number, upload: typeof overlayPaint) {
+    this.side = side;
+    this.gutter = gutter;
+    this.upload = upload;
+  }
 
   /** The context a label of `slot` is painted on, cleared over it and its gutter and held to it, and how far along
    *  it the slot starts (px: its art's own place, unscaled). */
@@ -130,7 +138,7 @@ export class AtlasRows {
   private sendRow(row: Row): void {
     if (!row.spans.length) return;
     const h = Math.min(row.canvas.height, this.side - row.shelf);
-    for (const [from, to] of joined(row.spans)) overlayPaint(row.canvas, from, 0, to - from, h, from, row.shelf);
+    for (const [from, to] of joined(row.spans)) this.upload(row.canvas, from, 0, to - from, h, from, row.shelf);
     row.spans = [];
   }
 }
