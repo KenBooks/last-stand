@@ -15,6 +15,7 @@ import { studyNews, studying } from '../../../game/study';
 import { drawPortrait, portrait, portraitMade } from '../../guide/portraits';
 import { shownBox } from '../../kit/press';
 import { shownIf } from '../../kit/shownOnPage';
+import { cachedId } from '../../domCache';
 import { foeName } from './foeNames';
 
 /** how long it stays shown (s of the game's time), long enough to read its lines, and its fade (s: `.leaving`'s
@@ -44,7 +45,7 @@ let plantedAt = '';
 /** its top as last placed (css px) */
 let placedTop = -1;
 
-const box = (): HTMLElement | null => document.getElementById('study-learnt');
+const box = (): HTMLElement | null => cachedId('study-learnt');
 
 /** Whether the pop-up shows now (the lab reads it), and what it says. */
 export function learntShown(): { shown: boolean; text: string } {

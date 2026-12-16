@@ -8,6 +8,7 @@
 import { input } from '../../../core/input';
 import { insightUse } from '../../../game/insights';
 import { shownBox } from '../../kit/press';
+import { cachedId } from '../../domCache';
 import { uiScales } from '../../scale';
 import { foeName } from './foeNames';
 import type { EnemyId } from '../../../data/enemies';
@@ -40,7 +41,7 @@ export const barJustTapped = (): boolean => performance.now() - tappedAt < TAP_C
 let shownFor: HTMLElement | null = null;
 let pinned = false;
 
-const tipOf = (): HTMLElement | null => document.getElementById('study-tip');
+const tipOf = (): HTMLElement | null => cachedId('study-tip');
 
 /** The card over `bar` (under it where the window's top leaves no room), inside the window. */
 function place(tip: HTMLElement, bar: HTMLElement): void {
@@ -71,8 +72,9 @@ function showTip(bar: HTMLElement, id: EnemyId, pin: boolean): void {
 
 /** The figure's card kept over its bar (each frame, from the study's screen): its size known once it's drawn. */
 export function budgetTipFrame(): void {
+  if (!shownFor) return;
   const tip = tipOf();
-  if (tip && shownFor && !tip.classList.contains('hidden')) place(tip, shownFor);
+  if (tip && !tip.classList.contains('hidden')) place(tip, shownFor);
 }
 
 /** The figure's card put away (only `bar`'s, if given: the mouse left that bar). */

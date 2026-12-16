@@ -481,11 +481,17 @@ const AT_SPOT = { reach: 1.3, before: 0.8, offEdge: 0.35, label: 0.38, stacked: 
 
 /** The spots standing one over another at `spot`'s place on the floor (the open shelf's three boards), the highest
  *  first: one object uses them all, as from above or across the room no one of them can be told from the others. */
+const spotStackCache = new Map<SpotId, SpotId[]>();
+
 export function spotStack(spot: SpotId): SpotId[] {
+  const hit = spotStackCache.get(spot);
+  if (hit) return hit;
   const [x, , z] = DISPLAY_SPOTS[spot].at;
   const over = (other: SpotId): boolean => Math.abs(DISPLAY_SPOTS[other].at[0] - x) < AT_SPOT.stacked
     && Math.abs(DISPLAY_SPOTS[other].at[2] - z) < AT_SPOT.stacked;
-  return SPOT_IDS.filter(over).sort((a, b) => DISPLAY_SPOTS[b].at[1] - DISPLAY_SPOTS[a].at[1]);
+  const list = SPOT_IDS.filter(over).sort((a, b) => DISPLAY_SPOTS[b].at[1] - DISPLAY_SPOTS[a].at[1]);
+  spotStackCache.set(spot, list);
+  return list;
 }
 
 /** Whether `spot` has an object of its own: the first of its stack in `SPOT_IDS`' order. */

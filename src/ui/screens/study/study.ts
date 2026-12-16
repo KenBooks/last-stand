@@ -26,6 +26,7 @@ import {
   studyPrompt, studying,
 } from '../../../game/study';
 import { isTouch } from '../../touch';
+import { cachedId } from '../../domCache';
 import { cardOnRow, hideFoeCard } from './foeCard';
 import { foeName } from './foeNames';
 import { askRoomFor, keepItOff, renderInsights } from './insightsTab';
@@ -162,7 +163,7 @@ function frame(): void {
   learntFrame();
   budgetTipFrame();
   const s = studying();
-  const track = $('#study-track');
+  const track = cachedId('study-track')!;
   const action = studyAction();
   const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}|${studyActionSaid()}|${isTouch()}` : '';
   if (said !== tracked) {
@@ -188,7 +189,7 @@ function frame(): void {
   const up = studyPrompt();
   if (up !== promptShown) {
     promptShown = up;
-    $('#study-leave').classList.toggle('hidden', !up);
+    cachedId('study-leave')!.classList.toggle('hidden', !up);
   }
 }
 

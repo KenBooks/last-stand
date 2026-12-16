@@ -17,6 +17,8 @@ const tried = new Map<DecorId, number>();
 
 /** the curios whose picture is being coded (`keep`), each asked for once */
 const coding = new Set<DecorId>();
+/** the curios whose portrait is currently being asked for (`ask`) */
+const asking = new Set<DecorId>();
 
 /** Curio `id`'s picture kept as an image's source, then shown wherever it's waited for: WebP, some 15 KB where a PNG
  *  was ten times that, coded by the browser off the page's thread (`toBlob`) and kept as an object's address. Coded
@@ -57,8 +59,10 @@ export function pictureOf(id: DecorId): string {
 
 /** Curio `id`'s portrait asked for, and asked again where it comes back empty (`TRIES` times). */
 function ask(id: DecorId): void {
+  asking.add(id);
   void portrait(`curio:${id}`).then((made) => {
     if (made) {
+      asking.delete(id);
       keep(id, made);
       return;
     }
@@ -67,7 +71,10 @@ function ask(id: DecorId): void {
     if (tries < TRIES) {
       retryPortrait(`curio:${id}`);
       ask(id);
-    } else gaveUp(id);
+    } else {
+      asking.delete(id);
+      gaveUp(id);
+    }
   });
 }
 
@@ -79,8 +86,8 @@ function gaveUp(id: DecorId): void {
 }
 
 /** Whether a curio's picture shown on the page is still being made (main.ts makes the pictures every frame then). */
-export const curiosWaiting = (): boolean => [...document.querySelectorAll<HTMLElement>('.making > img[data-curio]')]
-  .some((img) => !img.closest('.hidden'));
+export const curiosWaiting = (): boolean => (asking.size > 0 || coding.size > 0)
+  && [...document.querySelectorAll<HTMLElement>('.making > img[data-curio]')].some((img) => !img.closest('.hidden'));
 
 /** `holder` showing curio `id`'s picture (an image in it), or its making till it comes. */
 export function picture(holder: HTMLElement, id: DecorId): void {

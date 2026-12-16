@@ -132,7 +132,7 @@ import { initAltCursor, updateAltCursor } from './ui/altCursor';
 import {
   compileTheBiome, compileTheLobby, otherHeroesSkillsAhead, queueHeroesBehind, warmLobby, warmTheRest,
 } from './game/warmup';
-import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
+import { hurry, isAllWarm, isReadying, isWarming, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
 import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleHallQuality, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
@@ -469,9 +469,9 @@ async function boot() {
   // for: they're built beside the boot's last steps and behind the loading screen as it leaves, where waited for
   // under it a return's boot was 1.4 s longer here. A first visit opens on the hall, and readies them as its
   // screen leaves.)
-  // (on WebGL2 a 144 Hz frame has little headroom left, so leave the other heroes to village.ts's approach to the hall
-  // or askForHeroes rather than warming them right on top of the first 5 s of the live lobby)
-  if (!firstVisit && RUST.backend !== 'webgl2') want('heroes');
+  // (leave the other heroes to village.ts's approach to the hall, `buildBehind`, or askForHeroes rather than warming
+  // them eagerly right on top of the first seconds of the live lobby: on return visits eager `want('heroes')` held
+  // even a 4070 Ti on WebGPU at 58–96 FPS for 8 s after load, trace Q2T9-Z5QP)
   await loadingStep('Setting the square', 0.78);
   // (the chest's opening is no longer rehearsed here: its panels are the engine's now, and its first opening on a
   // first visit is as smooth without it, its worst frame 14 ms against 21 (`npm run stalls -- --scenario walks
@@ -1546,13 +1546,15 @@ function update(dt: number): void {
   updateHall(dt);
   stepFaces(dt);
   // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
-  // once the lobby's warm-ups behind it are done, not on top of them. On WebGL2 let the lobby settle at 144 FPS
-  // first and pace building gently so background slices don't push frames past 6.9 ms)
+  // once the lobby's warm-ups behind it are done, not on top of them. Let the lobby settle first and pace building
+  // gently so background slices don't push 144 Hz frames past 6.9 ms)
   if (G.mode === 'menu' && !hallOpen() && !isWarming()) {
     if (RUST.backend !== 'webgl2') {
-      queueHeroesBehind();
-      queueHallBehind();
-      buildBehind(0.5);
+      if (G.time >= 2.5) {
+        queueHeroesBehind();
+        queueHallBehind();
+        if (++webglBehindTick % 2 === 0) buildBehind(0.5);
+      }
     } else if (G.time >= 5) {
       queueHeroesBehind();
       queueHallBehind();

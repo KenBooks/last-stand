@@ -4,7 +4,6 @@
 // off; and his skills cast in the training yard alone. In the top view the pointer picks an object; in the close views
 // the one he's near, E using it.
 import { Box3, Color, Frustum, Mat4, Maths, Node, Ray, Raycaster, Vec2, Vec3 } from '../engine/api/index.ts';
-import { RUST } from '../engine';
 import { seeFrom, seenShareAt, sightWalls } from '../core/sight';
 import {
   columnsKeepAllDepth, fadeHallDoor, fadeWhole, type HallWallKind, columnsSeen, hallSightCone,
@@ -66,10 +65,8 @@ const WAKES = { near: 2.0, far: 2.15 };
 const LEAVE = 1.5;
 /** how far apart in height the hero and an object may stand for him to use it (m: the terrace's chest from under it) */
 const LEVEL = 0.9;
-/** how near the hall the hero comes before its heroes are readied, if they aren't yet (m) */
-const HALL_NEAR = 22;
-/** how far out from the hall's door (m) its door's cone opens from above (`DOOR_CONE`), and the dais's heroes are
- *  posed: further off they stand still wherever a plinth is seen (`hallInside`, `standHeroes`) */
+/** how far out from the hall's door (m) its door's cone opens from above (`DOOR_CONE`), the dais's heroes are
+ *  readied if cold, and posed: further off they stand still wherever a plinth is seen (`hallInside`, `standHeroes`) */
 const HALL_SEEN = 12;
 /** how far before the hall's door its portico reaches (m), where a camera looking in sees no grass but through it */
 const PORTICO_DEEP = 3;
@@ -663,11 +660,9 @@ export function updateVillage(dt = 0): void {
     const cursor = altCursorAt();
     pointed = cursor && !overPanels.at(cursor.x, cursor.y) ? objectAt(cursor.x, cursor.y) : null;
   }
-  // (the other heroes readied as he nears their hall, where the warm-up behind the lobby hasn't yet: behind the
-  // lobby still, given up at a held frame, `approach`. On WebGL2 wait until he reaches the terrace/doorway (`HALL_SEEN`)
-  // so simply crossing the middle of the square toward a portal or house doesn't trigger hero warming)
-  const hallReach = RUST.backend === 'webgl2' ? HALL_SEEN : HALL_NEAR;
-  if (Math.hypot(p.pos.x - TERRACE.x, p.pos.z - HALL.door) < hallReach) {
+  // (the other heroes readied as he reaches the hall's terrace/doorway (`HALL_SEEN`), where the warm-up behind the
+  // lobby hasn't yet, so simply crossing the middle of the square toward a portal or house doesn't trigger hero warming)
+  if (Math.hypot(p.pos.x - TERRACE.x, p.pos.z - HALL.door) < HALL_SEEN) {
     approach('heroes');
     // (under the Rust engine nothing of three's is compiled for them, and its own pipelines compile aside: asked for
     // outright. On WebGPU the warm-up behind the lobby is left out, and waited for something to ask: on a return
@@ -1474,11 +1469,21 @@ export function lampsLetGo(): () => void {
 function syncLabels(): void {
   for (const o of OBJECTS) {
     const l = labels.get(o.id)!;
-    // (a house's door says which house: from play, "the prompt should say the house's name")
-    const verb = o.use === 'enter' && !o.verbOnly ? `${o.verb}: ${o.name}` : o.verb;
-    const holds = o === near && usedByHolding(o);
-    const fill = holds ? Math.round((heldOn === o ? holdShare() : 0) * HOLD_STEPS) / HOLD_STEPS : -1;
-    const says = o === near ? `${verb}|${fill}` : o.name;
+    // (skip off-scene objects once initialized: Homestead's 30+ curio spots don't need per-frame name/verb reads outside)
+    if (!here(o) && l.says) continue;
+    let says: string;
+    let verb = '';
+    let holds = false;
+    let fill = -1;
+    if (o === near) {
+      // (a house's door says which house: from play, "the prompt should say the house's name")
+      verb = o.use === 'enter' && !o.verbOnly ? `${o.verb}: ${o.name}` : o.verb;
+      holds = usedByHolding(o);
+      fill = holds ? Math.round((heldOn === o ? holdShare() : 0) * HOLD_STEPS) / HOLD_STEPS : -1;
+      says = `${verb}|${fill}`;
+    } else {
+      says = o.name;
+    }
     if (says === l.says) continue;
     l.says = says;
     const look = { face: 'display', size: 14, weight: 700, spacing: 0.5 } as const;
