@@ -37,10 +37,11 @@ async function layouts(lab: Lab, problems: string[], moments: Pictured[], canary
     if (!(worst <= 3)) problems.push(name + ' card centres off by ' + worst.toFixed(1) + ' px');
     const board = boxOf(part('grid'));
     if (size.width === 1280 || size.width === 1920) {
-      if (board.width < .70 * size.width) problems.push(name + ' board leaves too much space at the sides');
-      const [sun, moon] = Array.from(part('wings').children, boxOf);
-      if (!sun.width || !moon.width || sun.right >= board.left || moon.left <= board.right)
-        problems.push(name + ' team banners missing or over the grid');
+      if (board.width < .88 * size.width) problems.push(name + ' board leaves too much space at the sides');
+      const sun = boxOf(part('sun-team')), moon = boxOf(part('moon-team')), prompt = boxOf(part('console'));
+      if (!sun.width || !moon.width || sun.top < board.bottom || moon.top < board.bottom ||
+          sun.right > prompt.left + 1 || moon.left < prompt.right - 1)
+        problems.push(name + ' team banners missing or overlapping the board or prompt');
     }
     if (size.width === 384 || size.width === 844) {
       await lab.tap(middleOf(part('react')));

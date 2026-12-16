@@ -2,7 +2,7 @@
 import type { Sheet } from '../../kit/sheet';
 import { finger as px, windowShare } from '../../modalSheet';
 import { device } from './board';
-import { barHeight, grid, inlineScore, scale, short, stacked, wideBar } from './layout';
+import { barHeight, footerHeight, grid, inlineScore, scale, short, stacked, wideBar } from './layout';
 import { glyph, horizon } from './art';
 import { headerTrim, turnFrame } from './rails';
 import { tankard } from './brew';
@@ -104,27 +104,39 @@ export const WORDWATCH: Sheet = [
   { at: '.ww-play .ww-number, .ww-play .ww-word', box: () => ({ height: unit(tight() ? 30 : 44) }) },
   { at: '.ww-play .ww-number', look: { fill: '#233b4a', border: brass }, text: { color: gold } },
   { at: '.ww-word', look: { fill: '#080d16', border: brass }, text: { align: 'start' } },
-  { at: '.ww-grid', flex: true, box: () => ({ direction: 'column', width: px(grid().w), height: px(grid().h) }) },
+  { at: '.ww-grid', flex: true, box: () => ({ direction: 'column', position: 'absolute',
+    inset: [px(grid().top), 'auto', 'auto', px((innerWidth - grid().w) / 2)], width: px(grid().w), height: px(grid().h) }) },
   { at: '.ww-line', flex: true, box: { direction: 'row', basis: 0, grow: 1 } },
   { at: '.ww-card', box: () => ({ width: px(grid().w / SIDE), height: px(grid().h / SIDE) }) },
-  { at: '.ww-wings', flex: true, shut: true, box: () => ({ ...row, position: 'absolute', inset: 0,
-    padding: [0, px(grid().inset)], justify: 'between' }) },
-  { at: '.ww-banner', flex: true, box: () => ({ ...column, border: 2, gap: unit(6),
-    width: px(grid().banner), padding: [0, 0, unit(16), 0] }), look: frame },
-  { at: '.ww-sky', box: () => ({ width: '100%', height: Math.min(unit(86), px(grid().banner * .49)) }), paint: horizon },
+  { at: '.ww-banner', flex: true, shut: true, box: () => ({
+    ...row, ...stretch, height: unit(86), gap: unit(7), border: 2, padding: unit(4),
+  }), look: { ...frame, radius: 12 } },
+  { at: '.ww-sky', box: () => ({ width: unit(innerWidth < 1080 ? 68 : 100), height: unit(74), shrink: 0 }),
+    paint: horizon, look: { radius: 8 } },
   { at: '.ww-team.sun, .ww-banner.sun', look: sun },
   { at: '.ww-team.moon, .ww-banner.moon', look: moon },
-  { at: '.ww-banner.lit', ring: gold, look: { border: gold } },
+  { at: '.ww-banner.lit', look: { border: gold } },
+  { at: '.ww-count', flex: true, box: () => ({ ...column, width: unit(72), gap: unit(6), shrink: 0 }) },
   { at: '.ww-caption', text: () => title(18) },
-  { at: '.ww-pair', flex: true, box: () => ({ ...column, width: '96%', gap: unit(2) }) },
-  { at: '.ww-position', box: () => ({ padding: [unit(6), 0, 0, 0] }), text: () => ({ size: unit(11), color: '#debb88', spacing: 1 }) },
+  { at: '.ww-total', text: () => ({ size: unit(26), weight: 700 }) },
+  { at: '.ww-pair', flex: true, box: () => ({ ...column, ...stretch, gap: unit(1),
+    alignItems: 'start', padding: [0, unit(8)], border: [0, 0, 0, 1] }), look: { border: '#a18c6a' } },
+  { at: '.moon .ww-pair', box: { border: [0, 1, 0, 0] } },
+  { at: '.ww-position', text: () => ({ size: unit(11), color: '#debb88', spacing: 1 }) },
   { at: '.moon .ww-position', text: { color: '#9cbde2' } },
-  { at: '.ww-player', text: () => ({ size: unit(15), color: '#f0e8d7' }) },
-  { at: '.ww-player.current', box: () => ({ padding: [0, unit(6)] }), look: { fill: gold, radius: 4 }, text: { color: '#29170d' } },
-  { at: '.ww-total', text: () => ({ size: unit(28), weight: 700 }) },
-  { at: '.ww-track', flex: true, box: () => ({ ...row, gap: px(3) }) },
-  { at: '.ww-pip', box: () => ({ width: unit(8), height: unit(8), border: 1 }), look: { fill: '#130f18', radius: 10, border: brass } },
-  { at: '.ww-pip.on', look: { fill: gold, border: cream } },
+  { at: '.ww-names', flex: true, box: () => ({ ...row, width: '100%', justify: 'start', gap: unit(6) }) },
+  { at: '.ww-player', box: { minWidth: 0, maxWidth: '100%' },
+    text: () => ({ size: unit(15), color: '#f0e8d7', whole: true }) },
+  { at: '.ww-player.current', box: () => ({ padding: [0, unit(5)] }), look: { fill: gold, radius: 4 }, text: { color: '#29170d' } },
+  { at: '.ww-bottom.teams', box: () => ({ ...row, gap: unit(3), height: px(footerHeight()), padding: [0, unit(10)] }) },
+  { at: '.teams .ww-console', box: () => ({ width: '33.5%', height: unit(90), padding: [0, unit(15)], gap: unit(10) }) },
+  { at: '.teams .ww-turn', text: () => ({ size: unit(innerWidth < 1080 ? 18 : 21) }) },
+  { at: '.teams .ww-seal', box: () => ({ width: unit(53), height: unit(53) }) },
+  { at: '.teams .ww-go', box: () => ({ height: unit(36), padding: [0, unit(12)] }) },
+  { at: '.teams .giving', box: () => ({ direction: 'column', gap: unit(4) }) },
+  { at: '.teams .giving .ww-prompt', box: { grow: 0, basis: 'auto', alignItems: 'center' } },
+  { at: '.teams .giving .ww-play', box: () => ({ width: '100%', gap: unit(5) }) },
+  { at: '.teams .giving .ww-number, .teams .giving .ww-word', box: () => ({ height: unit(36), padding: [0, unit(8)] }) },
   { at: '.ww-badge, .ww-mark', box: () => ({ width: unit(38), height: unit(38), shrink: 0 }),
     paint: e => {
       const mark = e.getAttribute('data-mark');

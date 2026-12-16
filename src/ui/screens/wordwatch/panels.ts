@@ -77,23 +77,24 @@ export function seatChoices({ seats }: Table): void {
 export function standings(v: View): void {
   const race = rivals(v);
   root('rival').textContent = race ? 'MOON' : 'CLUES';
-  for (const [i, panel] of Array.from(root('wings').children).entries()) {
+  for (const [i, panel] of [root('sun-team'), root('moon-team')].entries()) {
     const roster = panel.querySelector('.ww-pair')!;
     roster.replaceChildren();
     if (!race) roster.append(line('player', i ? 'Before dawn' : 'Seals found'));
     else for (const role of [i * 2, i * 2 + 1]) {
       roster.append(line('position', role % 2 ? 'READER' : 'KEEPER'));
+      const names = line('names');
+      roster.append(names);
       v.seats.forEach((s, seat) => {
         if (roleAt(v.seats, seat) !== role) return;
         const active = !v.result && seat === actor(v);
-        roster.append(line(active ? 'player current' : 'player', s.id === myPlace()?.id ? 'You' : Array.from(s.name).slice(0, 10).join('')));
+        names.append(line(active ? 'player current' : 'player', s.id === myPlace()?.id ? 'You' : Array.from(s.name).slice(0, 10).join('')));
       });
     }
     const count = i ? race ? score(v, 'moon') : DAWN - v.calls : score(v, 'sun');
     const total = i && !race ? DAWN : GOAL;
     panel.querySelector('.ww-total')!.textContent = count + ' / ' + total;
     panel.classList.toggle('lit', race && !v.result && v.turn === (i ? 'moon' : 'sun'));
-    panel.querySelector('.ww-track')!.replaceChildren(...Array.from({ length: total }, (_, k) => line(k < count ? 'pip on' : 'pip')));
   }
 }
 

@@ -68,19 +68,19 @@ export function device(c: CanvasRenderingContext2D, seal: Card['seal']): void {
   c.restore();
 }
 
-const wordFont = (size: number) => 'bold ' + size + 'px Arial, sans-serif';
+const wordFont = (size: number) => 'bold ' + size + 'px Georgia, "Times New Roman", serif';
 
 // Match the print to the aspect of the physical paper. Only the ornament
 // stretches to the new edges. Typeset both lines at their natural width.
-const printWidth = 352, printHeight = 188;
-function ink(c: CanvasRenderingContext2D, card: Card) {
+const printWidth = 432, printHeight = 188;
+function ink(c: CanvasRenderingContext2D, card: Card, ratio: number) {
   const { word, shown, seal } = card;
   c.save();
   c.scale(printWidth / 320, printHeight / 190);
   const color = seal ? tones[seal] : '#936433';
   const paper = c.createLinearGradient(0, 0, 0, 190);
-  const edge = seal === 'moon' ? '#9dc2e1' : seal === 'sun' ? '#ffbd79' : '#e2bb7e';
-  const ivory = seal === 'moon' ? '#eff9ff' : '#fff5d9';
+  const edge = seal === 'moon' ? '#9dc2e1' : seal === 'sun' ? '#ffbd79' : '#d9ae6f';
+  const ivory = seal === 'moon' ? '#eff9ff' : '#f1dba9';
   paper.addColorStop(0, shown ? color : edge);
   paper.addColorStop(.27, shown ? color : ivory);
   paper.addColorStop(.68, shown ? color : ivory);
@@ -126,7 +126,9 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   }
   c.restore();
   c.save();
-  c.translate(printWidth / 2 - 160, 0);
+  c.translate(printWidth / 2, 0);
+  c.scale(printWidth / (ratio * printHeight), 1);
+  c.translate(-160, 0);
   c.fillStyle = line;
   device(c, seal);
   c.textAlign = 'center';
@@ -143,8 +145,8 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
   c.fillStyle = shown ? '#fff9de' : '#170c08';
   // Leave a clear margin inside the frame. Canvas maxWidth can squash long
   // words horizontally, so fit the font itself and draw the ink just once.
-  const name = word[0].toUpperCase() + word.slice(1);
-  const size = 54, maxWidth = printWidth - 52;
+  const name = word.toUpperCase();
+  const size = seal ? 61 : 67, maxWidth = .865 * ratio * printHeight;
   c.font = wordFont(size);
   const width = c.measureText(name).width;
   if (width > maxWidth) c.font = wordFont(size * maxWidth / width);
@@ -157,22 +159,34 @@ function ink(c: CanvasRenderingContext2D, card: Card) {
 function makeCard(i: number) {
   const c = canvasOf(printWidth, printHeight), texture = textureFromCanvas(c);
   const face = new UnlitMaterial({ map: texture, color: new Color(0xffffff).multiplyScalar(.80) });
-  const paper = new Mesh(plane(pitch * 0.936, depth * 0.905), lettered(face));
+  const width = pitch * .957, height = depth * .909;
+  const paper = new Mesh(plane(width, height), lettered(face));
   paper.rotation.x = -Math.PI / 2;
   const body = new Node();
   body.name = 'Wordwatch card ' + i;
-  const edge = new Mesh(box(pitch * 0.94, 0.003, depth * 0.91), new LitMaterial({ color: 0x734322 }));
+  const edge = new Mesh(box(width + .001, .003, height + .001), new LitMaterial({ color: 0x734322 }));
   edge.position.y = -0.0016;
   body.add(edge, paper);
   body.position.set(x(i), 0, z(i));
-  let previous = '';
-  return { paper: body, write(card: Card) {
-    const key = card.word + card.shown + card.seal;
-    if (previous === key) return;
-    ink(ctx2d(c), card);
+  let last: Card | undefined, ratio = 0;
+  const paint = (card: Card) => {
+    last = card;
+    ink(ctx2d(c), card, ratio);
     texture.needsUpdate = true;
-    previous = key;
-  } };
+  };
+  return {
+    paper: body,
+    fit(scale: number) {
+      const aspect = width / (height * scale);
+      if (aspect === ratio) return;
+      ratio = aspect;
+      // Resize the visible face, even if a reveal is still in flight.
+      if (last) paint(last);
+    },
+    write(card: Card) {
+      if (last?.word !== card.word || last.shown !== card.shown || last.seal !== card.seal) paint(card);
+    },
+  };
 }
 
 function makeBoard() {
@@ -182,7 +196,12 @@ function makeBoard() {
   group.scale.setScalar(printScale);
   const t = TABLES.partyTable;
   group.position.set(t.x, t.top + 0.019, t.z);
-  return { group, cards };
+  const fit = (scale: number) => {
+    group.scale.z = printScale * scale;
+    for (const card of cards) card.fit(scale);
+  };
+  fit(grid().depthScale);
+  return { group, cards, fit };
 }
 
 let board: ReturnType<typeof makeBoard> | undefined, reach: ReturnType<typeof tap>;
@@ -260,7 +279,9 @@ export function focusTable(cut = false): void {
   // Keep ink equally dark in every row, and release it on orbit or exit.
   holdAdaptation(!!current && !orbit);
   const room = G.arena.rooms.tavern.group, table = TABLES.partyTable;
-  const look = room.localToWorld(new Vec3(table.x, table.top + 0.019, table.z));
+  const layout = grid();
+  const center = table.z + (current && !orbit ? layout.offset * printScale : 0);
+  const look = room.localToWorld(new Vec3(table.x, table.top + 0.019, center));
   if (orbit) {
     const r = distance * Math.cos(tilt);
     const me = portrait && myPlace(), facing = me && tableSeat(me.chair)?.faces;
@@ -272,9 +293,11 @@ export function focusTable(cut = false): void {
     stageCamera({ pos, look, fov: Math.min(97, Math.max(53, 52 / G.camera.aspect)), ease: 0.48, straight: true }, cut || still());
     return;
   }
-  const pos = room.localToWorld(new Vec3(table.x, table.top + 0.019 + high, table.z + (current ? 0.001 : 0.58)));
+  if (current) board?.fit(layout.depthScale);
+  const pos = room.localToWorld(new Vec3(table.x, table.top + 0.019 + high,
+    center + (current ? .001 : .58)));
   const distanceToPrint = current ? high - .004 * printScale : high;
-  const fov = 360 / Math.PI * Math.atan((current ? W * printScale : 1.38) * innerHeight / grid().w / (2 * distanceToPrint));
+  const fov = 360 / Math.PI * Math.atan((current ? W * printScale : 1.38) * innerHeight / layout.w / (2 * distanceToPrint));
   stageCamera({ pos, look, fov, ease: still() ? 0 : 0.65, straight: true }, still());
 }
 
