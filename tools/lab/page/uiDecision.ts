@@ -8,10 +8,8 @@
 // it was still half shown in the next state's picture.
 import { hideDecision, resetDecision } from '../../../src/ui/hud';
 import { BIOMES } from '../../../src/data/biomes';
-import { measure, type TextStyle } from '../../../src/ui/overlay/paint';
 import type { Lab } from './lab';
 import { input } from '../../../src/core/input';
-import { uiScales } from '../../../src/ui/scale';
 
 /** A box on the screen (css px). */
 type Box = { x: number; y: number; w: number; h: number };
@@ -21,12 +19,6 @@ interface DrawnButton { label: string; stake: string; box: Box | null; labelBox:
 /** The choice drawn by the engine, where the tree has it (main's is the page's: `--ab`). */
 interface DecisionPanel { decisionShown(): { box: Box | null; inner: Box | null; buttons: DrawnButton[] } | null }
 const PANEL = Object.values(import.meta.glob<DecisionPanel>('../../../src/ui/decisionPanel.ts', { eager: true }))[0];
-/** a stake's text, a button's padding either side, its key's gap and the gap between buttons (px of the HUD's
- *  layout: `_hud.scss`, `_controls.scss`) */
-const STAKE_STYLE: TextStyle = { face: 'body', size: 10.5, color: '#9a8f7c', spacing: 0.3 };
-const BUTTON_PAD = 18;
-const KEY_GAP = 6;
-const BUTTON_GAP = 12;
 /** a label's size (px of the HUD's layout), and the least it may be drawn at to fit its half of the row (#1095): one
  *  drawn smaller is what wrapped on the page */
 const LABEL_SIZE = 15;
@@ -76,9 +68,13 @@ function readLine(state: string, part: HTMLElement, lines: string[], problems: s
 
 /** Each of the choice's buttons whose label, or its stake under it, runs onto more than one line, as problems of
  *  `state`. */
-export function labelsOnOneLine(state: string): DecisionFound {
+export async function labelsOnOneLine(state: string, lab: Lab): Promise<DecisionFound> {
   const drawn = PANEL?.decisionShown();
-  if (drawn) return drawnOnOneLine(state, drawn);
+  if (drawn) {
+    const found = drawnOnOneLine(state, drawn);
+    await longestStakes(state, found.lines, found.problems, lab);
+    return found;
+  }
   const lines: string[] = [];
   const problems: string[] = [];
   for (const button of document.querySelectorAll<HTMLElement>('#decision .dc-buttons .btn')) {
@@ -87,7 +83,7 @@ export function labelsOnOneLine(state: string): DecisionFound {
     const stake = button.querySelector<HTMLElement>('.stake');
     if (stake?.textContent) readLine(state, stake, lines, problems);
   }
-  longestStakes(state, lines, problems);
+  await longestStakes(state, lines, problems);
   return { lines, problems };
 }
 
@@ -121,27 +117,7 @@ function drawnOnOneLine(state: string, drawn: NonNullable<ReturnType<DecisionPan
       problems.push(`${state}: the button "${b.label}" runs onto 2 lines (drawn at ${size} px to fit its half)`);
     }
   }
-  if (room) {
-    const rows = rowsWithLongestStakes(drawn.buttons, room);
-    lines.push(`  the buttons with the longest stakes: ${rows} row${rows === 1 ? '' : 's'}`);
-    if (rows > 1) problems.push(`${state}: with the longest stakes the buttons take ${rows} rows`);
-  }
   return { lines, problems };
-}
-
-/** The rows the drawn buttons would take with each stake at its longest, in the `room` inside the choice: each
- *  button as wide as its key, its padding and the wider of its label and that stake, as the engine lays it out. */
-function rowsWithLongestStakes(buttons: DrawnButton[], room: Box): number {
-  const hud = uiScales.hud;
-  const texts = longestStakeTexts();
-  const widths = buttons.map((b, i) => {
-    const longest = b.stake ? measure(i === 0 ? texts.bank : texts.cont, STAKE_STYLE).w * hud : 0;
-    const words = Math.max(b.labelBox?.w ?? 0, b.stakeBox?.w ?? 0, longest);
-    const key = b.keyBox && b.keyBox.w > 0 ? b.keyBox.w + KEY_GAP * hud : 0;
-    return words + key + (BUTTON_PAD * 2 + 2) * hud;
-  });
-  const total = widths.reduce((sum, w) => sum + w, 0) + BUTTON_GAP * hud * (widths.length - 1);
-  return total <= room.w + 1 ? 1 : 2;
 }
 
 /** The longest words each button's stake can say (`showDecision` in `ui/hud.ts`). */
@@ -156,24 +132,45 @@ function longestStakeTexts(): { bank: string; cont: string } {
 
 /** Each stake put at its longest while it shows, read, and put back; the buttons must keep to one row meanwhile (on
  *  touch they wrap onto two where they can't, which made the choice taller). */
-function longestStakes(state: string, lines: string[], problems: string[]): void {
+async function longestStakes(state: string, lines: string[], problems: string[], lab?: Lab): Promise<void> {
   const texts = longestStakeTexts();
   const planted: { stake: HTMLElement; shown: string }[] = [];
-  for (const [selector, text] of [['.bank-stake', texts.bank], ['.cont-stake', texts.cont]] as const) {
-    const stake = document.querySelector<HTMLElement>(`#decision ${selector}`);
-    if (!stake?.textContent) continue;
-    planted.push({ stake, shown: stake.textContent });
-    stake.textContent = text;
-    readLine(state, stake, lines, problems);
-  }
-  if (planted.length) {
-    const tops = [...document.querySelectorAll<HTMLElement>('#decision .dc-buttons .btn')]
-      .map((button) => Math.round(button.getBoundingClientRect().top));
-    const rows = new Set(tops).size;
+  try {
+    for (const [selector, text] of [['.bank-stake', texts.bank], ['.cont-stake', texts.cont]] as const) {
+      const stake = document.querySelector<HTMLElement>(`#decision ${selector}`);
+      if (!stake?.textContent) continue;
+      planted.push({ stake, shown: stake.textContent });
+      stake.textContent = text;
+      if (!lab) readLine(state, stake, lines, problems);
+    }
+    if (!planted.length) return;
+    let tops: number[];
+    if (lab) {
+      // The kit fits each caption to its half. Adding their unfitted widths predicted a second row at 1024×700.
+      await lab.step(FOLLOW_FRAMES);
+      const drawn = PANEL?.decisionShown();
+      const [bank, cont] = drawn?.buttons ?? [];
+      if (!drawn || !bank?.box || !cont?.box || !bank.stakeBox || !cont.stakeBox
+        || bank.stake !== texts.bank || cont.stake !== texts.cont) {
+        problems.push(`${state}: the longest stakes were not both drawn`);
+        return;
+      }
+      const checked = drawnOnOneLine(state, drawn);
+      lines.push(...checked.lines);
+      problems.push(...checked.problems);
+      if (bank.box.x + bank.box.w > cont.box.x + 1) problems.push(`${state}: the choice buttons overlap`);
+      tops = [bank.box.y, cont.box.y];
+    } else {
+      tops = [...document.querySelectorAll<HTMLElement>('#decision .dc-buttons .btn')]
+        .map((button) => button.getBoundingClientRect().top);
+    }
+    const rows = new Set(tops.map(Math.round)).size;
     lines.push(`  the buttons with the longest stakes: ${rows} row${rows === 1 ? '' : 's'}`);
     if (rows > 1) problems.push(`${state}: with the longest stakes the buttons take ${rows} rows`);
+  } finally {
+    for (const { stake, shown } of planted) stake.textContent = shown;
+    if (lab && planted.length) await lab.step(FOLLOW_FRAMES);
   }
-  for (const { stake, shown } of planted) stake.textContent = shown;
 }
 
 /** frames for a change of the page's choice to reach the one the engine draws, and for it to be laid out again */
@@ -218,7 +215,7 @@ async function pointerOnBank(lab: Lab, canary: boolean): Promise<DecisionFound> 
 /** The choice's buttons checked; with the canary, again with the choice made narrow, which must be found. */
 export async function decisionShown(canary: boolean, lab: Lab): Promise<DecisionFound> {
   await unfolded(lab);
-  const found = labelsOnOneLine('decision');
+  const found = await labelsOnOneLine('decision', lab);
   if (DRAWN) {
     const pointer = await pointerOnBank(lab, false);
     found.lines.push(...pointer.lines);
@@ -233,7 +230,7 @@ export async function decisionShown(canary: boolean, lab: Lab): Promise<Decision
   const box = document.getElementById('decision')!;
   box.style.width = CANARY_WIDTH;
   if (PANEL) await lab.step(FOLLOW_FRAMES);
-  const planted = labelsOnOneLine('decision');
+  const planted = await labelsOnOneLine('decision', lab);
   box.style.width = '';
   if (PANEL) await lab.step(FOLLOW_FRAMES);
   return { lines: found.lines, problems: [...found.problems, ...planted.problems] };

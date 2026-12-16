@@ -72,7 +72,8 @@ place, never at the end.
   mouse over Bank is read right after `lab.mouseTo`, before any step: `lab.step` writes the lab's own mouse into
   the game's, and the game counted it over no UI; it moves the mouse beside Bank first, as a touch state before it
   leaves the game in touch mode, which a mouse's first move only ends. Its canary makes Bank unpressable
-  (`POINTER_CANARY`).
+  (`POINTER_CANARY`). Plant the longest stakes in the mirror and read the fitted text and both button positions
+  after layout. Adding up unfitted text widths predicted two rows even on main at 1024×700 with touch.
 - `uiExchange.ts`, `uiStates/storesExchange.ts`, `storesExchangeTouch.ts`: both stores full, an item of the stash
   exchanged with one of the inventory (#1144) by a mouse's drag (the kit's forwarded drag and drop) and by touch (the
   sheet's Exchange, then a tap on the inventory's item), the picked cell marked and the inventory's title asking for

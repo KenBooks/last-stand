@@ -173,7 +173,7 @@ export function closeDecisionTouch(): void {
 }
 
 /** The choice's box against a short screen's top share, and its buttons' height: lines and problems. */
-function choiceFound(): TouchFound {
+async function choiceFound(lab: Lab): Promise<TouchFound> {
   const box = boxOf('#decision');
   if (!box) return { lines: [], problems: ['decisionTouch: the choice after a wave isn\'t shown'] };
   const share = box.bottom / innerHeight;
@@ -191,7 +191,7 @@ function choiceFound(): TouchFound {
       problems.push(`decisionTouch: a button ${height.toFixed(1)} px tall (${BUTTON_PX} at least)`);
     }
   }
-  const labels = labelsOnOneLine('decisionTouch');
+  const labels = await labelsOnOneLine('decisionTouch', lab);
   lines.push(...labels.lines);
   problems.push(...labels.problems);
   if (box.right > innerWidth || box.left < 0) problems.push('decisionTouch: the choice reaches past the window');
@@ -204,13 +204,13 @@ function choiceFound(): TouchFound {
 
 /** The choice checked; with the canary, again padded twice over, which must be found. */
 export async function decisionTouchShown(canary: boolean, lab: Lab): Promise<TouchFound> {
-  const found = choiceFound();
+  const found = await choiceFound(lab);
   if (!canary || innerHeight > SHORT_SCREEN || !G.run) return found;
   const box = document.getElementById('decision')!;
   box.style.padding = CANARY_PADDING;
   // (the choice drawn by the engine follows its page's padding the next frame)
   await lab.step(2);
-  const planted = choiceFound();
+  const planted = await choiceFound(lab);
   box.style.padding = '';
   await lab.step(2);
   return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
