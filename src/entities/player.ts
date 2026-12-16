@@ -28,6 +28,8 @@ import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
 import { challengeEnergyBonus } from '../game/challengeReward';
 import { combatAllowedAt, inVillageYard, yardBinds, yardDashLen } from '../game/yardBounds';
+import { HELD_SOFT, heroLights, staffSoftness } from './heroLights';
+export { heroLights };
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { aloftHaste, aloftSlow } from '../combat/aloft';
@@ -228,28 +230,6 @@ const NO_HANDS: SitHands = { before: 0, after: 0 };
 /** sat, a weapon's tip low by the floor (between these heights over it, m) moves the aura's light to over his head (`over`, m
  *  over his feet): a blade's point set in the ground lit a hot disc round it, and over it, his hand on the pommel */
 const AURA_LOW = { from: 0.5, to: 1.2, over: 2.9 };
-
-/** the local hero's lights (`heroLights`) */
-let lightsKept: { staff: PointLight; hand: PointLight } | null = null;
-
-/**
- * The local hero's lights, the cast point's and the free hand's, made once and kept from hero to hero (each takes
- * them on and sets their colours): WebGPU keys every lit pipeline by the lights it's lit by, each by its id, so lights
- * made with each hero had every lit pipeline made again at a class switch, and the warm-up's compiles before the hero
- * was built (with a light standing in for his) went unused. The warm-up compiles the biome with them in.
- */
-export function heroLights(): { staff: PointLight; hand: PointLight } {
-  lightsKept ??= {
-    staff: new PointLight(0xffffff, 0, 6, 2 + HELD_SOFT),
-    hand: new PointLight(0xffffff, 0, 3.5, 2 + HELD_SOFT),
-  };
-  return lightsKept;
-}
-
-/** how soft the hero's own lights are close to (m squared, added to the square of the distance, as `LAMP_SOFT` is a
- *  lamp's; carried in their decay past 2, so nothing compiles): by the square alone, the mage's staff a hand's breadth
- *  from a cottage's plaster burned a white disc on it, "too bright, right?" */
-const HELD_SOFT = 0.15;
 
 /** how high his hips stand, which he's lain back about (`tilt`, m) */
 const TILT_ABOUT = 1;
@@ -2112,7 +2092,7 @@ export class Player {
       const pulse = glowAt?.tip ?? (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
       // The same lights survive class and scene switches. Keep the crystal's spill off the far wall in a cottage.
       this.staffLight.distance = held ? (indoors ? 2.4 : 3) : 6;
-      this.staffLight.decay = 2 + (held ? 0.37 : HELD_SOFT);
+      this.staffLight.decay = 2 + (held ? staffSoftness(this.pos, G.arena) : HELD_SOFT);
       this.staffLight.intensity = shown * (this.gear.weapon && !this.weaponsBy ? 1 : 0) * glow * this.auraLit * pulse * (indoors ? 1.32 : held ? 1.7 : 1);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the
