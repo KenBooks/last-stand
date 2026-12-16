@@ -125,10 +125,6 @@ See [Trials and skill notes](../../docs/agents/trials-modules.md#rooms-and-ruins
 - `meadow.ts`: both the hard mask and its blurred copy need `readCtx2d`. The engine reads the blurred one back
   for `bakeSwardMap` and `maskWithSolids`. Waiting behind Chrome's GPU work there held the loading screen for
   562 ms on one first visit and 16.7 s on another (`npm run stalls -- --scenario boot --js`).
-- `meadowWalls.ts` rules out distant walls for a block using the bounds including blade overhang. Only the
-  eight corner rays against a single wall can hide a tile. Keep the draw's tile list in instance order, two
-  floats per listed tile. `geometry.ts` pads its last row. Check against all walls with
-  `node --test tools/lab/test/meadowWalls.test.mjs`.
 - `navigation.ts`: a field's heap holds each entry's cost as it was pushed (`heapCost`), and an entry whose cell has
   got cheaper since is passed over as it pops (#1243). Ordered by `cost[cell]`, which a later relaxation lowers in
   place, the heap's order broke: cells popped early, were expanded at a cost not yet final and expanded again, never
