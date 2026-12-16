@@ -1,6 +1,6 @@
 # Bertram Voice - Last Stand
 
-These 49 English lines use the requested ElevenLabs voice of the same name (Eleven v4).
+These 51 English lines use the requested ElevenLabs voice of the same name (Eleven v4).
 Keep the individual mono MP3s at 24 kHz and 64 kb/s, normalized to −18 LUFS.
 Delivery directions in brackets are omitted from the dialogue card.
 The syllable cues in `poses.ts` are estimates based on the finished audio and text.
@@ -9,6 +9,8 @@ Playback uses local assets and needs no credentials.
 
 ## Script
 
+- `arrive1` — [cheerfully] All right, let’s see how this goes.
+- `arrive2` — [playfully] I’ve been waiting for a good game.
 - `start1` — [warmly] Welcome to the Ember and Oak! First mug’s on the house. Which’ll it be?
 - `start2` — Oh, there you are! I kept your place. Had to sit in it myself for a bit.
 - `start3` — [cheerfully] Come in, come in. You can tell me where you’ve been once your teeth stop rattling.

@@ -46,7 +46,7 @@ import { saveProfile } from '../../../loot/profile';
 import { atBoard } from '../../../audio/bertram';
 import { ChessCommentary } from '../../../chess/hollis';
 import { recording } from '../../../audio/odo/poses';
-import { playVoice } from '../../../audio/speech';
+import { playVoice, speaking } from '../../../audio/speech';
 import { hush, speak } from '../../../audio/hollis';
 import { visiting } from '../../../world/chessVisit';
 import { finishVisit, requestGame, stepVisit } from './visit';
@@ -92,7 +92,7 @@ function hearVisitor(m: Match | null): void {
     commentary = null;
   }
   const who = m?.visitor?.id;
-  if (!chessOpen() || !who || !m?.me || piecesMoving()) return;
+  if (!chessOpen() || !who || !m?.me || piecesMoving() || speaking('approach')) return;
   commentary ??= { match: m, voice: new ChessCommentary() };
   const line = commentary.voice.hear(m.game, m.me);
   if (!line) return;

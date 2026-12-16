@@ -1,0 +1,145 @@
+// lab talk --voices: compare the same recording at two ranges, then film a real invitation.
+import { Vec3 } from '../../../src/engine/api/index.ts';
+import { G } from '../../../src/state';
+import { PLAYERS, type Villager } from '../../../src/chess/villagers';
+import { addressing, hush, playVoice, speaking, speechPose } from '../../../src/audio/speech';
+import { recording as odo } from '../../../src/audio/odo/poses';
+import { recording as bertram } from '../../../src/audio/bertram/poses';
+import { recording as hollis } from '../../../src/audio/hollis';
+import { effectsOutput } from '../../../src/core/audio';
+import { render } from '../../../src/core/renderer';
+import { enterRoom } from '../../../src/game/rooms';
+import { villageObject } from '../../../src/game/village';
+import { requestGame, finishVisit } from '../../../src/ui/screens/chess/visit';
+import { visiting } from '../../../src/world/chessVisit';
+import { chessSpot } from '../../../src/world/chessTable';
+import { stand } from './houses';
+import { realWait, type Lab, type Report } from './lab';
+import { toVillage } from './village';
+import { recordWalk } from './walkClip';
+
+export async function voiceClips(lab: Lab, { id }: { id: Villager }): Promise<Report & { clips: Record<string, string> }> {
+  await toVillage(lab);
+  await lab.useView('third');
+  const { home, speaker } = PLAYERS[id];
+  enterRoom(home);
+  await lab.until(() => G.arena.room === home, 600, home + ' never opened');
+  hush();
+  const rooms = G.arena.rooms;
+  const actor = id === 'odo' ? rooms.merchant.odo!()! : id === 'bertram' ? rooms.tavern.keeper!()! : rooms.library.folk!()!;
+  const who = id === 'hollis' ? 'scholar' : id;
+  const head = 'joints' in actor ? actor.joints.head : actor.head.face;
+  const here = () => actor.root.getWorldPosition(new Vec3());
+  const range = () => {
+    const p = here();
+    return Math.hypot(p.x - G.player.pos.x, p.z - G.player.pos.z);
+  };
+  const clips: Record<string, string> = {}, lines: string[] = [], problems: string[] = [];
+  const door = villageObject(home + 'Out')!;
+  const far: [number, number] = id === 'hollis' ? [2, 2.1] : id === 'bertram' ? [-1.8, 1.2] : [0, door.at[1] - 1.65];
+  await stand(lab, far, Math.PI);
+  if (id === 'odo') {
+    const life = rooms.merchant.odo!()!.life;
+    life.force('write');
+    await lab.until(() => life.doing.quill && life.walker.arrived, 1800, 'Odo never started his ledger');
+  } else if (id === 'bertram') {
+    const bar = rooms.tavern.tavern!();
+    bar.setTask('wipeBar');
+    await lab.until(() => bar.doing().step === 'wipe bar', 1800, 'Bertram never wiped the bar');
+  } else {
+    rooms.library.rounds!()!.hold = true;
+  }
+  const line = { odo, bertram, hollis }[id]('leave3');
+  const clock = window.__labClock;
+  const aim = new Vec3(), lens = new Vec3();
+  let distance = 0;
+
+  async function take(kind: 'far' | 'near' | 'board'): Promise<void> {
+    const walking = kind === 'board';
+    const result = await recordWalk(lab, effectsOutput(), async () => {
+      if (kind === 'near') {
+        const at = villageObject(speaker)!.stand, p = here();
+        await stand(lab, at, Math.atan2(p.x - at[0], p.z - at[1]));
+      }
+      if (walking) {
+        await stand(lab, villageObject(id === 'bertram' ? 'chessTable' : home + 'Chess')!.stand, 0);
+        hush();
+        requestGame(id);
+        const seat = chessSpot('b')!;
+        await lab.until(() => {
+          if (!visiting() || visiting()?.returning) throw new Error(id + ' missed the invitation');
+          const p = here();
+          return Math.hypot(p.x - seat.fx, p.z - seat.fz) < 3.65;
+        }, 2400, id + ' never approached the board');
+      }
+      const p = here();
+      if (walking) {
+        const way = G.player.pos.clone().sub(p).setY(0).normalize();
+        lens.copy(p).addScaledVector(way, 4.3).add(new Vec3(way.z * 1.55, 1.65, -way.x * 1.55));
+      } else {
+        const offset = new Vec3(0.9, 1.75, 2.45);
+        if (id === 'bertram') offset.set(-2.2, 1.78, 1.42);
+        if (id === 'hollis') offset.set(2.25, 1.52, 1.03);
+        lens.copy(p).add(offset);
+      }
+      aim.copy(p).y += !walking && id === 'hollis' ? 1.08 : 1.36;
+      lab.drawing = false;
+    }, async () => {
+      const start = clock.realNow(), elapsed = () => (clock.realNow() - start) / 1000;
+      let previous = start, began = -1, ended = -1, asked = false, mouth = 0, moved = 0;
+      const origin = new Vec3();
+      while (ended < 0 || elapsed() < ended + 0.95) {
+        if (elapsed() > 13) throw new Error(id + ' ' + kind + ' missed voice, visit ' + visiting()?.elapsed);
+        const now = clock.realNow();
+        clock.frame = Math.min(50, Math.max(1, now - previous));
+        previous = now;
+        if (!walking && !asked && elapsed() >= 0.95) {
+          playVoice(who, 'farewell', line);
+          asked = true;
+        }
+        await lab.step(1);
+        if (addressing(who) && (!walking || speaking('approach'))) {
+          if (began < 0) {
+            began = elapsed();
+            origin.copy(here());
+            if (walking) {
+              const seat = chessSpot('b')!;
+              const remaining = Math.hypot(origin.x - seat.fx, origin.z - seat.fz);
+              if (remaining > 2.5 || visiting()?.seated) problems.push(id + ': spoke outside final approach');
+              lines.push('chair entry ' + remaining.toFixed(2) + ' m away');
+            }
+            if (kind === 'far') distance = range();
+            if (kind === 'near' && range() > distance - 1) problems.push(id + ': range did not change');
+            lines.push(kind + ' at ' + range().toFixed(2) + ' m, voice at ' + began.toFixed(2) + ' s');
+          }
+          mouth = Math.max(mouth, speechPose(who).open);
+          moved = Math.max(moved, here().distanceTo(origin));
+        } else if (began >= 0 && ended < 0) ended = elapsed();
+        const at = head.getWorldPosition(new Vec3());
+        aim.lerp(at.setY(at.y - (walking ? 0.25 : 0.21)), 0.13);
+        const cam = G.camera;
+        cam.position.copy(lens);
+        cam.fov = walking ? 42 : 33;
+        cam.near = 0.05;
+        cam.updateProjectionMatrix();
+        cam.lookAt(aim);
+        cam.updateMatrixWorld();
+        rooms[home].cutAway(lens);
+        lab.drawing = true;
+        render();
+        lab.drawing = false;
+        await realWait(Math.max(1, 1000 / 30 - (clock.realNow() - now)));
+      }
+      if (mouth < 0.1 || (walking && moved < 0.1)) problems.push(id + ': missing speech or walk during ' + kind);
+      lines.push(kind + ' ended ' + ended.toFixed(2) + ' s, moved ' + moved.toFixed(2) + ' m, jaw ' + mouth.toFixed(2));
+      return { text: '', problems: [] };
+    });
+    clips[id + '-' + kind] = result.clip;
+  }
+
+  await take('far');
+  await take('near');
+  await take('board');
+  finishVisit();
+  return { clips, text: lines.join('\n'), problems };
+}

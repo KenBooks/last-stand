@@ -122,7 +122,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-15 1365 Unarmed Warriors can deflect bolts while facing the caster',
   '2026-12-15 1468 Play Wordwatch with eight and split into parties of four',
   '2026-12-15 1469 The Mage’s Scepter, Wand and Rod have slimmer shafts',
-  '2026-12-15 1470 Odo, Bertram and Hollis say goodbye at the door and stay quiet outside',
+  '2026-12-15 1470 Villagers look up to say goodbye and chat on their way to chess',
   '2026-12-15 1471 Chess chairs have rounded cushions and steadier brass trim',
   '2026-12-15 1478 Switching heroes in the hall causes less stutter',
   '2026-12-15 1480 Hero selection opens with silhouettes that fill as heroes load',

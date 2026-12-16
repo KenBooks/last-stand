@@ -1,5 +1,6 @@
 import { audioContext, effectsOutput } from '../core/audio';
 import type { RoomId } from '../data/houses';
+import { Vec3 } from '../engine/api/index.ts';
 import { on } from '../events';
 import { G } from '../state';
 import { rest, type performanceOf, type SpeechPose } from './hollis/poses';
@@ -43,7 +44,7 @@ export function lineBag<T extends string>(...lines: T[]): () => T {
   };
 }
 
-type Scene = 'farewell' | 'talk' | 'chess' | 'shop' | 'order';
+type Scene = 'approach' | 'farewell' | 'talk' | 'chess' | 'shop' | 'order';
 type Speaker = 'scholar' | 'odo' | 'bertram';
 export interface Recording {
   url: string;
@@ -56,7 +57,7 @@ interface Speech {
   scene: Scene;
   speaker: Speaker;
   abort: AbortController;
-  sound?: { source: AudioBufferSourceNode; gain: GainNode; at: number; pose: (seconds: number) => SpeechPose };
+  sound?: { source: AudioBufferSourceNode; gain: GainNode; level: number; at: number; pose: (seconds: number) => SpeechPose };
 }
 let current: Speech | null = null;
 
@@ -65,7 +66,34 @@ on('roomShown', room => {
   if (current && current.room !== room) hush();
 });
 
-export const speaking = (): boolean => !!current;
+export const speaking = (scene?: Scene): boolean => !!current && (!scene || current.scene === scene);
+
+/** An audible line, excluding the fetch and the pause between chess replies. */
+export function addressing(who: Speaker): boolean {
+  const sound = current?.speaker === who && current.sound;
+  return !!sound && sound.source.context.currentTime >= sound.at;
+}
+
+const atSpeaker = new Vec3();
+function voiceLevel(who: Speaker): number {
+  const rooms = G.arena.rooms;
+  const actor = who === 'odo' ? rooms.merchant.odo?.() : who === 'bertram' ? rooms.tavern.keeper?.() : rooms.library.folk?.();
+  if (!actor || !G.player) return 1;
+  const { x, z } = actor.root.getWorldPosition(atSpeaker);
+  const metres = Math.hypot(x - G.player.pos.x, z - G.player.pos.z);
+  // Keep conversation level within arm's reach. Even across a room, lose at most 3.7 dB.
+  return 1 - 0.35 * Math.min(1, Math.max(0, (metres - 1.5) / 6));
+}
+
+export function stepVoice(): void {
+  if (!current?.sound) return;
+  const { gain, level } = current.sound;
+  const next = voiceLevel(current.speaker);
+  if (Math.abs(level - next) < 0.002) return;
+  current.sound.level = next;
+  gain.gain.setTargetAtTime(next, gain.context.currentTime, 0.08);
+}
+
 export function speechPose(who: Speaker = 'scholar'): SpeechPose {
   const s = current?.speaker === who && current.sound;
   return s ? s.pose(s.source.context.currentTime - s.at) : rest;
@@ -116,6 +144,7 @@ export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null
       }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
+      gain.gain.value = voiceLevel(speaker);
       source.connect(gain).connect(output);
       source.onended = () => {
         source.disconnect();
@@ -125,7 +154,7 @@ export function playVoice(speaker: Speaker, scene: Scene, line: Recording | null
         if (after) playVoice(speaker, scene, after, undefined, 0.55);
       };
       const pose = line.pose(buffer), at = ctx.currentTime + delay;
-      speech.sound = { source, gain, at, pose };
+      speech.sound = { source, gain, level: gain.gain.value, at, pose };
       source.start(at);
     } catch {
       if (current === speech) current = null;

@@ -2,6 +2,12 @@
 
 The shop visit checks Odo's unsolicited greeting, a remark while he works, the counter reply and free hand, browsing gear and curios, and his farewell. At the shop, library and tavern doors, approach without E, start a hold without repeating the line, then step away and come back until every goodbye has played once. Hold from farther back twice, matching the actual WebAudio buffers to both short lines. Both must finish inside the 0.9 s hold. `--canary` skips each opening sound and requests another goodbye outdoors at each door. Leaving also cancels Hollis's pending chess reply and Bertram's spoken order. The visit decodes every take, samples the face through the line and pictures all eight portrait poses. The chess checks use `ui --states chessOdo,chessOdoBoard`.
 
+Use `npm run lab -- talk --voices odo --screen 960x540@1` (also `bertram` and `hollis`) to record
+three real-time clips per villager in `out/talk/voices/`. The first two cue the same walk-up recording
+while he works, with the hero across the room and up close. Compare them at the same volume.
+The third invites him through the game's chess visit and films the final approach. Check that he
+speaks while moving near his chair, turns toward the hero and keeps his feet on his route.
+
 Use `npm run lab -- talk --doors --screen 960x540@1` for real-time captures with the game's voices and effects in
 `out/talk/doors/`. Walk to each exit once, then hold twice from farther back. Release the first hold
 after the short line and finish the second one. Both voices must settle before the door opens.
