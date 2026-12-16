@@ -5,16 +5,18 @@ import { errorText, ownerHeaders, readersUrl, readerUrl } from '../core/api';
 import { MadeReader, Reader, ReaderList } from '../core/models';
 import { When } from '../shared/when';
 import { NewToken } from './new-token';
+import { TrustedAddresses } from './trusted-addresses';
 
 /** a reader's name, as the service takes one (READER_NAME in readers.mjs) */
 const NAME = '[A-Za-z0-9_\\-]{1,40}';
 
-/** Who reads the traces and bug reports with a token of their own (readers.mjs): added by name, each token shown once
+/** Who reads the traces and bug reports with a token of their own (readers.mjs), and, below, the trusted addresses: added by name, each token shown once
  *  as it's made, revoked at once. The owner's alone: the service refuses these calls to anyone else. */
 @Component({
   selector: 'app-readers-page',
-  imports: [NewToken, When],
+  imports: [NewToken, TrustedAddresses, When],
   template: `
+    <h2>Readers</h2>
     <p class="sub">Collaborators who read the performance traces and bug reports with a token of their own
       (<code>npm run lab -- trace</code>): not this dashboard or the player stats. Revoking one stops their token at
       once.</p>
@@ -44,6 +46,7 @@ const NAME = '[A-Za-z0-9_\\-]{1,40}';
     } @else if (!readers().length) {
       <p class="empty">No readers: only your own token reads.</p>
     }
+    <app-trusted-addresses />
   `,
   styles: `
     form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
@@ -53,6 +56,7 @@ const NAME = '[A-Za-z0-9_\\-]{1,40}';
     input:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
     td button { margin-top: 0; padding: 4px 12px; }
     code { font-family: ui-monospace, Consolas, monospace; }
+    h2 { font-size: 16px; margin: 0 0 6px; }
   `,
 })
 export class ReadersPage {

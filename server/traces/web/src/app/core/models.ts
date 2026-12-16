@@ -121,3 +121,17 @@ export interface MadeReader {
   name: string;
   token: string;
 }
+
+/** An address never held to the daily limits, added in the dashboard. */
+export interface TrustedAddress {
+  address: string;
+  note: string;
+  added: string;
+}
+
+/** The dashboard's trusted addresses, Dokci's (LS_TRACES_TRUSTED), and the address the page is read from. */
+export interface TrustedList {
+  addresses: TrustedAddress[];
+  fromSetting: string[];
+  yours: string;
+}
