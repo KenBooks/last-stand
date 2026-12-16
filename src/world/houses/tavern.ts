@@ -1,13 +1,13 @@
 // The tavern's room, the Ember & Oak (data/houses/tavern.ts: its cottage, its size, what's used in it): the hearth, the
 // bar with its shelves of bottles and kegs, the party's round table for Wordwatch and the party board.
 // Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder.
-import { LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../../engine/api/index.ts';
+import { LitMaterial, Mesh, Node, Outline, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
-  banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
-  framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
+  banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, finish,
+  framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table,
   pedestal, writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
@@ -19,7 +19,8 @@ import { mulberry } from '../../util';
 import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
 import { buildChessTable, takenSpots } from '../chessTable';
-import { part } from '../decorKit';
+import { fireside, houseCup, roundTop, shelfTrim, supperTable } from '../tavernJoinery';
+import { part, turned } from '../decorKit';
 import { BAR_STOOL_HIGH, BAR_STOOL_RUNG, BAR_STOOL_X, BAR_STOOLS } from '../../data/tavern';
 import { buildRoomParchment } from '../parchments';
 
@@ -82,7 +83,7 @@ const CHANDELIER_LIGHT = 34;
 const DOOR_LANTERNS = 3.8;
 
 /** The tavern: the hearth in the back wall, the bar down the east wall with its shelves of bottles and kegs, the party's
- *  round table by the hearth with its map, a long table and benches, barrels by the door, the party board beside it. */
+ *  Wordwatch table by the hearth, a long table and benches, barrels by the door, the party board beside it. */
 export function* build(group: Node): Generator<void, Room, undefined> {
   const id: RoomId = 'tavern', b = begin(id, group, 4711), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
@@ -93,18 +94,13 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   const rim = new LitMaterial({ ...pbrMaterialMaps(wood(), 1, 1), color: 0xa8461a });
   const worn = new LitMaterial({ ...pbrMaterialMaps(boards(), [1, 2], 0.5), color: 0xfff0d8, roughness: 0.6 });
   const T: Mats = { ...M, oak: rim, timber: legs };
-  // (the chess table's top a wood of its own, a fine grain and a faint relief: in the boards' and the rim's, a texel a
+  // (the tables' tops a wood of its own, a fine grain and a faint relief: in the boards' and the rim's, a texel a
   // centimetre and more seen from a seat, its grain stood in steps that shimmered as the view moved, "textures
   // z-fighting", Victor's review)
-  const chessTop = new LitMaterial({ ...pbrMaterialMaps(wood(), 3, 0.2), color: 0xd9b28b, roughness: 1.7 });
-  /** a table in the tavern's wood: its top a hair over the rim, at the height the cups stand */
-  const inn = (x: number, z: number, w: number, d: number, round = false): void => {
-    table(g, T, x, z, w, d, obstacles, TOP - WORN, round);
-    if (round) drum(g, w / 2 - 0.05, w / 2 - 0.05, WORN, x, TOP - WORN, z, worn, 24).castShadow = false;
-    else box(g, w - 0.08, WORN, d - 0.08, x, TOP - WORN, z, worn).castShadow = false;
-  };
+  const top = new LitMaterial({ ...pbrMaterialMaps(wood(), 3, 0.2), color: 0xd9b28b, roughness: 1.7 });
+  const band = new LitMaterial({ map: top.map, color: 0x9c4925, roughness: 0.96, envMapIntensity: 0.08 });
   hearth(g, M, new Vec3(0.6, 0, -hz), 0, high, b.updaters, obstacles);
-  // (tankards and a pot on the mantel)
+  fireside(g, M, 0.6, -hz);
   // (on its top at 1.45, jugs, tankards and candles: five tankards alike stood a centimetre over it)
   mantel(g, M, 0.6, MANTEL_TOP, -hz + 0.8);
   yield;
@@ -115,7 +111,7 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   for (let z = barFrom + 0.3; z < barTo - 0.2; z += 0.8) obstacles.push({ x: barX, z, r: 0.42, h: 1.07 });
   obstacles.push({ x: barX, z: barTo - 0.2, r: 0.42, h: 1.07 });
   // (the keeper's place clear: his cask stands at his left, his mug slides across before him)
-  for (const [z, metal] of [[-1.9, false], [-1.4, true], [0.25, false], [0.6, false]] as const) tankard(g, M, barX - 0.1, 1.07, z, metal);
+  for (const [z, metal] of [[-1.9, false], [-1.4, true], [0.25, false], [0.6, false]] as const) houseCup(g, M, barX - 0.1, 1.07, z, metal);
   // (seats now, perched on at the bar, a ring of a rung round their legs: at 0.72 m his feet reached the floor only with
   // his legs near straight, as a man stood, from review; lower, his knees bend as a man's on a high stool, "the hero can
   // sit on the bar stools", Kenneth's round 3)
@@ -129,7 +125,7 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   const east = onWall(g, id, 'east');
   for (const y of [1.35, 1.85]) {
     box(east, 2.6, 0.05, 0.3, -1.0, y - 0.05, 0.15, M.oak);
-    for (const sx of [-1, 1]) box(east, 0.04, 0.12, 0.24, -1.0 + sx * 1.2, y - 0.17, 0.12, M.iron);
+    shelfTrim(east, M, -1, y);
   }
   // (every form of bottle, from a stream of their own: one shape in five tints, they read as one bottle copied)
   oldBottleDraws(rng);
@@ -150,7 +146,8 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   yield;
   // --- Wordwatch. Extra chairs appear between the first four when players join. ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
-  inn(px, pz, 1.5, 1.5, true);
+  pedestal(g, T, px, pz, 1.5, obstacles, TOP - WORN);
+  roundTop(g, T, px, TOP, pz, 0.75, top, band, true);
   const hearthTable = obstacles[obstacles.length - 1];
   for (let k = 0; k < 8; k++) {
     const a = (k < 4 ? Math.PI / 4 : 0) - k * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a);
@@ -162,27 +159,28 @@ export function* build(group: Node): Generator<void, Room, undefined> {
     if (k < 4) b.seats.push(seat);
     else keepApart(chair.group); // No interaction outline to protect it from the room's static merge.
   }
-  heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
+  heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4, true);
   TOP_THINGS.length = 0;
   TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM });
   yield;
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];
-  inn(lx, lz, 0.9, 2.2);
+  table(g, T, lx, lz, 0.9, 2.2, obstacles, TOP - WORN);
+  supperTable(g, T, lx, TOP, lz, top, band);
   for (const sx of [-1, 1]) {
     const seat = bench(g, T, lx + sx * 0.75, lz, 2.0, Math.PI / 2), o = { x: lx + sx * 0.75, z: lz, r: 0.2, h: 0.45 };
     obstacles.push(o);
     // (along its length, its ends' legs left out)
     b.seats.push(lengthSeat(o.x, o.z, Math.PI / 2, BENCH_SAT, 0.02, [o], [seat.top], [{ root: seat.group }]));
   }
-  heldCandle(g, M, lx, TOP, lz - 0.2, 0.2, CANDLE, -0.4);
+  heldCandle(g, M, lx, TOP, lz - 0.2, 0.2, CANDLE, -0.4, true);
   supper(g, M, lx, lz + 0.44);
-  for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
+  for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) houseCup(g, M, lx + dx, TOP, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
   yield;
   // --- a small table in the middle, a chessboard on it (world/chessTable.ts) ---
   pedestal(g, T, 0.3, -0.2, 0.9, obstacles, TOP - WORN);
-  chessTabletop(g, chessTop);
+  roundTop(g, T, 0.3, TOP, -0.2, 0.45, top, band);
   const smallTable = obstacles[obstacles.length - 1];
   // (white's stool, black's across the board from it, and one for whoever watches)
   const stools = [CHESS_WHITE, CHESS_WHITE + Math.PI, 2.2].map((a) => {
@@ -265,27 +263,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   });
 }
 
-/** A flush joint at the candle. The raised disc's 12 mm step made the inner edge of the rim
- * flash in close views. The two surfaces now end at the same circle, with no shelf underneath. */
-function chessTabletop(g: Node, top: LitMaterial): void {
-  const sides = 96, join = 0.4;
-  const centre = shapes.circle(join, sides).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
-  part(g, centre, top, [0.3, TOP, -0.2]).castShadow = false;
-  const profile = [
-    [0, -0.072], [0.44, -0.072], [0.447, -0.069], [0.45, -0.063],
-    [0.45, -0.009], [0.448, -0.004], [0.444, -0.001], [0.44, 0], [join, 0],
-  ];
-  const edge = shapes.lathe(profile.map(([r, y]) => new Vec2(r, y)), sides);
-  // Run the grain around the rim, keeping the upper band satin under the flame.
-  const uv = edge.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) {
-    const [r, y] = profile[i % profile.length];
-    uv.setXY(i, (0.45 - r + y) * 2, uv.getX(i) * 4);
-  }
-  const band = new LitMaterial({ map: top.map, color: 0x9c4925, roughness: 0.96, envMapIntensity: 0.08 });
-  part(g, edge, band, [0.3, TOP, -0.2]).castShadow = false;
-}
-
 /** Bread and orchard fruit on the long table, inside the strip left clear for returning mugs. */
 function supper(g: Node, M: Mats, x: number, z: number): void {
   const tray = new Node();
@@ -293,29 +270,26 @@ function supper(g: Node, M: Mats, x: number, z: number): void {
   tray.rotation.y = -0.35;
   g.add(tray);
   TOP_THINGS.push({ x, z, room: 0.25 });
-  drum(tray, 0.174, 0.146, 0.019, 0, 0, 0, M.pewter, 24);
-  const lip = new Mesh(shapes.torus(0.17, 0.006, 5, 24).rotateX(Math.PI / 2), M.brass);
-  lip.position.y = 0.019;
-  tray.add(lip);
-  const crust = new LitMaterial({ color: 0xcb7936, roughness: 0.93 });
+  part(tray, turned([[0.119, 0], [0.128, 0], [0.17, 0.022], [0.172, 0.027],
+    [0.165, 0.031], [0.13, 0.011], [0, 0.011]], 40), M.pewter);
+  part(tray, shapes.torus(0.17, 0.003, 5, 40), M.brass, [0, 0.028, 0], [Math.PI / 2, 0, 0]);
+  const crust = new LitMaterial({ color: 0xbc5d21, roughness: 0.93 });
   const fruit = new LitMaterial({ color: 0xa52418, roughness: 0.41 });
-  const bun = new Mesh(shapes.sphere(1, 16, 10), crust);
-  bun.scale.set(0.069, 0.055, 0.115);
-  bun.position.set(-0.056, 0.066, 0);
-  tray.add(bun);
-  for (const dz of [-0.048, 0, 0.048]) {
-    const score = new Mesh(shapes.sphere(1, 10, 6), M.wax);
-    score.scale.set(0.047, 0.009, 0.009);
-    score.position.set(-0.056, 0.116 - Math.abs(dz) * 0.12, dz);
-    score.rotation.y = -0.24;
-    tray.add(score);
+  const leaf = new LitMaterial({ color: 0x6a842e, roughness: 0.72 });
+  const loaf = turned([[0.6, 0], [0.91, 0.17], [1, 0.43], [0.87, 0.74], [0.58, 0.93], [0, 1]], 20);
+  part(tray, loaf, crust, [-0.057, 0.011, 0]).scale.set(0.069, 0.093, 0.113);
+  for (const dz of [-0.046, 0, 0.046]) {
+    const cut = part(tray, shapes.sphere(1, 12, 6), M.wax, [-0.057, 0.098 - Math.abs(dz) * 0.093, dz],
+      [dz * 5, -0.28, 0]);
+    cut.scale.set(0.034, 0.008, 0.007);
   }
   for (const dz of [-0.052, 0.047]) {
-    const apple = new Mesh(shapes.sphere(0.045, 12, 8), fruit);
-    apple.position.set(0.071, 0.06, dz);
-    apple.scale.y = 0.91;
-    tray.add(apple);
-    drum(tray, 0.002, 0.003, 0.016, 0.071, 0.098, dz, M.timber, 5);
+    const apple = turned([[0, 0.004], [0.017, 0], [0.031, 0.009], [0.045, 0.042],
+      [0.044, 0.06], [0.036, 0.074], [0.022, 0.08], [0, 0.069]], 16);
+    part(tray, apple, fruit, [0.07, 0.011, dz]);
+    part(tray, shapes.cylinder(0.002, 0.003, 0.024, 6), M.timber, [0.071, 0.091, dz], [0, 0, -0.22]);
+    part(tray, shapes.sphere(1, 8, 5), leaf, [0.088, 0.101, dz], [0.27, dz * 11, 0.36])
+      .scale.set(0.021, 0.002, 0.009);
   }
 }
 

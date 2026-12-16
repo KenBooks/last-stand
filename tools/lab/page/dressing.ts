@@ -9,6 +9,7 @@ import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { enterRoom } from '../../../src/game/rooms';
 import { stand, viewAs } from './houses';
+import { shot } from './decorShots';
 import { toVillage } from './village';
 import { heldCandles, pictureHeld, plantHeld, readHeld } from './candleHolders';
 import { boardsIn, flamesNow, mantelIn, onMantel, postsIn, readFlames, readMantel, readPosts } from './dressingReads';
@@ -58,10 +59,26 @@ const IN_THE_ROOM = { label: 'dressing-in-the-room', at: [1.0, -0.4] as const, f
 
 /** The dressing pictured: each close-up, and the bar's corner as the player sees it. */
 async function pictured(lab: Lab): Promise<Pictured[]> {
+  await stand(lab, [1, 1.65], Math.PI); // Outside the chess prompt for the furnishing views.
+  // Square frames keep both ends of each table and the full hearth in view.
+  const moments = [
+    shot(lab, 'dressing-round-table', [], {
+      seated: { at: new Vec3(-3.2, 0.67, -1.6), from: new Vec3(1, 0.62, 0.58), distance: 1.94, fov: 48 },
+      rim: { at: new Vec3(-3.2, 0.76, -1.6), from: new Vec3(0, 1, 0.01), distance: 2, fov: 46 },
+    }),
+    shot(lab, 'dressing-supper', [], {
+      benches: { at: new Vec3(-3.8, 0.56, 1.4), from: new Vec3(1, 1.1, 0.6), distance: 3, fov: 51 },
+      platter: { at: new Vec3(-3.8, 0.8, 1.84), from: new Vec3(0.5, 1.1, 1), distance: 0.85, fov: 44 },
+    }),
+    shot(lab, 'dressing-hearth', [], {
+      fire: { at: new Vec3(0.6, 1.1, -3.3), from: new Vec3(0, 0.12, 1), distance: 2.7, fov: 54 },
+      shelves: { at: new Vec3(5.2, 1.65, -1), from: new Vec3(-1, 0.16, 0.1), distance: 2.54, fov: 64 },
+    }),
+  ];
   await stand(lab, [0, -1], Math.PI);
-  const moments = CLOSE_UPS.map(({ label, view, at, distance }) => lab.picture(label, [view], [], {
+  moments.push(...CLOSE_UPS.map(({ label, view, at, distance }) => lab.picture(label, [view], [], {
     at: new Vec3(...at), distance,
-  }));
+  })));
   // (the lantern again a few frames on: its flame moved, as the reading of the flames says)
   const lantern = CLOSE_UPS.find((closeUp) => closeUp.label === 'dressing-lantern')!;
   await lab.step(LANTERN_LATER);
