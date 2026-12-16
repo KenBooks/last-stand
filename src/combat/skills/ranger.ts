@@ -33,7 +33,7 @@ import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
 import { yardBinds, yardClearance } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
-import { queryFoeBox } from '../../world/foeGrid';
+import { foeGridMaxReach, queryFoeBox } from '../../world/foeGrid';
 import { foesWithin, outlineTargets } from './targetOutline';
 
 const _loosedFoes: Enemy[] = [];
@@ -261,6 +261,25 @@ const _a = new Vec3(), _b = new Vec3(), _w = new Vec3(), _c = new Vec3(), _wn = 
 const _tip = new Vec3();
 /** the foes a shot through foes passes in a step of its preview, and how far along the step each */
 const _through: [Enemy, number][] = [];
+/** the foes near a step of the preview, the only ones its arrow can meet there */
+const _stepFoes: Enemy[] = [];
+/** how many foes the previews have tested against their steps (tools/lab's `targets --crowd` reads it a frame), and
+ *  whether they ask the grid (its canary tests every foe, as the previews did) */
+export const PREVIEW_TESTS = { foes: 0, whole: 0, grid: true };
+
+/** The foes whose bodies could reach the step from (ax, az) to (bx, bz), widened by `pad`, into `_stepFoes`
+ *  (the foes' grid: tested against every foe in the arena, each step of each path cost a thousand foes' tests). */
+function foesNearStep(ax: number, az: number, bx: number, bz: number, pad: number): Enemy[] {
+  if (!PREVIEW_TESTS.grid) {
+    PREVIEW_TESTS.foes += G.enemies.length;
+    return G.enemies;
+  }
+  const reach = pad + foeGridMaxReach();
+  queryFoeBox(Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach,
+    _stepFoes);
+  PREVIEW_TESTS.foes += _stepFoes.length;
+  return _stepFoes;
+}
 
 
 /**
@@ -286,14 +305,16 @@ function flightPath(
     _b.copy(pos).add(ahead);
     let first = Infinity, firstFoe: Enemy | null = null;
     _through.length = 0;
-    for (const en of G.enemies) {
+    for (const en of foesNearStep(px, pz, _b.x, _b.z, ARROW + radius)) {
       // (struck as the arrow strikes: a rival of his own side passed through, a partner by friendly fire not)
       if (!en.alive || en.invulnerable || !en.struckBy(G.player)) continue;
+      if (en.hasRig) PREVIEW_TESTS.whole++;
       const hit = strikesWithPoint(en, _tip.set(px, py, pz), pos, ARROW / 2, radius * 0.5);
       if (hit < 0 || hit > 1) continue;
       if (pierce) _through.push([en, hit]);
       else if (hit < first) { first = hit; firstFoe = en; }
     }
+    if (PREVIEW_TESTS.grid) _stepFoes.length = 0;
     if (firstFoe) {
       struck.add(firstFoe);
       return contact(new Vec3().lerpVectors(_c, _b, first));
