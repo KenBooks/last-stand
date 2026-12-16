@@ -136,6 +136,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1490 Splintering Bolt causes less stutter when it hits',
   '2026-12-16 1491 The Waking Stone shows your reward and how to change skills',
   '2026-12-16 1492 Seeker follows your aim before it hunts for more foes',
+  '2026-12-16 1493 Walk right up to the pillars beside the Trials stairs',
   '2026-12-16 1494 Ranger skills outline the foes they’d hit; Hailfletch’s area is clearer',
   '2026-12-16 1495 Fixed periodic clicks during music and cutscene playback',
   '2026-12-16 1496 Bank and Continue are easier to read after each wave',
