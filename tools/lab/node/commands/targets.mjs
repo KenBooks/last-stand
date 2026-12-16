@@ -1,6 +1,6 @@
 // `npm run lab -- targets`: the foes each ranger skill outlines in red as it's held (page/targets.ts), and with
 // `--crowd n` what outlining them costs with n foes round the aim (page/targetsCrowd.ts).
-import { asText, fixtureFrom, problemsIn } from '../commandKit.mjs';
+import { asText, fixtureFrom, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 
 /** `lab targets`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -12,7 +12,7 @@ export default {
     + 'key is let go; `--canary` turns the outlines off. `--crowd n`: n husks stood round the aim instead, each skill '
     + 'held at them and each frame read against as many idle: the foes its previews test held to a budget (the '
     + 'foes near each step of a path, from the foe grid), the frame\'s and the hero\'s time said beside;'
-    + ' with it `--canary` tests every foe',
+    + ' with it `--canary` tests every foe, and Strawman held is pictured',
   help: 'the foes each ranger skill outlines as its targets while held (--crowd n: their cost in a crowd)',
   options: {
     canary: { kind: 'switch', help: 'the outlines turned off: every case must catch it' },
@@ -26,6 +26,9 @@ export default {
     const canary = Boolean(options.canary);
     if (options.crowd === undefined) return side.command('targets', { fixture, canary });
     return side.command('targetsCrowd', { fixture, crowd: Math.round(options.crowd), canary });
+  },
+  finish(results, options, session) {
+    return textWithPictureFiles(results, session.outFor('targets'));
   },
   textOf: asText,
   problemsOf: problemsIn,

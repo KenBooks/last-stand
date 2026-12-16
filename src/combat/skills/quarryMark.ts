@@ -14,6 +14,7 @@ import { floorPatch, lay } from '../../fx/floorPatch';
 import { sfx } from '../../core/audio';
 import { floatText } from '../../ui/floaters';
 import { outline } from '../../ui/overlay/outline';
+import { foeOutline } from './targetOutline';
 import { Readiness } from './readiness';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -192,7 +193,7 @@ function showQuarry(player: Player, def: Def, target: Vec3 | null, dt: number): 
     return;
   }
   const red = ready.show(player, def, { x: e.pos.x, y: e.obj.position.y + e.height * COUNT_AT, z: e.pos.z }, dt);
-  if (e.ensureRig()) outline(e.obj, OUTLINED, 1 - (1 - DIM) * red);
+  outline(foeOutline(e), OUTLINED, 1 - (1 - DIM) * red);
 }
 
 const skill: InstantSkill = {

@@ -1,12 +1,15 @@
 // `lab outlines`: every kind of thing the game outlines, the outline held to its shape (`outlineShape.ts`): the hero
 // in focus in hero selection (a hero frozen on his plinth, skinned), the hero in the village (skinned, moving), a foe
-// in a fight (drawn as one: Quarry Mark's and a ping's outline go round one), a seat by the campfire (one
-// instance of an instanced mesh), and a card half cut out by its map's alpha, as a hero's hair cards are (outlined
-// whole, its cut-out half stood inside the line: the engine's mask took no alpha). The tavern's mug is a plain mesh,
-// the simplest of them, and isn't stood at.
-// Canaries: the outline round his head alone (an edge inside him), and the outline round him read against his head
-// alone (a shape far from the thing, as his glove was when the engine skinned the mask from the inverse of where he
-// was bound). His neighbour on the dais outlined with him went unseen: off the screen, the engine drew no line.
+// in a fight (drawn as one: Quarry Mark's and a ping's outline go round one), a seat by the campfire (one instance of
+// an instanced mesh), a card half cut out by its map's alpha, as a hero's hair cards are (outlined whole, its cut-out
+// half stood inside the line: the engine's mask took no alpha), the foes of a crowd past the live rigs (drawn by their
+// kind's one draw, outlined as its instances: no rig of their own, their silhouette the kind's draw hidden), and every
+// seat in the village. The tavern's mug is a plain mesh, the simplest of them, and isn't stood at.
+// Canaries: his outline read against the whole scene hidden (every pixel of it inside what changed: an edge inside
+// the thing; his head alone can't be outlined, his body drawn as one on his root), and the outline round him read
+// against his head alone (a shape far from the thing, as his glove was when the engine skinned the mask from the
+// inverse of where he was bound). His neighbour on the dais outlined with him went unseen: off the screen, the engine
+// drew no line.
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { CanvasTexture, DoubleSide, LitMaterial, Mesh, Vec3, shapes } from './sceneApi.ts';
@@ -15,11 +18,13 @@ import { CAMPFIRE } from '../../../src/data/village';
 import type { Pictured } from './lab';
 import { standAt } from './draws';
 import { foeKind } from './death';
+import { MAX_LIVE_RIGS, swarmWarmMeshes } from '../../../src/entities/models/swarmBank';
 import { closeHeroSelect, openHeroSelect } from '../../../src/ui/heroSelect';
 import { hallFocus, hallHeroes } from '../../../src/game/hall';
 import { outline, type OutlineTarget } from '../../../src/ui/overlay/outline';
 import { FAR_MOST, INSIDE_MOST, outlineShape, type OutlineShape } from './outlineShape';
 import { percent } from './rustPlain';
+import { lateCompiles } from '../../../src/core/shaders';
 
 /** the hour the village is lit for (the late afternoon of the owner's pictures) */
 const HOUR = 16;
@@ -68,6 +73,33 @@ async function cryptFoe(lab: Lab): Promise<Outlined> {
   foe.dazed = 999;
   await lab.step(SETTLE_FRAMES);
   return { targets: [{ root: foe.obj }], roots: [foe.obj] };
+}
+
+/** how many husks stand in the crowd (more than the live rigs, so some are drawn by the crowd alone), on a ring how
+ *  far from him towards the arena's middle (m: in the top view's frame, clear of the wall) and how wide (m) */
+const CROWD = MAX_LIVE_RIGS + 8;
+const CROWD_AWAY = 4;
+const CROWD_RING = 2.5;
+
+/** A crowd of husks risen before him in the crypt, from above: those past the live rigs, drawn by their kind's one
+ *  draw, outlined as Strawman and Snarebloom Arrow outline them (their ids, `crowd`); their silhouette is the
+ *  crowd's draws hidden (the rigged husks are drawn apart). */
+async function crowdFoes(lab: Lab): Promise<Outlined> {
+  await standAt(lab, { biome: 'crypt', view: 'top', village: false });
+  const inwards = new Vec3(-G.player.pos.x, 0, -G.player.pos.z).normalize().multiplyScalar(CROWD_AWAY);
+  const middle = G.player.pos.clone().add(inwards);
+  const foes = Array.from({ length: CROWD }, (_, index) => {
+    const turn = (index / CROWD) * Math.PI * 2;
+    const spot = middle.clone().add(new Vec3(Math.sin(turn), 0, Math.cos(turn)).multiplyScalar(CROWD_RING));
+    return lab.spawnFoe('husk', spot);
+  });
+  await lab.until(() => foes.every((foe) => foe.spawning <= 0), RISE_FRAMES, 'outlines: the crowd never rose');
+  for (const foe of foes) foe.dazed = 999;
+  await lab.step(SETTLE_FRAMES);
+  const crowd = foes.filter((foe) => !foe.hasRig);
+  if (!crowd.length) throw new Error('outlines: every husk of the crowd was given a rig');
+  const [mesh, farMesh] = swarmWarmMeshes('husk');
+  return { targets: crowd.map((foe) => ({ root: foe.obj, crowd: foe.id })), roots: [mesh, farMesh] };
 }
 
 /** A seat by the campfire outlined as the cursor on it outlines it: one instance of its logs. */
@@ -122,6 +154,7 @@ const CASES: Case[] = [
   { name: 'the hero in focus in hero selection', stand: hallHero },
   { name: 'the hero in the village', stand: villageHero },
   { name: 'a foe in the crypt', stand: cryptFoe },
+  { name: 'the foes of a crowd', stand: crowdFoes },
   { name: 'a seat by the campfire', stand: campfireSeat },
   { name: 'a card cut out by its map', stand: cutOutCard },
 ];
@@ -167,9 +200,10 @@ async function canaries(lab: Lab): Promise<{ lines: string[]; problems: string[]
   const problems: string[] = [];
   try {
     const hero = await hallHero(lab);
-    const head = await outlineShape(lab, [{ root: headOf(hero.roots[0]) }], hero.roots);
-    lines.push(`canary, his head alone outlined: ${percent(head.inside)} inside him`);
-    if (head.inside <= INSIDE_MOST) problems.push('canary: an outline round his head alone went unseen inside him');
+    const scene = G.scene.children.filter((child) => child.visible);
+    const within = await outlineShape(lab, hero.targets, scene);
+    lines.push(`canary, his outline read against the whole scene: ${percent(within.inside)} inside it`);
+    if (within.inside <= INSIDE_MOST) problems.push('canary: an outline inside the thing went unseen');
     const stray = await outlineShape(lab, hero.targets, [headOf(hero.roots[0])]);
     lines.push(`canary, his outline read against his head alone: ${percent(stray.far)} far from it`);
     if (stray.far <= FAR_MOST) problems.push('canary: an outline far from the thing went unseen');
@@ -177,6 +211,54 @@ async function canaries(lab: Lab): Promise<{ lines: string[]; problems: string[]
     closeHeroSelect();
   }
   return { lines, problems };
+}
+
+/** how far from a seat towards the village's middle he stands to see it outlined (m) */
+const SEAT_AWAY = 3;
+/** the name of the pass over every seat in the village */
+const EVERY_SEAT = 'every seat in the village';
+
+/** Every seat of the village (a log, a stone, a bench, the floor by a fire: the cursor outlines each white as it
+ *  points at it) outlined from beside it: a seat is parts of the village, not a root, and a part merged into the
+ *  village's still draws is outlined by the engine only if its own draw is kept under it. Each must be drawn and none
+ *  of it far from the seat; what lies inside is said, not judged: the fire's ring is outlined stone by stone round
+ *  flames that blend (no outline's, rightly, but hidden with the seat), and a bench's and a table's gaps are
+ *  narrower than a line deep inside is read by. */
+async function everySeat(lab: Lab): Promise<{ lines: string[]; problems: string[]; moments: Pictured[] }> {
+  await standAt(lab, { biome: G.arena.biome, view: 'top', village: true, hour: HOUR });
+  const seats = G.arena.seats.filter((seat) => seat.outline.length > 0);
+  const lines: string[] = [];
+  const problems: string[] = [];
+  const moments: Pictured[] = [];
+  let held = 0;
+  for (const [index, seat] of seats.entries()) {
+    const middle = new Vec3((seat.ax + seat.bx) / 2, 0, (seat.az + seat.bz) / 2);
+    const inwards = new Vec3(-middle.x, 0, -middle.z).normalize().multiplyScalar(SEAT_AWAY);
+    const by: [number, number] = [middle.x + inwards.x, middle.z + inwards.z];
+    await standAt(lab, { biome: G.arena.biome, view: 'top', village: true, hour: HOUR, at: by });
+    await lab.step(SETTLE_FRAMES);
+    const shown = G.arena.seats.find((each) => each.ax === seat.ax && each.az === seat.az) ?? seat;
+    const roots = shown.outline.map((target) => target.root);
+    const name = `seat ${index + 1} at ${middle.x.toFixed(1)}, ${middle.z.toFixed(1)}`;
+    const { line, wrong: judgedWrong } = judged(name, await outlineShape(lab, shown.outline, roots));
+    const wrong = judgedWrong.filter((one) => !one.includes('inside the thing'));
+    if (judgedWrong.length !== wrong.length) lines.push(line);
+    if (wrong.length) {
+      lines.push(`${line}: ${wrong.join(', ')}`);
+      problems.push(...wrong.map((one) => `${name}: ${one}`));
+      moments.push(await outlinedPicture(lab, name, shown.outline));
+    } else {
+      held++;
+    }
+  }
+  lines.unshift(`${EVERY_SEAT}: ${held} of ${seats.length} outlined round their shape`);
+  return { lines, problems, moments };
+}
+
+/** The pipelines first asked for in play since `before` (the outline's own, for a material or a crowd's instances
+ *  outlined first now: each made ahead of its first outline, or it compiles at a draw), each a problem. */
+function askedLate(before: number): string[] {
+  return lateCompiles.slice(before).map((late) => `a pipeline first asked for as it was outlined: ${late}`);
 }
 
 /** Every case whose name holds `only`, each outline's shape read; or the canaries. */
@@ -190,7 +272,9 @@ export async function outlines(lab: Lab, only: string, canary: boolean): Promise
     let thing: Outlined | null = null;
     try {
       thing = await each.stand(lab);
+      const lateBefore = lateCompiles.length;
       const { line, wrong } = judged(each.name, await outlineShape(lab, thing.targets, thing.roots));
+      wrong.push(...askedLate(lateBefore));
       moments.push(await outlinedPicture(lab, each.name, thing.targets));
       lines.push(wrong.length ? `${line}: ${wrong.join(', ')}` : line);
       problems.push(...wrong.map((one) => `${each.name}: ${one}`));
@@ -198,6 +282,12 @@ export async function outlines(lab: Lab, only: string, canary: boolean): Promise
       thing?.leave?.();
       closeHeroSelect();
     }
+  }
+  if (EVERY_SEAT.includes(only)) {
+    const seats = await everySeat(lab);
+    lines.push(...seats.lines);
+    problems.push(...seats.problems);
+    moments.push(...seats.moments);
   }
   return { lines, problems, moments };
 }

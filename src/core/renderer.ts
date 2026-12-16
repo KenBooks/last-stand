@@ -31,7 +31,7 @@ import { engineWorkDone, PIPELINES } from '../engine/pipelinesAside';
 import { frameDrawn, frameStill } from './stillFrame';
 import { overlayRows } from '../engine/overlay';
 import { sendPainted } from '../ui/overlay/atlas';
-import { outlineForEngine } from '../engine/outlined';
+import { noOutlines } from '../engine/outlined';
 
 /** Final colour: above HI_KNEE the brightest channel eases towards HI_CAP (hue kept); in HDR towards as much more
  *  as the peak has room over the paper white (`uCap`), so the highlights it grows aren't all held at SDR's. */
@@ -1712,7 +1712,7 @@ function drawApart(width: number, height: number, graded: Parameters<typeof draw
   try {
     if (ask.sceneAlone) {
       overlayRows(NO_ROWS, 0, width, height);
-      outlineForEngine(null);
+      noOutlines();
       overFrame.hidePanels();
     }
     const draw = (): void => drawRust(G.scene, ask.camera, G.time, width, height, gl, plain);
@@ -1750,7 +1750,7 @@ function drawSceneApart(width: number, height: number, graded: Parameters<typeof
   if (!take) return;
   sceneApart.take = null;
   overlayRows(NO_ROWS, 0, width, height);
-  outlineForEngine(null);
+  noOutlines();
   overFrame.hidePanels();
   take(width, height, graded);
 }

@@ -5,7 +5,7 @@
 // the frame and of the hero's update by the browser's clock. The counts are judged, never the time: on a
 // shared PC a frame's time moves by more than the change.
 import { Vec3 } from './sceneApi.ts';
-import type { Fixture, Frame, Lab, Report } from './lab';
+import type { Fixture, Frame, Lab, Pictured, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import { G } from '../../../src/state';
 import * as outlines from '../../../src/combat/skills/targetOutline';
@@ -27,6 +27,9 @@ export interface CrowdOptions {
 interface Held {
   name: string;
   hold: Frame;
+  /** whether it's pictured held, its outlines as the player sees them (held by its key: a picture's frames hold
+   *  the lab's held keys alone) */
+  pictured?: boolean;
 }
 
 const HELD: Held[] = [
@@ -35,7 +38,7 @@ const HELD: Held[] = [
   { name: 'Lancewood Shot', hold: { keys: ['1'] } },
   { name: 'Hailfletch', hold: { keys: ['2'] } },
   { name: 'Snarebloom Arrow', hold: { keys: ['3'] } },
-  { name: 'Strawman', hold: { keys: ['4'] } },
+  { name: 'Strawman', hold: { keys: ['4'] }, pictured: true },
 ];
 
 /** how far ahead of him the aim is (m), the crowd's spacing (m), how near him none stands (m), and how far in from the
@@ -123,14 +126,34 @@ const said = (reading: Reading): string => `${reading.ms.toFixed(1)} ms (hero ${
   + `${reading.rigged} drawn whole, ${reading.outlined} outlined`;
 
 /** One skill held at the crowd, read against as many frames idle before it. */
-async function holdOne(lab: Lab, test: Held, aim: () => Vec3, lines: string[], problems: string[]): Promise<void> {
+async function holdOne(lab: Lab, test: Held, aim: () => Vec3, report: CrowdReport): Promise<void> {
+  const { lines, problems } = report;
   const idle = await readFrames(lab, READ, () => ({ aim: aim() }));
   await lab.step(SETTLE, () => ({ ...test.hold, aim: aim() }));
   const held = await readFrames(lab, READ, () => ({ ...test.hold, aim: aim() }));
+  if (test.pictured) report.moments.push(await pictureHeld(lab, test));
   await lab.step(SETTLE * 2, () => ({ aim: aim() }));
   lines.push(`${test.name}: held ${said(held)}; idle ${said(idle)}`);
   if (held.tests > TESTS_MOST) {
     problems.push(`${test.name}: its previews tested ${held.tests.toFixed(0)} foes a frame (most ${TESTS_MOST})`);
+  }
+}
+
+/** What a crowd's run says: its lines, its problems and its pictures. */
+interface CrowdReport {
+  lines: string[];
+  problems: string[];
+  moments: Pictured[];
+}
+
+/** The screen as the player sees it with `test`'s key held at the crowd. */
+async function pictureHeld(lab: Lab, test: Held): Promise<Pictured> {
+  const keys = test.hold.keys ?? [];
+  for (const key of keys) lab.keysHeld.add(key);
+  try {
+    return await lab.screen(`${test.name} held at the crowd`);
+  } finally {
+    for (const key of keys) lab.keysHeld.delete(key);
   }
 }
 
@@ -141,7 +164,8 @@ function plantCanary(on: boolean): void {
 
 /** Every ranger skill held at a crowd of husks round its aim, read frame by frame. */
 export async function measureCrowd(lab: Lab, options: CrowdOptions): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [];
+  const report: CrowdReport = { lines: [], problems: [], moments: [] };
+  const { lines, problems } = report;
   await lab.setup({ ...options.fixture, fresh: true });
   const from = G.player.pos.clone();
   const way = clearWay(from);
@@ -155,9 +179,9 @@ export async function measureCrowd(lab: Lab, options: CrowdOptions): Promise<Rep
   plantCanary(options.canary);
   try {
     await lab.step(SETTLE * 2, () => ({ aim: aim() }));
-    for (const test of HELD) await holdOne(lab, test, aim, lines, problems);
+    for (const test of HELD) await holdOne(lab, test, aim, report);
   } finally {
     plantCanary(false);
   }
-  return { text: lines.join('\n'), problems };
+  return { text: lines.join('\n'), problems, moments: report.moments };
 }
