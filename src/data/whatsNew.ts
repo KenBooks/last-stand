@@ -138,5 +138,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1499 Turning the camera in the village takes less CPU time on WebGPU',
   '2026-12-16 1500 Ranger skills outline every foe they’d hit, even in huge crowds',
   '2026-12-16 1507 Houses load as you hold their door, so the village uses far less memory',
+  '2026-12-16 1509 Odo has a shorter greeting at the shop counter',
   '2026-12-16 1511 The village fountain has carved stone and separate streams of water',
 ];
