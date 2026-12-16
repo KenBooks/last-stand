@@ -5,7 +5,7 @@ The performance traces slow games send with their player's consent (`src/perf/AG
 
 - `trace [code]`: a performance trace a slow game sent with its player's consent (`src/perf/AGENTS.md`), fetched
   from the traces service (`server/traces`; `--server`, else `TRACES_SERVER`, else `https://ls.wellscoped.dev`) with
-  the token: `TRACES_TOKEN=...` in `tools/lab/traces.env` (ignored by git; the owner's, Dokci's `LS_TRACES_TOKEN`) or
+  the token: `TRACES_TOKEN=...` in `tools/lab/traces.env` (ignored by git; the owner's, Dokci's `LS_TRACES_TOKEN`, or a collaborator's own, from the traces dashboard's Readers section) or
   the environment. A code, `--latest`, or `--build <sha>` (the newest from a commit, a PR's number or a bundle's
   name); `--list` lists those kept, newest first (`--build` one's alone); `--file <path>` reads one saved before
   without the server (each fetched is kept in `tools/lab/out/traces/<code>.lspt.gz`), or the JSON the stalls tool

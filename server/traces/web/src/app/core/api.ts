@@ -30,6 +30,14 @@ export const reportUrl = (code: string): string => `${BASE}/reports/${encodeURIC
 /** Where a bug report's picture is read from. */
 export const reportPictureUrl = (code: string): string => `${reportUrl(code)}.jpg`;
 
+/** Who reads with a token of their own (readers.mjs), and one reader by name: made (PUT) or revoked (DELETE). */
+export const readersUrl = `${BASE}/readers`;
+export const readerUrl = (name: string): string => `${readersUrl}/${encodeURIComponent(name)}`;
+
+/** The header that says a call managing readers comes from this page (OWNER_HEADER in traces.mjs): a session's
+ *  cookie alone, sent by another site's page, manages nothing. */
+export const ownerHeaders = { 'x-traces-dashboard': '1' };
+
 /** A 401 means the session ended: reload, and the server answers with its page saying to open it from Dokci. */
 export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
   next(req).pipe(

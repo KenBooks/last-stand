@@ -14,7 +14,8 @@
 //   POST /traces/reports, GET /traces/reports[/<code>[.jpg]]  the pause menu's bug reports (reports.mjs)
 //   POST /traces/beat, GET /traces/stats?days=  the games' heartbeats and the players' sums (stats.mjs)
 // Reading takes the secret token (`Authorization: Bearer <TRACES_TOKEN>`) or the session cookie a Dokci link set (a
-// browser never sees the token): a report's code alone reads nothing. Kept for KEEP_DAYS, the oldest dropped first
+// browser never sees the token), or a reader's own token (readers.mjs: a collaborator's, made and revoked by the
+// owner's token; never a Dokci link's key or a session's): a report's code alone reads nothing. Kept for KEEP_DAYS, the oldest dropped first
 // past DISK_MAX (100 MB: the traces and the lines beside them); each address may send PER_DAY in any 24 hours from
 // each site (10: what a game holds itself to, src/perf/consent.ts, whose count is the site's own too): a PR's preview
 // or a commit build is a site of its own, so trying a new one isn't held up by the reports sent from the last; and
@@ -29,6 +30,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { asset, notePage, PAGES, pageBuilt, viewerPage } from './page.mjs';
+import { readersService } from './readers.mjs';
 import { reportsService } from './reports.mjs';
 import { BEAT_MAX_BYTES, checkBeat, statsLimits, statsService } from './stats.mjs';
 import { openStore, write } from './store.mjs';
@@ -113,6 +115,8 @@ const sent = new Map();
 let reports = null;
 /** the player stats' part (stats.mjs), made afresh at each start */
 let stats = null;
+/** the collaborators who read with tokens of their own (readers.mjs), opened at each start */
+let readers = null;
 
 function newCode() {
   const bytes = randomBytes(8);
@@ -223,11 +227,41 @@ function inSession(req, now = Date.now() / 1000) {
   return false;
 }
 
-/** Whether the request may read: the token (compared in constant time), or a session a Dokci link began. */
-function authorised(req) {
-  if (!settings.token) return false;
-  const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
-  return (given !== '' && same(given, settings.token)) || inSession(req);
+/** Whether anything may read: the owner's token set, or a reader kept. */
+const readingOn = () => settings.token !== '' || readers.any();
+
+/** The request's Bearer token ('' with none). */
+const bearer = (req) => String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+
+/** The header the dashboard adds to its calls that manage readers: another site's page can't send it without a
+ *  preflight, which the service never answers, so a session's cookie alone never adds or revokes a reader. */
+export const OWNER_HEADER = 'x-traces-dashboard';
+
+/** Whether the request is the owner's: their token by Bearer, or their Dokci session from the dashboard's own page. */
+function owner(req) {
+  if (same(bearer(req), settings.token)) return true;
+  return req.headers[OWNER_HEADER] === '1' && inSession(req);
+}
+
+/** Who reads as the owner: by their token, or by a session their Dokci link began. Every other name is a reader's. */
+const OWNERS = new Set(['owner', 'session']);
+
+/** What a reader's token reads: the traces and the bug reports, never the dashboard's pages or the player stats. */
+const readerMayRead = (path) => path === '/traces' || path === '/traces/summary' || path === '/traces/latest'
+  || path === '/traces/reports' || path.startsWith('/traces/reports/') || CODE_PATH.test(path);
+/** a trace's own path, `/traces/<code>` (its code read as `read` reads it, upper-cased) */
+const CODE_PATH = /^\/traces\/[0-9A-Za-z]{4}-[0-9A-Za-z]{4}$/;
+
+/** Who the request reads as: `owner` by the token (constant time), a reader's name by theirs (readers.mjs),
+ *  `session` by a cookie the owner's token signed; else null. */
+function reader(req) {
+  const given = bearer(req);
+  if (given !== '') {
+    if (settings.token && same(given, settings.token)) return 'owner';
+    const name = readers.whoIs(given);
+    if (name) return name;
+  }
+  return settings.token && inSession(req) ? 'session' : null;
 }
 
 /** Whether a browser is asking for a page (its navigations say text/html; the lab's fetches don't). */
@@ -473,21 +507,39 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && path === '/traces/reports') return reportUpload(req, res);
   if (req.method === 'POST' && path === '/traces/beat') return beat(req, res);
+  const readersPath = path === '/traces/readers' || path.startsWith('/traces/readers/');
+  if (readersPath && !(req.method === 'GET' && PAGES.has(path) && wantsPage(req) && pageBuilt())) {
+    // (the owner's alone: never a reader's token)
+    if (!settings.token) return answer(res, 503, 'no TRACES_TOKEN set: no one manages readers');
+    if (!owner(req)) return answer(res, 401, "the owner's token or session, please");
+    return readers.route(req, res, path, answer);
+  }
   if (req.method !== 'GET' || !path.startsWith('/traces')) return answer(res, 404, 'not here');
   const file = /^\/traces\/([^/]+\.(?:js|css))$/.exec(path);
   if (file) return serveAsset(res, file[1]);
   const browsing = PAGES.has(path) && wantsPage(req) && pageBuilt();
-  if (!settings.token) {
+  if (!readingOn()) {
     return browsing ? note(res, 503, 'Reading is off', 'The traces service has no token set, so nothing can read them.')
       : answer(res, 503, 'reading is off: no TRACES_TOKEN set');
   }
   const link = url.searchParams.get('dokci_link');
   if (path === '/traces' && link !== null) {
+    // (signed by the owner's token alone: with none set there is no key, and a reader's never signs one)
+    if (!settings.token) {
+      return pageBuilt() ? note(res, 503, 'Sign-in is off', 'The traces service has no token set, so Dokci can\'t sign in.')
+        : answer(res, 503, 'sign-in is off: no TRACES_TOKEN set');
+    }
     return pageBuilt() ? signIn(req, res, path, link) : answer(res, 503, 'the page was not built');
   }
-  if (!authorised(req)) {
+  const who = reader(req);
+  if (!who) {
     return browsing ? note(res, 401, 'Not signed in', 'Open the traces from Dokci: its link signs this browser in.')
       : answer(res, 401, 'the token, please');
+  }
+  // (by the reader's name, never the token: who read what, for a reader's token to be revoked on)
+  log('read', who, path);
+  if (!OWNERS.has(who) && (browsing || !readerMayRead(path))) {
+    return answer(res, 403, "a reader's token reads the traces and the bug reports alone");
   }
   if (browsing) return dashboard(res);
   if (path === '/traces') return answer(res, 200, list(url));
@@ -571,6 +623,7 @@ export async function start(port, overrides = {}) {
   await load();
   reports = reportsService(settings, { log, newCode, db });
   await reports.load();
+  readers = readersService({ log, db });
   stats = statsService(settings, { log, db });
   await stats.load();
   const http = createServer((req, res) => {
@@ -586,6 +639,7 @@ export async function start(port, overrides = {}) {
   });
   await new Promise((resolve) => http.listen(port ?? settings.port, resolve));
   const count = db.prepare('SELECT COUNT(*) AS n FROM traces').get().n;
-  log(`traces on :${http.address().port}, ${count} kept (${Math.round(diskUsed() / 1024)} KB), reading ${settings.token ? 'on' : 'off'}`);
+  log(`traces on :${http.address().port}, ${count} kept (${Math.round(diskUsed() / 1024)} KB), reading ${readingOn() ? 'on' : 'off'}, `
+    + `${readers.list().length} reader(s)`);
   return http;
 }

@@ -44,13 +44,16 @@ const REPORTS = [
   ['idea', 'A key to repeat the last skill would help on the mage.', ''],
 ];
 
-/** Each section's address, a name for its pictures, what shows once it has read what it shows, and what the
- *  pointer rests on for its picture (a chart's tooltip). */
+/** Each section's address, a name for its pictures, what shows once it has read what it shows, what the
+ *  pointer rests on for its picture (a chart's tooltip), and what's done on it first (a reader added). */
 const SECTIONS = [
   { name: 'traces', path: '/traces', ready: 'tbody tr' },
   { name: 'players', path: '/traces/players', ready: 'app-time-chart .line', hover: 'app-time-chart svg' },
   { name: 'reports', path: '/traces/reports', ready: 'tbody tr' },
+  { name: 'readers', path: '/traces/readers', ready: 'tbody tr', act: addReader },
 ];
+/** the sample's readers: one has read, one hasn't yet */
+const READERS = ['KenBooks', 'tester'];
 const SCREENS = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 390, height: 844 },
@@ -138,6 +141,12 @@ async function startWithSample() {
   });
   for (let i = 0; i < TRACES; i++) await post('/traces', sample(i));
   for (let i = 0; i < LIVE_PLAYERS; i++) await post('/traces/beat', heartbeat(i));
+  for (const name of READERS) {
+    const made = await fetch(`http://127.0.0.1:${PORT}/traces/readers/${name}`,
+      { method: 'PUT', headers: { authorization: `Bearer ${TOKEN}` } });
+    const { token } = await made.json();
+    if (name === READERS[0]) await fetch(`http://127.0.0.1:${PORT}/traces`, { headers: { authorization: `Bearer ${token}` } });
+  }
   for (const [kind, text, expected] of REPORTS) {
     const facts = ['Where: the lobby', `Build: ${COMMITS[0]}`, 'Quality: medium'];
     await post('/traces/reports', JSON.stringify({ kind, text, expected, facts, picture: null }));
@@ -152,6 +161,13 @@ function signInLink() {
   const signed = `dokci-link/v1\n${host}\n/traces\n${exp}`;
   const sig = createHmac('sha256', TOKEN).update(signed, 'utf8').digest('base64url');
   return `http://${host}:${PORT}/traces?dokci_link=v1.${exp}.${sig}`;
+}
+
+/** A reader added on the Readers section, as the owner adds one: its token shown once. */
+async function addReader(page) {
+  await page.getByLabel("The new reader's name").fill(`helper${Math.floor(Math.random() * 1000)}`);
+  await page.getByRole('button', { name: 'Add reader' }).click();
+  await page.locator('app-new-token').waitFor();
 }
 
 /** Each section at each screen's width, its whole page, into PICTURES; the paths written. */
@@ -171,6 +187,7 @@ async function takePictures() {
         await page.goto(`http://localhost:${PORT}${section.path}`);
         await page.locator(section.ready).first().waitFor();
         if (section.hover) await page.locator(section.hover).first().hover();
+        if (section.act) await section.act(page);
         const path = join(PICTURES, `${section.name}-${screen.name}.png`);
         await page.screenshot({ path, fullPage: screen.name === 'desktop' });
         written.push(path);

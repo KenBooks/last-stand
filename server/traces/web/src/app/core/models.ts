@@ -1,4 +1,4 @@
-// What the traces service answers (traces.mjs `list`, `summary`; reports.mjs `list`, `whole`).
+// What the traces service answers (traces.mjs `list`, `summary`; reports.mjs `list`, `whole`; readers.mjs).
 
 /** A trace's line in the list. */
 export interface Trace {
@@ -102,4 +102,22 @@ export interface Report {
   facts: string[];
   picture: boolean;
   pictureBytes: number;
+}
+
+/** A collaborator who reads with a token of their own: never the token, which is shown once, as it's made. */
+export interface Reader {
+  name: string;
+  made: string;
+  lastRead: string | null;
+}
+
+/** Every reader, by name. */
+export interface ReaderList {
+  readers: Reader[];
+}
+
+/** A reader just made, with their token. */
+export interface MadeReader {
+  name: string;
+  token: string;
 }
