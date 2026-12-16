@@ -1,10 +1,8 @@
-// `lab ui`'s `readyingHeroes` state (`../uiKit.ts` `Steps`): Change hero clicked with the heroes' programs cold: the
-// bar says it readies the heroes.
+// Exercise the shared waiting bar with the hero label and lay out every label it can show.
+// The hall's own opening with cold heroes is checked by heroLoading.
 import * as warm from '../../../../src/game/warm';
 import * as readying from '../../../../src/ui/readying';
 import type { Need } from '../../../../src/game/warm';
-import type { Lab } from '../lab';
-import { askForHeroes } from '../uiHeroes';
 import { barPlaced, linesIfSaid, readyingBar } from '../uiReadying';
 import { plantsCaught } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
@@ -36,34 +34,25 @@ function labelsWrapped(bar: HTMLElement, label: HTMLElement, canary: boolean): {
   return laidOut.filter(({ rows }) => rows !== 1);
 }
 
-/** whether `readyingHeroes` asked for the hero selection screen with the heroes kept cold, while it waits */
+/** Whether the shared bar is held on the heroes label. */
 let askedCold = false;
 
-/**
- * The lobby's Change hero clicked with the mouse while the heroes' programs are cold (`chill`: the lab's boot warms
- * every need at once), as a first visit's lobby waits for them: under the fight's loading bar, which says what it
- * readies. No frame runs, here or as it closes: the states after it are pictured at the moment they'd be without it
- * (three frames moved the lobby's opening zoom, and every label after it with it).
- */
-async function openReadyingHeroes(lab: Lab): Promise<void> {
+/** Hold the label without stepping the village's camera. */
+async function openReadyingHeroes(): Promise<void> {
   const chill = chillOf();
   if (!chill || !document.getElementById('heroes')) return;
   chill('heroes');
   askedCold = true;
-  await askForHeroes(lab);
+  warm.whenWarm(['heroes'], () => {}, readying.READYING.heroes)();
 }
 
-/**
- * The heroes warm again, so the screen asked for opens, and it's closed at once as Back closes it: the lobby's hero
- * is never rebuilt (rebuilt twice, he stood in another phase of his idle in every picture after it).
- */
+/** Release the synthetic wait, without changing the player's hero. */
 async function closeReadyingHeroes(): Promise<void> {
   if (!askedCold) return;
   askedCold = false;
   warm.markWarm('heroes');
   // (the press goes ahead as its wait resolves)
   await new Promise((resolve) => setTimeout(resolve));
-  document.querySelector<HTMLElement>('#heroes .hs-back')?.click();
 }
 
 /**
@@ -88,7 +77,7 @@ function readyingHeroesShown(canary: boolean): Found {
   const ownLaidOut = linesIfSaid(said, bar, label);
   const everyLabel = wrapped ? (wrapped.length ? 'no' : 'yes') : 'not read (the bar not drawn)';
   const lines = [
-    `  Change hero clicked, the heroes cold: the fight's loading bar ${shown ? 'shown' : 'not shown'}, `
+    `  Heroes held cold: the shared loading bar ${shown ? 'shown' : 'not shown'}, `
       + `saying "${text}" on ${rows}`,
     `  every label it can show (${labelsOf().length}) on one line, laid out as drawn: ${everyLabel}`,
   ];
@@ -102,8 +91,8 @@ function readyingHeroesShown(canary: boolean): Found {
     const shownText = wraps === LONG_LABEL ? 'the canary\'s long label' : `"${wraps}"`;
     problems.push(`readyingHeroes: ${shownText} runs onto ${on} lines`);
   }
-  if (!shown) problems.push('readyingHeroes: Change hero clicked with the heroes cold showed no loading bar');
-  if (!text.includes('heroes')) problems.push(`readyingHeroes: Change hero clicked, the loading bar says "${text}"`);
+  if (!shown) problems.push('readyingHeroes: a pending need showed no shared bar');
+  if (!text.includes('heroes')) problems.push(`readyingHeroes: the loading bar says "${text}"`);
   return { lines, problems };
 }
 

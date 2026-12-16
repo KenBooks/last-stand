@@ -139,11 +139,12 @@ async function holdDown(lab: Lab, element: Element, ms: number): Promise<void> {
 export async function openHall(lab: Lab): Promise<boolean> {
   if (!(await heroesUi.askForHeroes(lab))) return false;
   // Preparing a new geometry detail waits on real worker replies as well as the game's parked frames.
-  for (let frame = 0; frame < OPEN_FRAMES && !hall.hallOpen(); frame++) {
+  const ready = () => hall.hallOpen() && hall.hallReady();
+  for (let frame = 0; frame < OPEN_FRAMES && !ready(); frame++) {
     await lab.step(1);
-    if (!hall.hallOpen()) await realWait(5);
+    if (!ready()) await realWait(5);
   }
-  if (!hall.hallOpen()) {
+  if (!ready()) {
     const state = `mode ${G.mode}, paused ${G.paused}, menu open ${G.menuOpen}`;
     throw new Error(`lab: hall: the hall never opened after its worker preparation (${state})`);
   }

@@ -23,6 +23,7 @@ import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
 import { easeOut } from './kit/motion';
 import { watchShown } from './kitShown';
+import { HERO_PROGRESS } from './heroProgress';
 
 /** the screen's layer: over the lobby, under the save slots it opens and the modals (`#heroes`' `z-index: 30`) */
 const SCREEN_LAYER = 30;
@@ -141,7 +142,7 @@ const CHOICE: Sheet = [
     text: (choice) => ({ ...choiceText(choice), align: 'center', whole: true }),
   },
   { at: '.hs-choose', when: TOUCH, look: { opacity: 0.9 } },
-  { at: '.hs-choose.cold', look: { opacity: 0.85 } },
+  { at: '.hs-choose.cold', look: { opacity: 1, fill: 'rgba(10,8,13,.88)', radius: 4 } },
   { at: '#heroes.over-hero .hs-choose', look: { opacity: 1 } },
 ];
 
@@ -150,6 +151,7 @@ const ROOM: Sheet = [
   ...CONTROLS,
   { at: '#heroes', box: { position: 'absolute', inset: 0 } },
   ...CHOICE,
+  ...HERO_PROGRESS,
   // (the room takes no pointer but at its controls, as the page's `pointer-events` had it: the backdrop's beneath)
   { at: '.hs-slot, .hs-arrow, .hs-tabs button, .hs-back', hits: true },
   { at: '.hs-shade', hits: true, box: () => ({ position: 'absolute', inset: [0, 'auto', 'auto', 0],

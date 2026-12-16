@@ -25,8 +25,7 @@ import { Geometries } from '../../../src/engine/geometry';
 import { Vec3, type Geometry } from './sceneApi';
 import { villageObject } from '../../../src/game/village';
 import { groundHeight } from '../../../src/world/ground';
-import { isReadying, readyingLabel } from '../../../src/game/warm';
-import { READYING } from '../../../src/ui/readying';
+import { isReadying } from '../../../src/game/warm';
 
 /** Options of `lab behind`. */
 export interface BehindOptions {
@@ -337,8 +336,6 @@ async function hallWait(lab: Lab, canary: boolean): Promise<{ lines: string[]; p
   G.player.walkTo = null;
   G.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
   await lab.step(SETTLE);
-  const bar = document.querySelector<HTMLElement>('#readying')!;
-  const fill = bar.querySelector('.rd-fill')!, track = bar.querySelector('.rd-bar')!;
   const lines: string[] = [], problems: string[] = [];
   const clock = perfClock.now;
   perfClock.now = realNow;
@@ -347,35 +344,61 @@ async function hallWait(lab: Lab, canary: boolean): Promise<{ lines: string[]; p
     for (const cached of [false, true]) {
       const before = Player.built, began = realNow();
       await lab.step(1, () => ({ keys: ['e'] }));
-      await realWait(0);
-      const acknowledged = hall.hallOpen() || (isReadying() && readyingLabel() === READYING.heroes);
-      let frames = 0, drawn = 0, rises = 0, last = 0;
-      while (!hall.hallOpen()) {
-        if (++frames > MOST_FRAMES) throw new Error('lab: behind: a single E never opened the hall');
-        if (canary) bar.style.setProperty('--p', '0');
+      const opened = realNow() - began;
+      if (!hall.hallOpen() || isReadying()) throw new Error('lab: behind: first E did not open the interactive hall');
+      const missing = hall.hallSlots().filter(slot => !slot.hero);
+      let frames = 0, rises = 0;
+      const heights = new Map<string, number>();
+      if (missing.length) {
+        // Focus a still empty plinth on the first press. Its display and playable copy must arrive together.
+        const target = missing[0].id;
+        document.querySelector<HTMLButtonElement>(`.hs-tabs [data-c="${target}"]`)!.click();
+        if (hall.hallSlots()[hall.hallFocus()].id !== target) throw new Error('lab: behind: cold tab lost first click');
+      }
+      while (!hall.hallReady()) {
+        if (++frames > MOST_FRAMES) throw new Error('lab: behind: the heroes never arrived');
+        if (canary) document.querySelectorAll('.hs-level').forEach(level => level.classList.add('hidden'));
         await lab.step(1);
-        const width = boxOf(track).width;
-        if (width > 0 && bar.classList.contains('on')) {
-          const share = boxOf(fill).width / width;
-          if (share > last + 0.005) rises++;
-          if (share + 0.005 < last) problems.push('the hero bar went backwards');
-          last = share;
-          drawn++;
+        for (const slot of missing) {
+          if (slot.hero) continue;
+          const form = document.querySelector(`.hs-form[data-c="${slot.id}"]`)!;
+          const share = boxOf(form.querySelector('.hs-level')!).height / boxOf(form).height;
+          const last = heights.get(slot.id) ?? 0;
+          if (share > last + 0.003) rises++;
+          if (share + 0.005 < last) problems.push('the silhouette drained before the model arrived');
+          heights.set(slot.id, share);
         }
         await realWait(5);
       }
       const built = Player.built - before;
-      const line = `one E at the dais (${cached ? 'cached' : 'missing playable copies'}): ${built} built, `
-        + `${frames} waiting frames, ${drawn} with a bar, ${rises} rises to ${Math.round(last * 100)}%, `
-        + `immediate response ${acknowledged}, ${Math.round(realNow() - began)} ms to open`;
+      const line = `one E at the dais (${cached ? 'cached' : 'missing playable copies'}): screen open in first frame (${Math.round(opened)} ms), `
+        + `${built} built, ${missing.length} silhouettes, ${rises} rises over ${frames} frames, ${Math.round(realNow() - began)} ms to complete row`;
       lines.push(line);
-      const passed = cached ? !built && !frames : built > 0 && frames > 0 && drawn === frames && (rises < 2) === canary;
-      if (isReadying() || !acknowledged || !passed) problems.push(line);
+      const passed = cached ? !built && !frames : built > 0 && missing.length > 0 && (rises < 2) === canary;
+      if (!passed) problems.push(line);
       await lab.step(3);
       await lab.step(1, () => ({ keys: ['e'] }));
       await lab.step(12);
       if (hall.hallOpen()) throw new Error('lab: behind: E did not leave the hall');
     }
+    // A double activation while the first alternate is still a silhouette queues exactly one play.
+    // Close and re-enter once first: the earlier builder must never populate the new row directly.
+    hall.dropSpareHeroes();
+    await lab.step(1, () => ({ keys: ['e'] }));
+    const abandoned = hall.hallSlots();
+    await lab.step(1);
+    await lab.step(1, () => ({ keys: ['e'] }));
+    await lab.step(1);
+    await lab.step(1, () => ({ keys: ['e'] }));
+    if (!hall.hallOpen() || hall.hallSlots() === abandoned) throw new Error('lab: behind: Back did not replace the opening');
+    const target = hall.hallSlots().find(slot => !slot.hero && slot.id !== G.player.cls.id)!;
+    const tab = document.querySelector<HTMLButtonElement>(`.hs-tabs [data-c="${target.id}"]`)!;
+    if (hall.hallSlots()[hall.hallFocus()] !== target) tab.click();
+    tab.click();
+    if (!hall.hallOpen()) throw new Error('lab: behind: play bypassed an unfinished model');
+    for (let i = 0; i < MOST_FRAMES && hall.hallOpen(); i++) { await lab.step(1); await realWait(5); }
+    if (G.player.cls.id !== target.id || hall.hallOpen()) throw new Error('lab: behind: the queued choice did not complete');
+    lines.push(`Back and reopen during preparation: queued play entered the village as ${target.id}`);
   } finally { perfClock.now = clock; }
   return { lines, problems };
 }

@@ -772,7 +772,10 @@ export const boomScaleNow = (): number => boomScale;
 
 /** Screen px to move the view by, so the character stays in sight beside (x) or below (y) a lobby panel. */
 const shift = { x: 0, y: 0, tx: 0, ty: 0 };
-export function setViewShift(x: number, y: number): void { shift.tx = x; shift.ty = y; }
+export function setViewShift(x: number, y: number, cut = false): void {
+  shift.tx = x; shift.ty = y;
+  if (cut) { shift.x = x; shift.y = y; }
+}
 
 /** The camera's follow, zoom, turn and shake brought to rest at once, on `focus`: tools/lab sets a run up again with
  *  the camera where it would have come to rest, whatever ran before it (the aim follows the camera: gliding back

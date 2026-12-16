@@ -16,6 +16,10 @@ export default {
   // (`check --every`'s command line: a first visit's hero, the mage)
   audit: ['--class', 'mage'],
   options: {
+    silhouettes: {
+      kind: 'switch',
+      help: 'trace the posed first-visit models into out/heropick/heroContours.ts for the loading silhouettes',
+    },
     canary: {
       kind: 'switch',
       help: 'plant a fault the measure must catch: the click after a choosing tap let through to the lobby',
@@ -33,10 +37,23 @@ export default {
     options.class ??= 'mage';
   },
   each(side, options) {
-    return side.command('heropick', { canary: Boolean(options.canary), quick: Boolean(options.quick) });
+    return side.command('heropick', { canary: Boolean(options.canary), quick: Boolean(options.quick),
+      silhouettes: Boolean(options.silhouettes) });
   },
   // (--quick's moment written: the screen as the other heroes first stand on the village's hall's dais)
-  finish: (results, options, session) => textWithMoments(results, session.outFor('heropick'), session.browser),
+  async finish(results, options, session) {
+    const dir = session.outFor('heropick');
+    if (options.silhouettes && !options.canary) {
+      const { mkdir, writeFile } = await import('node:fs/promises');
+      const { join } = await import('node:path');
+      const result = results.at(-1)[1];
+      if (result.contours && !result.problems.length) {
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, 'heroContours.ts'), result.contours);
+      }
+    }
+    return textWithMoments(results, dir, session.browser);
+  },
   textOf: asText,
   problemsOf: problemsIn,
   pictures: picturePairs,

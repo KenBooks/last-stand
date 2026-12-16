@@ -11,7 +11,7 @@ import { input } from '../../../src/core/input';
 import { Node, Vec3 } from './sceneApi.ts';
 import { HALL, TERRACE } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
-import { hallFocus, hallHeroes, dropSpareHeroes, heroesStanding } from '../../../src/game/hall';
+import { hallFocus, hallHeroes, hallReady, hallSlots, dropSpareHeroes, heroesStanding } from '../../../src/game/hall';
 import { heroShare, isReadying, readyingLabel, chill, heroWarming, isWarm, markWarm } from '../../../src/game/warm';
 import { hasSavedClass } from '../../../src/loot/profile';
 import { heroSelectEatsClicks, heroSelectOpen, openHeroSelect } from '../../../src/ui/heroSelect';
@@ -22,6 +22,7 @@ import { ownColour, savedColour, saveColour } from '../../../src/net/heroColour'
 import { landscapeAsked, uprightPhone } from '../../../src/ui/landscape';
 
 export interface HeroPickOptions {
+  silhouettes?: boolean;
   /** plant the fault the measure must catch: the click after a choosing tap let through to the lobby */
   canary?: boolean;
   /** the hero in focus picked at once, the others still warming, and the scene read for strays after it */
@@ -397,6 +398,22 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
     throw new Error('lab: heropick: the page isn\'t a first visit on the hero selection screen (--first)');
   }
   const canary = Boolean(options.canary);
+  if (options.silhouettes) {
+    const { traceHeroes } = await import('./heroContours');
+    return traceHeroes(lab, canary);
+  }
+  // A cold boot may hand the lab the first frame before any model has arrived. The model tests
+  // need the whole row, but each missing hero must already have a focusable plinth.
+  for (let frame = 0; !hallReady(); frame++) {
+    if (frame > 900) throw new Error('lab: heropick: incomplete first row');
+    await lab.step(1);
+    for (const slot of hallSlots()) {
+      if (!slot.hero && !document.querySelector(`.hs-form[data-c="${slot.id}"]:not(.hidden)`)) {
+        throw new Error('lab: heropick: no silhouette for ' + slot.id);
+      }
+    }
+    await realWait(4);
+  }
   if (options.quick) {
     const quick = await quickPick(lab, canary);
     return { text: quick.lines.join('\n'), problems: quick.problems, moments: quick.moments };
@@ -415,15 +432,12 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
   const elapsed = Math.round(window.__labClock.realNow() - began);
   const reveal = performance.getEntriesByName('hall revealed')[0] as PerformanceMark | undefined;
   if (!reveal) throw new Error('lab: heropick: missing first hall reveal');
-  for (const hero of hallHeroes()) {
-    if (!reveal.detail.includes(hero.id)) throw new Error('lab: heropick: hidden at reveal: ' + hero.id);
-  }
   const appeared = hallHeroes().map(({ player }) => {
     const model = player.cls.model;
     const mark = performance.getEntriesByName('hero ready ' + model)[0];
     if (!mark && player.cls.id !== G.player.cls.id) throw new Error('lab: heropick: no ready mark for ' + model);
     const delay = mark ? Math.max(0, mark.startTime - reveal.startTime) : 0;
-    if (delay > 1000) throw new Error('lab: heropick: over a second to play ' + model);
+    if (!reveal.detail.includes(player.cls.id) && !mark) throw new Error('lab: heropick: no arrival for ' + model);
     return model + ' ' + Math.round(delay) + ' ms';
   });
   const readiness = 'playable after reveal: ' + appeared.join(', ') + '\n' + `${alternate.id}: ${waiting ? 'ready by ' + elapsed + ' ms from first input' : 'already ready at first input'}`

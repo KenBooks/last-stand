@@ -76,7 +76,7 @@ export async function openHeroesWarming(lab: Lab): Promise<void> {
   const said = choice.textContent?.trim() ?? '';
   cold.lines.push(`  ${focused} in focus, the choice says "${said}"`);
   if (focused !== others[0]) cold.problems.push(`heroesWarming: his tab put ${focused} in focus, not ${others[0]}`);
-  if (!said.includes('Readying')) cold.problems.push(`heroesWarming: a cold hero's choice says "${said}"`);
+  if (!said.includes('40%')) cold.problems.push(`heroesWarming: a cold hero's choice says "${said}"`);
   // (the choice is a label the pointer goes through, kept on its hero every frame: clicked where it stands once the
   // camera has come to him, as a player would)
   await lab.step(ARRIVE_FRAMES);
@@ -84,6 +84,8 @@ export async function openHeroesWarming(lab: Lab): Promise<void> {
   await lab.step(1);
   cold.lines.push(`  chosen while cold: the screen ${heroSelectOpen() ? 'stays open' : 'closed'}`);
   if (!heroSelectOpen()) cold.problems.push('heroesWarming: a cold hero was chosen, the screen closed');
+  // Going back to the original hero cancels the outstanding choice, even as the other hero arrives.
+  tabOf(G.player.cls.id).click();
   markWarm('heroes');
   await lab.step(SHOW_FRAMES);
 }
