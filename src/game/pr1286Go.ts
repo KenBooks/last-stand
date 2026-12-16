@@ -10,21 +10,30 @@ import { G } from '../state';
 import { pr1130WayOpen } from '../loot/pr1130Trials';
 import { isReadying } from './warm';
 import { enterRoom } from './rooms';
-import { openRuinsForPage, trialsOf, wakeChamberForPage } from './trialsQuest';
+import { WAKE_MUSIC } from '../data/music';
+import { musicReady } from '../core/music';
+import { openRuinsForPage, trialsLock, trialsOf, wakeChamberForPage } from './trialsQuest';
 import { forgetDiscovered } from './discovered';
 import { playKeyScene } from './keyScene';
 import { beginTrial, winTrialNow } from './trialFight';
 import { TRIAL } from './trialState';
 import { earnedSkills } from '../loot/earnedSkills';
 
+/** PR 1495 preview host where `?go=ruins` jumps straight into the Sunken Key cutscene for testing. */
+const PR1495_HOST = 'pr-1495.ls.wellscoped.dev';
+const onPr1495Ruins = (): boolean => typeof location !== 'undefined'
+  && (location.hostname === PR1495_HOST || import.meta.env.DEV);
+
 let wanted = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('go');
 /** seconds the place must have stood ready before the next step, so each is seen arriving */
 const SETTLE = 1.5;
 let fights = wanted === 'boss' || wanted === 'win';
-let stage: 'lobby' | 'chamber' | 'fight' | 'library' | 'keyplay' | 'done' = firstStage();
+let stage: 'lobby' | 'chamber' | 'fight' | 'library' | 'keyplay' | 'ruins' | 'done' = firstStage();
+let ruinsArmed = false;
 
 /** The stage a `?go=` starts at. */
 function firstStage(): typeof stage {
+  if (wanted === 'ruins' && onPr1495Ruins()) return 'ruins';
   return wanted === 'cave' || fights ? 'lobby' : wanted === 'key' ? 'library' : 'done';
 }
 
@@ -34,6 +43,7 @@ export function goAsLoadedWith(go: string | null): void {
   fights = wanted === 'boss' || wanted === 'win';
   stage = firstStage();
   ready = 0;
+  ruinsArmed = false;
 }
 let ready = 0;
 
@@ -44,7 +54,23 @@ function forgetReward(): void {
 }
 
 export function stepPr1286Go(dt: number): void {
-  if (stage === 'done' || !pr1130WayOpen()) return;
+  if (stage === 'done') return;
+  if (stage === 'ruins') {
+    const waiting = G.mode !== 'menu' || !G.profile || G.arena.hallShown || isReadying();
+    if (waiting) { ready = 0; return; }
+    if (!ruinsArmed) {
+      ruinsArmed = true;
+      forgetDiscovered('ruins');
+      Object.assign(trialsOf(), { started: true, key: true, open: false });
+    }
+    if (!musicReady(WAKE_MUSIC.ruins)) { ready = 0; return; }
+    ready += dt;
+    if (ready < 0.5) return;
+    stage = 'done';
+    trialsLock();
+    return;
+  }
+  if (!pr1130WayOpen()) return;
   // (`key`: into the library with the Trials not yet taken up and the scene not yet seen, the scene played there: the
   // player's first time at Hollis's reply)
   if (stage === 'library') {
