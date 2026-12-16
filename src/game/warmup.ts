@@ -45,7 +45,7 @@ import { groundSamples } from './groundItems';
 import { compileOutline, warmOutline, type OutlineTarget } from '../ui/overlay/outline';
 import { pingSamples } from '../ui/ping';
 import { leavesSamples } from '../ui/villageMapLeaves';
-import { buildHallAhead, hallFocus, hallHeroes, hallOpen, prepareSpareHero } from './hall';
+import { buildHallAhead, hallFocus, hallHeroes, hallOpen, heroBuildStep, prepareSpareHero } from './hall';
 import {
   approached, heroWarming, isReadying, isWarm, markWarm, want, wanted, warming, warmingRuns, type Need,
 } from './warm';
@@ -56,6 +56,8 @@ import type { Model } from '../types';
 const AWAY = new Vec3(4000, 0, 4000);
 /** of the fight's warm-up at once (its progress), the share done once its foes and heroes are built */
 const BUILT = 0.3;
+/** A return's hero bar also covers the playable copies and the display row after the shaders finish. */
+const HERO_SHADERS = 0.4, HERO_PLAYABLE = 0.7;
 /**
  * Not from a cache: a program of a part of the fight's not linked this long after its commands were done (ms; a
  * return's within a frame or two, a cold one's hundreds). Compiled cold behind the live lobby, ANGLE's work on the
@@ -626,14 +628,17 @@ function heroModelParts(): Part[] {
   }));
 }
 
-async function readyHeroes(parts: Part[]): Promise<void> {
+async function readyHeroes(parts: Part[], progress?: (share: number) => void): Promise<void> {
   const pending = parts.filter(part => part.ready);
+  const count = pending.length;
   for (const part of pending) heroWarming(part.name, 0.75);
   while (pending.length) {
     const model = hallHeroes()[hallFocus()]?.player.cls.model;
     const index = pending.findIndex(part => part.name === model);
     const [part] = pending.splice(Math.max(0, index), 1);
-    await part.ready!(nextFrame);
+    const step = progress ? heroBuildStep(nextFrame, progress, count - pending.length - 1, count) : nextFrame;
+    await part.ready!(step);
+    progress?.(1 - pending.length / count);
     heroWarming(part.name, 1);
     performance.mark('hero ready ' + part.name);
   }
@@ -716,6 +721,7 @@ async function aheadOf(part: Part, next: () => Promise<void>): Promise<void> {
  *  leaves): built in tasks one after another, a foe's 50 to 110 ms each, they held the lobby's frames up. */
 async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) => void): Promise<void> {
   const start = performance.now();
+  const shaders = need === 'heroes' ? HERO_SHADERS : 1;
   const built: Built[] = [];
   for (const [i, part] of parts.entries()) {
     const next = (): Promise<void> => (isReadying() ? nextTask() : nextFrame());
@@ -724,10 +730,10 @@ async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) =
     if (!part.built) await next();
     built.push(part.built ?? part.build());
     part.built = undefined;
-    progress(BUILT * (i + 1) / parts.length);
+    progress(shaders * BUILT * (i + 1) / parts.length);
   }
-  const took = await warmBuilt(built, { progress: (s) => progress(BUILT + (1 - BUILT) * s) });
-  if (need === 'heroes') await readyHeroes(parts);
+  const took = await warmBuilt(built, { progress: (s) => progress(shaders * (BUILT + (1 - BUILT) * s)) });
+  if (need === 'heroes') await readyHeroes(parts, s => progress(HERO_SHADERS + (HERO_PLAYABLE - HERO_SHADERS) * s));
   performance.measure(`warm the ${need} at once`, { start, duration: performance.now() - start, detail: took });
 }
 
@@ -927,7 +933,9 @@ async function warmNeed(
   // (the hall's heroes built while the bar is still up, a task each: built as it opened, the three held its first
   // frame 290 to 400 ms, trace FD2V-NB48)
   timed.part = 'hall heroes';
-  if (need === 'heroes') await buildHallAhead(timed.wrap(nextFrame), behindSlice);
+  if (need === 'heroes') {
+    await buildHallAhead(timed.wrap(nextFrame), behindSlice, s => warming(need, HERO_PLAYABLE + (1 - HERO_PLAYABLE) * s));
+  }
   await last();
   warming(need, 1);
   markWarm(need);

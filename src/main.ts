@@ -132,7 +132,7 @@ import { initAltCursor, updateAltCursor } from './ui/altCursor';
 import {
   compileTheBiome, compileTheLobby, otherHeroesSkillsAhead, queueHeroesBehind, warmLobby, warmTheRest,
 } from './game/warmup';
-import { hurry, isAllWarm, isReadying, isWarming, want, warmed, warmingNote, whenWarm } from './game/warm';
+import { hurry, isAllWarm, isReadying, isWarming, readyingWhile, want, warmed, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
 import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleHallQuality, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
@@ -695,7 +695,14 @@ villageUse('stash', {
   },
   shows: () => panelsOpen() === 'chest',
 });
-villageUse('heroes', { use() { clearForUse(); askForHeroes(); }, shows: () => heroSelectOpen() });
+villageUse('heroes', {
+  use() {
+    recorder.mark('hero selection requested');
+    clearForUse();
+    askForHeroes();
+  },
+  shows: () => heroSelectOpen(),
+});
 villageUse('coop', { use() { openCoop(true); }, leave() { openCoop(false); }, shows: () => coopOpen() });
 villageUse('chronicle', cardUse((o) => { openPanels(null); showVillageCard(o); }));
 villageUse('pvp', cardUse((o) => { openPanels(null); showVillageCard(o); }));
@@ -1140,7 +1147,9 @@ async function changeHero() {
   if (G.mode !== 'menu' || heroSelectOpen() || preparingHeroes) return;
   preparingHeroes = true;
   try {
-    await prepareHeroSelection(() => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve))));
+    // The shader warm-up can be done while the models are still missing. On a cache hit this
+    // finishes before the next paint, with no extra frame or visible flash of the bar.
+    await readyingWhile(READYING.heroes, progress => prepareHeroSelection(painted, progress));
     if (G.mode !== 'menu' || G.paused || heroSelectOpen()) return;
     showMenu(false);
     // (inside the village's hall, the hero he looks at in focus, whom the hint stands before)

@@ -24,7 +24,7 @@ import { applyShadowDetail, endHallQuality, qualityLevel } from '../core/quality
 import type { QualityLevel } from '../data/quality';
 import type { Profile } from '../types';
 import { buildFirst, buildLater, finishNow, finishInSlices, queued } from './behind';
-import { heroShare, warmingRuns } from './warm';
+import { heroShare, warmingRuns, type Progress } from './warm';
 import { preloadHeads } from '../entities/models/head';
 import { builtInSlices, type SliceMs } from '../entities/models/steps';
 import { HALL, TERRACE } from '../data/village';
@@ -416,54 +416,80 @@ const gearOf = (profile: Profile): string => `${heroDetail()} ${JSON.stringify(p
  *  shown). One built in another, as his wasn't made yet, or since picked otherwise, is built again. */
 const inItsLook = (player: Player | undefined, profile: Profile): boolean => player?.heroLook.preset === profileLook(profile).preset;
 
+const needsSpare = (id: string): boolean =>
+  id !== G.profile.classId || G.player.heroLook.preset !== profileLook(G.profile).preset;
+
+/** Each completed slice advances the bar. A hero's piece count varies with gear and detail, so estimate
+ *  halfway after ten slices and leave the end of the interval for the actual completion. */
+export function heroBuildStep(step: () => Promise<void>, progress: Progress, i: number, count: number): () => Promise<void> {
+  let slices = 0;
+  return () => {
+    slices++;
+    progress((i + slices / (slices + 10)) / count);
+    return step();
+  };
+}
+
 /**
  * Each class's hero the hall would show built ahead of its opening, out of the scene, a hero after each `step`, where
  * none is kept in the gear he'd wear: built in the opening's task, the three held its first frame 290 to 400 ms on
  * the owner's PC (trace FD2V-NB48). Called under the heroes' loading bar (game/warmup.ts), so the opening finds them
  * kept; a hall already open (a first visit's) builds its own. `ms` of a build before each `step` (`builtInSlices`).
  */
-export async function buildHallAhead(step: () => Promise<void>, ms?: SliceMs): Promise<void> {
+export async function buildHallAhead(step: () => Promise<void>, ms?: SliceMs, progress?: Progress): Promise<void> {
   // Also called by shader warm-up, outside prepareHeroSelection: don't let the frame queue duplicate jobs
   // while a sliced build has temporarily taken its job out of the background queue.
   warmingRuns(true);
   try {
-    await preloadHeads(heroDetail());
-    for (const id of CLASS_IDS) {
+    let headsReady = false;
+    for (const [i, id] of CLASS_IDS.entries()) {
+      progress?.((i + 1) / (CLASS_IDS.length + 1));
       if (hallOpen()) return;
       const profile = profileOf(id);
       if (kept.get(id)?.gear === gearOf(profile) && inItsLook(kept.get(id)?.player, profile)) continue;
-      await step();
+      const pause = progress ? heroBuildStep(step, progress, i + 1, CLASS_IDS.length + 1) : step;
+      await pause();
+      if (!headsReady) {
+        await preloadHeads(heroDetail());
+        headsReady = true;
+      }
       if (hallOpen()) return;
-      await finishInSlices(`hall ${id}`, step, ms);
+      await finishInSlices(`hall ${id}`, pause, ms);
       if (kept.get(id)?.gear !== gearOf(profile) || !inItsLook(kept.get(id)?.player, profile)) {
         const old = kept.get(id);
         if (old) { halos.delete(old.player); old.player.dispose(); }
         // (stood at rest on his plinth a pose a piece too, as the queue's are: stood at rest whole as the dais first
         // had him, 11 poses, he held a frame 60 to 80 ms behind a return's lobby, `npm run lab -- lobbystart`)
         const steps = hallHeroSteps(id, profile, profileLook(profile));
-        keepHero(id, profile, await builtInSlices(steps, step, ms));
+        keepHero(id, profile, await builtInSlices(steps, pause, ms));
       }
       G.scene.remove(kept.get(id)!.player.obj);
     }
+    progress?.(1);
   } finally { warmingRuns(false); }
 }
 
-/** Prepare the current detail before an opening; Auto stays put while the sliced builds run. */
-export async function prepareHeroSelection(step: () => Promise<void>): Promise<void> {
+/** The village's request after shader warm-up. The first half covers the heads and display row, the second
+ *  the playable copies. Each completed slice advances partway through its hero, whose piece count varies. */
+export async function prepareHeroSelection(step: () => Promise<void>, progress: Progress): Promise<void> {
   warmingRuns(true);
   try {
-    await buildHallAhead(step);
-    for (const id of CLASS_IDS) await prepareSpareHero(id, step);
+    await buildHallAhead(step, undefined, share => progress(share * 0.5));
+    const ids = CLASS_IDS.filter(needsSpare);
+    const playable = (share: number) => progress(0.5 + 0.5 * share);
+    for (const [i, id] of ids.entries()) {
+      await prepareSpareHero(id, heroBuildStep(step, playable, i, ids.length));
+      playable((i + 1) / ids.length);
+    }
   } finally { warmingRuns(false); }
 }
 
 /** A first visit's hall has no lobby frames to build its playable copy; readiness must include that copy. The lobby's
  *  own class has one only once his look has changed in the hall (built in Back's click otherwise: `restyleHallHero`). */
 export async function prepareSpareHero(id: string, step: () => Promise<void>, ms?: SliceMs): Promise<void> {
-  if (id === G.profile.classId && G.player.heroLook.preset === profileLook(G.profile).preset) return;
+  if (!needsSpare(id)) return;
   warmingRuns(true);
   try {
-    await preloadHeads(heroDetail());
     // Finish a partial spare at its original detail, then replace it in slices if the preset changed.
     await finishInSlices(`spare ${id}`, step, ms);
     const spare = spares.get(id);
@@ -475,6 +501,8 @@ export async function prepareSpareHero(id: string, step: () => Promise<void>, ms
     spare?.player.dispose();
     spares.delete(id);
     const look = profileLook(profile);
+    // A cache hit needs no workers. A queued build above already waits for heads at its own detail.
+    await preloadHeads(heroDetail());
     await readyLook(id, look);
     if (saveSlot() !== slot || profileLook(profile).preset !== look.preset) return;
     const player = await builtInSlices(spareSteps(id, profile, look), step, ms);

@@ -120,4 +120,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-15 1365 Unarmed Warriors can deflect bolts while facing the caster',
   '2026-12-15 1471 Chess chairs have rounded cushions and steadier brass trim',
   '2026-12-15 1478 Switching heroes in the hall causes less stutter',
+  '2026-12-15 1480 The Hall of Heroes shows progress while it gets heroes ready',
 ];

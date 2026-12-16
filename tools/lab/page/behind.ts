@@ -3,7 +3,7 @@
 // heroes and the spares let go, then built again behind the live lobby, each frame's building timed by the browser's
 // own clock; then the hall opened and another hero chosen, which must build no hero. `canary` builds them all in one
 // frame and lets the spares go before the choice.
-import { realWait, type Lab, type Report } from './lab';
+import { boxOf, realWait, type Lab, type Report } from './lab';
 import { G } from '../../../src/state';
 import { Player, heroLights } from '../../../src/entities/player';
 import { HERO_AS_ONE, heroCastersOf } from '../../../src/entities/models/heroAsOne';
@@ -22,12 +22,16 @@ import { portraitPieces, startPortraits } from '../../../src/ui/guide/portraits'
 import { BuildingWait } from './behindQueue';
 import { HANDED, PIPELINES } from '../../../src/engine/pipelinesAside';
 import { Geometries } from '../../../src/engine/geometry';
-import type { Geometry } from './sceneApi';
+import { Vec3, type Geometry } from './sceneApi';
+import { villageObject } from '../../../src/game/village';
+import { groundHeight } from '../../../src/world/ground';
+import { isReadying, readyingLabel } from '../../../src/game/warm';
+import { READYING } from '../../../src/ui/readying';
 
 /** Options of `lab behind`. */
 export interface BehindOptions {
   pick?: boolean;
-  /** plant faults the measure must catch: everything built in one frame, and the spares let go before the choice */
+  /** Plant faults the measure must catch, including a frozen bar while the hall opens in --pick. */
   canary?: boolean;
 }
 
@@ -326,6 +330,56 @@ async function afterDetailChange(lab: Lab, canary: boolean): Promise<{ misses: n
   } finally { perfClock.now = now; }
 }
 
+/** JVRG-NCC6: one use of the village dais, first with playable copies missing at unchanged quality,
+ * then with the same copies cached. Measure the bar the engine actually draws, including the first response. */
+async function hallWait(lab: Lab, canary: boolean): Promise<{ lines: string[]; problems: string[] }> {
+  const [x, z] = villageObject('hall')!.stand;
+  G.player.walkTo = null;
+  G.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
+  await lab.step(SETTLE);
+  const bar = document.querySelector<HTMLElement>('#readying')!;
+  const fill = bar.querySelector('.rd-fill')!, track = bar.querySelector('.rd-bar')!;
+  const lines: string[] = [], problems: string[] = [];
+  const clock = perfClock.now;
+  perfClock.now = realNow;
+  try {
+    hall.dropSpareHeroes();
+    for (const cached of [false, true]) {
+      const before = Player.built, began = realNow();
+      await lab.step(1, () => ({ keys: ['e'] }));
+      await realWait(0);
+      const acknowledged = hall.hallOpen() || (isReadying() && readyingLabel() === READYING.heroes);
+      let frames = 0, drawn = 0, rises = 0, last = 0;
+      while (!hall.hallOpen()) {
+        if (++frames > MOST_FRAMES) throw new Error('lab: behind: a single E never opened the hall');
+        if (canary) bar.style.setProperty('--p', '0');
+        await lab.step(1);
+        const width = boxOf(track).width;
+        if (width > 0 && bar.classList.contains('on')) {
+          const share = boxOf(fill).width / width;
+          if (share > last + 0.005) rises++;
+          if (share + 0.005 < last) problems.push('the hero bar went backwards');
+          last = share;
+          drawn++;
+        }
+        await realWait(5);
+      }
+      const built = Player.built - before;
+      const line = `one E at the dais (${cached ? 'cached' : 'missing playable copies'}): ${built} built, `
+        + `${frames} waiting frames, ${drawn} with a bar, ${rises} rises to ${Math.round(last * 100)}%, `
+        + `immediate response ${acknowledged}, ${Math.round(realNow() - began)} ms to open`;
+      lines.push(line);
+      const passed = cached ? !built && !frames : built > 0 && frames > 0 && drawn === frames && (rises < 2) === canary;
+      if (isReadying() || !acknowledged || !passed) problems.push(line);
+      await lab.step(3);
+      await lab.step(1, () => ({ keys: ['e'] }));
+      await lab.step(12);
+      if (hall.hallOpen()) throw new Error('lab: behind: E did not leave the hall');
+    }
+  } finally { perfClock.now = clock; }
+  return { lines, problems };
+}
+
 /** `lab behind`'s report. */
 export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Report> {
   const canary = Boolean(options.canary);
@@ -342,7 +396,8 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
     const fresh = !!(picked.made || picked.pieces || picked.merged || picked.shadows);
     const problems = fresh === canary ? [] : [choice];
     if (rendered) problems.push(menu[0]);
-    return { text: [choice, ...menu].join('\n'), problems };
+    const wait = await hallWait(lab, canary);
+    return { text: [choice, ...menu, ...wait.lines].join('\n'), problems: [...problems, ...wait.problems] };
   }
   // (the canary's: the guide's pictures started with the guide never opened, as the lobby started them before)
   if (canary) startPortraits();
