@@ -24,7 +24,8 @@ const keys: [number, keyof typeof mouth][] = [
   [6.94, 'shut'], [7.03, 'i'], [7.11, 's'], [7.22, 'o'], [7.31, 't'], [7.39, 'uh'],
   [7.52, 'a'], [7.63, 'w'], [7.76, 's'], [7.87, 'shut'],
   // The inserts keep playing the performance on the far side of the bar.
-  [8.6, 'shut'], [8.76, 'e'], [8.88, 't'], [9, 'w'], [9.1, 'i'], [9.2, 'm'], [9.29, 'w'],
+  // Ale to keep you standing. One vowel gliding into the L before the T of "to".
+  [8.53, 'shut'], [8.67, 'e'], [8.79, 'i'], [8.9, 't'], [9, 'w'], [9.1, 'i'], [9.2, 'm'], [9.29, 'w'],
   [9.39, 's'], [9.55, 'a'], [9.68, 't'], [9.81, 'i'], [9.98, 'shut'],
   [10.4, 'shut'], [10.47, 's'], [10.59, 'a'], [10.76, 'r'], [11, 't'], [11.13, 'w'],
   [11.24, 'i'], [11.33, 'm'], [11.44, 'w'], [11.53, 'm'], [11.65, 'o'], [11.76, 'f'],
