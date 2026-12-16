@@ -16,7 +16,10 @@ let retry = 0;
 let limit = 4;
 export const capacity = () => limit;
 export function resizeTable(n: number): boolean {
-  if (!sitting || !host() || round || n < state.seats.length || !privateTableSize(n)) return false;
+  if (!sitting || !host() || round || n < state.seats.length || n < 4 || n > 8) return false;
+  if (session.max === 4 && session.kind === 'private') {
+    if (!privateTableSize(n)) return false;
+  } else if (n > session.max) return false;
   limit = n;
   roster(state.seats);
   return true;

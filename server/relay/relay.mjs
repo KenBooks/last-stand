@@ -130,7 +130,8 @@ export function startRelay({
       return;
     }
     const asHost = url.searchParams.get('host') === '1';
-    const opening = asHost ? openingOf(url.searchParams, ROOM_MAX) : null;
+    // Older clients omit max and still expect four. Only an explicit choice opens a larger village.
+    const opening = asHost ? openingOf(url.searchParams, 8) : null;
     wss.handleUpgrade(req, socket, head, (ws) => arrive(ws, key, id, { site: siteOf(origin), opening, address: addressOf(req) }));
   });
 

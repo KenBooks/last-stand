@@ -25,7 +25,9 @@ export const fight = { server: false };
  * fight is the server's, the room's host's game too. Every check of who simulates the fight reads this, never the
  * room's role (which decides the room: its slots, colours, lobby, duels).
  */
-export const fightRole = (): Role => (fight.server && G.mode === 'run' && role.current !== 'solo' ? 'guest' : role.current);
+/** A portal group has its own simulator. The village host still owns the room. */
+export const expedition = { role: null as Role | null };
+export const fightRole = (): Role => expedition.role ?? (fight.server && G.mode === 'run' && role.current !== 'solo' ? 'guest' : role.current);
 export const fightGuest = (): boolean => fightRole() === 'guest';
 export const fightHost = (): boolean => fightRole() === 'host';
 /** The guests a host started a run with that aren't in it yet (still readying it: net/session.ts), by name tag. */

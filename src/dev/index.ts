@@ -96,7 +96,7 @@ export function initDev(hooks: DevHooks): DevApi {
   startTableLink();
   startHollisLink();
   startTrophiesLink();
-  startPr1468();
+  startPr1468(hooks.toLobby);
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
     if (e.code === 'F8') { e.preventDefault(); togglePanel(); }

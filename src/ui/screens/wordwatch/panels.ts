@@ -31,7 +31,7 @@ export function seatChoices({ seats }: Table): void {
     b.textContent = String(max);
     b.disabled = max < n;
     b.onclick = () => {
-      if (!resizeTable(max)) root('ready').textContent = 'Extra seats need a private four-person room and the updated relay.';
+      if (!resizeTable(max)) root('ready').textContent = 'Choose a larger room at the campfire. Extra seats need the updated relay.';
     };
     return b;
   }));

@@ -6,6 +6,23 @@ import WebSocket from 'ws';
 import { RELAY_VERSION, startRelay } from '../relay.mjs';
 import { cardOf, siteOf } from '../rooms.mjs';
 
+
+test('an eight-player village lists every guest and refuses a ninth', async () => {
+  const { code, host } = await openRoom({ pub: true, max: 8 });
+  const peers = [host];
+  try {
+    for (let i = 1; i < 8; i++) {
+      const peer = connect(code, 'villager' + i);
+      peers.push(peer);
+      await peer.t('hi');
+    }
+    const listed = (await list()).rooms.find(r => r.code === code);
+    assert.equal(listed.max, 8);
+    assert.equal(listed.players, 8);
+    assert.equal((await connect(code, 'extra').t('denied')).why, 'full');
+  } finally { for (const p of peers) p.ws.close(1000); }
+});
+
 const ORIGIN = 'https://last-stand.cc', PREVIEW = 'https://pr-7.ls.wellscoped.dev';
 const ORIGINS = `${ORIGIN},https://www.last-stand.cc,https://pr-*.ls.wellscoped.dev`;
 const APP = 'last-stand-coop-1';

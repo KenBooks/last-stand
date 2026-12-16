@@ -122,7 +122,7 @@ async function wait(pages, check, name, ms = 10000) {
 function joinStools({ url, names, roles, spots }) {
   const room = new URL(url);
   if (room.hostname !== '127.0.0.1' || room.protocol !== 'ws:') throw Error('Local relay required');
-  if (new Set(spots.map(s => s.x.toFixed(1) + '/' + s.z.toFixed(1))).size !== 8) throw Error('Duplicate stool');
+  if (spots && new Set(spots.map(s => s.x.toFixed(1) + '/' + s.z.toFixed(1))).size !== 8) throw Error('Duplicate stool');
   window.stools ??= [];
   names.forEach((tag, i) => {
     const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
@@ -142,7 +142,7 @@ function joinStools({ url, names, roles, spots }) {
         host = from;
         send('hello', { ...hello, slot: d.slot, col: d.col });
       }
-      if (ch === 'pl' && from === host && d.rm && d.sw === 1) {
+      if (spots && ch === 'pl' && from === host && d.rm && d.sw === 1) {
         send('pl', { ...d, ...spot });
         if (!sitting) {
           send('ctl', { t: 'watchPlay', kind: 'sit', round: '' }, host);
@@ -214,7 +214,70 @@ async function fullTable(reader, keeper, socketUrl) {
   await reader.screenshot({ path: join(out, 'eight-overhead.png') });
 }
 
-export async function localTable() {
+// Stage both portals against the same private relay. Three full clients play the
+// fights. Five extra connections stay in the village to exercise the full picker.
+async function battles(pages, socketUrl, errors) {
+  const [host, guest, third] = pages;
+  const shot = async (p, name) => {
+    await pause(650);
+    await p.screenshot({ path: join(out, name + '.png') });
+  };
+  const button = (p, selector) => p.evaluate(s => {
+    const b = document.querySelector(s);
+    if (!b || b.disabled || b.closest('.hidden')) throw Error('Unavailable ' + s);
+    b.click();
+  }, selector);
+  const picker = async (p, biome) => {
+    await p.evaluate(b => window.__pr1468.portal(b), biome);
+    await pause(450);
+    await button(p, '#btn-start');
+    await p.waitForFunction(() => !document.querySelector('#expedition').classList.contains('hidden'), null, { timeout: 18000 });
+  };
+  await wait(pages, list => list.every(s => s.peers === 2), 'Three in the village');
+  const guests = await host.context().newPage();
+  await guests.route('**/wordwatch-guests', route => route.fulfill({ contentType: 'text/html', body: '<title>Village guests</title>' }));
+  await guests.goto(new URL('/wordwatch-guests', host.url()).href);
+  await guests.evaluate(joinStools, { url: socketUrl, names: tags.slice(3), roles: [], spots: null });
+  await wait(pages, list => list.every(s => s.peers === 7), 'Eight village connections', 14000);
+  await host.evaluate(() => window.__pr1468.camp(true));
+  await pause(1450);
+  await shot(host, 'village-eight');
+  await host.evaluate(() => window.__pr1468.camp(false));
+  await picker(host, 'forest');
+  await shot(host, 'party-solo');
+  await button(host, '.trail-all');
+  await shot(host, 'party-four');
+  assert.equal(await host.locator('.chosen.trail-member').count(), 4);
+  await button(host, '.trail-solo');
+  await pause(400);
+  const point = s => host.evaluate(selector => window.__pr1468.point(selector), s);
+  const a = await point('.remaining .trail-member'), b = await point('.departing .empty');
+  await host.mouse.move(...a);
+  await host.mouse.down();
+  await host.mouse.move(...b, { steps: 10 });
+  await shot(host, 'party-drag');
+  await host.mouse.up();
+  await shot(host, 'party-two');
+  assert.equal(await host.locator('.chosen.trail-member').count(), 2, 'drag added a hero');
+  await button(host, '.trail-go');
+  await wait(pages, ([a,b,c]) => a.mode === 'run' && b.mode === 'run' && c.mode === 'menu', 'Two left for the forest', 18000);
+  await picker(third, 'crypt');
+  await shot(third, 'party-busy');
+  assert.equal(await third.locator('.busy.trail-member:disabled').count(), 2);
+  await button(third, '.trail-go');
+  const fighting = await wait(pages, list => list.every(s => s.mode === 'run'), 'Independent Crypt departure', 18000);
+  assert.deepEqual(fighting.map(s => s.biome), ['forest','forest','crypt']);
+  assert.deepEqual(fighting.map(s => s.slots), [[0,1],[0,1],[0]]);
+  await pause(4200);
+  await Promise.all([shot(host, 'forest-party'), shot(third, 'crypt-solo')]);
+  await third.evaluate(() => window.__pr1468.back());
+  await wait(pages, ([a,b,c]) => a.mode === 'run' && b.mode === 'run' && c.mode === 'menu' && c.slots.length === 8, 'Solo return');
+  await Promise.all([host, guest].map(p => p.evaluate(() => window.__pr1468.back())));
+  await wait(pages, list => list.every(s => s.mode === 'menu' && s.slots.length === 8 && s.busy === 0), 'Village reunited');
+  assert.deepEqual(errors, []);
+}
+
+export async function localTable(mode = 8) {
   const deadline = Date.now() + 109000;
   const { build, preview: serve } = await import('vite');
   const { startRelay } = await import('../../../server/relay/relay.mjs');
@@ -226,7 +289,7 @@ export async function localTable() {
     const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
     const relay = await startRelay({ port: 0, origins: origin, log: () => {} });
     try {
-      return await liveGame(origin + '/?at=wordwatch-lab&bootPace=0&server=ws://127.0.0.1:' + relay.address().port, 8, deadline);
+      return await liveGame(origin + '/?at=wordwatch-lab&bootPace=0&server=ws://127.0.0.1:' + relay.address().port, mode, deadline);
     } finally { relay.close(); }
   } finally { await site.close(); }
 }
@@ -241,7 +304,7 @@ export async function liveGame(url = preview, size = 4, deadline = Date.now() + 
   let localRoom;
   let clips, first, end;
   try {
-    for (let i = 0; i < (size === 8 ? 2 : 4); i++) {
+    for (let i = 0; i < (size === 8 ? 2 : size); i++) {
       const context = await browser.newContext({ viewport: size === 8 && i ? { width: 640, height: 400 } : i < 2 ? { width: 1152, height: 720 } : { width: 760, height: 480 } });
       await context.addCookies(Object.entries({ 'last-stand-class': ['mage','ranger','warrior','mage'][i % 4],
         'last-stand-biome': 'forest', 'last-stand-quality': size === 4 && i < 2 ? 'high' : 'low' }).map(([name, value]) => ({ name, value, url })));
@@ -265,13 +328,22 @@ export async function liveGame(url = preview, size = 4, deadline = Date.now() + 
     await lowerProcesses(browser);
     await wait(pages, list => list.every(s => s.ready), 'Preview open', size === 8 ? deadline - Date.now() - 30000 : 68000);
     await Promise.all([reader, keeper].map(p => p.keyboard.press('Shift')));
-    await reader.evaluate(() => window.__pr1468.host());
+    if (size === 3) {
+      await reader.evaluate(() => window.__pr1468.camp(true));
+      await pause(1100);
+      await reader.evaluate(() => document.querySelector('.coop-size[data-max="8"]').click());
+      await pause(500);
+      await reader.screenshot({ path: join(out, 'village-create.png') });
+      await reader.evaluate(() => window.__pr1468.camp(false));
+    }
+    await reader.evaluate(max => window.__pr1468.host(max), size === 3 ? 8 : 4);
     const code = await reader.evaluate(() => window.__pr1468.state().code);
     assert.ok(code, 'No private room');
     for (let i = 1; i < pages.length; i++) {
       await pages[i].evaluate(([room, name]) => window.__pr1468.join(room, name), [code, tags[i]]);
       await wait([pages[i]], ([s]) => s.status === 'joined', 'Joined ' + tags[i]);
     }
+    if (size === 3) { await battles(pages, localRoom, errors); return 0; }
     if (size === 8) {
       await fullTable(reader, keeper, localRoom);
       assert.deepEqual(errors, []);

@@ -11,6 +11,7 @@ export type Channel = 'hello' | 'look' | 'pl' | 'ev' | 'w' | 'dmg' | 'st' | 'ctl
 export interface Link {
   /** this peer's id in the room */
   readonly self: string;
+  villageLimit?(): number;
   /** a public room's card, sent to the relay by its host for the list (`server/relay/rooms.mjs`) */
   card(c: RoomCard): void;
   /** Temporary private tavern capacity. Older relays keep the normal party size. */
@@ -181,6 +182,7 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         ws?.send(JSON.stringify(to ? { ch, d: data, to } : { ch, d: data }));
       },
       card(c) { toServer({ t: 'card', c }); },
+      villageLimit: () => tableMax,
       tableSeats(seats) {
         if (seats > tableMax) return false;
         tableSeats = seats;

@@ -23,6 +23,14 @@ export function frame(w: number, h: number): Node {
     c.save();
     c.translate([0, W, W, 0][side], [0, 0, H, H][side]);
     c.rotate(side * Math.PI / 2);
+    // Cut equal 45° mitres. The old fourth rail covered the end of the first.
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(run, 0);
+    c.lineTo(run - 56, 56);
+    c.lineTo(56, 56);
+    c.closePath();
+    c.clip();
     const wood = c.createLinearGradient(0, 0, 0, 56);
     ['#1a100f', '#a15228', '#5d2918', '#341811', '#693017', '#130908'].forEach((tone, i) => wood.addColorStop(i / 5, tone));
     c.fillStyle = wood;
@@ -50,28 +58,26 @@ export function frame(w: number, h: number): Node {
     }
     c.restore();
   }
-  for (const x of [38, W - 38]) for (const y of [38, H - 38]) {
+  // Recess a square brass socket in each joint. Even its bevel stays on
+  // the wood, inside both the outer lip and the fine rule on the cloth.
+  for (const x of [29, W - 29]) for (const y of [29, H - 29]) {
     c.save();
     c.translate(x, y);
-    const gilt = c.createLinearGradient(-28, -30, 26, 32);
-    ['#f1bc5d', '#fff0ba', '#ab6128', '#ffc95e'].forEach((tone, i) => gilt.addColorStop(i / 3, tone));
-    for (const r of [38, 32, 24]) {
+    const gilt = c.createLinearGradient(-20, -22, 22, 21);
+    ['#fff2bd', '#df9e48', '#955122', '#f7ce78'].forEach((tone, i) => gilt.addColorStop(i / 3, tone));
+    for (const [r, fill] of [[27, '#301609'], [24, gilt], [18, '#462010']] as const) {
+      c.fillStyle = fill;
       c.beginPath();
-      for (let j = 0; j < 16; j++) {
-        const a = j * Math.PI / 8, d = j % 2 ? r * .48 : r;
-        c.lineTo(d * Math.cos(a), d * Math.sin(a));
-      }
-      c.closePath();
-      c.fillStyle = r === 32 ? '#492319' : gilt;
+      c.roundRect(-r, -r, r * 2, r * 2, 5);
       c.fill();
-      c.strokeStyle = r === 38 ? '#170e10' : '#fbd795';
-      c.lineWidth = 2;
-      c.stroke();
     }
-    c.fillStyle = '#11725b';
-    c.beginPath(); c.arc(0, 0, 8, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#a9ffe3';
-    c.fillRect(-4, -5, 4, 4);
+    c.rotate(Math.PI / 4);
+    c.fillStyle = gilt;
+    c.fillRect(-11, -11, 22, 22);
+    c.fillStyle = '#0b5548';
+    c.fillRect(-8, -8, 16, 16);
+    c.fillStyle = '#75d9b3';
+    c.fillRect(-7, -7, 5, 13);
     c.restore();
   }
   const base = new Node();
