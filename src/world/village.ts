@@ -2947,6 +2947,9 @@ function buildYard(parent: Node, wall: Wall, M: Mats): void {
     const bale = block(scene, 1.1, 0.55, 0.6, x + halfX - 1.0, 0, n1 - 0.6 - k * 0.7, M.yardFloor, 0.5, 0.1 * k);
     bale.castShadow = true;
   }
+  // (each post, its two caps and each rail a box of its own: drawn so, the fence was 95 draws of the square's frame,
+  // 143 meshes no batch could join; one a material now)
+  mergeChildren(scene);
 }
 
 /** The walls that stop his sight: each cottage's four, and the hall's, open at its door (its windows are too high to see

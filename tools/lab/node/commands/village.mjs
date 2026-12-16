@@ -40,7 +40,8 @@ export default {
     census: {
       kind: 'number',
       usage: 'n',
-      help: 'the sweep\'s n-th stand broken down by place, the draws and triangles each takes (with --only '
+      help: 'the sweep\'s n-th stand alone (no other stand read: about a minute and a half) broken down by place, '
+        + 'the draws and triangles each takes, an unnamed place by the meshes it holds (with --only '
         + 'sweepWithinBudgets --ab: what one side draws more of there)',
     },
     since: {
