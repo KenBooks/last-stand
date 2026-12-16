@@ -14,6 +14,14 @@ this note is the rest of the frame.
 
 ## The measure
 
+From the hall, `npm run lab -- behind --pick` opens the bag on the first possible frame after Enter.
+The hall's return must leave the correct wave available immediately and the first bag must show the
+new class and worn items. The full `behind` also times the menu while stowed. The page writes its
+options, gear, stats, stores and skills separately from the kit following its markup. In J7ZE-JYG5's
+investigation a single refresh took 0.5 ms for the stores while the sheet took over 12 ms in one frame.
+Skip closed tabs and filter options and keep placeholders by the base they show. The bag's pending
+refresh ends when the bag opens, another render updates it or the game leaves the lobby.
+
 `npm run lab -- bagopen` ([`tools/lab/commands/bagopen.md`](../../tools/lab/commands/bagopen.md)): each event's
 frame by its parts over a quiet frame's, the page's styles and layout after the game's writes, the styles the frame
 itself asks for and who paid, every element written, each attribute written again by itself with the page's styles

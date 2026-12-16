@@ -16,6 +16,23 @@ showed 100 ms in `mergeHeroSlotIndexed` in a 215 ms opening frame. `lab behind -
 draw's slot reuse, restored casters and the cost of the background pieces. Counting new players alone missed
 the merge because all three player objects were already built.
 
+**Choosing a hero** (`game/hall.ts`, report J7ZE-JYG5). The playable copy has its own pieces, merged meshes
+and casters. Prepare all three in `spareSteps` on both paths into the hall. Ask the worker for shadow indices
+before handing over the pieces, so the first draw can keep the caster buffers too. On a return the spare can
+finish first. Keep its unsaved starter gear for the display in that save slot or the two builds can disagree.
+
+`lab behind --class warrior --boot high` draws the Enter frame in third person. The mage kept all 27 slots
+and needed no new geometry there. Count each registered geometry once. For the mage the merged arrays
+including space for far indices cost up to 20.5 MiB on the page, and the registered geometry including
+the original pieces about 50 MiB on the GPU. The check allows 32 and 64 MiB respectively per playable
+copy. The original pieces already exist on the page. No additional data is saved across visits.
+
+`lab behind --pick` makes just the switch in a warm lobby and opens the bag on the very next frame.
+The full command also follows the intervening four frames before opening the bag. Compare the menu's
+writes with the time its own sheet takes. The time in `refreshPanels` includes all the UI. On leaving
+the hall, hide the row together and release the rigs over the next frames. Settle each returning hero
+offstage before attaching him once to the village dais.
+
 **Under the engine a hero's parts are drawn each on its own and batched by the engine** (`src/engine/AGENTS.md`): three's WebGL path and three's WebGPU drawing of the scene were taken out: the Rust engine alone draws the game (`src/engine/AGENTS.md`, `src/engine/STATE.md`). `castAsOne.ts` and `drawAsOne.ts` worked inside three's passes, which the engine never runs, and were taken out (their code is in git history before the commit that removed them: `git log --diff-filter=D -- src/entities/models/castAsOne.ts`); `stillAsOne.ts` is on (`?stillAsOne=0` draws each part alone); what holds under it is the fewer triangles: each part casts from its shadow's coarse index (`casterGeometry` in `farDetail.ts`) and is drawn from fewer from afar. The rest below is how three drew him, kept for what was measured.
 
 - **A hero's shadow is cast as one** (taken out: `castAsOne.ts`, `Player.shadow`; #270): his rigid pieces of one front-sided material that never change shape (`castsAsOne`: no custom depth material, no alpha test, positions `StaticDrawUsage`) are merged into one skinned mesh the shadow map alone draws (`inShadowsOnly`), each piece a bone of its own that is the piece itself, drawn with `SKIN_DEPTH` (compiles nothing). It's made again only when a piece is shown or hidden or the quality cuts it from casting (`applyShadowDetail`), never per frame; a piece on a layer the camera doesn't see (the body through the eyes) is shrunk to nothing through its bone's inverse (three makes a skeleton's matrices again as it draws: zeroed before, the hidden body still cast), and the pieces cast alone are taken off for the draw and put back after (`aroundShadows` in `world/culling.ts`). The mesh hangs from the player's object, not the model: the first person sorts the model's meshes onto its layers once. A geometry whose positions change (a cloth, a skirt, a bowstring) must say so (`DynamicDrawUsage`), or it casts as it was merged; one that changes anyway is let go of to cast alone, with an error in dev. It saves 31 to 36 shadow draws a hero, about 0.1 ms of the ranger's and the mage's shadow pass in Chrome, the warrior's within the noise: the draws it saves were cheap ones. Check its look with `npm run lab -- shadows` (each weapon style, armoured and bare, each view).

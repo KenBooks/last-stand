@@ -11,15 +11,22 @@ import { CLASS_IDS } from '../../../src/data/classes/index';
 import * as behind from '../../../src/game/behind';
 import * as hall from '../../../src/game/hall';
 import { perfClock } from '../../../src/ui/perfHud';
+import { kitSent } from '../../../src/ui/kit/kitCounts';
+import { SheetTree } from '../../../src/ui/kit/sheet';
+import { lobbyPanel } from '../../../src/ui/lobbyPanels';
+import * as menus from '../../../src/ui/menus';
 import { openHall, toLobby } from './hallMoves';
 import { headsMadeHere, headsMadeHereSince } from '../../../src/entities/models/head';
 import { setQuality } from '../../../src/core/quality';
 import { portraitPieces, startPortraits } from '../../../src/ui/guide/portraits';
 import { BuildingWait } from './behindQueue';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { HANDED, PIPELINES } from '../../../src/engine/pipelinesAside';
+import { Geometries } from '../../../src/engine/geometry';
+import type { Geometry } from './sceneApi';
 
 /** Options of `lab behind`. */
 export interface BehindOptions {
+  pick?: boolean;
   /** plant faults the measure must catch: everything built in one frame, and the spares let go before the choice */
   canary?: boolean;
 }
@@ -27,6 +34,10 @@ export interface BehindOptions {
 /** the most a frame's building may take (ms): its pieces take 1 to 10 ms on the owner's PC, the coat's cut the longest
  *  (`tunicCut`, one call), and now and then a collection's pause lands in one; a hero built whole took 100 to 170 */
 const MOST_MS = 30;
+const MIB = 1024 * 1024;
+/** Per playable copy, for the geometry the bridge registers on the choice. The original CPU pieces
+ *  already exist in a spare. Only the merged buffers are additional on the page. */
+const SPARE = { page: 32 * MIB, gpu: 64 * MIB };
 /** the frames the building may take at most (20 s at 60 frames a second: a long piece is paid back over the frames
  *  after it, `owed` in game/behind.ts) */
 const MOST_FRAMES = 1200;
@@ -144,33 +155,145 @@ async function openingMeshes(lab: Lab, canary: boolean): Promise<{ made: number;
   }
 }
 
+/** Time the bag separately from the rest of the UI, including its first opening after the switch. */
+async function watchMenu(lab: Lab, immediate: boolean) {
+  const trees = SheetTree.prototype as unknown as { tick(this: SheetTree): void };
+  const tick = trees.tick;
+  const clock = perfClock.now;
+  const drawing = lab.drawing;
+  let ms = 0, sent = 0, visits = 0;
+  const lines: string[] = [];
+  trees.tick = function () {
+    if (this.panel !== lobbyPanel()) return tick.call(this);
+    const began = realNow(), start = kitSent();
+    tick.call(this);
+    ms += realNow() - began;
+    sent += kitSent() - start;
+    visits++;
+  };
+  perfClock.now = realNow;
+  lab.drawing = true;
+  let last = { ...menus.menuWork };
+  function record(frame: string) {
+    const work = menus.menuWork;
+    const writes = work ? (['options', 'gear', 'stats', 'stores', 'skills'] as const).map(k => {
+      return `${k} ${(work[k] - last[k]).toFixed(2)}`;
+    }).join(', ') : '';
+    lines.push(`  ${frame}: ${work ? work.calls - last.calls : '?'} menu renders (${writes}), `
+      + `bag sheet ${ms.toFixed(2)} ms, ${sent} changes`);
+    last = { ...work };
+    ms = sent = 0;
+  }
+  try {
+    const picked = await firstDraw(lab);
+    const rendered = menus.menuWork && menus.menuWork.calls - last.calls;
+    record('pick');
+    for (let i = 1; i <= (immediate ? 0 : 4); i++) {
+      await lab.step(1);
+      record('+' + i);
+    }
+    await lab.step(1, () => ({ keys: ['i'] }));
+    record('open bag');
+    if (!visits || !menus.panelsOpen() || !lobbyPanel()?.rect() || document.querySelector('#menu.from-hall')
+      || document.querySelector<HTMLElement>('#equip .doll:not(.hidden)')?.dataset.class !== G.player.cls.id) {
+      throw new Error('lab: behind: the chosen hero did not open his bag');
+    }
+    for (const [slot, item] of Object.entries(G.profile.equipped)) {
+      const label = document.querySelector(`#equip [data-slot="${slot}"]`)?.getAttribute('aria-label');
+      if (item && !label?.endsWith(item.name)) throw new Error(`lab: behind: stale gear in ${slot}`);
+    }
+    await lab.step(1);
+    await lab.step(1, () => ({ keys: ['i'] }));
+    if (menus.panelsOpen()) throw new Error('lab: behind: the bag stayed open');
+    return { picked, menu: lines, rendered };
+  } finally {
+    trees.tick = tick;
+    perfClock.now = clock;
+    lab.drawing = drawing;
+  }
+}
+
+/** Draw the choice itself. A prepared Player can still merge and upload his whole body on this frame. */
+async function firstDraw(lab: Lab) {
+  const drawing = lab.drawing;
+  const geometryId = Geometries.prototype.geometryId;
+  const seen = new Set<Geometry>();
+  let page = 0;
+  let gpu = 0;
+  let pieces = 0;
+  let merged = 0;
+  let shadows = 0;
+  Geometries.prototype.geometryId = function (geometry, positions, owner) {
+    const before = HANDED.bytes;
+    const id = geometryId.call(this, geometry, positions, owner);
+    const uploaded = HANDED.bytes - before;
+    if (!owner || !id) return id;
+    const slot = owner.userData.bodyOf === G.player.obj;
+    if (!slot) {
+      let node = owner.parent;
+      while (node && node !== G.player.obj) node = node.parent;
+      if (!node) return id;
+      pieces += uploaded;
+    } else if (owner.name.includes('shadow')) shadows += uploaded;
+    else merged += uploaded;
+    if (seen.has(geometry)) return id;
+    seen.add(geometry);
+    // Bulwark's packed_vertices and skin buffers, plus 32-bit indices (sequential if absent).
+    const { attributes, index } = geometry;
+    const count = attributes.position.count;
+    gpu += count * (attributes.skinIndex ? 72 : 48) + (index?.count ?? count) * 4;
+    if (slot) {
+      for (const attribute of Object.values(attributes)) page += attribute.array.byteLength;
+      page += index?.array.byteLength ?? 0;
+      // The far twin shares the vertex arrays and has at most this many indices.
+      if (!owner.name.includes('shadow')) page += (index?.count ?? count) * 4;
+    }
+    return id;
+  };
+  lab.drawing = true;
+  try {
+    const before = HANDED.bytes;
+    const start = realNow();
+    await lab.step(1, () => ({ keys: ['enter'] }));
+    const ms = realNow() - start;
+    const bytes = HANDED.bytes - before;
+    const hero = G.player.heroAsOne;
+    if (hall.hallOpen() || !hero.merged || !heroCastersOf(G.player.obj).length) {
+      throw new Error('lab: behind: the chosen hero was not drawn merged with shadows on his first frame');
+    }
+    if (!page || !gpu) throw new Error('lab: behind: the bridge never saw the chosen hero');
+    return { ...hero.lastRebuild, ms, bytes, pieces, merged, shadows, page, gpu };
+  } finally {
+    Geometries.prototype.geometryId = geometryId;
+    lab.drawing = drawing;
+  }
+}
+
 /** The heroes built by the hall's opening and by another hero chosen there (`canary`: the spares let go first). */
-async function builtByChoosing(
-  lab: Lab, canary: boolean,
-): Promise<{ opening: number; choosing: number; programs: number; made: number; kept: number }> {
+async function builtByChoosing(lab: Lab, canary: boolean, immediate = false) {
   const was = G.player.cls.id;
   const before = Player.built;
   const meshes = await openingMeshes(lab, canary);
   await lab.step(SETTLE);
   const opening = Player.built - before;
-  // (it opens on the lobby's own hero: stepped along until it's another's)
-  while (document.querySelector('#heroes .hs-choose')?.textContent?.startsWith('Stay')) {
-    await lab.step(1, () => ({ keys: ['arrowright'] }));
+  // Pick the mage from the warrior as in J7ZE-JYG5, even if the dais opened on a different tab.
+  const target = CLASS_IDS.findIndex(id => id !== was);
+  if (hall.hallFocus() !== target) {
+    await lab.step(1, () => ({ keys: [String(target + 1)] }));
     await lab.step(SETTLE);
   }
   const chose = Player.built;
   if (canary) hall.dropSpareHeroes();
   const lights = heroLights();
   const compiled = PIPELINES.made;
-  // (the choice's frame and the next: after it the old class's spare is built behind the lobby, a piece a frame)
-  await lab.step(2, (frame) => ({ keys: frame === 0 ? ['enter'] : [] }));
+  const { picked, menu, rendered } = await watchMenu(lab, immediate);
   const choosing = Player.built - chose;
   if (lights.staff.parent !== G.scene || lights.hand.parent !== G.scene) {
     throw new Error('lab: behind: choosing a cached hero detached the shared lights and changed shader variants');
   }
   await lab.step(SETTLE);
   if (hall.hallOpen()) throw new Error('lab: behind: Enter never chose a hero');
-  if (G.player.cls.id === was) throw new Error('lab: behind: the hero chosen was the one he was');
+  if (G.player.cls.id !== CLASS_IDS[target]) throw new Error('lab: behind: the wrong hero was chosen');
   const drawing = lab.drawing;
   lab.drawing = true;
   try {
@@ -178,7 +301,7 @@ async function builtByChoosing(
   } finally {
     lab.drawing = drawing;
   }
-  return { opening, choosing, programs: PIPELINES.made - compiled, ...meshes };
+  return { opening, choosing, programs: PIPELINES.made - compiled, picked, menu, rendered, ...meshes };
 }
 
 /** Auto can change detail with the hall open. Back alone must not sculpt the new detail on the input thread. */
@@ -211,6 +334,16 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
   if (G.paused) await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(SETTLE);
   if (G.paused) throw new Error('lab: behind: the lobby stayed paused');
+  await lab.useView('third');
+  if (options.pick) {
+    const { picked, menu, rendered } = await builtByChoosing(lab, canary, true);
+    const choice = `${G.player.cls.id}: ${picked.kept} kept, ${picked.made} made, `
+      + `${picked.pieces + picked.merged + picked.shadows} bytes uploaded`;
+    const fresh = !!(picked.made || picked.pieces || picked.merged || picked.shadows);
+    const problems = fresh === canary ? [] : [choice];
+    if (rendered) problems.push(menu[0]);
+    return { text: [choice, ...menu].join('\n'), problems };
+  }
   // (the canary's: the guide's pictures started with the guide never opened, as the lobby started them before)
   if (canary) startPortraits();
   const building = await builtAgain(lab, canary);
@@ -218,7 +351,7 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
   if (building.heroes !== heroes) {
     throw new Error(`lab: behind: ${building.heroes} heroes were built behind the lobby, not ${heroes}`);
   }
-  const { opening, choosing, programs, made, kept } = await builtByChoosing(lab, canary);
+  const { opening, choosing, programs, made, kept, picked, menu, rendered } = await builtByChoosing(lab, canary);
   const changed = await afterDetailChange(lab, canary);
   const lines = [
     `${heroes} heroes built behind the lobby in ${building.frames} frames, ${building.pieces} pieces: the longest `
@@ -235,18 +368,31 @@ export async function heroesBehind(lab: Lab, options: BehindOptions): Promise<Re
   lines.push(`the guide's pictures made with the guide never opened: ${named}`);
   const meshes = `merged hero slots at the hall's opening: ${kept} kept, ${made} made`;
   lines.push(meshes);
+  const choice = `chosen hero's first draw: ${picked.kept} slots kept, ${picked.made} made, `
+    + `${(picked.bytes / MIB).toFixed(2)} MiB handed over by the frame, ${picked.ms.toFixed(1)} ms`;
+  lines.push(choice);
+  const uploads = `chosen hero's new geometry in bytes: ${picked.pieces} pieces, ${picked.merged} merged, `
+    + `${picked.shadows} shadows`;
+  const buffers = `chosen hero's prepared buffers: up to ${(picked.page / MIB).toFixed(1)} MiB merged on page, `
+    + `${(picked.gpu / MIB).toFixed(1)} MiB on GPU including pieces`;
+  lines.push(uploads, buffers, ...menu);
   const slow = building.longest > MOST_MS;
   const builtThen = opening + choosing > 0;
   if (canary) {
     const missed = [slow ? '' : 'the building in one frame was missed', builtThen ? '' : 'the lost spare was missed',
       made ? '' : 'the fresh merge was missed',
+      picked.made ? '' : 'the fresh merge on the choice was missed',
+      picked.merged && picked.shadows && picked.pieces ? '' : 'the new uploads on the choice were missed',
       changed.misses ? '' : 'the missing worker detail was missed',
       unopened.length ? '' : 'the guide\'s pictures made unopened were missed'];
     const said = 'canary: one frame, fresh merges, the spares let go and the guide\'s pictures made unopened';
     return { text: [...lines, said].join('\n'), problems: missed.filter(Boolean) };
   }
   const problems = [slow ? lines[0] : '', builtThen ? lines[2] : '', programs ? lines[3] : '',
-    made || !kept ? meshes : '',
+    made || !kept ? meshes : '', rendered ? menu[0] : '',
+    picked.made || !picked.kept ? choice : '',
+    picked.pieces || picked.merged || picked.shadows ? uploads : '',
+    picked.page > SPARE.page || picked.gpu > SPARE.gpu ? buffers : '',
     changed.misses || changed.building.longest > MOST_MS ? lines[4] : '', unopened.length ? lines[7] : '']
     .filter(Boolean);
   return { text: lines.join('\n'), problems };

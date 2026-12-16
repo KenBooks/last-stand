@@ -19,6 +19,7 @@ import { TAU } from '../util';
 import { groundHeight } from '../world/ground';
 import { hallSpot } from '../world/heroHall';
 import { heroDetail } from '../entities/models/armor';
+import { coarseIndex } from '../entities/models/shadowDetail';
 import { applyShadowDetail, endHallQuality, qualityLevel } from '../core/quality';
 import type { QualityLevel } from '../data/quality';
 import type { Profile } from '../types';
@@ -221,6 +222,8 @@ const spot = (i: number): Vec3 => {
 export function openHall(focusId: string): void {
   atRest = new WeakSet();
   if (hallOpen()) return;
+  // A slot switch or a quick return reuses the same row. heroIn retires any replaced copies.
+  leaving.length = 0;
   // (those standing in the village's hall go to the room's plinths with the rest)
   standDown();
   clearEnemies(); clearProjectiles(); clearEffects(); particles.clear();
@@ -255,7 +258,7 @@ export function openHall(focusId: string): void {
  *  however far, the two took 1.1 ms of a frame's update, and their 560 objects' matrices were made again each
  *  frame (`npm run lab -- perf --village --at=-0.6,7.2 --facing 180 --view third`). */
 export function standHeroes(on: boolean, dt: number, still = false): void {
-  if (hallOpen()) return;
+  if (hallOpen() || leaving.length) return;
   const want = on ? CLASS_IDS.filter((id) => id !== G.profile.classId) : [];
   // (those built so far kept while they're the ones wanted: the row is built a hero a frame)
   if (standing.length > want.length || standing.some((p, i) => p.cls.id !== want[i])) {
@@ -268,7 +271,7 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
   const next = want[standing.length];
   if (next && heroShare(CLASSES[next].model) >= 1 && builtToStand(next, dt)) {
     const id = want[standing.length], i = CLASS_IDS.indexOf(id);
-    const player = heroIn(id, profileOf(id));
+    const player = heroIn(id, profileOf(id), false);
     const at = new Vec3(TERRACE.x + HALL.plinths[i], 0, HALL.plinthZ);
     at.y = groundHeight(at.x, at.z);
     // (facing the door, a little in toward the room's middle; at rest already unless the hall's screen has had him: the 11
@@ -277,11 +280,8 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
     if (atRest.has(player)) place(player, at, facing);
     if (restedToStand(player, at, facing)) {
       player.heroAsOne.muteShadows(true);
+      G.scene.add(player.obj);
       standing.push(player);
-    } else {
-      // heroIn attaches the copy. Keep it off stage between poses, including
-      // if the camera turns away before the last settling step.
-      G.scene.remove(player.obj);
     }
   }
   // (posed in turn, one a frame, each with the time since his last pose: posed every frame, the two heroes on the
@@ -404,6 +404,9 @@ function profileOf(id: string): Profile {
   if (hero && hero.slot === saveSlot() && unplayed(hero.profile)) return hero.profile;
   const pending = building.get(id);
   if (pending && unplayed(pending)) return pending;
+  // On a return, warm-up can finish the playable copy before the hall rolls its starter gear.
+  const spare = spares.get(id);
+  if (spare?.starter && spare.slot === saveSlot() && unplayed(spare.starter)) return spare.starter;
   return loadProfile(id);
 }
 
@@ -464,19 +467,21 @@ export async function prepareSpareHero(id: string, step: () => Promise<void>, ms
     // Finish a partial spare at its original detail, then replace it in slices if the preset changed.
     await finishInSlices(`spare ${id}`, step, ms);
     const spare = spares.get(id);
-    const profile = profileOf(id), gear = gearOf(profile);
-    if (spare?.gear === gear && inItsLook(spare.player, profile)) return;
+    const slot = saveSlot(), profile = profileOf(id), gear = gearOf(profile);
+    if (spare?.gear === gear && inItsLook(spare.player, profile)) {
+      await builtInSlices(mergedSteps(spare.player), step, ms);
+      return;
+    }
     spare?.player.dispose();
     spares.delete(id);
     const look = profileLook(profile);
     await readyLook(id, look);
-    if (profileLook(profile).preset !== look.preset) return;
-    const player = await builtInSlices(Player.inSteps(id, profile.equipped, true, look, true), step, ms);
+    if (saveSlot() !== slot || profileLook(profile).preset !== look.preset) return;
+    const player = await builtInSlices(spareSteps(id, profile, look), step, ms);
     // A rapid second pick can finish out of order, especially on a cached head.
-    if (profileLook(profileOf(id)).preset !== look.preset) { player.dispose(); return; }
+    if (saveSlot() !== slot || profileLook(profileOf(id)).preset !== look.preset) { player.dispose(); return; }
     spares.get(id)?.player.dispose();
-    player.stowed();
-    spares.set(id, { player, gear });
+    spares.set(id, { player, gear, slot, starter: profile.saved ? undefined : profile });
   } finally { warmingRuns(false); }
 }
 
@@ -508,9 +513,9 @@ export function queueHallBehind(): void {
     // (the profile his class's hall hero is being built in, or was: `profileOf`)
     const profile = profileOf(id);
     const gear = gearOf(profile);
-    buildLater(`spare ${id}`, Player.inSteps(id, profile.equipped, true, buildableLook(id, profileLook(profile)), true), (player) => {
-      player.stowed();
-      spares.set(id, { player, gear });
+    const slot = saveSlot();
+    buildLater(`spare ${id}`, spareSteps(id, profile, buildableLook(id, profileLook(profile))), (player) => {
+      spares.set(id, { player, gear, slot, starter: profile.saved ? undefined : profile });
     });
   }
 }
@@ -530,14 +535,40 @@ function* hallHeroSteps(id: string, profile: Profile, look = buildableLook(id, p
   // The glow changes the materials the merge keys on. Set it before preparing either version.
   glowingHead(player);
   yield* handedOver(player.obj);
-  // The first live draw uses merged geometry, distinct from the pieces used for the still poses.
+  yield* mergedSteps(player);
+  return player;
+}
+
+/** The playable copy has its own geometry. Keep it offstage and prepare its first draw in the same
+ *  slices as its build, without posing it or touching the live hero's lights. */
+function* spareSteps(id: string, profile: Profile, look: Player['heroLook']): Generator<void, Player, undefined> {
+  const player = yield* Player.inSteps(id, profile.equipped, true, look, true);
+  player.stowed();
+  yield;
+  // Ask for shadow indices before the uploads. Otherwise the worker starts at the last slot and the
+  // first draw replaces the new casters' buffers when it finds the simplified indices ready.
+  player.obj.traverseVisible((part) => {
+    const mesh = part as Mesh;
+    if (mesh.isMesh && mesh.castShadow && !Array.isArray(mesh.material) && !mesh.material.alphaTest) {
+      coarseIndex(mesh.geometry);
+    }
+  });
+  yield;
+  player.farDetail.update(0);
+  // The bridge records the original pieces too, even when their layer leaves the drawing to the merged meshes.
+  yield* handedOver(player.obj);
+  yield* mergedSteps(player);
+  return player;
+}
+
+/** Merged geometry is distinct from the pieces used for still poses. Each slot is checked again at the live draw. */
+function* mergedSteps(player: Player): Generator<void, void, undefined> {
   yield;
   for (const mesh of player.heroAsOne.prepareSlots()) {
     yield;
     AHEAD.prepare?.([mesh]);
     yield;
   }
-  return player;
 }
 
 /** how many of a hero's meshes are handed to the engine a piece (`handedOver`) */
@@ -560,7 +591,7 @@ const building = new Map<string, Profile>();
 
 /** A hero of each other class as the lobby's own would be, built behind the lobby and kept out of the scene, for
  *  the first time he's chosen (`takeSpareHero`): built in the click, he held it 100 to 170 ms. */
-const spares = new Map<string, { player: Player; gear: string }>();
+const spares = new Map<string, { player: Player; gear: string; slot: number; starter?: Profile }>();
 
 /** Class `id`'s spare in the scene if he's built in `profile`'s gear at this detail (dropped if not), else null. */
 export function takeSpareHero(id: string, profile: Profile): Player | null {
@@ -585,6 +616,7 @@ export function dropSpareHeroes(): void {
 
 /** Every hero the hall keeps and every spare let go, as if none had been built: they're queued again (`lab behind`). */
 export function dropHeroesBuilt(): void {
+  leaving.length = 0;
   standDown();
   for (const hero of kept.values()) {
     halos.delete(hero.player);
@@ -602,10 +634,11 @@ function keepHero(id: string, profile: Profile, player: Player): NonNullable<Ret
   return hero;
 }
 
-/** Class `id`'s hero in the gear `profile` wears, in the scene: the one kept from the hall's last opening if he wore
+/** Class `id`'s hero in the gear `profile` wears: the one kept from the hall's last opening if he wore
  *  the same at the same detail (a save slot switched, gear changed or the quality's detail since builds him again),
- *  his shadows as the quality has them now. */
-function heroIn(id: string, profile: Profile): Player {
+ *  his shadows as the quality has them now. For the village, leave him offstage through all the settling poses.
+ *  Attaching and removing his whole rig eleven times held up the frames just after a choice. */
+function heroIn(id: string, profile: Profile, attach = true): Player {
   // (one building behind the lobby finished now: he's wanted)
   finishNow(`hall ${id}`);
   const gear = gearOf(profile);
@@ -614,9 +647,10 @@ function heroIn(id: string, profile: Profile): Player {
     if (hero) halos.delete(hero.player);
     hero?.player.dispose();
     hero = keepHero(id, profile, new Player(id, profile.equipped, false, undefined, buildableLook(id, profileLook(profile))));
+    if (!attach) G.scene.remove(hero.player.obj);
     glowingHead(hero.player);
   } else {
-    G.scene.add(hero.player.obj);
+    if (attach && !hero.player.obj.parent) G.scene.add(hero.player.obj);
     // (a walk of every mesh: 7 ms of the opening's frame, needed only where the quality changed meanwhile)
     if (hero.level !== qualityLevel()) applyShadowDetail(hero.player.obj);
     Object.assign(hero, { profile, slot: saveSlot(), level: qualityLevel() });
@@ -682,13 +716,21 @@ function glowingHead(player: Player): void {
   });
 }
 
+/** The engine releases a rig node by node. Hide the row immediately, detach one per subsequent frame. */
+const leaving: Player[] = [];
+let justClosed = false;
+
 /** The hall taken down, the lobby's hero shown again; its heroes kept out of the scene for its next opening, the camera
  *  back at once (from play, "no need to zoom to new character after choosing"). */
 export function closeHall(): void {
   if (!hallOpen()) return;
   // (a showcase under way let go: a channel left open, Void Lance's hum played on in the lobby)
   for (const h of heroes) endShowcase(h);
-  for (const h of heroes) G.scene.remove(h.player.obj);
+  for (const h of heroes) {
+    h.player.obj.visible = false;
+    leaving.push(h.player);
+  }
+  justClosed = true;
   heroes = [];
   endHallQuality();
   clearTimeout(previewTimer);
@@ -830,7 +872,15 @@ function movedAtRest(p: Player, at: Vec3, facing: number): void {
 /** The hall's frame: each hero stepped, the one in focus showing off when due, the lights on him, the camera's
  *  drift. */
 export function updateHall(dt: number): void {
-  if (!hallOpen()) return;
+  if (!hallOpen()) {
+    if (justClosed) justClosed = false;
+    else if (leaving.length) {
+      const player = leaving.pop()!;
+      G.scene.remove(player.obj);
+      player.obj.visible = true;
+    }
+    return;
+  }
   hidePartners();
   const t = G.time;
   for (const h of heroes) {

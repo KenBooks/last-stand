@@ -1,6 +1,8 @@
 // The lobby's panels (the inventory: equipment, attributes, skills and what the hero carries; with the village's chest,
 // the stash under it), summary, pause and help modals. The village's objects open them (game/village.ts); I opens the inventory anywhere.
 import { shownBox } from './kit/press';
+import { kitFrame, onFrame } from './kit/kitCounts';
+import { perfClock } from '../core/perfClock';
 import { scrollToTop } from './kit/drawn';
 import { dialog } from './dialogs';
 import { preparePause } from './pauseSheet';
@@ -16,7 +18,7 @@ import { SLOTS, SLOT_INFO } from '../data/items';
 import { RUN } from '../data/balance';
 import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
-import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
+import { basesFor, rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
 import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, roomOf, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
 import { placesOff, slotToSwap, takenOff } from '../loot/wear';
@@ -430,6 +432,7 @@ export function initMenus(h: MenuHooks): void {
       sfx.click();
       document.querySelectorAll('.menu-right .tab').forEach((t) => t.classList.toggle('active', t === tab));
       document.querySelectorAll<HTMLElement>('.menu-right .tab-page').forEach((pg) => pg.classList.toggle('off', pg.dataset.page !== tab.dataset.tab));
+      if (tab.dataset.tab === 'attrs') renderAttributes($('#stats'));
     };
   });
   initStashFilter(renderMenu);
@@ -514,11 +517,36 @@ export function layOutMenuAhead(): void {
 /** The panels laid out ahead slid away (`away`) or back, so their slide is drawn under the loading screen too. */
 export function slideMenuAhead(away: boolean): void { $('#menu').classList.toggle('stowed', away); }
 
-export function showMenu(v: boolean): void {
-  $('#menu').classList.remove('ahead');
-  $('#menu').classList.toggle('hidden', !v);
-  if (v) { toggleMenuStowed(true); openBook(false); renderMenu(); }
-  else openSaves(false);   // a co-op host can start the run while the save slots are open
+/** A class switch has already fitted the gear. Start and the wave are live immediately. The bag's
+ *  panels are stowed, so let the village draw before filling them. I or the chest can ask sooner. */
+let waitingBag: (() => void) | null = null;
+
+function stowAfterHall(menu: HTMLElement): void {
+  renderStart();
+  renderWaveOptions();
+  menu.classList.add('from-hall');
+  const picked = kitFrame();
+  const stop = onFrame(() => {
+    if (kitFrame() > picked + 1) renderMenu(false);
+  });
+  waitingBag = () => {
+    stop();
+    menu.classList.remove('from-hall');
+    waitingBag = null;
+  };
+}
+
+export function showMenu(v: boolean, from?: 'hall'): void {
+  const menu = $('#menu');
+  waitingBag?.();
+  menu.classList.remove('ahead');
+  menu.classList.toggle('hidden', !v);
+  if (v) {
+    toggleMenuStowed(true);
+    openBook(false);
+    if (from === 'hall') stowAfterHall(menu);
+    else renderMenu();
+  } else openSaves(false);   // a co-op host can start the run while the save slots are open
   syncDiscard();
 }
 
@@ -590,6 +618,7 @@ export function panelsOpen(): Panels {
 /** The inventory or the stash's chest shown, or nothing (`open` null: the hero walks the village). The inventory is
  *  the hero's equipment, attributes, skills and what he carries; the chest's adds the stash under them. */
 export function openPanels(open: Panels): void {
+  if (open && waitingBag) renderMenu(false);
   const menu = $('#menu');
   const was = panelsOpen();
   menu.classList.toggle('stowed', open === null);
@@ -1005,7 +1034,12 @@ function renderWaveOptions(): void {
 
 let lastDollsClass = '';
 
+/** Split the page's writes from the kit's follow of them (lab behind). */
+export const menuWork = { calls: 0, options: 0, gear: 0, stats: 0, stores: 0, skills: 0 };
+
 export function renderMenu(recompute = true): void {
+  waitingBag?.();
+  const began = perfClock.now();
   const p = G.profile;
   renderStart();
   renderWaveOptions();
@@ -1028,6 +1062,7 @@ export function renderMenu(recompute = true): void {
   }
 
   // equipment (each slot's element kept in place; only the slot(s) whose item or lock changed are updated)
+  const gear = perfClock.now();
   focusSlot(null);
   const eq = $('#equip');
   if (eq.dataset.kitKeyed === undefined) eq.dataset.kitKeyed = '';
@@ -1040,7 +1075,8 @@ export function renderMenu(recompute = true): void {
     const it = p.equipped[slot];
     // the off-hand of a two-hander: locked, and the tooltip says why
     const locked = slot === 'offhand' && !it && !!main && isTwoHanded(main, cls);
-    const stateKey = `${cls.id}|${it?.id ?? ''}|${locked ? main!.id : ''}`;
+    const placeholderKey = it ? '' : basesFor(slot, cls)[0];
+    const stateKey = `${placeholderKey}|${it?.id ?? ''}|${locked ? main!.id : ''}`;
     entry.item = it;
     entry.locked = locked;
     entry.main = main;
@@ -1070,7 +1106,6 @@ export function renderMenu(recompute = true): void {
       entry.icon.classList.remove('hidden');
       entry.placeholder?.classList.add('hidden');
     } else {
-      const placeholderKey = `${cls.id}:${slot}`;
       if (placeholderKey !== entry.placeholderKey || !entry.placeholder) {
         entry.placeholderKey = placeholderKey;
         const next = parseSVG(slotPlaceholderSVG(slot, cls));
@@ -1089,20 +1124,32 @@ export function renderMenu(recompute = true): void {
   }
 
   // stats
+  const stats = perfClock.now();
   if (recompute) G.player.recomputeStats(p.equipped);
-  renderAttributes($('#stats'));
+  const rows = $('#stats');
+  if (!rows.closest('.tab-page.off')) renderAttributes(rows);
 
   // the inventory, and the stash (shown at the chest alone; each item in its cell, where the player left it: never
   // sorted, but the stat filter, while one is set, draws its matches first)
+  const stores = perfClock.now();
   renderStashFilter();
   const eqPower = new Map<Slot, number>();
-  for (const slot of SLOTS) {
-    const eqd = p.equipped[slot];
-    if (eqd) eqPower.set(slot, itemPower(eqd));
+  if (p.inventory.length || p.stash.length) {
+    for (const slot of SLOTS) {
+      const eqd = p.equipped[slot];
+      if (eqd) eqPower.set(slot, itemPower(eqd));
+    }
   }
   for (const store of STORES) renderStore(store, eqPower);
 
+  const skills = perfClock.now();
   renderLoadoutEditor();
+  menuWork.calls++;
+  menuWork.options += gear - began;
+  menuWork.gear += stats - gear;
+  menuWork.stats += stores - stats;
+  menuWork.stores += skills - stores;
+  menuWork.skills += perfClock.now() - skills;
 }
 
 /** A store's grid: its count, and its cells, each its item or empty (`Profile.cells`: a move or a bank leaves every
@@ -1116,6 +1163,8 @@ function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
   // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
   if (grid.dataset.kitKeyed === undefined) grid.dataset.kitKeyed = '';
   const empty = (emptyCells[store] ??= []);
+  if (!items.length && grid.firstElementChild === empty[0] && grid.childElementCount === size
+    && !grid.querySelector('[data-item]')) return;
   const inCells = STORE_CELLS.kept && !filterSet();
   const shown: (Item | null)[] = inCells ? itemsByCell(items, cellsOf(G.profile, store)) : sortStash(items);
   for (let i = shown.length; i < size; i++) shown.push(null);

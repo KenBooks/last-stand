@@ -92,7 +92,9 @@ function set(next: StatKey[]): void {
 const toggle = (k: StatKey) => set(active.includes(k) ? active.filter((a) => a !== k) : [...active, k]);
 
 export function openStashFilter(open: boolean): void {
-  document.getElementById('stash-filter')!.classList.toggle('hidden', !open);
+  const panel = document.getElementById('stash-filter')!;
+  panel.classList.toggle('hidden', !open);
+  if (open) renderOptions(panel);
   document.getElementById('stash-filter-btn')!.setAttribute('aria-expanded', String(open));
 }
 
@@ -160,6 +162,12 @@ export function renderStashFilter(): void {
   }
   document.getElementById('stash-filter-btn')!.classList.toggle('on', active.length > 0);
   const panel = document.getElementById('stash-filter')!;
+  if (!panel.classList.contains('hidden')) renderOptions(panel);
+}
+
+/** The collapsed filter needs its chips alone. Read the current class again when it opens. */
+function renderOptions(panel: HTMLElement): void {
+  sync();
   const unused = G.player.cls.excludeStats ?? [];
   panel.querySelectorAll<HTMLElement>('.sf-opt').forEach((b) => {
     const k = b.dataset.stat as StatKey;
