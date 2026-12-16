@@ -26,7 +26,7 @@ import { particles, type ParticleSpawn } from '../../../src/fx/particles';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
 import { bindKnown, foesAhead, holdFor, pressing, skillNamed } from './cast';
 import { standIn } from './light';
-import { toLobby } from './hallMoves';
+import { on } from '../../../src/events';
 import { quantile } from './timing';
 import { particleFill } from './particleFill';
 import { matrixWalks } from './matrixWalks';
@@ -36,9 +36,9 @@ import { materialSwitches } from './materialSwitches';
 import { reportRead } from './perfReport';
 import { gpuDone } from '../../../src/core/webgpu';
 import { inVillage, VILLAGE_SPOT } from './draws';
-import { holdHour } from '../../../src/game/clock';
+import { heldHour, holdHour } from '../../../src/game/clock';
 import { goTo, villageObject } from '../../../src/game/village';
-import { HALL, TERRACE, inHall } from '../../../src/data/village';
+import { HALL, TERRACE, YARD_DUMMIES, inHall, inYard } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
 import { viewBy } from './villageHallCull';
 import { endFlight, flewFrom, flightLegs, flyTo, takeFlight, whereFlown, type Flown, type Leg } from './perfFly';
@@ -81,6 +81,8 @@ export interface PerfOptions {
   tune?: Record<string, number[]>;
   /** the casts made in the lobby, the run abandoned for it: its camera is lower and nearer than a run's */
   lobby?: boolean;
+  /** A replay of a hit must actually reach a training dummy. */
+  requireHit?: boolean;
   /** after the phases, the biggest draws timed on the GPU, drawn and hidden in turns (`perfParts.ts`) */
   parts?: boolean;
   /** the skills cast in turn: each one's key, behaviour or name */
@@ -218,6 +220,8 @@ interface Phase {
   name: string;
   frames: Timed[];
   gpu: GpuFrame[];
+  /** Frame indices of actual damage events, including separate strikes in the same frame. */
+  hits?: number[];
   /** with `--partners`: their copies' update, a frame's mean (ms), each copy's and all of theirs */
   partners?: { each: number; all: number; own: number };
 }
@@ -339,13 +343,20 @@ function lateLines(phase: Phase): string[] {
 }
 
 /** `count` frames timed as a phase, each frame's input from `input`. */
-async function timePhase(lab: Lab, name: string, count: number, input: (f: number) => Frame): Promise<Phase> {
-  const phase: Phase = { name, frames: [], gpu: [] };
+async function timePhase(lab: Lab, name: string, count: number, input: (f: number) => Frame,
+  watchHits = false): Promise<Phase> {
+  const hits: number[] | undefined = watchHits ? [] : undefined;
+  const phase: Phase = { name, frames: [], gpu: [], hits };
   party?.reset();
   const shown = shownMaterials(G.scene);
-  for (let f = 0; f < count; f++) {
-    phase.frames.push(await timedFrame(lab, () => input(f), shown));
-    phase.gpu.push(...perfHud.takeGpuFrames());
+  const off = hits && on('dummyHit', () => hits.push(phase.frames.length));
+  try {
+    for (let f = 0; f < count; f++) {
+      phase.frames.push(await timedFrame(lab, () => input(f), shown));
+      phase.gpu.push(...perfHud.takeGpuFrames());
+    }
+  } finally {
+    off?.();
   }
   if (party) phase.partners = party.spent();
   return phase;
@@ -682,7 +693,7 @@ async function castPhases(lab: Lab, options: PerfOptions, aim: Vec3): Promise<{ 
       (f) => {
         cast ||= Boolean(hero.channel) || Boolean(hero.casting);
         return pressing(key, aim, f < held);
-      });
+      }, options.lobby);
     if (!cast && !hero.cooldowns.has(def.impl)) uncast.push(def.name);
     phases.push(phase);
   }
@@ -1037,6 +1048,7 @@ async function measuring(lab: Lab, options: PerfOptions): Promise<() => Promise<
 export async function perf(lab: Lab, options: PerfOptions): Promise<Report> {
   if (!timeable()) throw new Error('lab: perf: this game\'s perf overlay can\'t be timed by the browser\'s clock');
   const backToQuality = atQuality(options);
+  const previousHour = heldHour();
   let failed = false;
   try {
     return await perfAtQuality(lab, options);
@@ -1044,6 +1056,7 @@ export async function perf(lab: Lab, options: PerfOptions): Promise<Report> {
     failed = true;
     throw error;
   } finally {
+    if (options.hour !== undefined) holdHour(previousHour);
     // (the measure's own error said, not the set-up's after it: `--parts` over the shoulder threw, and the hero's
     // set-up again, which found the view it had left, was all the run said)
     await backToQuality(lab).catch((error: unknown) => {
@@ -1057,13 +1070,21 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   G.arena.restoreProps();
   const scenario = { biome: options.biome, view: options.view, facing: options.facing, gear: options.gear };
   if (options.village) await setUpVillage(lab, options);
-  else await standIn(lab, { ...scenario, at: options.at, fresh: Boolean(options.quality), tune: options.tune });
+  else await standIn(lab, { ...scenario, at: options.lobby ? undefined : options.at,
+    fresh: Boolean(options.quality), tune: options.tune });
   const hero = G.player;
   for (const wanted of options.casts) bindKnown(wanted);
   hero.cooldowns.clear();
-  if (options.lobby) await toLobby(lab);
-  // (from where he stands once there: the lobby puts him on its own spot)
   const way = Maths.degToRad(options.facing);
+  if (options.lobby) {
+    // Returning from a run leaves him in the square, where skills are disabled. Aim down +z at the middle dummy.
+    const [x, z] = YARD_DUMMIES[1];
+    const at: [number, number] = options.at ?? [x, z - 6];
+    if (!inYard(at[0], at[1])) throw new Error('lab: perf --lobby: --at must be in the training yard');
+    if (options.hour !== undefined) holdHour(options.hour);
+    await inVillage(lab, at, way);
+    await lab.step(BEFORE_FRAMES);
+  }
   const aim = hero.pos.clone().add(new Vec3(Math.sin(way), 0, Math.cos(way)).multiplyScalar(AIM_AHEAD));
   let come: WaveCome | null = null;
   const crowd = options.crowd ?? 1;
@@ -1098,8 +1119,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     lines.push(screenLine());
     const cpu = options.throttle === 1 ? 'the CPU as it is' : `the CPU ${options.throttle} times slower`;
     const hour = options.hour === undefined ? '' : ` at ${options.hour}:00`;
-    const where = options.village ? `the village${hour}` : options.biome;
-    lines.push(`${where}, ${options.lobby ? 'the lobby' : `the ${options.view} view`}, ${cpu}`);
+    const where = options.village ? `the village${hour}` : options.lobby ? `the training yard${hour}` : options.biome;
+    lines.push(`${where}, the ${options.view} view, ${cpu}`);
     if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
     if (crowd > 1) lines.push(`the wave's foes ${crowd} times as many, as many more let stand (perf --crowd)`);
     if (party) lines.push(`${options.partners} partners walking round the hero (perf --partners)`);
@@ -1122,11 +1143,20 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
       : await castPhases(lab, options, aim);
     for (const phase of phases) {
       lines.push(...phaseLines(phase, options.device), ...(options.frames ? frameLines(phase) : []));
+      if (phase.hits?.length) {
+        const index = phase.hits[0];
+        const hit = phase.frames[index];
+        lines.push(`  dummy hits: ${phase.hits.length}, first on frame ${index}, CPU ${ms(hit.cpu)} ms, `
+          + `projectiles ${ms(hit.stages.projectiles ?? 0)} ms`);
+      }
       const reading = readingProblem(phase.name, phase.frames.map((frame) => frame.storage));
       if (reading) problems.push(reading);
       lines.push(...lateLines(phase));
     }
     for (const name of uncast) problems.push(`${name} was pressed and never cast`);
+    if (options.requireHit && !phases.some((phase) => phase.hits?.length)) {
+      problems.push('No training dummy was hit during the timed casts');
+    }
     if (crowdOf && options.film) {
       const film = await filmRoundHero(lab, options.film, crowdOf.zoom);
       moments.push(...film.moments);

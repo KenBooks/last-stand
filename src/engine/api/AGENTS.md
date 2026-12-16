@@ -159,6 +159,8 @@ Data the engine reads, nothing compiled on the page.
 - `Raycaster(origin?, direction?, near?, far?)`: `ray`, `near`, `far`, `layers`, `set`, `setFromCamera`,
   `intersectObject(s)` against meshes (triangles, with a mesh's bounding sphere first) and instanced meshes, giving
   `Hit`s (`distance`, `point`, `face`, `faceIndex`, `object`, `instanceId`, `uv`).
+  For a finite ray, compare the box entry with `far` in world space. A scaled mesh changes the local ray's
+  length, and for a ray starting inside the box the crossing is its exit, so an earlier hit remains possible.
   A skinned mesh is tested by the box and sphere round its vertices where its bones have them (`posedBounds`,
   made again once a bone or the mesh moves, by `Node.worldMade`), then by its triangles posed by its `poser`, the
   bones' moves made once a cast: with neither, each vertex was skinned anew for every ray, a body 32 ms a ray, and

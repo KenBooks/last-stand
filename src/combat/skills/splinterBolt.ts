@@ -24,7 +24,7 @@ function launch(
   mesh.scale.setScalar(gen ? 0.62 : 1);
   trailBehind(mesh, dir);
   spawnProjectile({
-    mesh, pooledMesh: true, tick: p => trailBehind(mesh, p.vel),
+    mesh, pooledMesh: true, predictHead: false, tick: p => trailBehind(mesh, p.vel),
     pos: origin, dir, speed: def.speed * (gen ? 0.85 : 1), radius: gen ? 0.3 : 0.38,
     life: (def.range / def.speed) * (gen ? 0.6 : 1),
     color: def.color,
