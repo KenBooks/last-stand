@@ -1,7 +1,6 @@
 // The atlas the world's overlays are drawn from (ui/overlay): one texture, every label painted into a slot of its
 // own when it changes, and the slots painted in a frame sent together as it's drawn (`atlasRows.ts`).
-import { RUST } from '../../engine';
-import { overlayAtlas, overlayPaint } from '../../engine/overlay';
+import { overlayAtlas, overlayCanStream, overlayPaint } from '../../engine/overlay';
 import { AtlasRows } from './atlasRows';
 
 /** the atlas's side, px, for each canvas pixel a px of a label's art takes (the canvas's ratio times the UI's scale;
@@ -194,8 +193,7 @@ export function freeSlot(slot: Slot): void {
 /** The context a label is painted on, cleared over its slot and held to it, and how far along it the slot starts
  *  (px: the art's own place). */
 export function paintAt(slot: Slot, stream = false): { c: CanvasRenderingContext2D; x: number } {
-  // WebGL reads the pixels back to premultiply them. Its rows stay on the CPU.
-  return rows.paint(slot, stream && RUST.backend === 'webgpu');
+  return rows.paint(slot, stream && overlayCanStream());
 }
 
 /** The label painted on `slot` done, sent with the frame (`sendPainted`): false where it can't be yet (the engine

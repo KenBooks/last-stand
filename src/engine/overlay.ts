@@ -9,6 +9,11 @@ import { overChanged } from './frameChanged';
  *  its share (Bulwark's `ROW_FLOATS`) */
 export const OVERLAY_ROW = 9;
 
+/** WebGPU can copy a canvas directly. WebGL2 reads pixels back to premultiply them on the CPU. */
+export function overlayCanStream(): boolean {
+  return RUST.backend === 'webgpu';
+}
+
 /** The engine's handle, none before it has started. */
 const engine = () => RUST.bridge?.handle ?? null;
 
