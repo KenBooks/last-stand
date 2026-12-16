@@ -12,6 +12,8 @@ import {
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
+import { perchFinch } from '../hearthfinch';
+import { bread } from '../tavernBread';
 import { barCounter } from '../tavernBar';
 import { lengthSeat } from '../seats';
 import { registerStool } from '../wordwatchSeats';
@@ -214,6 +216,7 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   obstacles.push({ x: -hx + 0.8, z: hz - 0.5, r: 0.7, h: 1.6 });
   barrel(g, M, hx - 0.45, 0, hz - 0.5);
   obstacles.push({ x: hx - 0.45, z: hz - 0.5, r: 0.35, h: 0.8 });
+  b.updaters.push(perchFinch(east, M, hz - 0.5, () => keeperTalk.talking));
   const board = writing(M, 512, 640, 0.9, 1.12);
   framed(east, M, board, hz - 1.7, 1.6, 0.9, 1.12);
   board.write((cx, w, h) => drawPartyBoard(cx, w, h));
@@ -273,16 +276,9 @@ function supper(g: Node, M: Mats, x: number, z: number): void {
   part(tray, turned([[0.119, 0], [0.128, 0], [0.17, 0.022], [0.172, 0.027],
     [0.165, 0.031], [0.13, 0.011], [0, 0.011]], 40), M.pewter);
   part(tray, shapes.torus(0.17, 0.003, 5, 40), M.brass, [0, 0.028, 0], [Math.PI / 2, 0, 0]);
-  const crust = new LitMaterial({ color: 0xbc5d21, roughness: 0.93 });
+  bread(tray);
   const fruit = new LitMaterial({ color: 0xa52418, roughness: 0.41 });
   const leaf = new LitMaterial({ color: 0x6a842e, roughness: 0.72 });
-  const loaf = turned([[0.6, 0], [0.91, 0.17], [1, 0.43], [0.87, 0.74], [0.58, 0.93], [0, 1]], 20);
-  part(tray, loaf, crust, [-0.057, 0.011, 0]).scale.set(0.069, 0.093, 0.113);
-  for (const dz of [-0.046, 0, 0.046]) {
-    const cut = part(tray, shapes.sphere(1, 12, 6), M.wax, [-0.057, 0.098 - Math.abs(dz) * 0.093, dz],
-      [dz * 5, -0.28, 0]);
-    cut.scale.set(0.034, 0.008, 0.007);
-  }
   for (const dz of [-0.052, 0.047]) {
     const apple = turned([[0, 0.004], [0.017, 0], [0.031, 0.009], [0.045, 0.042],
       [0.044, 0.06], [0.036, 0.074], [0.022, 0.08], [0, 0.069]], 16);

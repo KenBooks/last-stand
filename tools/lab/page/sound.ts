@@ -541,6 +541,21 @@ type Play = (...args: unknown[]) => unknown;
 
 /** A scene by its name: one of `SCENES`, or a sound of the game's played once. */
 function sceneFor(name: string): Scene {
+  if (name === 'hearthfinch') return {
+    what: 'Pip calling one metre left, one metre right, four metres away and beyond earshot, then hopping',
+    most: -32,
+    cues: [
+      { at: 0, sound: ['hearthfinch.sing'], args: ['chirp', 1, -1] },
+      { at: 0.6, sound: ['hearthfinch.sing'], args: ['chirp', 1, 1] },
+      { at: 1.2, sound: ['hearthfinch.sing'], args: ['chirp', 4, 4] },
+      { at: 1.8, sound: ['hearthfinch.sing'], args: ['chirp', 7, 7] },
+      { at: 2.4, sound: ['hearthfinch.sing'], args: ['wings', 0.75, -0.28] },
+      { at: 2.72, sound: ['hearthfinch.sing'], args: ['feet', 0.75, -0.16] },
+      { at: 3.35, sound: ['hearthfinch.sing'], args: ['chirp', 0.9, 0.22, 1460, 0.138, 0.79] },
+      { at: 3.59, sound: ['hearthfinch.sing'], args: ['chirp', 0.9, 0.22, 1580, 0.155, 1.32] },
+      { at: 3.84, sound: ['hearthfinch.sing'], args: ['chirp', 0.9, 0.22, 1670, 0.175, 0.83] },
+    ],
+  };
   if (name === 'hollis') return {
     what: 'Hollis, the Sunken Key and the library strings',
     cues: [
@@ -714,6 +729,16 @@ async function measureScene(name: string, canary: boolean) {
     `  level every ${LEVEL_STEP} s (dB): ${levels.join(' ')}`,
     `  last ${TAIL} s: ${tenth(tail)} dB`,
   ];
+  if (name === 'hearthfinch') {
+    const db = (at: number, ear: number) => decibels(peakOf([channels[ear].subarray(
+      Math.round(at * RATE), Math.round((at + 0.4) * RATE))]).peak);
+    const left = db(0, 0) - db(0, 1), right = db(0.6, 1) - db(0.6, 0);
+    const drop = db(0.6, 1) - db(1.2, 1);
+    lines.push(`  left and right separation ${tenth(left)}, ${tenth(right)} dB, 1 to 4 m drop ${tenth(drop)} dB`);
+    if (!(left > 6 && right > 6 && drop > 12 && db(1.2, 1) > -85)) problems.push('finch stereo or distance lost');
+    if (Math.max(db(1.8, 0), db(1.8, 1)) > -80) problems.push('finch audible beyond the room');
+    if (!(db(2.4, 0) > -75 && db(2.72, 0) > -75)) problems.push('silent wings or landing');
+  }
   if (broken) problems.push(`${name}: a sample isn't a number`);
   if (peak >= 1) problems.push(`${name}: clipped (peak ${tenth(decibels(peak))} dB)`);
   // (a spell plays no notes over the music; a sound of the game's may ring, as metal on metal does)

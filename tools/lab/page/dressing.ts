@@ -74,6 +74,13 @@ async function pictured(lab: Lab): Promise<Pictured[]> {
       fire: { at: new Vec3(0.6, 1.1, -3.3), from: new Vec3(0, 0.12, 1), distance: 2.7, fov: 54 },
       shelves: { at: new Vec3(5.2, 1.65, -1), from: new Vec3(-1, 0.16, 0.1), distance: 2.54, fov: 64 },
     }),
+    shot(lab, 'dressing-hearthfinch', [], {
+      corner: { at: new Vec3(4.91, 1.4, 3.5), from: new Vec3(-0.87, 0.12, -0.66), distance: 2.42, fov: 55 },
+      perch: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-0.745, 0.03, -0.667), distance: 1.05, fov: 40 },
+    }),
+    shot(lab, 'dressing-bread', [], {
+      crust: { at: new Vec3(-3.85, 0.81, 1.82), from: new Vec3(1, 1.36, -0.2), distance: 0.47, fov: 38 },
+    }),
   ];
   await stand(lab, [0, -1], Math.PI);
   moments.push(...CLOSE_UPS.map(({ label, view, at, distance }) => lab.picture(label, [view], [], {
@@ -88,6 +95,32 @@ async function pictured(lab: Lab): Promise<Pictured[]> {
   await stand(lab, IN_THE_ROOM.at, IN_THE_ROOM.facing);
   moments.push(await lab.screen(IN_THE_ROOM.label));
   return moments;
+}
+
+/** Follow the actual joints after the room's static merge. Keep earlier A/B builds
+ * without the cage usable. The first phrase and hop happen within five seconds. */
+async function pictureFinch(lab: Lab, room: Node, moments: Pictured[]): Promise<void> {
+  const pip = room.getObjectByName('Pip');
+  if (!pip) return;
+  const bill = pip.getObjectByName('finch bill')!, wing = pip.getObjectByName('finch wing')!;
+  const rest = pip.position.clone();
+  const close = (action: string) => shot(lab, 'dressing-finch-' + action, [], {
+    front: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-0.745, 0.026, -0.667), distance: 0.86, fov: 42 },
+    side: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-1, 0.3, 0.12), distance: 0.89, fov: 42 },
+  });
+  const drawing = lab.drawing;
+  lab.drawing = false;
+  try {
+    await lab.until(() => bill.rotation.x > 0.32, 250, 'finch never opened its bill');
+    moments.push(close('sing'));
+    await lab.until(() => pip.position.y > rest.y + 0.04 && Math.abs(wing.rotation.z) > 0.9, 120, 'finch never spread its wings');
+    moments.push(close('hop'));
+    await lab.until(() => Math.abs(pip.position.x - rest.x) > 0.2 && Math.abs(pip.position.y - rest.y) < 0.001
+      && Math.abs(wing.rotation.z) < 0.01, 40, 'finch never settled on the other side of the perch');
+    moments.push(close('land'));
+  } finally {
+    lab.drawing = drawing;
+  }
 }
 
 /** Room geometry before camera culling. Count repeated geometry at each placement, skipping hidden pools. */
@@ -130,6 +163,7 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
     readMantel(mantel, things, lines, problems);
     readFlames(before, after, lines, problems);
     readHeld(held, lines, problems);
+    await pictureFinch(lab, room, moments);
     return { text: lines.join('\n'), problems, moments };
   }
   // (a board moved onto the first post, the first thing lifted, the flames read from one frame twice)
