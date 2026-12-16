@@ -68,10 +68,10 @@ export class WeaponBody {
   /** Notes how far into the body the weapon is this frame (`frame`: the frame as the report names it). Returns the
    *  point as words if it's the deepest yet. */
   observe(lab: Lab, frame: string): string {
-    const into = deepestInto(lab, frame, this.pieceOf(lab));
+    const { deepest: into, head } = deepestInto(lab, frame, this.pieceOf(lab));
     if (into && (!this.nearest || into.depth > this.nearest.depth)) this.nearest = into;
     if (!into || into.depth < INTO_FROM) return '';
-    if (into.part === 'head' && !this.headHit) this.headHit = describeInto(into);
+    if (head && head.depth >= INTO_FROM && !this.headHit) this.headHit = describeInto(head);
     this.frames++;
     this.listed.push(`  ${this.scenario} frame ${frame}: the weapon ${describeInto(into)}`);
     if (this.deepest && into.depth <= this.deepest.depth) return '';
@@ -120,10 +120,12 @@ export function bodyCanary(lab: Lab, head = false): number {
   }
   const was = grip.position.clone();
   grip.position.copy(grip.parent.worldToLocal(target));
-  const hit = deepestInto(lab, 'canary');
+  // A long shaft can reach deeper into the trunk than the grip reaches into the head.
+  // Check the intended contact even when it isn't the deepest on the whole body.
+  const hit = deepestInto(lab, 'canary', grip);
   grip.position.copy(was);
   grip.updateWorldMatrix(true, true);
-  return hit && (!head || hit.part === 'head') ? hit.depth : 0;
+  return (head ? hit.head : hit.deepest)?.depth ?? 0;
 }
 
 /** A point in the body as words: how deep, in which part, where along the weapon, and in which frame. */
@@ -164,13 +166,13 @@ function partsOf(lab: Lab): Part[] {
 
 /** The weapon's point deepest in the body this frame (none if he holds none): every corner of the surface of the
  *  parts shown in the main hand's grip, against each part of the body. */
-function deepestInto(lab: Lab, at: string, grip = mainGrip(lab)): Into | null {
-  if (!grip) return null;
+function deepestInto(lab: Lab, at: string, grip = mainGrip(lab)): { deepest: Into | null; head: Into | null } {
+  if (!grip) return { deepest: null, head: null };
   grip.updateWorldMatrix(true, true);
   grip.getWorldPosition(_gripAt);
   _gripWay.set(0, 1, 0).transformDirection(grip.matrixWorld);
   const parts = partsOf(lab);
-  let deepest: Into | null = null;
+  let deepest: Into | null = null, head: Into | null = null;
   grip.traverseVisible((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
@@ -179,10 +181,13 @@ function deepestInto(lab: Lab, at: string, grip = mainGrip(lab)): Into | null {
       _corner.fromBufferAttribute(corners, i).applyMatrix4(mesh.matrixWorld);
       for (const part of parts) {
         const depth = part.depthAt(_corner);
-        if (deepest && depth <= deepest.depth) continue;
-        deepest = { depth, part: part.name, at, along: _local.copy(_corner).sub(_gripAt).dot(_gripWay) };
+        const previous = part.name === 'head' ? head : deepest;
+        if (previous && depth <= previous.depth) continue;
+        const hit = { depth, part: part.name, at, along: _local.copy(_corner).sub(_gripAt).dot(_gripWay) };
+        if (part.name === 'head') head = hit;
+        if (!deepest || depth > deepest.depth) deepest = hit;
       }
     }
   });
-  return deepest;
+  return { deepest, head };
 }

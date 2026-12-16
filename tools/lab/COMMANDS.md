@@ -264,7 +264,10 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   of a man drinking from a flask held by its neck, `.tmp/references/drink`). `--gear` holds the weapons a
   style's way (`--weapon` the base). `--look` draws the pictures another way (below: the hero's wireframe, his
   faces' orientation, his parts with where each is, his skeleton). Writes `out/sheets/<--tag>/sheet.png` and
-  `notes.txt`.
+  `notes.txt`. `--film` replaces the sheet with a two-second profile walk at 30 fps in `film/walk.mp4`.
+  Use `--gear arcane --weapon Scepter --class mage` to follow the Scepter through the stride.
+  `--class mage --staffs` holds one frame of the walk for every base in each school and writes full-size
+  pictures under `out/sheets/<--tag>/staffs/`. Add `--ab` for the same views on main.
 - `feet`: the hero's feet against the ground round the dais's edges and on level ground (`--scenarios edge,level,
   strafe,cross`): standing at full draw by the edges (a foot moving in the hold, a sole in a step's riser, a dip under
   its own level), and walking across them, strafing up and down the steps with a shot drawn and on level ground (per

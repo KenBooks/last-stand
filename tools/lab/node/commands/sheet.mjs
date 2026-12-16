@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { REPO } from '../paths.mjs';
 import { writeSheet } from '../sheetImage.mjs';
-import { fixtureFrom, sheetNotes, picturePairs } from '../commandKit.mjs';
+import { filmWritten } from '../sceneFilm.mjs';
+import { fixtureFrom, sheetNotes, picturePairs, textWithPictureFiles } from '../commandKit.mjs';
 import { LOOK_OPTION, SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab sheet`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -13,6 +14,8 @@ export default {
     + 'load and posture beside them: tools/lab/out/sheets/<tag>/sheet.png',
   options: {
     states: { kind: 'list', usage: 'a,b', default: 'stand,walk', help: 'the states: stand, walk, full, cast' },
+    film: { kind: 'switch', help: 'film a two-second walk in profile at 30 fps instead of making a sheet' },
+    staffs: { kind: 'switch', help: 'picture every Mage staff and school at the same point in a stride' },
     views: {
       kind: 'list',
       usage: 'a,b',
@@ -34,8 +37,8 @@ export default {
   },
   each(side, options) {
     return side.command('sheet', {
-      states: options.states,
-      views: options.views,
+      states: options.staffs ? ['staffs'] : options.film ? ['stride'] : options.states,
+      views: options.staffs || options.film ? ['right'] : options.views,
       fixture: fixtureFrom(options),
       focus: options.focus,
       look: options.look,
@@ -46,6 +49,11 @@ export default {
   async finish(results, options, session) {
     const runs = results.map(([side, sheet]) => [side.name, sheet]);
     const dir = session.outFor(join('sheets', options.tag));
+    if (options.staffs) {
+      const pictures = results.map(([side, sheet]) => [side, { ...sheet, text: sheetNotes(sheet), problems: [] }]);
+      return textWithPictureFiles(pictures, join(dir, 'staffs'));
+    }
+    if (options.film) return filmWritten(results, dir, 30);
     mkdirSync(dir, { recursive: true });
     const images = await writeSheet(session.browser, runs, options.views.length, join(dir, 'sheet.png'));
     const notes = runs.map(([name, sheet]) => `${name}, ${sheetNotes(sheet)}`);

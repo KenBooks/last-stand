@@ -11,7 +11,7 @@ import { bindKnown, holdFor, holdingAll, pressing, skillNamed } from './cast';
 import type { SkillDef } from '../../../src/types';
 import { groundHeight } from '../../../src/world/ground';
 import { describeParts, meshesOf, readyLook, type Look } from './looks';
-import { viewMode } from '../../../src/core/renderer';
+import { cameraYaw, viewMode } from '../../../src/core/renderer';
 import { describeFramed, framed, type Framed } from './inFrame';
 import { describeDrink } from './drink';
 
@@ -139,6 +139,56 @@ export const STATES: Record<string, State> = {
     await snap('standing');
   },
 
+  /** Hold the fifth film frame still so the hand, camera and light match across gear swaps. */
+  async staffs(lab, snap, options) {
+    const { basesFor } = await import('../../../src/loot/items');
+    const schools = lab.player.cls.schools?.roll;
+    if (!schools?.length) throw new Error('lab: sheet --staffs needs --class mage');
+    const bases = basesFor('weapon', lab.player.cls);
+    await STATES.stride(lab, async label => {
+      if (label !== 'walk-4') return;
+      for (const weapon of bases) for (const gear of schools) {
+        lab.wield({ weapon, gear });
+        if (lab.player.gear.weapon !== weapon || lab.player.gear.school !== gear) {
+          throw new Error(`lab: sheet: could not equip ${gear} ${weapon}`);
+        }
+        await snap(`${weapon}-${gear}`);
+      }
+    }, options);
+  },
+
+  /** A walking pace on the touch stick. Follow the ground under him so the camera doesn't bob with his hips. */
+  async stride(lab, snap, { fixture }) {
+    const { holdHour } = await import('../../../src/game/clock');
+    await lab.abandonRun();
+    lab.wield(fixture);
+    const [x, z] = fixture.at ?? [-3, -3.25]; // clear the fountain and finish before the steps
+    lab.player.walkTo = null;
+    lab.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
+    const pace = 1.65;
+    const walk = (): { stick: [number, number] } => {
+      const push = pace / lab.player.stats.moveSpeed;
+      return { stick: [push * Math.sin(cameraYaw()), -push * Math.cos(cameraYaw())] };
+    };
+    holdHour(12);
+    try {
+      await lab.step(210); // let the village title fade
+      await lab.step(36, walk);
+      const start = lab.player.pos.clone();
+      for (let frame = 0; frame < 60; frame++) {
+        await lab.step(2, walk);
+        await snap(`walk-${frame}`);
+      }
+      const travel = start.z - lab.player.pos.z;
+      if (Math.abs(travel - 2 * pace) > 0.15) {
+        throw new Error(`lab: stride: walked ${travel.toFixed(2)} m, expected ${2 * pace} m`);
+      }
+    } finally {
+      holdHour(null);
+      await lab.step(1, () => ({ stick: [0, 0] }));
+    }
+  },
+
   /** both ends of the left arm's swing, each pictured as the hand turns back */
   async walk(lab, snap) {
     await lab.step(50, walking);
@@ -211,7 +261,12 @@ export async function sheet(lab: Lab, options: SheetOptions): Promise<Sheet> {
       lab.model.root.updateMatrixWorld(true);
       // (a look's pipelines made first: its picture is drawn and read in one task, `readyLook`)
       if (options.look) await readyLook(options.look, meshesOf(lab.model.root));
-      const tiles = lab.capture(options.views, { focus: options.focus, look: options.look });
+      const { pos, facing } = lab.player;
+      const framing = name === 'stride' || name === 'staffs'
+        ? { at: new Vec3(pos.x + 0.12 * Math.sin(facing), groundHeight(pos.x, pos.z) + 1.19,
+          pos.z + 0.12 * Math.cos(facing)), distance: 5.65 }
+        : { focus: options.focus };
+      const tiles = lab.capture(options.views, { ...framing, look: options.look });
       const seen = viewMode() === 'first' ? (await framed(lab)) ?? undefined : undefined;
       const parts = tiles.filter((tile) => tile.parts).map((tile) => `${tile.view}: ${describeParts(tile.parts!)}`);
       moments.push({ state: name, label, tiles, notes: [...own, ...notesOn(lab, seen), ...parts], framed: seen });

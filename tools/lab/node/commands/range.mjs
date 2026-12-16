@@ -46,7 +46,8 @@ export default {
     at: SETUP_OPTIONS.at,
     facing: SETUP_OPTIONS.facing,
     gear: SETUP_OPTIONS.gear,
-    weapon: SETUP_OPTIONS.weapon,
+    weapon: { ...SETUP_OPTIONS.weapon, usage: 'base[,base...]',
+      help: 'with --gear, check one or more weapon bases on the same page (Staff,Spire)' },
     tune: SETUP_OPTIONS.tune,
     canary: {
       kind: 'switch',
@@ -62,8 +63,8 @@ export default {
     ...COMMON_OPTIONS,
   },
   keepsPage: true,
-  each(side, options) {
-    return side.command('range', {
+  async each(side, options) {
+    const command = {
       scenarios: options.scenarios,
       canary: Boolean(options.canary),
       frames: Boolean(options.frames),
@@ -78,7 +79,18 @@ export default {
       gear: options.gear,
       weapon: options.weapon,
       tune: fixtureFrom(options).tune,
-    });
+    };
+    if (!options.weapon?.includes(',')) return side.command('range', command);
+    // Reuse the boot. Each scenario sets up the hero afresh, including the weapon in hand.
+    const lines = [], moments = [], problems = [];
+    for (const base of options.weapon.split(',')) {
+      const weapon = base.trim();
+      const report = await side.command('range', { ...command, weapon });
+      lines.push(weapon, report.text);
+      for (const moment of report.moments) moments.push({ ...moment, label: `${weapon} / ${moment.label}` });
+      for (const problem of report.problems) problems.push(`${weapon} / ${problem}`);
+    }
+    return { text: lines.join('\n'), moments, problems };
   },
   finish(results, options, session) {
     return textWithSheetPerSide(results, session.outFor('range'), session.browser);
