@@ -48,6 +48,28 @@ const crossing = () => !!selected && !here().stored && !!here().loft !== upstair
 const placing = () => !!selected && (here().stored || crossing());
 const canTransfer = () => selected && !crossing() && fitsLoft(selected);
 export const arranging = () => history.length > 0;
+/** The wheel turns a piece once a notch, a notch `WHEEL_NOTCH` px of `deltaY`, at most once per `WHEEL_GAP` ms:
+ * a touchpad's swipe sends dozens of small deltas and its momentum, and each one turned it 45 degrees and saved an
+ * undo step. `notched` off is the lab's canary (`uiStates/arrangeWheel.ts`): a turn for every event. */
+export const ARRANGE_WHEEL = { notched: true };
+const WHEEL_NOTCH = 100, WHEEL_GAP = 120;
+/** `deltaY` in px whatever the wheel's mode: lines and pages as Chrome sizes them */
+const wheelPixels = (e: WheelEvent) => e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1);
+let wheelSum = 0, wheelTurned = -Infinity;
+
+/** How many turns a wheel event makes: whole notches summed, one a gap at most, a change of way starting afresh. */
+function wheelTurns(e: WheelEvent): number {
+  if (!ARRANGE_WHEEL.notched) return Math.sign(e.deltaY);
+  const px = wheelPixels(e);
+  if (Math.sign(px) !== Math.sign(wheelSum)) wheelSum = 0;
+  wheelSum += px;
+  const now = performance.now();
+  if (Math.abs(wheelSum) < WHEEL_NOTCH || now - wheelTurned < WHEEL_GAP) return 0;
+  const way = Math.sign(wheelSum);
+  wheelSum = 0;
+  wheelTurned = now;
+  return way;
+}
 
 function allowed(): boolean {
   const room = roomHere();
@@ -333,10 +355,11 @@ function move(e: PointerEvent): void {
 }
 
 export function arrangeKeys(): void {
-  glideHouse(G.dt);
   if (wasPressed('escape')) {
+    // (a piece chosen is let go first: Esc with one chosen once closed, every unsaved change since opening lost)
     if (drag || placing()) select(null);
     else if (!more().classList.contains('hidden')) panel(false);
+    else if (selected) select(null);
     else close();
   } else if (wasPressed('r')) rotate();
   else if (wasPressed('z')) button('undo').click();
@@ -424,13 +447,16 @@ screen({
       }
       e.preventDefault();
       e.stopPropagation();
-      rotate(Math.sign(e.deltaY));
+      const turns = wheelTurns(e);
+      if (turns) rotate(turns);
     }, { capture: true, passive: false });
   },
   frame() {
     if (!arranging()) return;
     if (!allowed() || saveSlot() !== slot) return close();
     turnFrame(G.dt);
+    // (here, not with the keys: those aren't read while a trade or the guide is up, and the glide stood still)
+    glideHouse(G.dt);
     stepShelf(G.dt);
     deliveryTick();
     if (drag || orbit || placing() || crossingFloors() || !more().classList.contains('hidden')) {

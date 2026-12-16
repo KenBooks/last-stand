@@ -2,7 +2,8 @@
 // and drawers are built against the east wall, with their fronts facing west.
 import { furnishing, type FurnitureId } from '../data/furniture';
 import { isDesign } from '../data/joinery';
-import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
+import { Mesh, Node, Vec3, type LitMaterial } from '../engine/api/index.ts';
+import { disposeGeometries } from '../entities/models/rig';
 import { furnitureNode } from '../world/furniture';
 import { showroomPiece } from '../world/joinery';
 import { shownBox, staged } from './guide/portraitDraw';
@@ -22,6 +23,14 @@ export function furnitureModel(id: FurnitureId) {
   const root = new Node();
   root.add(copy);
   return root;
+}
+
+/** A furniture picture's model let go: its geometry and the materials made for it alone (`showroomPiece`). Its
+ *  geometry alone was let go, and every design picked in Odo's Furniture tab left its materials behind. */
+export function disposeFurnitureModel(root: Node): void {
+  disposeGeometries(root);
+  for (const material of (root.userData.ownMaterials ?? []) as LitMaterial[]) material.dispose();
+  root.userData.ownMaterials = [];
 }
 
 export function furnitureView(id: FurnitureId, root: Node) {

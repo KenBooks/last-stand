@@ -10,7 +10,8 @@ import { saveSlot } from '../loot/saveSlots';
 import { G } from '../state';
 import type { Gear, Profile } from '../types';
 
-export const BAYS = ['mage', 'warrior', 'ranger'];
+/** a bay a class, as the classes' data has them (a list of names here left a new class with no exhibit) */
+export const BAYS: readonly string[] = CLASS_IDS;
 export interface Outfit { hero: string; gear: Gear; dye: HeroColourId | null }
 export interface Exhibits { active: string; outfits: Outfit[] }
 

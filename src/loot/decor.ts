@@ -335,12 +335,13 @@ export function exchangeFurniture(p: Profile, slot: number, give: Design[], get:
   if (!give.length && !get.length) return;
   const changed = [...give, ...get];
   for (const saved of slotHeroes(p, slot)) {
-    if (saved !== p && !changed.some(id => saved.furnitureOrders?.[id] !== undefined || saved.furniture?.layout[id])) continue;
+    // (a stored `furniture` is read as it is: one with no layout threw here, after the gear was swapped)
+    if (saved !== p && !changed.some(id => saved.furnitureOrders?.[id] !== undefined || saved.furniture?.layout?.[id])) continue;
     const hero = saved === p ? p : saved.classId === live?.classId ? live : structuredClone(saved);
     hero.furnitureOrders = { ...hero.furnitureOrders };
     for (const id of changed) {
       delete hero.furnitureOrders[id];
-      if (hero.furniture) delete hero.furniture.layout[id];
+      if (hero.furniture?.layout) delete hero.furniture.layout[id];
     }
     if (hero === p) for (const id of get) hero.furnitureOrders[id] = 0;
     else saveProfile(hero, slot);

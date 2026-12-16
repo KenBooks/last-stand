@@ -80,6 +80,9 @@ function finish(s: Draw) {
 }
 
 const at = new Vec3(), axis = new Vec3(0, 1, 0), vapor = new Color(0xfff6e2);
+// (the pose's scratch, as the hourglass's: it ran 4 Quats and 5 Vec3s a frame through the whole drink)
+const across = new Vec3(1, 0, 0), turnQ = new Quat(), tiltQ = new Quat(), parentQ = new Quat(), vesselQ = new Quat();
+const heldV = new Vec3(), lipsV = new Vec3(), rimV = new Vec3(), handleV = new Vec3(), upV = new Vec3();
 function steam(node: Node, t: number, vent: boolean) {
   const { x, y, z } = node.getWorldPosition(at);
   particles.smoke.spawn({ x, y, z, color: vapor, alpha: vent ? .39 : .25, life: vent ? 1.05 : .72,
@@ -171,27 +174,27 @@ function pose() {
     // In the hero's frame the handle is on his right (-X). Rotate around the near
     // edge of the rim at the lips, keeping that point still through both swallows.
     const tilt = .49 * raise + .59 * swallow;
-    const turn = new Quat().setFromAxisAngle(axis, facing - Math.PI)
-      .multiply(new Quat().setFromAxisAngle(new Vec3(1, 0, 0), tilt));
-    const held = new Vec3(-.215, -.48, .265).applyAxisAngle(axis, facing);
-    const lips = s.mouth.getWorldPosition(new Vec3());
+    const turn = turnQ.setFromAxisAngle(axis, facing - Math.PI)
+      .multiply(tiltQ.setFromAxisAngle(across, tilt));
+    const held = heldV.set(-.215, -.48, .265).applyAxisAngle(axis, facing);
+    const lips = s.mouth.getWorldPosition(lipsV);
     held.add(lips);
-    const rim = new Vec3(0, .087, .049).applyQuaternion(turn);
+    const rim = rimV.set(0, .087, .049).applyQuaternion(turn);
     held.lerp(lips.sub(rim), raise);
     const parent = vessel.parent!;
     vessel.position.copy(resting).lerp(parent.worldToLocal(held), lift);
     // Pull the cup out from beneath the nozzle before raising it.
     vessel.position.z += .132 * Math.sin(Math.PI * lift);
     vessel.position.y = resting.y + (vessel.position.y - resting.y) * lift;
-    vessel.quaternion.copy(parent.getWorldQuaternion(new Quat())).invert().multiply(turn);
+    vessel.quaternion.copy(parent.getWorldQuaternion(parentQ)).invert().multiply(turn);
     vessel.visible = sip < 2.25;
     vessel.scale.setScalar(Math.max(.001, ease((2.25 - sip) / .22)));
   }
   if (reach) {
-    const handle = vessel.localToWorld(new Vec3(.084, .049, 0));
+    const handle = vessel.localToWorld(handleV.set(.084, .049, 0));
     s.handle.getWorldPosition(at).lerp(handle, grip);
     at.y += .062 * Math.sin(Math.PI * reach) + .067 * Math.sin(Math.PI * grip);
-    const up = new Vec3(0, 1, 0).applyQuaternion(vessel.getWorldQuaternion(new Quat()));
+    const up = upV.set(0, 1, 0).applyQuaternion(vessel.getWorldQuaternion(vesselQ));
     graspHandle(s, false, at, up, .016 - .006 * grip, facing, reach, curl);
   }
 }

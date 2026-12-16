@@ -1,8 +1,7 @@
 // A single, disposable showroom model. The small cached shop portraits stay front-facing.
 import { sceneApart } from '../../../core/renderer';
 import type { FurnitureId } from '../../../data/furniture';
-import { disposeGeometries } from '../../../entities/models/rig';
-import { furnitureKey, furnitureModel, furnitureView } from '../../furnitureView';
+import { disposeFurnitureModel, furnitureKey, furnitureModel, furnitureView } from '../../furnitureView';
 import { drawnNow } from '../../guide/portraitDraw';
 import { handedOver } from '../../guide/portraits';
 import { drawnAt } from '../../kit/press';
@@ -43,7 +42,7 @@ export function inspectPicture(element: Element, w: number, h: number): Painted 
 
 function clear() {
   if (sceneApart.take === render) sceneApart.take = null;
-  if (active) disposeGeometries(active.root);
+  if (active) disposeFurnitureModel(active.root);
   if (active) delete (active.shelf ?? holder()).dataset.frame;
   active = image = drag = undefined;
 }

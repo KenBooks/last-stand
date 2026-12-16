@@ -193,7 +193,14 @@ export function problem(layout: Layout, placing = true): string {
   return routes(layout, false, placing) || routes(layout, true, placing);
 }
 
-/** Treat the whole plan as one edit. A partial restore could trap the owner or a visitor. */
+/** How a saved plan that fails its check is read: `pieceByPiece` off is the lab's canary
+ *  (`tools/lab/page/uiStates/arrangeLoad.ts`), the whole plan lost as it was. */
+export const READ_LAYOUT = { pieceByPiece: true };
+
+/** A saved plan read back. Malformed data is refused whole. A plan that reads but fails its check (a later change
+ *  moved a fixed box or a stand under a piece) has pieces put away, the last placed first, until it passes: a stored
+ *  piece to storage, an original back to its own place. Refused whole, every placement and the finishes were lost,
+ *  and the next Save wrote the default house over them. What's kept passes `problem`, so nobody is trapped. */
 export function readLayout(value: unknown): Layout | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const result: Layout = {};
@@ -220,5 +227,14 @@ export function readLayout(value: unknown): Layout | null {
       result[id]!.top = p.top;
     }
   }
-  return problem(result, false) ? null : result;
+  if (!problem(result, false)) return result;
+  if (!READ_LAYOUT.pieceByPiece) return null;
+  for (const id of [...furnitureIds].reverse()) {
+    const at = result[id];
+    if (!at || at.stored) continue;
+    if (furnishing(id).store) result[id] = { ...at, stored: true };
+    else delete result[id];
+    if (!problem(result, false)) return result;
+  }
+  return null;
 }

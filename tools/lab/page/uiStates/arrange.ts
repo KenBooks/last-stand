@@ -220,6 +220,8 @@ const STATE: Steps = {
       if (table().at[1] !== 2.75) found.problems.push('Undo after reset lost the saved layout');
       await lab.click(aim(3.25, 2.2, .5));
       if (item('loft').textContent !== 'Move up') found.problems.push('Could not lift the reading stool: ' + status());
+      // (the glide is a cut under reduced motion, which the lab's pages ask for)
+      await lab.reduceMotion(false);
       const start = G.camera.position.clone();
       await lab.clickOn(item('loft'));
       await lab.step(14);
@@ -233,6 +235,7 @@ const STATE: Steps = {
       if (mid.distanceTo(start) < .1 || mid.distanceTo(G.camera.position) < .1) {
         found.problems.push('Floor switch skipped the camera glide');
       }
+      await lab.reduceMotion(true);
       await lab.tap(aim(1, -2.75, 2.4));
       await lab.step(4);
       if (furnitureNode('stool').position.y !== 2.4) found.problems.push('Reading stool stayed below: ' + status());
@@ -310,7 +313,7 @@ const STATE: Steps = {
       // guide before the click and the settled view on each floor at 30 fps.
       const film = innerWidth === 1280 && innerHeight === 720 && devicePixelRatio === 1;
       if ((film || innerWidth === innerHeight) && lab.captureScreens) {
-        if (film) await lab.reduceMotion(false);
+        await lab.reduceMotion(false);
         try {
           for (const floor of ['loft', 'ground']) {
             const click = film && floor === 'loft' ? 30 : 0;
@@ -321,7 +324,7 @@ const STATE: Steps = {
             }
           }
         } finally {
-          if (film) await lab.reduceMotion(true);
+          await lab.reduceMotion(true);
         }
       }
     } finally {

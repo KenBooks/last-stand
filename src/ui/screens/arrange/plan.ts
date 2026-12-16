@@ -4,6 +4,7 @@ import { LOFT } from '../../../data/houses/home';
 import { furnitureIds, STEP_TURN, type FurnitureId, type Placement } from '../../../data/furniture';
 import { Mesh, type Node, Raycaster, Vec2, Vec3 } from '../../../engine/api/index.ts';
 import { AHEAD } from '../../../engine/pipelinesAside';
+import { reducedMotion } from '../../kit/motion';
 import { floor, level, loftFloor, offset, support } from '../../../game/furniture';
 import { G } from '../../../state';
 import { standsAloft } from '../../../world/ground';
@@ -84,7 +85,7 @@ export function glideHouse(dt: number): void {
 
 export function frameHouse(angle: number, fly = false): void {
   const to = houseView(angle);
-  glide = fly && view ? { from: view, to, elapsed: 0 } : null;
+  glide = fly && view && !reducedMotion() ? { from: view, to, elapsed: 0 } : null;
   if (!glide) pose(to);
 }
 

@@ -30,7 +30,6 @@ import { ENEMIES, type EnemyId } from '../../data/enemies';
 import { CLASSES, CLASS_IDS } from '../../data/classes/index';
 import { buildModel, modelSteps } from '../../entities/models/index';
 import { gearOf, makeItem } from '../../loot/items';
-import { disposeGeometries } from '../../entities/models/rig';
 import { buildFirst, buildLater, buildOnly, finishNow, queued } from '../../game/behind';
 import { perfClock } from '../perfHud';
 import type { Model, Profile } from '../../types';
@@ -39,7 +38,7 @@ import type { DecorId } from '../../data/decor';
 import { curioPiece } from '../../world/homeDecor';
 import { isDesign, type Design } from '../../data/joinery';
 import type { FurnitureId } from '../../data/furniture';
-import { furnitureModel, furnitureView } from '../furnitureView';
+import { disposeFurnitureModel, furnitureModel, furnitureView } from '../furnitureView';
 import { lastFrameMs } from '../../perf/frameParts';
 import { stillMaking } from '../kit/drawn';
 
@@ -361,7 +360,7 @@ function finished(m: Making, pic: HTMLCanvasElement | null): void {
   pending = pending.filter((who) => who !== m.id);
   try {
     m.scene.remove(m.root);
-    disposeGeometries(m.root);
+    disposeFurnitureModel(m.root);
   } catch { /* let go as it is */ }
   settle(m.id, pic);
 }

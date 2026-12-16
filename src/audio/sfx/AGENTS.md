@@ -2,7 +2,7 @@
 
 Recorded effects for skills and the Dove pavilion, the owner's own audio (Kenneth's, made for the game with ElevenLabs' sound
 effects): the only sound effects that aren't made by `core/audio.ts`'s voices. Each is fetched and decoded the first
-time a hero has its skill (`core/clips.ts`), never at the install (`scripts/pwa.ts` keeps every `.mp3` out of the
+time a hero has its skill, or a placed Dove pavilion first sounds (`core/clips.ts`), never at the install (`scripts/pwa.ts` keeps every `.mp3` out of the
 offline precache, `MUSIC`, and caches each as it's fetched), and its skill's procedural sound plays till it's in.
 
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md).

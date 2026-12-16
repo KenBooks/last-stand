@@ -69,6 +69,8 @@ export function showroomPiece(id: Design): Node {
     }
     part.material = copy;
   });
+  // (made for this picture alone: `disposeFurnitureModel` lets them go with its geometry)
+  root.userData.ownMaterials = [...copies.values()];
   return root;
 }
 
