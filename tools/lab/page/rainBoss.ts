@@ -77,7 +77,7 @@ async function standBoss(lab: Lab, kind: EnemyId, spot: Vec3): Promise<Held> {
   return held;
 }
 
-/** The boss back on its spot, kept from striking and dying, the hero's energy full, and the showers in the air noted. */
+/** The boss back on its spot, kept from striking and dying, the hero's energy full, the showers in the air noted. */
 function keep(held: Held): void {
   const foe = held.foe;
   foe.pos.set(held.spot.x, foe.pos.y, held.spot.z);
@@ -127,7 +127,7 @@ async function measureBoss(lab: Lab, kind: EnemyId, def: SkillDef): Promise<Repo
   return { text: line, problems };
 }
 
-/** Every def of the hero's rain. */
+/** The hero's Hailfletch, as he knows it. */
 function rainDef(): SkillDef | undefined {
   return [...G.player.known.values()].map((known) => known.def).find((def) => def.impl === 'arrowRain');
 }
