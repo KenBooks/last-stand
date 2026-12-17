@@ -9,9 +9,8 @@ import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKi
 import { LEDGER, TROPHY_PLACES, WAR_TABLE_AT } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 import { buildRoomParchment } from '../parchments';
-import { movable } from '../furniture';
+import { movable } from '../furnitureKit';
 import { deskFrame, stoolTrim } from '../homeCarving';
-import { deliveryCases } from '../deliveryCases';
 import { buildWarTable } from '../warTable';
 import { recordsDesk } from '../recordsDesk';
 import { placeCirclet } from '../trophies/circlet';
@@ -440,7 +439,6 @@ export interface RecordsBuilt {
 
 export function* build(group: Node): Generator<void, Built<RecordsBuilt>, undefined> {
   const id: RoomId = 'records', b = begin(id, group, 917), { g, M, obstacles, rng } = b;
-  deliveryCases(b);
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // --- the side walls' back halves: trophies, a light between each side's two; the trophy cabinet on the east wall ---
   const west = onWall(g, id, 'west');
@@ -481,9 +479,9 @@ export function* build(group: Node): Generator<void, Built<RecordsBuilt>, undefi
   yield;
   // (the war table on it, half in each room: where the trials are begun and battles set up, #995; from Kenneth's
   // review, "place war table at house -- Homestead, in middle somwhere")
-  const glass = movable(b, id, 'war', node => buildWarTable(node, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles));
+  movable(b, id, 'war', node => buildWarTable(node, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles));
   yield;
-  b.updaters.push(glass.advance);
+  const glassAt = b.updaters.length;
   // (its reader at +x, facing the wall: on the rug in the middle it stood in the way, from Kenneth's review of the one
   // room, "this should be stowed to the side, does not make sense to have in the middle")
   const lectern = new Node();

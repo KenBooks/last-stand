@@ -6,6 +6,7 @@ import {
 } from '../engine/api/index.ts';
 import { Attribute } from '../engine/api/geometry/attribute.ts';
 import { pbrMapsOf, pbrMaterialMaps } from '../core/textures';
+import { waterSurface } from './furnitureWater';
 import { paint } from './joineryKit';
 import type { PackedGeometry, PackedMaterial, PackedPicture, PackedPiece, PackedTexture } from './furniturePack';
 
@@ -64,6 +65,7 @@ function materialFrom(packed: PackedMaterial, textures: Texture[]): LitMaterial 
   made.normalScale.set(...packed.normalScale);
   made.name = packed.name;
   made.userData = JSON.parse(packed.userData) as Record<string, unknown>;
+  waterSurface(made);
   return made;
 }
 

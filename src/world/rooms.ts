@@ -597,7 +597,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
  *  (`lightHearths` in roomFinish.ts): where the hearth stands and how it's turned, its light, and where its fire's
  *  updater goes among the room's (`Build.updaters`) */
 export interface HearthFire {
-  at: Vec3; turn: number; light: PointLight; updaterAt: number;
+  at: Vec3; turn: number; light: PointLight; updaterAt: number; clearance: number;
   /** its logs, laid as the room's pure finish begins (`layLogs` in roomPrepare.ts), merged within themselves, given
    *  their char on the page */
   logs?: Node;
@@ -628,10 +628,10 @@ export function hearth(g: Node, M: Mats, at: Vec3, turn: number, high: number, u
   light.position.copy(world(0, 0.75, 1.1));
   staticShadow(light);
   g.add(light);
-  buildFire(g, {
-    at: world(0, 0.06, 0.42), radius: 0.42, height: 0.85, clearance: open.high - .06, dish: 0, light, intensity: HEARTH.intensity,
-    smoke: 0, smokeColour: 0x2a2826, embers: 4, logs, glow: 0.7,
-  }, updaters);
+  // (its logs and its fire lit as the room is finished, on the page, `lightHearths` in roomFinish.ts: a fire is the
+  // engine's look and the fight's particles. Its updater goes where it stood among the room's, as built here)
+  const fire: HearthFire = { at: at.clone(), turn, light, clearance: open.high - .06, updaterAt: updaters.length };
+  h.userData.hearthFire = fire;
   const o = world(0, 0, D / 2);
   obstacles.push({ x: o.x, z: o.z, r: 0.75, h: high });
 }

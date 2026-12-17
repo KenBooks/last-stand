@@ -78,7 +78,7 @@ function* lightHearthSteps(b: Build): Generator<void, void, undefined> {
   let added = 0;
   for (const h of hearths) {
     if (h !== hearths[0]) yield;
-    const { at, turn, light, updaterAt, logs: laid } = h.userData.hearthFire as HearthFire;
+    const { at, turn, light, clearance, updaterAt, logs: laid } = h.userData.hearthFire as HearthFire;
     const up = new Vec3(0, 1, 0);
     const world = (x: number, y: number, z: number) => new Vec3(x, y, z).applyAxisAngle(up, turn).add(at);
     const logs: FireLog[] = [];
@@ -90,7 +90,7 @@ function* lightHearthSteps(b: Build): Generator<void, void, undefined> {
     laid?.traverse((part) => { if ((part as Mesh).isMesh) (part as Mesh).material = char; });
     const updaters: Build['updaters'] = [];
     buildFire(b.g, {
-      at: world(0, 0.06, 0.42), radius: 0.42, height: 0.85, dish: 0, light, intensity: HEARTH.intensity,
+      at: world(0, 0.06, 0.42), radius: 0.42, height: 0.85, clearance, dish: 0, light, intensity: HEARTH.intensity,
       smoke: 0, smokeColour: 0x2a2826, embers: 4, logs, glow: 0.7,
     }, updaters);
     b.updaters.splice(updaterAt + added, 0, ...updaters);

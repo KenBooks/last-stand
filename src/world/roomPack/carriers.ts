@@ -4,6 +4,7 @@
 // room's own, shared by identity) and kept again on the page. And what the page says that a build reads (the plates
 // plain or not) is told the worker as it begins. A module whose store a builder adds to is listed here, or what it
 // adds is lost on the page.
+import { keepPieces, piecesKept } from '../furnitureKit';
 import { glowsKept, keepGlows } from '../doorGlow';
 import { keepPages, pagesKept } from '../parchments';
 import { keepStillShadows, stillShadowsKept } from '../propKit';
@@ -54,6 +55,7 @@ const CARRIERS: Record<string, Carrier<never>> = ({
   chessTables: carrier(tablesKept, keepTables),
   crystalsGrown: carrier(crystalsGrownKept, (kept: typeof CRYSTALS_GROWN) => keepList(CRYSTALS_GROWN, kept)),
   doorGlows: carrier(glowsKept, keepGlows),
+  furniture: carrier(piecesKept, keepPieces),
   pages: carrier(pagesKept, keepPages),
   // (the library's alone: another house's build leaves it as it was)
   scrollShelf: carrier(() => ({ ...shelf }), (kept: typeof shelf) => { if (kept.glow) Object.assign(shelf, kept); }),

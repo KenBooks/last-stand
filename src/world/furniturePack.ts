@@ -7,7 +7,7 @@
 // worker imports this as it first builds (it loads the builders): a return reads its packs back without either.
 import { LitMaterial, Mesh, type Box3, type EulerOrder, type Geometry, type Material, type Node, type Texture } from '../engine/api/index.ts';
 import { FIELDS } from '../engine/api/material/index.ts';
-import { pbrSlotOf, type PbrSlot } from '../core/textures';
+import { mapRecipeOf, type MapRecipe } from '../core/textures';
 import { kitKeyOf, type Paint } from './joineryKit';
 
 type Floats = Float32Array<ArrayBuffer>;
@@ -54,7 +54,7 @@ type TextureLaying = Pick<Texture, 'name' | 'wrapS' | 'wrapT' | 'magFilter' | 'm
 
 /** a map: a recipe's (the page makes it), or a picture sent by its hash */
 export type PackedTexture =
-  | { recipe: { name: string; args: unknown[]; slot: PbrSlot; repeat: [number, number] } }
+  | { recipe: { name: string; args: readonly unknown[]; slot: MapRecipe['map']; repeat: [number, number] } }
   | { picture: string; laying: TextureLaying };
 
 /** a material: the kit's by its name, or its own fields (a map by its index in the piece's) */
@@ -207,8 +207,8 @@ function readBack(canvas: OffscreenCanvas | HTMLCanvasElement, context: Offscree
 
 function packTexture(map: Texture, pictures: PackedPicture[], hashes: Set<string>): PackedTexture {
   const repeat: [number, number] = [map.repeat.x, map.repeat.y];
-  const recipe = pbrSlotOf(map.image);
-  if (recipe) return { recipe: { ...recipe, repeat } };
+  const recipe = map.image && typeof map.image === 'object' ? mapRecipeOf(map.image) : null;
+  if (recipe) return { recipe: { name: recipe.recipe, args: recipe.args, slot: recipe.map, repeat } };
   const canvas = map.image as OffscreenCanvas | HTMLCanvasElement;
   const { width, height } = canvas;
   const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | null;

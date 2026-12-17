@@ -6,11 +6,11 @@
 // holds the parts it moves, which are here, so it runs here too, posed for the ages the page asks for and sent back
 // as their parts' places (`moving`: the parts any age of it moves, found by trying a minute of ages).
 import { keepAll, kept } from '../core/kept';
-import { mapsByNameAlone } from '../core/textures';
+import { mapsAsRecipes } from '../core/textures';
 import type { Design } from '../data/joinery';
 import type { Node } from '../engine/api/index.ts';
 import type { PackedPiece } from './furniturePack';
-import type { Animate } from './joinery';
+import type { Animate } from './joineryBuilt';
 
 /** What the page asks: pieces built, or the moving ones posed for their ages. */
 export type FurnitureAsk = { load: true } | { build: Design[] } | { pose: [Design, number][] };
@@ -20,11 +20,8 @@ export type FurnitureTold =
   | { poses: [Design, Float32Array<ArrayBuffer>][] }
   | { failed: Design | null; error: string };
 
-// (what the builders' modules reach for on a page as they load: the cookies the materials read, a canvas made at
-// their foot; a worker has neither. Maps are named, never made: the page has its own, `mapsByNameAlone`)
-const scope = self as unknown as { document?: unknown };
-scope.document ??= { createElement: () => new OffscreenCanvas(1, 1), cookie: '' };
-mapsByNameAlone();
+// Share the room worker's canvas recipes. The page owns the full maps.
+mapsAsRecipes();
 // (every picture painted here is read back to be sent: on a canvas the GPU draws, the owl's took 366 ms to read of
 // its 376 ms pack, so each is the CPU's, as `readCtx2d` asks on the page)
 const context = OffscreenCanvas.prototype.getContext;
@@ -35,7 +32,7 @@ OffscreenCanvas.prototype.getContext = function getContext(
 } as typeof context;
 
 /** the version of a design's pack: kept under it (a change to the pack's form makes every design again) */
-const KEY = (id: Design) => `furniture2:${id}`;
+const KEY = (id: Design) => `furniture3:${id}`;
 /** the ages tried to find what a design's animation moves (s): its longest cycle and more, a twentieth of a second
  *  apart (a blink is a tenth of a second) */
 const TRIED = { until: 60, step: 0.05 };
@@ -44,7 +41,7 @@ const TRIED = { until: 60, step: 0.05 };
 const moving = new Map<Design, { animate: Animate; parts: Node[]; moves: number[] }>();
 /** the pictures sent so far: sent once */
 const sent = new Set<string>();
-let builders: Promise<[typeof import('./joinery'), typeof import('./furniturePack')]> | null = null;
+let builders: Promise<[typeof import('./joineryBuilt'), typeof import('./furniturePack')]> | null = null;
 
 /** the buffers a pack holds, to transfer it: its geometry's arrays (its pictures' pixels are copied: kept here for
  *  the packs after that hold them, world/furniturePack.ts) */
@@ -87,8 +84,8 @@ const spent = { load: 0, build: 0, pack: 0, read: 0, hash: 0, moves: 0 };
 
 /** The builders' code, loaded once: as he comes to the door (`load`), or as the first is built. A return whose packs
  *  were kept never builds, but the page asks as he comes to the door all the same: it can't know. */
-function loaded(): Promise<[typeof import('./joinery'), typeof import('./furniturePack')]> {
-  return builders ??= Promise.all([import('./joinery'), import('./furniturePack')]);
+function loaded(): Promise<[typeof import('./joineryBuilt'), typeof import('./furniturePack')]> {
+  return builders ??= Promise.all([import('./joineryBuilt'), import('./furniturePack')]);
 }
 
 /** `id` built here and packed, and the parts its animation moves found (kept in `moving` to pose it). */

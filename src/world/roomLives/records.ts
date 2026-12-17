@@ -4,6 +4,7 @@
 // pointed at shows its card, the war table's hourglass runs and its sea takes its waves, and the circlet and the
 // medallion are the game's to refresh (#1506).
 import { Vec3, type LitMaterial, type Mesh, type Node } from '../../engine/api/index.ts';
+import { deliveryCases } from '../deliveryCases';
 import { rustLook } from '../../engine/custom';
 import { warTableSea } from '../../engine/looks/warTableSea';
 import { TROPHY_PLACES } from '../../data/houses/records';
@@ -41,6 +42,7 @@ export function life(made: Built<RecordsBuilt>): ReturnType<RoomLife> {
   b.updaters.splice(cardsAt, 0, cards(places));
   b.updaters.splice(glassAt, 0, glass.advance);
   b.updaters.splice(livesAt, 0, ...lives);
+  deliveryCases(b);
   const shown = recordsShown(built);
   const trophyPlacesShown = (): TrophyPlaceShown[] => places.map((p) => ({
     place: p.id, kind: p.kind, boss: p.boss, shown: p.trophy?.visible ?? false,

@@ -14,7 +14,7 @@ import {
   CASE_GAP, CASE_PITCH, HOME_CASES, HOME_SHELF, HOME_STACKS, HOME_TABLE, LEDGER, DISPLAY_SPOTS, caseShelfTop,
   type SpotId,
 } from '../data/decor';
-import { movable } from './furniture';
+import { movable } from './furnitureKit';
 import { paint, part, tau } from './joineryKit';
 import { againstWall, box, drum, keepApart, type Mats } from './rooms';
 import { SPINES, lieBook, shelfOfBooks, shelve, type Shelving } from './books';

@@ -10,11 +10,7 @@ import { newCanvas } from './canvasMaker';
 
 /** A canvas `size` by `height`: the page's, or an `OffscreenCanvas` where there's no page (core/canvasMaker.ts). */
 export function canvasOf(size: number, height = size): HTMLCanvasElement {
-  // (a worker has no page: the furniture's builder paints on a canvas of its own, world/furnitureBuild.worker.ts)
-  if (typeof document === 'undefined') return new OffscreenCanvas(size, height) as unknown as HTMLCanvasElement;
-  const c = document.createElement('canvas');
-  c.width = size; c.height = height;
-  return c;
+  return newCanvas(size, height);
 }
 
 /** On WebGL2, wgpu's `copy_external_image_to_texture` reads 2D canvases through `getImageData`; CPU-backed canvases
@@ -64,28 +60,6 @@ let madeAfresh = false;
 export const mapsMadeAfresh = (): boolean => madeAfresh;
 /** the map each canvas handed out is painted with, by key (`mapsArrived`) */
 const keyOfCanvas = new WeakMap<HTMLCanvasElement, string>();
-/** a map's three canvases */
-export type PbrSlot = 'albedo' | 'normal' | 'rough';
-/** each canvas handed out: its recipe, what it's made with and which of the map's three it is (`pbrSlotOf`) */
-const recipeOfCanvas = new WeakMap<object, { name: RecipeName; args: unknown[]; slot: PbrSlot }>();
-/** whether maps are handed out blank and named alone, never made (`mapsByNameAlone`) */
-let namedAlone = false;
-
-/** Maps handed out blank and never made: what's built here is sent to a page that has its own (the furniture's
- *  worker, world/furnitureBuild.worker.ts, names each by its recipe, `pbrSlotOf`). */
-export function mapsByNameAlone(): void {
-  namedAlone = true;
-}
-
-/** The recipe, its arguments and which of its three canvases `image` is, for a map's canvas handed out here. */
-export function pbrSlotOf(image: unknown): { name: RecipeName; args: unknown[]; slot: PbrSlot } | undefined {
-  return image && typeof image === 'object' ? recipeOfCanvas.get(image) : undefined;
-}
-
-/** The map of recipe `name` made with `args` (as its own function hands it out: `wood()`, `marble(33, 5)`). */
-export function pbrMapsOf(name: string, args: readonly unknown[]): PBRCanvases {
-  return (pbrCanvases as (name: string, ...args: unknown[]) => PBRCanvases)(name, ...args);
-}
 /** the maps the loading workers are still making, by key: what to make, and its arrival */
 const coming = new Map<string, { job: Job; arrive: () => void; arrived: Promise<void> }>();
 /** a map to make: its recipe and what it's made with */
@@ -168,11 +142,11 @@ function pbrCanvases<N extends RecipeName>(name: N, ...args: RecipeArgs<N>): PBR
   let maps = cache.get(key);
   if (maps) return maps;
   cache.set(key, maps = { albedo: canvasOf(1), normal: canvasOf(1), rough: canvasOf(1) });
-  for (const canvas of [maps.albedo, maps.normal, maps.rough]) keyOfCanvas.set(canvas, key);
-  recipeOfCanvas.set(maps.albedo, { name, args, slot: 'albedo' });
-  recipeOfCanvas.set(maps.normal, { name, args, slot: 'normal' });
-  recipeOfCanvas.set(maps.rough, { name, args, slot: 'rough' });
-  if (coming.has(key) || namedAlone) return maps;
+  for (const map of MAP_NAMES) {
+    keyOfCanvas.set(maps[map], key);
+    recipeOfCanvas.set(maps[map], { recipe: name, args, map });
+  }
+  if (coming.has(key) || mapsByRecipe) return maps;
   const d = made.get(key) ?? make([name, args] as Job);
   if (d.grid) grids.set(key, d.grid);
   paint(maps, d, key);
@@ -393,10 +367,14 @@ let mapsByRecipe = false;
 export function mapsAsRecipes(): void { mapsByRecipe = true; }
 /** What makes the map `canvas` is, or null for a canvas that isn't a map's. */
 export const mapRecipeOf = (canvas: object): MapRecipe | null => recipeOfCanvas.get(canvas) ?? null;
-/** The page's own canvas of the map `named`. */
-export function mapOfRecipe(named: MapRecipe): HTMLCanvasElement {
+/** The page's own maps for a recipe named by a room or a piece of furniture. */
+export function pbrMapsOf(name: string, args: readonly unknown[]): PBRCanvases {
   const make = pbrCanvases as (name: string, ...args: readonly unknown[]) => PBRCanvases;
-  return make(named.recipe, ...named.args)[named.map];
+  return make(name, ...args);
+}
+
+export function mapOfRecipe(named: MapRecipe): HTMLCanvasElement {
+  return pbrMapsOf(named.recipe, named.args)[named.map];
 }
 
 export type Repeat = number | readonly [number, number];

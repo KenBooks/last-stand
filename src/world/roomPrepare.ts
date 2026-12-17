@@ -52,7 +52,9 @@ export function prepareRoom(id: RoomId, b: Build, stillDone = false): Prepared {
   // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
   // The light is already on the room. Cut its wheel and flames with the roof in overhead view.
   const wheels = b.g.children.filter(child => child.name === 'chandelier');
-  const flames = gatherFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat(), ...wheels]));
+  // Keep flames with the movable piece that carries them through a layout change.
+  const furniture = b.g.children.filter(child => child.userData.furniture);
+  const flames = gatherFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat(), ...wheels, ...furniture]));
   for (const seat of b.seats) {
     for (const target of seat.outline) keepApart(target.root);
     for (const mesh of seat.meshes) keepApart(mesh);

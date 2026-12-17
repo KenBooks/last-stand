@@ -1,63 +1,17 @@
 // Keep each floor piece together through the room merge. Its node uses room coordinates,
 // its actions, seats and collisions use the joined house's frame after joinHouses.
-import { Node } from '../engine/api/index.ts';
 import { AHEAD } from '../engine/pipelinesAside';
 import { DISPLAY_SPOTS, type SpotId } from '../data/decor';
 import { furnishing, STEP_TURN, type FurnitureId, type Layout, type Placement } from '../data/furniture';
-import { roomAt, type RoomId } from '../data/houses';
 import { fixtures, level, offset, position, support } from '../game/furniture';
-import type { Obstacle } from '../types';
-import { liveFlames } from './candleFlames';
-import { keepApart, type Build, type Room } from './rooms';
+import type { Room } from './rooms';
+import { pieces } from './furnitureKit';
 import { homeBoard } from './chessTable';
 import { finishHome } from './homeFinishes';
-import type { Seat } from './seats';
 
-interface Piece {
-  unpack?: (node: Node) => void;
-  node: Node; shift: number; seat?: Seat;
-  circles: { o: Obstacle; x: number; z: number }[];
-}
-
-const pieces = new Map<FurnitureId, Piece>();
 let actions: ReturnType<typeof fixtures> | undefined;
 let current: Layout = {};
 export const tableAngle = () => position(current, 'war').turn * STEP_TURN;
-
-export function movable<T>(b: Build, room: RoomId, id: FurnitureId, build: (node: Node) => T,
-  unpack?: Piece['unpack']): T {
-  const node = new Node(), start = b.obstacles.length, seats = b.seats.length;
-  b.g.add(node);
-  node.name = furnishing(id).name;
-  node.userData.furniture = true;
-  const value = build(node);
-  // Gather the wax flames here before the room gathers its own. Never merge the moving sand or lid.
-  liveFlames(node, new Set(), b.updaters);
-  node.traverse(part => {
-    if (id !== 'chess' && part.userData.noMerge && !part.parent?.userData.mergeWithin) part.userData.moving = true;
-    part.userData.noBake = true;
-  });
-  keepApart(node, id !== 'chess' && id !== 'chest' && !furnishing(id).stool && !furnishing(id).ordered);
-  const shift = roomAt(room), f = furnishing(id);
-  const circles = b.obstacles.slice(start).map(o => {
-    o.aloft = !!f.loft;
-    return { o, x: o.x - f.x, z: o.z + shift - f.z };
-  });
-  pieces.set(id, { node, unpack, shift, circles, seat: id === 'chess' ? undefined : b.seats[seats] });
-  return value;
-}
-
-/** Tight rows of circles instead of permanent keeps in the wall, which cannot move after sealing. */
-export function cabinet(b: Build, id: FurnitureId): void {
-  const { x, z, w, d } = furnishing(id);
-  const r = Math.min(w, d) / 2;
-  const long = Math.max(w, d) - 2 * r;
-  const steps = Math.ceil(long / r);
-  for (let i = 0; i <= steps; i++) {
-    const t = steps ? long * (i / steps - .5) : 0;
-    b.obstacles.push({ x: x + (w > d ? t : 0), z: z + (d > w ? t : 0), r, h: id === 'press' ? 1.85 : .88 });
-  }
-}
 
 export const furnitureNode = (id: FurnitureId) => pieces.get(id)!.node;
 

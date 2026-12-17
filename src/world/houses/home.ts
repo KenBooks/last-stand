@@ -13,11 +13,7 @@ import { LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { HOME_CHEST } from '../../data/houses/home';
 import { HOME_CASES, HOME_SHELF } from '../../data/decor';
-import { takeStashChest } from '../village';
-import { preloadBust } from '../decor/bust';
-import { dressHomeDecor } from '../homeDecor';
-import { furnishOrders } from '../joinery';
-import { cabinet, movable } from '../furniture';
+import { cabinet, movable } from '../furnitureKit';
 import { dressDesk } from '../homeDesk';
 import { deskFrame, dresser, stoolTrim } from '../homeCarving';
 import { dressHomeFurniture } from '../homeFurniture';
@@ -78,29 +74,16 @@ function landscape(cx: CanvasRenderingContext2D, w: number, h: number, seed: num
 }
 
 /** The player's house's room. */
-export function* build(group: Node): Generator<void | Promise<void>, Room, undefined> {
-  const bust = preloadBust();
+/** What the living room's life is made from (world/roomLives/home.ts): where its updaters stood among the room's. */
+export interface HomeBuilt { updatersAt: number }
+
+export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined> {
   const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // --- the back wall: the stash's chest in its middle at the nook's front, a candlestand beside it; up in the loft a
   // light over each end, a painting over the bed ---
   const back = onWall(g, id, 'back');
-  const chest = takeStashChest();
-  chest.node.position.set(HOME_CHEST.x, 0, HOME_CHEST.z);
-  chest.node.rotation.set(0, HOME_CHEST.facing, 0);
-  movable(b, id, 'chest', node => {
-    node.add(chest.node);
-    cabinet(b, 'chest');
-  });
-  // (kept out of the room's merge: its lid swings and its hoard rises. Not merged within itself either, which is for
-  // what stands still: frozen and merged a material, its lid's wood and iron joined the box's and stayed shut while
-  // the lining swung up alone, and the gems, goblet and crown stood where they were built, through the shut lid; from
-  // Kenneth: "the chest in the house is broken when it opens, also some floating gems on top of it when closed".
-  // buildChest has merged its box's and its lid's parts each already, `mergeChildren`)
-  keepApart(chest.node);
-  b.updaters.push((dt) => chest.update(dt));
-  // (a curio on display pointed at or tapped: its name, small, ui/trophyCard.ts)
-  b.updaters.push(watchCurios());
+  const updatersAt = b.updaters.length;
 
   // (a brass candlestand by the chest's right, tucked between its end and the loft's east post (0.04 m each side), its
   // candle at a man's chest: the room's tenth light. It shuts that bay, as it did before the chest moved off the west
@@ -174,12 +157,6 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   yield;
   const { relief, camera, flight } = buildLoft(b, high);
   yield;
-  yield* furnishOrders(b);
-  const room = finish(id, b, { relief, camera, flight });
-  yield;
-  yield bust;
-  yield;
-  yield* dressHomeDecor(room, M);
-  yield;
-  return room;
+  yield* buildCurios(g, M);
+  return built(id, b, { relief, camera, flight }, { updatersAt });
 }

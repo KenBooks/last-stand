@@ -11,10 +11,11 @@ import { rustLook } from '../engine/custom';
 import { causticsLook, fallingLook, waterLook } from '../engine/looks/water';
 import {
   Bezier2Curve3, CanvasTexture, DoubleSide, Geometry, LitMaterial, Material, mergeGeometries, Mesh, Node, Outline,
-  RepeatWrapping, Sphere, Texture, Vec3,
+  Sphere, Texture, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d } from '../core/textures';
+import { streakTexture } from './fallingStreaks';
 import { seeThrough } from '../core/seeThrough';
 import { mulberry } from '../util';
 import type { Obstacle } from '../types';
@@ -321,28 +322,6 @@ function fallingWater(streaks: Texture, opacity: number, speed: number): LitMate
   return seeThrough(m, 'prop');
 }
 
-/** The falling water's streaks: thin threads down a tile, feathered across, each broken into runs that fade in and out
- *  along it, of its own strength; dark (see-through) between them. */
-export function streakTexture(): Texture {
-  // (at half this, threads two to four texels wide, the curtains read as smeared white over the bowls)
-  const width = 256, height = 512;
-  const c = canvasOf(width, height), x = ctx2d(c);
-  const rng = mulberry(77);
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, width, height);
-  for (let k = 0; k < 150; k++) {
-    const at = rng() * width, wide = 0.8 + rng() * 1.8, bright = 40 + rng() * 170;
-    for (let from = rng() * height, runs = 0; runs < 3; runs++) {
-      const long = 60 + rng() * 220;
-      for (const shift of [-height, 0, height]) streak(x, at, from + shift, wide, long, bright);
-      from += long + 20 + rng() * 120;
-    }
-  }
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  return t;
-}
-
 /** Soft flecks of foam spreading out from the point of impact. */
 function foamTexture(): Texture {
   const size = 256, c = canvasOf(size), x = ctx2d(c);
@@ -368,18 +347,4 @@ function foamTexture(): Texture {
     x.fillRect(size / 2 + Math.cos(a) * d - r, size / 2 + Math.sin(a) * d - r, r * 2, r * 2);
   }
   return new CanvasTexture(c);
-}
-
-/** One run of a thread of water: `wide` px across at `at`, from `from` down `long` px, fading in and out at its ends. */
-function streak(x: CanvasRenderingContext2D, at: number, from: number, wide: number, long: number, bright: number): void {
-  const along = x.createLinearGradient(0, from, 0, from + long);
-  const lit = `rgba(${bright}, ${bright}, ${bright}`;
-  along.addColorStop(0, `${lit}, 0)`);
-  along.addColorStop(0.25, `${lit}, 1)`);
-  along.addColorStop(0.75, `${lit}, 1)`);
-  along.addColorStop(1, `${lit}, 0)`);
-  x.fillStyle = along;
-  x.fillRect(at, from, wide, long);
-  x.fillStyle = `${lit}, 0.35)`;
-  x.fillRect(at - 1, from + long * 0.2, wide + 2, long * 0.6);
 }

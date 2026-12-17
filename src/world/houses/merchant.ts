@@ -31,7 +31,8 @@ import {
   armour, armsMats, armsRack, bracketLantern, hangRecord, restRecord, settle, shieldOnPegs, strongbox,
   type ArmsMats, type ShieldLook,
 } from '../shopArms';
-import { dressShopDecor } from '../shopDecor';
+import { dressShopDecor } from '../shopSpots';
+import { buildCurios, curiosTold } from '../curiosBuilt';
 import { SHOP_PACKING, SHOP_TABLE } from '../../data/decor';
 import { packingCrates } from '../packingCrates';
 

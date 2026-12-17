@@ -48,11 +48,29 @@ export const ENTRIES = {
       'ui/sculpt/sweep.ts': 'the sculpts\' kit, pure maths: no global of the page',
     },
   },
-  // Not held: the furniture's builders are `joinery.ts`, which loads `furniture.ts` (`engine/pipelinesAside.ts`, the
-  // engine's bridge), `pavilionSound.ts` (`events.ts`, `state.ts`, `core/audio.ts`) and `rooms.ts`, whose `crypt.ts`
-  // reaches the renderer: the rooms' own tangle (#1506). It runs as none of them touches a page global as it loads
-  // (`lab ui --states furnitureFromWorker` holds all 69 designs to the page's build). Held with the rooms' builders.
-  'src/world/furnitureBuild.worker.ts': { held: false, allowed: {} },
+  // Not held: the Marble Bust's stone is carved on the heroes' own head (`head.ts`, as the head worker's) and its
+  // neck from `core/materials.ts`'s kit (`document`). Held once the head's sculpt is a module of its own.
+  'src/world/bustStone.worker.ts': { held: false, allowed: {} },
+  // Held: the stash's chest, the curios and their names, and the loft's thinning are its life's
+  // (world/roomLives/home.ts, world/homeLoftLive.ts), laid by the builder as data (#1506).
+  'src/world/houses/home.ts': { held: true, allowed: {} },
+  // Held: Hollis, the dust, the study's set-up, the vault's working, the chart's picture and the plate are its
+  // life's (world/roomLives/library.ts, world/knownLandsLive.ts), laid by the builder as data (#1506).
+  'src/world/houses/library.ts': { held: true, allowed: {} },
+  // Held: Odo, his shop's opening and his dust are its life's (world/roomLives/merchant.ts), its coin a module of
+  // its own (entities/models/coin.ts), and the arms it lays take their shapes from models/shapes.ts (#1506).
+  'src/world/houses/merchant.ts': { held: true, allowed: {} },
+  // Held: its boards, plates and pages written from the game, its trophies' lives and cards, the hourglass, the sea's
+  // look, the circlet and the medallion are its life's (world/roomLives/records.ts), found by name (#1506).
+  'src/world/houses/records.ts': { held: true, allowed: {} },
+  // Held: what its builder does as the room runs (its finish, its hearth's fire, its keeper) is the page's
+  // (world/roomFinish.ts, world/roomLives/tavern.ts), and the kits it builds with name nothing of the page (#1506).
+  'src/world/houses/tavern.ts': { held: true, allowed: {} },
+  // Held: the chamber's waking, the Waking Stone's motion, its lights, motes and zoom, and what's seen round the tunnel
+  // are its island's life (world/trials/islandLive.ts), laid by the builder as data, found by name (#1506).
+  'src/world/houses/trials.ts': { held: true, allowed: {} },
+  // Held: the island's life as the chamber's, and the way back's turning and motes (world/roomLives/trialsDeep.ts).
+  'src/world/houses/trialsDeep.ts': { held: true, allowed: {} },
 };
 
 /** The policy of a worker the list doesn't name: held, allowed nothing of the page. */

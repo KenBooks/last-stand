@@ -3,7 +3,7 @@
 import { DoubleSide, LitMaterial, type Node } from '../engine/api/index.ts';
 import { plane } from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
-import { DOVE_CUES } from '../core/sounds/dove';
+import { DOVE_CUES } from '../core/sounds/birdCues';
 import { keepApart } from './rooms';
 import { bar, bead, cord, group, part, sides, tau, turned, type Paint } from './joineryKit';
 import { textile } from './joineryArt';

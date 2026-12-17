@@ -3,7 +3,7 @@
 import { LitMaterial, Mesh, type Node } from '../engine/api/index.ts';
 import { sphere } from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
-import { calling, cycles } from '../core/sounds/birds';
+import { calling, cycles } from '../core/sounds/birdCues';
 import { bar, bead, cord, group, part, sides, tau, type Paint } from './joineryKit';
 import { contour, plume } from './joineryDove';
 import { owlHead, owlWing } from './joineryOwl';

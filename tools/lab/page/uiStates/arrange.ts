@@ -9,7 +9,7 @@ import { saveSlot } from '../../../../src/loot/saveSlots';
 import { G } from '../../../../src/state';
 import { builtRoom } from '../roomFrame';
 import { holdShopClock } from '../../../../src/game/decorShop';
-import { loftThinned } from '../../../../src/world/homeLoft';
+import { loftThinned } from '../../../../src/world/homeLoftLive';
 import { Vec3 } from '../../../../src/engine/api/index.ts';
 import { AHEAD } from '../../../../src/engine/pipelinesAside';
 import { furnitureNode, placedSpot } from '../../../../src/world/furniture';

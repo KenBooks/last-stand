@@ -16,19 +16,17 @@
 // it, what of the loft stands between the eye and him thins, as the village's props do (`thinnedForHim`); over his
 // shoulder up there the camera stays under the ceiling's ridge beam, so no beam crosses between it and him (Victor's:
 // "no AI slop", the camera among the rafters cutting his head off). Nothing of it is a light: the room keeps its ten.
-import { DoubleSide, LitMaterial, Material, Mesh, Node, Outline, Vec2, Vec3, Vec4 } from '../engine/api/index.ts';
-import { AHEAD } from '../engine/pipelinesAside';
+import { DoubleSide, LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { HOUSES } from '../data/houses';
 import { HOME_LOFT } from '../data/decor';
 import { furnishing, type FurnitureId } from '../data/furniture';
-import { cabinet, movable } from './furniture';
+import { cabinet, movable } from './furnitureKit';
 import { bedTrim, footChest, legRings, pressDoors, pull, raisedPanel, washTrim } from './homeCarving';
 import { group, paint, soft } from './joineryKit';
 import { LOFT } from '../data/houses/home';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
-import { seeThrough, seeValue, type SeeThrough } from '../core/seeThrough';
-import { showUpper, standAt, standsAloft, type Relief } from './ground';
+import type { Relief } from './ground';
 import { keepApart, banner, box, drum, onWall, openingOf, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
 import { Wall, type WallUse } from './wall';
 import { mulberry } from '../util';
@@ -648,119 +646,6 @@ export const LOFT_NAME = 'loft';
 /** how long the loft takes to thin as he walks under it, and to come back whole as he leaves (s): thinned at once it
  *  read as a bug (from Victor's review of #1076: "not instantly, that looks like a bug") */
 export const LOFT_FADE = 0.4;
-/** how much of the loft goes from above while he stands under it: all of it, everywhere, eased in and out, as the
- *  hall of heroes' roof goes while he's inside (from Victor's review of #1076: "2nd floor is not thinning properly, it
- *  should disappear like we have for hall of heroes' roof"). A ghost of 0.65 where it stood between the eye and him
- *  laid the loft's rug and bed over the floor's under it; a hole round him cut its deck in a ring ("top being made
- *  100% transparent partially, we should not be doing that") */
-export const LOFT_GHOST = 1;
-// Bulwark's see_kept cubes each layer's opacity and composites three of them
-// for oneLayer. Invert both steps to keep the requested opacity over the ground floor.
-const thinning = (opacity: number) => 1 - Math.cbrt(1 - Math.cbrt(1 - opacity));
-const GROUND_DECK_OPACITY = .4;
-let loftProgress = 0;
-let moving: { kind: SeeThrough; restore: () => void } | undefined;
-
-// Use the camera's eased progress, including on a reversal. Only the deck
-// leaves a faint outline. Borrow the upper pieces for the flight and return
-// their exact materials afterwards, without affecting matching wood below.
-export function blendLoft(share: number, pieces?: () => Node[]): void {
-  loftProgress = share;
-  if (!loftKind || !pieces || share <= 0 || share >= 1) {
-    moving?.restore();
-    moving = undefined;
-    return;
-  }
-  if (!moving) {
-    const kind: SeeThrough = { ...loftKind, oneLayer: true, whole: { value: 1 },
-      k: { value: new Vec4(0, 0, 0, EVERYWHERE) } };
-    const originals = new Map<Mesh, Mesh['material']>(), copies = new Map<Material, Material>();
-    const fade = (m: Material) => {
-      let copy = copies.get(m);
-      if (!copy) {
-        copy = seeThrough(m.clone(), 'built');
-        Object.defineProperty(copy, 'seeThrough', { value: kind, configurable: true });
-        copies.set(m, copy);
-      }
-      return copy;
-    };
-    const roots = pieces();
-    for (const root of roots) {
-      root.userData.fadingLoft = true;
-      root.traverse(node => {
-        if (!(node instanceof Mesh) || originals.has(node)) return;
-        const material = node.material;
-        originals.set(node, material);
-        node.material = Array.isArray(material) ? material.map(fade) : fade(material);
-      });
-    }
-    moving = { kind, restore() {
-      for (const root of roots) delete root.userData.fadingLoft;
-      for (const [mesh, original] of originals) mesh.material = original;
-      for (const copy of copies.values()) copy.dispose();
-    } };
-  }
-  moving.kind.whole.value = thinning(share);
-}
-/** a kind's `k.w` thinning all of it wherever it stands (`GONE_REACH` in engine/seeKinds.ts: under -100) */
-const EVERYWHERE = -1000;
-const LOFT_GHOST_RAMP = 0.5;
-/** the loft's own kind of see-through: blended, all alike, no hole and no house's rule (`cover`), its share eased by
- *  `loftThinned` */
-let loftKind: SeeThrough | null = null;
-/** how far the loft is thinned for him (0..1, at an even pace over `LOFT_FADE`; drawn eased at its ends) */
-let loftShare = 0;
-/** For a harness (tools/lab): how far the loft is thinned for him now (0..1), and the kind it's thinned by. */
-export const loftThinned = (): { share: number; kind: SeeThrough | null } => ({ share: loftShare, kind: loftKind });
-/** For a harness (tools/lab): the loft thinned at once, as it was (its canary). */
-export const LOFT_FADE_HELD = { atOnce: false };
-
-/** The loft's kind's numbers for this frame: its ghost's share by how far he's under it, eased. */
-function easeLoft(dt: number): void {
-  if (!loftKind) return;
-  const arranging = G.arena?.rooms.home?.arranging;
-  const toward = !arranging && heroUnder() && eyeOverHim ? 1 : 0;
-  const step = LOFT_FADE_HELD.atOnce ? 1 : dt / LOFT_FADE;
-  loftShare += Math.max(-step, Math.min(step, toward - loftShare));
-  const eased = loftShare * loftShare * (3 - 2 * loftShare);
-  // Keep the deck and railings as a guide downstairs. Blend just the nearest
-  // surface so boards, beams and joists don't stack their opacities.
-  const deckOpacity = GROUND_DECK_OPACITY + (1 - GROUND_DECK_OPACITY) * loftProgress;
-  loftKind.oneLayer = !!arranging && loftProgress < 1;
-  loftKind.whole.value = arranging ? thinning(deckOpacity) : LOFT_GHOST * eased;
-  loftKind.k.value.w = loftKind.whole.value > 0 ? EVERYWHERE : 0;
-}
-
-/** The loft's materials made its own, each thinned where it stands between the eye and the hero as the village's
- *  props are (core/seeThrough.ts, `prop`): cut away whole while he stood under it, the loft was gone with the camera
- *  pulled out a little, its posts and braces left floating ("Loft should not just disappear like that", from Kenneth's
- *  review of #1076). The room's own materials stay whole: a copy each, made once. They carry a kind of their own,
- *  what's built's with its strength eased in and out as he goes under the loft and out (`easeLoft`): inside a room
- *  what's built is always open round him, so the loft thinned the frame he stepped under it. */
-function thinnedForHim(loft: Node, b: Build): void {
-  const built = seeValue('built');
-  loftKind = {
-    focus: built.focus, k: { value: new Vec4() }, minY: built.minY, across: built.across,
-    whole: { value: 0 }, ramp: { value: LOFT_GHOST_RAMP }, blended: true,
-  };
-  loftShare = 0;
-  const kind = loftKind;
-  const own = new Map<Material, Material>();
-  const thinned = (m: Material): Material => {
-    let copy = own.get(m);
-    if (!copy) {
-      own.set(m, copy = seeThrough(m.clone(), 'built'));
-      Object.defineProperty(copy, 'seeThrough', { value: kind, configurable: true });
-    }
-    return copy;
-  };
-  b.updaters.push((dt) => easeLoft(dt));
-  loft.traverse((o) => {
-    const mesh = o as Mesh;
-    if (!mesh.isMesh) return;
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(thinned) : thinned(mesh.material);
-  });
-}
 
 /** The loft built into the room (its group `b.g`, `high` its ceiling's height): what it's made of, its keep-offs and
  *  footprints in the room's wall, the bedroom up there, the nook under it, the walls' framing over it. Returns the
@@ -845,15 +730,6 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
   // so their bars don't stripe the plaster when only the downstairs guide remains.
   keepApart(rails, true);
   rails.traverse(part => { part.userData.noBake = true; });
-  let casting = true;
-  b.updaters.push(() => {
-    const cast = !G.arena?.rooms.home?.arranging || loftProgress >= .5;
-    if (cast === casting) return;
-    casting = cast;
-    // Include the other styles in case the player switches finishes downstairs.
-    rails.traverse(part => { if (part instanceof Mesh) part.castShadow = cast; });
-    AHEAD.propsRev++;
-  });
   // --- what keeps a body off where the floor drops: the stair's sides on both floors, the loft's front and west edges
   // up there alone, the stair's head from under the loft, each met by a body alone (the stair's sides were walls to the
   // boom, sheets to the loft's railing's height: the camera over his shoulder was pulled in between them as he stepped

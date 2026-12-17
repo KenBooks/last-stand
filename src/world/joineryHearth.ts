@@ -1,9 +1,7 @@
 // Small domestic collections. All the parts of a service travel with their stand.
-import { rustLook } from '../engine/custom';
-import { causticsLook, fallingLook, waterLook } from '../engine/looks/water';
 import { Bezier2Curve3, LitMaterial, Vec3, type Node } from '../engine/api/index.ts';
 import { circle, plane, tube } from '../engine/api/shapes/index.ts';
-import { streakTexture } from './fountain';
+import { streakTexture } from './fallingStreaks';
 import { box, drum, keepApart } from './rooms';
 import {
   bar, bead, cord, disk, flower, group, hoop, leg, panel, part, plinth, rim, sides, soft, tau, turned, vase, type Paint,
@@ -166,15 +164,18 @@ function lotus(g: Node, m: Paint, pink: boolean) {
 export function fountain(g: Node, m: Paint) {
   turned(g, m.marble, 0, 0, 0, [[.372, 0], [.387, .051], [.311, .102], [.199, .131], [.19, .185], [.256, .253], [.471, .279],
   [.548, .358], [.577, .442], [.574, .478], [.514, .478], [.487, .374], [.21, .306]]);
-  const pool = rustLook(new LitMaterial({
+  const pool = new LitMaterial({
     color: 0x468896, roughness: .12, metalness: .09, transparent: true, depthWrite: false,
-  }), waterLook({ value: .55 }, { rough: .13, shine: .36 }));
+  });
+  pool.userData.fountain = 'pool';
   pool.userData.litMost = .84;
-  const floor = rustLook(new LitMaterial({ color: 0x477974, roughness: .74 }), causticsLook({ value: 1.38 }));
-  const flow = rustLook(new LitMaterial({
+  const floor = new LitMaterial({ color: 0x477974, roughness: .74 });
+  floor.userData.fountain = 'floor';
+  const flow = new LitMaterial({
     color: 0xb7dfe9, roughness: .21, transparent: true, depthWrite: false, alphaMap: streakTexture(),
     emissive: 0x51889e, emissiveIntensity: .52, opacity: .91,
-  }), fallingLook({ value: .55 }, 2.75));
+  });
+  flow.userData.fountain = 'flow';
   const froth = new LitMaterial({ color: 0xb2dadd, roughness: .23, emissive: 0x355c6a, transparent: true,
     depthWrite: false, opacity: .58 });
   // Author in the outdoor pool's units and scale the mesh, so a ripple is sized for a tabletop basin.

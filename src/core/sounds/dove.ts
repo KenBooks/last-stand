@@ -15,4 +15,4 @@ export const doveCalls = {
     return buffer && playClip(buffer, { gain: .37 * near, wet: .06 });
   },
 };
-export const DOVE_CUES = { coo: .63, flutter: 5.06 };
+export { DOVE_CUES } from './birdCues';

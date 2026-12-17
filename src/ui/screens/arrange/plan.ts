@@ -10,7 +10,7 @@ import { G } from '../../../state';
 import { standsAloft } from '../../../world/ground';
 import { furnitureNode, poseFurniture, unpackFurniture } from '../../../world/furniture';
 import { homeDecor } from '../../../world/homeDecor';
-import { blendLoft } from '../../../world/homeLoft';
+import { blendLoft } from '../../../world/homeLoftLive';
 
 /** The normal room fog is tuned to a hero's view. A portrait camera can be over 40 m away.
  *  Restore it and the room's ordinary lighting when the player takes the camera back. */

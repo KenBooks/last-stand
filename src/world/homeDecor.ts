@@ -12,7 +12,10 @@ import { type Box3, type Mesh, Node, type Vec3 } from '../engine/api/index.ts';
 import {
   DECOR, DECOR_IDS, DISPLAY_SPOTS, GRAND_SCALE, SPOT_IDS, type DecorId, type SpotId,
 } from '../data/decor';
-import { buildPiece } from './decorPieces';
+import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
+import { asKept, ownBoxOf, ownBoxSteps, takeCurio } from './curiosBuilt';
+// (the Marble Bust's model, the page's alone: decorPieces.ts `ON_PAGE`)
+import './decor/bust';
 import { placedSpot } from './furniture';
 import { shelfBooks } from './homeFurniture';
 import { curiosLectern, writeRegister, writeRegisterSteps } from './curiosLectern';
