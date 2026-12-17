@@ -18,9 +18,9 @@ function wire(node: Node, metal: LitMaterial, r: number, path: XYZ[]): void {
 
 export function birdhouse(east: Node, M: Mats, along: number): Node {
   const brass = M.brass;
-  // Blued steel contrasts with the warm plaster. Keep a cool reflection in
-  // the roof's shadow so the bars also stand out against the black post.
-  const rods = new LitMaterial({ color: 0x72b9e0, metalness: 0.63, roughness: 0.34, emissive: 0x28577a });
+  // Matte pewter with a faint reflection under the roof. The slight cool
+  // tint offsets the hearth light so the bars read grey against the plaster.
+  const rods = new LitMaterial({ color: 0x87919c, metalness: 0.72, roughness: 0.54, emissive: 0x353b41 });
   const hazel = new LitMaterial({ color: 0xc49256, roughness: 0.85, emissive: 0x41200c });
   const copper = new LitMaterial({ color: 0xb85a34, metalness: 0.65, roughness: 0.48 });
   const enamel = new LitMaterial({ color: 0x167979, metalness: 0.32, roughness: 0.35 });

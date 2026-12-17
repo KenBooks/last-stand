@@ -145,4 +145,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1507 Houses load as you hold their door, so the village uses far less memory',
   '2026-12-16 1511 The village fountain has carved stone and separate streams of water',
   '2026-12-16 1515 A raised shield stops the Guardian’s beam. Dodge its heavier slam',
+  '2026-12-17 1517 Pip’s cage in the tavern has softer grey bars',
 ];
