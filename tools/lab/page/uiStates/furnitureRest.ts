@@ -95,7 +95,12 @@ async function sleep(lab: Lab, at: Placement, side: number, name: string, lines:
   const local = (joint: typeof j.head) => joint.getWorldPosition(new Vec3()).sub(aim)
     .applyAxisAngle(new Vec3(0, 1, 0), -yaw);
   const head = local(j.head), feet = [local(j.ankleL), local(j.ankleR)];
+  lines.push(`${name} head pivot above quilt: ${Math.round(head.y * 1000)} mm`);
   if (!film && (at.loft || name === 'briarBed')) {
+    const top = aim.y - floor;
+    stageCamera({ pos: point(.54, top + .34, 1.1 * side), look: point(.65, top + .19, 0), fov: 30 }, true);
+    await lab.step(2);
+    await shot(name + '-pillow');
     const pos = point(-.33, .91, (at.loft ? 1.36 : 2.24) * side);
     stageCamera({ pos, look: point(-.27, .71, 0), fov: at.loft ? 39 : 29 }, true);
     await lab.step(6);
@@ -105,7 +110,10 @@ async function sleep(lab: Lab, at: Placement, side: number, name: string, lines:
   const palms = [j.handL, j.handR].map(h => h.localToWorld(new Vec3(0, -.067, -.019)).y - aim.y);
   lines.push(`${name} heel and palm clearance in mm: ${[...gaps, ...palms].map(v => Math.round(v * 1000))}`);
   if ([...gaps, ...palms].some(v => v < -.014 || v > .019)) throw new Error(`Hands or boots off ${lines.at(-1)}`);
-  if (sit.pose?.recline !== side || head.x < .46 || head.x > .9 || head.y < .06 || head.y > .39
+  // Allow for breathing on all three rigs. A head buried in the pillow
+  // still passes the broader mattress bounds.
+  if (head.y < .165 || head.y > .215) throw new Error(`${name} head off pillow: ${head.y} m above quilt`);
+  if (sit.pose?.recline !== side || head.x < .46 || head.x > .9
     || Math.abs(head.z) > .22 || feet.some(p => p.x > -.53 || p.x < -1 || Math.abs(p.z) > .38 || p.y < .02 || p.y > .29)) {
     throw new Error(`Off mattress: head ${head.toArray()} ankles ${feet.map(p => p.toArray())}`);
   }

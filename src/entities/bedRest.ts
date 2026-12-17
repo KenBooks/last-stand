@@ -92,8 +92,11 @@ export function bedPose(model: Model, sit: SitState | null, time: number) {
     bend(j.hips, tuck, 0);
     bend(j.spine, tuck, .17 * (1 - settle) + .046 + .01 * breath);
     bend(j.chest, tuck, .029 + .012 * breath);
-    bend(j.neck, tuck, .07 + .11 * Math.sin(Math.PI * settle));
-    bend(j.head, tuck, .08 - .12 * settle, side * .24 * beat(t, .72, 1), -.038 * settle);
+    // Let the pillow support the neck as the shoulders land. Counter the
+    // bend at the skull so the face stays relaxed. Scale for each rig.
+    const support = .027 * beat(t, .55, .94) / (k * j.P.neckL);
+    bend(j.neck, tuck, .07 + .11 * Math.sin(Math.PI * settle) + support);
+    bend(j.head, tuck, .08 - .12 * settle - .85 * support, side * .24 * beat(t, .72, 1), -.038 * settle);
     for (const left of [true, false]) {
       const s = left ? 1 : -1;
       const lead = s === side;
