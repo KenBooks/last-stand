@@ -6,11 +6,22 @@ import type { DecorModel } from './decorKit';
 import { mergeChildren } from './stillMerge';
 import type { Mats } from './rooms';
 
-const MODELS = import.meta.glob<DecorModel>('./decor/*.ts', { eager: true, import: 'model' });
+/** the curios whose models are the page's alone, each given by its own module as it loads (`modelOnPage`): the Marble
+ *  Bust's head is the heroes' (entities/models/head.ts), which a room's worker can't load (#1506) */
+export const ON_PAGE: ReadonlySet<DecorId> = new Set<DecorId>(['bust']);
+
+const MODELS: Record<string, DecorModel> = import.meta.glob<DecorModel>(['./decor/*.ts', '!./decor/bust.ts'],
+  { eager: true, import: 'model' });
 
 /** Every piece with a model, checked as the module loads: a piece in the data with no model fails here. */
 for (const id of DECOR_IDS) {
+  if (ON_PAGE.has(id)) continue;
   if (!MODELS[`./decor/${id}.ts`]) throw new Error(`no model for the curio "${id}" (world/decor/${id}.ts)`);
+}
+
+/** Curio `id`'s model given by its own module on the page (`ON_PAGE`). */
+export function modelOnPage(id: DecorId, model: DecorModel): void {
+  MODELS[`./decor/${id}.ts`] = model;
 }
 
 /** Every mesh under `root` brought up to be its child, its place kept (the models build in groups of their own, leaning and
@@ -28,11 +39,24 @@ function flatten(root: Node): void {
  *  material (`merged`: a strand of pearls is some fifty), or each a mesh of its own (the lab reads each resting on
  *  another). */
 export function buildPiece(id: DecorId, M: Mats, merged = true): Node {
+  const steps = buildPieceSteps(id, M, merged);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** `buildPiece` a step at a time: its model, then its merge (the Marble Bust's, built on the page as the Homestead
+ *  is dressed, 2 ms and 11). */
+export function* buildPieceSteps(id: DecorId, M: Mats, merged = true): Generator<void, Node, undefined> {
   const g = new Node();
   g.name = `curio ${id}`;
   g.userData.curio = id;
-  MODELS[`./decor/${id}.ts`]!(g, M);
+  const model = MODELS[`./decor/${id}.ts`];
+  if (!model) throw new Error(`the curio "${id}" is built on the page alone, its module loaded (world/decor/${id}.ts)`);
+  model(g, M);
   if (merged) {
+    yield;
     flatten(g);
     mergeChildren(g);
   }

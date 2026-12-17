@@ -156,6 +156,21 @@ export function buildFlask(kit: MaterialKit): Node {
  * oak staves bound with two iron hoops, its ale capped with foam standing a little over the rim (tavern's mugs too:
  * world/rooms.ts stands them on the bar, models/keeper.ts fills one).
  */
+/** A mug's shapes, made once and shared by every mug (the tavern's keeper builds six as his room is finished on the
+ *  page: made for each, 8 ms of a frame while its door was held, #1506); kept whatever a mug's dispose. */
+const mugShapes = new Map<string, Geometry>();
+
+/** The mug's shape `name`, made by `make` the first time. */
+function mugShape(name: string, make: () => Geometry): Geometry {
+  let shape = mugShapes.get(name);
+  if (!shape) {
+    shape = make();
+    shape.userData.shared = true;
+    mugShapes.set(name, shape);
+  }
+  return shape;
+}
+
 export function buildMug(kit: MaterialKit): Node {
   const wood = kit.std({ color: 0x7a4a26, roughness: 0.8, side: DoubleSide });
   const iron = kit.std({ color: 0x3a3836, metalness: 0.8, roughness: 0.45 });
@@ -172,11 +187,12 @@ export function buildMug(kit: MaterialKit): Node {
   };
   const tall = MUG.up + MUG.foot;
   // (its staves: a ring of flats round it, a little wider at the rim, open at the top; a foot under it)
-  const staves = shapes.cylinder(MUG.rimR, MUG.gripR - 0.001, tall, 14, 1, true);
+  const staves = mugShape('staves', () => shapes.cylinder(MUG.rimR, MUG.gripR - 0.001, tall, 14, 1, true));
   put(staves, wood, (MUG.up - MUG.foot) / 2);
-  put(shapes.circle(MUG.gripR - 0.002, 14).rotateX(Math.PI / 2), wood, -MUG.foot + 0.004);
+  put(mugShape('foot', () => shapes.circle(MUG.gripR - 0.002, 14).rotateX(Math.PI / 2)), wood, -MUG.foot + 0.004);
   for (const y of [-MUG.foot + 0.018, MUG.up - 0.014]) {
-    put(shapes.torus(MUG.gripR + 0.002 + (y > 0 ? 0.0025 : 0), 0.003, 5, 20).rotateX(Math.PI / 2), iron, y);
+    const hoop = () => shapes.torus(MUG.gripR + 0.002 + (y > 0 ? 0.0025 : 0), 0.003, 5, 20).rotateX(Math.PI / 2);
+    put(mugShape(`hoop ${y}`, hoop), iron, y);
   }
   // (the ale in it: its surface, which `setMugFill` raises and lowers, and its foam, a disc and a soft dome standing
   // over the rim when it's full; an empty mug shows its dark inside)
@@ -185,13 +201,15 @@ export function buildMug(kit: MaterialKit): Node {
     const look = BREW_LOOKS[brew];
     const liquid = kit.std({ color: look.liquid, roughness: 0.25 });
     const froth = brew === 'ale' ? foam : kit.std({ color: look.froth, roughness: 0.95 });
-    put(shapes.circle(1, 16).rotateX(-Math.PI / 2), liquid, 0).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
+    const surface = mugShape('surface', () => shapes.circle(1, 16).rotateX(-Math.PI / 2));
+    put(surface, liquid, 0).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
     const head = new Node();
     head.name = brew === 'ale' ? 'foam' : `foam-${brew}`;
     head.position.y = MUG.up - 0.006;
     g.add(head);
-    head.add(new Mesh(shapes.circle(MUG.rimR - 0.002, 16).rotateX(-Math.PI / 2), froth));
-    const dome = new Mesh(shapes.sphere(MUG.rimR * 0.95, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1), froth);
+    head.add(new Mesh(mugShape('froth', () => shapes.circle(MUG.rimR - 0.002, 16).rotateX(-Math.PI / 2)), froth));
+    const domeShape = () => shapes.sphere(MUG.rimR * 0.95, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1);
+    const dome = new Mesh(mugShape('dome', domeShape), froth);
     dome.position.y = 0.002;
     head.add(dome);
   }
@@ -207,11 +225,13 @@ export function buildMug(kit: MaterialKit): Node {
     g.add(trim);
     const paint = kit.std({ color: look.band, roughness: 0.45 });
     const metal = kit.std({ color: look.hoops, metalness: 0.85, roughness: 0.3 });
-    const band = new Mesh(shapes.cylinder(radiusAt(high) + 0.0012, radiusAt(low) + 0.0012, high - low, 14, 1, true), paint);
+    const bandShape = () => shapes.cylinder(radiusAt(high) + 0.0012, radiusAt(low) + 0.0012, high - low, 14, 1, true);
+    const band = new Mesh(mugShape('band', bandShape), paint);
     band.position.y = (low + high) / 2;
     trim.add(band);
     for (const y of [-MUG.foot + 0.018, MUG.up - 0.014]) {
-      const hoop = new Mesh(shapes.torus(MUG.gripR + 0.0028 + (y > 0 ? 0.0025 : 0), 0.0036, 5, 20).rotateX(Math.PI / 2), metal);
+      const trimHoop = () => shapes.torus(MUG.gripR + 0.0028 + (y > 0 ? 0.0025 : 0), 0.0036, 5, 20).rotateX(Math.PI / 2);
+      const hoop = new Mesh(mugShape(`trim hoop ${y}`, trimHoop), metal);
       hoop.position.y = y;
       trim.add(hoop);
     }

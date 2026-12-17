@@ -35,6 +35,8 @@ import { readyingWhile, whenWarm, type Progress } from './warm';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
 import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
+import { perfClock } from '../core/perfClock';
+import { markRoom } from '../world/roomMarks';
 import type { Board, RecordsShown } from '../world/rooms';
 import { finishRoom, pinRooms, roomHanded, roomMadeReady, roomOpening, roomReady } from './roomsAhead';
 import type { Profile } from '../types';
@@ -114,8 +116,9 @@ const JOIN_SPOTS: readonly [number, number][] = [[-0.85, 0.25], [0.85, 0.25], [0
 let pendingJoin: { id: RoomId; slot: number; still: () => boolean } | null = null;
 
 /** the most of a room's or a villager's build run in one task before a frame is painted (ms): the bar keeps moving,
- *  a piece (a section of a house, game/roomsAhead.ts `WHILE_HELD`) a slice at least */
-const ROOM_SLICE_MS = 16;
+ *  a piece (a section of a house, game/roomsAhead.ts `WHILE_HELD`) a slice at least. As the hold's own: at 16 the
+ *  Homestead's door, let go before its build was done, held frames of 20 to 30 ms (#1506; 6.9 is a 144 Hz frame) */
+const ROOM_SLICE_MS = 4;
 /** the longest the bar waits for a room's pipelines (ms), as a warm-up's wait (core/shaders.ts) */
 const ROOM_PIPELINES_MOST = 15000;
 /** what a harness holds (`lab housebar --canary`): false keeps a house from telling the bar how far it is */
@@ -124,7 +127,10 @@ export const ROOM_BAR = { reports: true };
  *  long it glides there (ms): a guess at the build, which tells no count of its pieces; the compiles are counted */
 const ROOM_BUILT = { share: 0.65, glideMs: 2000 };
 const ROOM_COMPILED = { from: 0.75, to: 0.95, every: 50 };
-const ROOM_FULL = { glideMs: 150, held: 300 };
+const ROOM_FULL = { glideMs: 150, held: 100 };
+/** each phase of a scene's last opening, by its scene (ms by `perfClock` from its start, each phase's end): for a
+ *  harness (`lab ui --states roomsHeld`), which says where the time from the door to the room went */
+export const OPENING_TIMED: Partial<Record<RoomId, { phase: string; at: number }[]>> = {};
 /** the rooms whose folk are seated (kept as a room is let go: they're built once a page), and the scenes being
  *  readied now (by each scene's room, `sceneOf`) */
 const seated = new Set<RoomId>();
@@ -146,15 +152,27 @@ function roomComing(id: RoomId, bar = true): Promise<void> | null {
   if (roomReady(at)) return null;
   let coming = readying.get(at);
   if (coming) return coming;
+  const from = perfClock.now();
+  const phases: { phase: string; at: number }[] = [];
+  OPENING_TIMED[at] = phases;
+  const timed = (phase: string): void => {
+    phases.push({ phase, at: perfClock.now() - from });
+    markRoom(at, phase);
+  };
+  markRoom(at, 'its bar asked for');
   const build = async (progress: Progress): Promise<void> => {
     roomOpening(at, true);
     try {
       progress(ROOM_BUILT.share, ROOM_BUILT.glideMs);
       await finishRoom(at, painted, ROOM_SLICE_MS);
+      timed('built');
       for (const room of roomsOfScene(at)) await seatFolk(room);
+      timed('folk seated');
       progress(ROOM_COMPILED.from);
       await AHEAD.handOver?.([G.arena.roomOf(at).group]);
+      timed('handed over');
       await compiled(progress);
+      timed('compiled');
       roomMadeReady(at);
     } finally {
       roomOpening(at, false);
@@ -166,6 +184,7 @@ function roomComing(id: RoomId, bar = true): Promise<void> | null {
     await build(progress);
     progress(1, ROOM_FULL.glideMs);
     await new Promise((resolve) => setTimeout(resolve, ROOM_FULL.held));
+    timed('bar held full');
   };
   const barred = bar && !(G.arena.roomIsBuilt(at) && roomHanded(at) && seatedAll(at));
   coming = (barred ? readyingWhile(`Opening ${HOUSES[id].name}`, ROOM_BAR.reports ? shown : () => build(() => {}))
@@ -227,6 +246,7 @@ export const everyFolkSeated = everyRoomReady;
  *  solo entry). */
 function goIntoRoom(id: RoomId, slot = 0): void {
   if (G.mode !== 'menu' || roomHere() === id) return;
+  markRoom(sceneOf(id), 'shown');
   const from = roomHere();
   const at = insideOf(id);
   // (already in its house: only stood in that room of it, as the scene stands)

@@ -9,7 +9,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import { mulberry } from '../../util';
-import { boxUVs } from '../props';
+import { boxUVs } from '../rockGeo';
 import { creased } from './boulders';
 
 /** a face's division: a row every so many metres, between these counts (coarser than the chamber's dressed stone:

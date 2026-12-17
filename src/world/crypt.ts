@@ -20,11 +20,12 @@ import { damp, mulberry, rand, TAU } from '../util';
 import { viewMode } from '../core/renderer';
 import { seeThrough, seeThroughFade, seeValue } from '../core/seeThrough';
 import { reliefContext } from '../core/parallax';
-import { buildSky, boxWithUV, buildGrassGeo, lumpy, placeGate, portalMembrane, setInstance, taperedTube, treeSpots, asTree, asGrass, contactShadows, staticShadow, WALL_R, GATE_W, type Biome, type BiomeBuilder, type EnvColours, type GatePlace, type Portal, type Updater } from './props';
+import { buildSky, boxWithUV, buildGrassGeo, lumpy, placeGate, portalMembrane, setInstance, taperedTube, treeSpots, asTree, asGrass, contactShadows, staticShadow, WALL_R, GATE_W, type Biome, type BiomeBuilder, type GatePlace, type Portal, type Updater } from './props';
 import { built } from '../entities/models/steps';
+import { bannerGeo, CRYPT_ENV } from './cryptKit';
+// (what the houses' rooms build with too, which names nothing of the page: world/cryptKit.ts)
+export { bannerGeo, CRYPT_ENV };
 
-/** the crypt's environment's colours */
-export const CRYPT_ENV: EnvColours = { sky: [0.3, 0.36, 0.56], panel: [1.0, 1.05, 1.3] };
 import { PropSet, instanceLook, meshLook, groupLook, type PropLook } from './destructible';
 import { buildFire } from './fire';
 import { buildRisenGraves } from './risenGraves';
@@ -614,28 +615,6 @@ function lancetGeo(w: number, ht: number): Geometry {
   s.quadraticCurveTo(-hw, ht - w * 0.25, -hw, spring);
   s.lineTo(-hw, 0);
   return shapes.flat(s, 6).rotateY(Math.PI);
-}
-
-/** how long a banner's cloth is drawn (m: its longest tails' end) */
-const BANNER_CLOTH = 2.65;
-
-/** A tattered hanging banner, 1m wide, top edge at y = 0, facing -Z. */
-export function bannerGeo(rng: () => number): Geometry {
-  const s = new Outline(), len = 1.9 + rng() * 0.5;
-  s.moveTo(-0.45, 0); s.lineTo(0.45, 0); s.lineTo(0.45, -len + 0.25);
-  // ragged tails, each tip below the notches either side of it (a tip drawn above them crossed the outline over
-  // itself, and its triangles, turned over, showed black: "black jagged spikes" under every banner)
-  for (let i = 1; i <= 6; i++) { const x = 0.45 - (i * 0.9) / 6; s.lineTo(x + 0.075, -len - rng() * 0.25 + (i % 2) * 0.12); s.lineTo(x, -len + 0.15 + rng() * 0.1); }
-  s.lineTo(-0.45, 0);
-  const g = shapes.flat(s, 1);
-  // hang slightly away from the wall towards the bottom; its cloth across it and down from its top (`bannerCloth`)
-  const pos = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) + 0.45) / 0.9, 1 + pos.getY(i) / BANNER_CLOTH);
-    pos.setZ(i, -pos.getY(i) * 0.06);
-  }
-  g.computeVertexNormals();
-  return g.rotateY(Math.PI);
 }
 
 function buildObeliskGeo(): Geometry {

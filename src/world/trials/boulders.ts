@@ -10,7 +10,7 @@
 import { floats, Geometry, Vec3 } from '../../engine/api/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import { mulberry, TAU } from '../../util';
-import { boxUVs } from '../props';
+import { boxUVs } from '../rockGeo';
 
 /** The kinds of fallen rock. */
 export type RockKind = 'boulder' | 'slab' | 'wedge' | 'block' | 'river';

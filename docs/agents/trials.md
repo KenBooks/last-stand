@@ -27,7 +27,7 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   settle gone, the crystals and the rim's lantern lit in its place (`ChamberLook.crystals`, `lantern`); the shards
   off their heap all at once and dancing (`STONE_WAKE.dance`, `DANCE` in `world/trials/stone.ts`: a gyroscope, a
   vortex, a helix round him, a burst, home), the stone's idle tricks four now; the frame's light from the sleeping
-  dark (`DORMANT_LIGHT`, houses/trials.ts) to past its own after the beam (`LIGHT_ARC`). `OLD_SHARDS` is the dance's
+  dark (`DORMANT_LIGHT`, trials/islandLive.ts) to past its own after the beam (`LIGHT_ARC`). `OLD_SHARDS` is the dance's
   canary.
   Round 28: before the beam, a shot up the shaft from the altar's foot at the star in the roof's opening (`STAR_LOOK`,
   32 s, `sees: 'star'`, its lens narrowed to 34 degrees: at 70 the star was 1% of a frame read 0.039 light, near black);

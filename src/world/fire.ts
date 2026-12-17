@@ -285,19 +285,27 @@ export function emberMat(centre: Vec3, radius: number, heat = 1): LitMaterial {
 function coalsGeo(radius: number, dish: number, rng: () => number): Geometry {
   const lumps: Geometry[] = [];
   const count = Math.round(30 + radius * 80);
+  const unit = (unitLump ??= shapes.dodecahedron(1, 0).toNonIndexed());
   for (let i = 0; i < count; i++) {
     const out = Math.sqrt(rng()) * radius * 0.92;
     const angle = rng() * Math.PI * 2;
     const size = radius * (0.07 + rng() * 0.08);
-    const lump = shapes.dodecahedron(size, 0).toNonIndexed();
-    lump.scale(1 + rng() * 0.5, 0.45 + rng() * 0.25, 1 + rng() * 0.5);
-    lump.rotateY(rng() * Math.PI * 2);
+    const sx = 1 + rng() * 0.5, sy = 0.45 + rng() * 0.25, sz = 1 + rng() * 0.5;
+    const turn = rng() * Math.PI * 2;
     const heap = (1 - out / radius) * radius * 0.28 + (out / radius) ** 2 * dish;
-    lump.translate(Math.cos(angle) * out, heap + size * 0.2, Math.sin(angle) * out);
-    lumps.push(lump);
+    // (its size, squash, turn and place in one matrix: a lump made, scaled, turned and moved apart took 8 ms of a
+    // hearth's finish on the page, as its room's door was held, #1506)
+    lumpPlace.makeTranslation(Math.cos(angle) * out, heap + size * 0.2, Math.sin(angle) * out)
+      .multiply(lumpTurn.makeRotationY(turn))
+      .multiply(lumpSize.makeScale(size * sx, size * sy, size * sz));
+    lumps.push(unit.clone().applyMatrix4(lumpPlace));
   }
   return mergeGeometries(lumps);
 }
+
+/** a coal's lump at no size, turn or place (`coalsGeo`'s, cloned for each) */
+let unitLump: Geometry | null = null;
+const lumpPlace = new Mat4(), lumpTurn = new Mat4(), lumpSize = new Mat4();
 
 /** A small deterministic random stream for a fire's lumps, by its place. */
 function streamAt(at: Vec3): () => number {

@@ -10,6 +10,7 @@ import type { TrophyDef } from '../../data/houses';
 import type { Mats } from '../rooms';
 import type { TrophyModel } from '../trophyKit';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { keptPicture } from '../../core/keptPictures';
 import { mulberry } from '../../util';
 
 /** the band (m): its inner radius (a head's), its thickness, its height round the back and how far its brow rises over
@@ -99,6 +100,13 @@ function wireGeometry(top: boolean): Geometry {
 /** The band's chasing: a running scroll of curling stems and small leaves between two lines, its cuts dark and their
  *  edges lit as chased gold catches light, on gold that's brighter where it's worn (three repeats round the band). */
 function chasingPicture(): CanvasTexture {
+  const map = textureFromCanvas(keptPicture('circlet chasing', paintChasing));
+  map.wrapS = RepeatWrapping;
+  return map;
+}
+
+/** The chasing painted. */
+function paintChasing(): HTMLCanvasElement {
   const w = 512, h = 64, c = canvasOf(w, h), cx = ctx2d(c), rng = mulberry(9291);
   const base = cx.createLinearGradient(0, 0, 0, h);
   base.addColorStop(0, '#f2d27a'); base.addColorStop(0.5, '#d9a84e'); base.addColorStop(1, '#b8873a');
@@ -153,9 +161,7 @@ function chasingPicture(): CanvasTexture {
       cx.stroke();
     }, 1.1);
   }
-  const map = textureFromCanvas(c);
-  map.wrapS = RepeatWrapping;
-  return map;
+  return c;
 }
 
 // --- the stone, its bezel and the pearls ---
@@ -347,6 +353,12 @@ export function placeCirclet(frame: Node, x: number, y: number, z: number): void
   placed.position.set(x, y, z);
   frame.add(placed);
   placed.visible = false;
+}
+
+/** The circlet on its cushion as `placeCirclet` placed it, taken up as the game's to refresh (the room built in a
+ *  worker, its life on the page: world/roomLives/records.ts). */
+export function adoptCirclet(display: Node): void {
+  placed = display;
 }
 
 /** whether the slot has the circlet out on a display spot in the player's house (a curio there, data/decor.ts),

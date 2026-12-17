@@ -186,7 +186,28 @@ function salver(gift: Node) {
   return depth * 0.001;
 }
 
-export function buildLedger(desk: Node, gift: Node) {
+/** The ledger as laid (in a worker or here): its parts and how deep its salver is. */
+export interface Ledger {
+  root: Node; cover: Node; door: Node; wheel: Node; rails: Node; bolts: Node[]; arms: Node[]; trayDepth: number;
+}
+
+/** The ledger's lift and bolts worked by its parts: unlocked a share `unlock`, lifted `lift`; its rails' height. */
+export function mechanismOf(ledger: Ledger): (unlock: number, lift: number) => number {
+  const { rails, bolts, arms } = ledger;
+  return (unlock, lift) => {
+    const height = 44 + 150 * lift;
+    rails.position.y = height;
+    const angle = Math.asin((height - 5 - 23) / 178);
+    sides.forEach((side, i) => {
+      bolts[i].position.x = -side * 9 * unlock;
+      arms[i].rotation.x = side * angle;
+      arms[i].position.y = (height - 5 + 23) / 2;
+    });
+    return height * 0.001;
+  };
+}
+
+export function buildLedger(desk: Node, gift: Node): Ledger {
   const f = fineMats();
   const root = new Node(), base = new Node(), cover = new Node(), door = new Node(), wheel = new Node();
   root.name = 'Hollis vault';
@@ -225,16 +246,5 @@ export function buildLedger(desk: Node, gift: Node) {
   door.add(wheel, ...bolts);
   root.add(base, cover, door, rails, ...arms);
   root.traverse(n => { n.userData.noBake = n.userData.noMerge = true; });
-  function mechanism(unlock: number, lift: number) {
-    const height = 44 + 150 * lift;
-    rails.position.y = height;
-    const angle = Math.asin((height - 5 - 23) / 178);
-    sides.forEach((side, i) => {
-      bolts[i].position.x = -side * 9 * unlock;
-      arms[i].rotation.x = side * angle;
-      arms[i].position.y = (height - 5 + 23) / 2;
-    });
-    return height * 0.001;
-  }
-  return { root, cover, door, wheel, mechanism, trayDepth };
+  return { root, cover, door, wheel, rails, bolts, arms, trayDepth };
 }

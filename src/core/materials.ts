@@ -2,11 +2,14 @@
 // shared per-entity FX uniforms (dissolve, frozen, charred, hit flash) can be driven
 // with a single write each frame.
 import {
-  AdditiveBlending, Color, ColorRepresentation, DoubleSide, LitMaterial, LitParameters, Material, UnlitMaterial, Vec3,
+  Color, ColorRepresentation, LitMaterial, LitParameters, Material, Vec3,
   Vec4, noteChanged,
 } from '../engine/api/index.ts';
 import { tunable } from './tuning';
 import { readCookie, writeCookie } from './cookies';
+import { additive, nearGlow } from './effectGlow';
+
+export { additive, nearGlow };
 
 /**
  * Through the eyes the hero's own gear is held a hand's breadth from them, and a light's highlight on it fills the
@@ -209,23 +212,4 @@ export function ownAura(m: Material, from: Material = m): Color | null {
   const aura = new Color(0);
   Object.defineProperty(m, 'kitLooks', { value: { ...looks, aura: { value: aura } }, configurable: true });
   return aura;
-}
-
-/**
- * Makes an effect material dim with distance, see NEAR_GLOW (a look material's own look reads it: `fx_near` in
- * engine/effects.ts). Only for effects: the world's own glows keep their look.
- */
-export function nearGlow<T extends Material>(m: T): T {
-  // (a marker the engine dims it by, `NEAR_GLOW`: engine/materials.ts)
-  m.userData.nearGlow = true;
-  return m;
-}
-
-// Additive, unlit HDR material for VFX meshes (dimming with distance, see nearGlow).
-export function additive(color: ColorRepresentation, intensity = 2, opacity = 1): UnlitMaterial {
-  return nearGlow(new UnlitMaterial({
-    color: new Color(color).multiplyScalar(intensity),
-    transparent: true, opacity, blending: AdditiveBlending,
-    depthWrite: false, side: DoubleSide, toneMapped: true,
-  }));
 }

@@ -4,7 +4,7 @@
 import {
   Attribute, Box3, boundsOf, Geometry, InstancedMesh, Mat4, Material, mergeGeometries, Mesh, Node, SkinnedMesh, Vec3,
 } from '../engine/api/index.ts';
-import { keepMiddle, thinsByMiddle } from '../core/seeThrough';
+import { keepMiddle, thinsByMiddle } from '../core/seeThroughMarks';
 
 /** Whether `mesh` can be drawn merged with others of its material (`mergeStill`): a plain mesh standing still, one
  *  material, nothing run round its draw. */

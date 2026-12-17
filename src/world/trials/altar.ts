@@ -10,7 +10,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import { mulberry, TAU } from '../../util';
-import { boulderGeo, boxUVs } from '../props';
+import { boulderGeo, boxUVs } from '../rockGeo';
 
 /** its tiers, the lowest first: each its radius, its foot's and top's height (m) */
 const TIERS: readonly (readonly [number, number, number])[] = [[2.35, 0, 0.28], [2.05, 0.28, 0.65], [1.75, 0.65, 0.95]];

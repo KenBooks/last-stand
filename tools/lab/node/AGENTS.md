@@ -63,6 +63,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `pictures.mjs`: each picture an A/B finds different is written as a pair too (`<name>.pair.png`: the other
   side left, this tree right, each named over it, `pairOf`), the side-by-side view the owner reads a look by;
   the sides are named by `compareSides` in `session.mjs`.
+- `profile.mjs`: the garbage collector's samples have no stack of their own, so a stretch counts them in the task
+  they fall in and says them apart (`, the garbage collector N ms`), and a collection alone is a stretch of its own:
+  left out, a hold's 124 ms task read as no stretch at all, and in a task, its time went to the function it stopped.
 - `roomGames.mjs`: what the commands that play several games in one room against a relay of their own share
   (`fightservice`, `hostleaves`): a game's page called by its module's functions (`Game`), the findings with a
   canary's faults (`Findings`), and the games stepped together until a state comes (`until`, `settle`). Each game

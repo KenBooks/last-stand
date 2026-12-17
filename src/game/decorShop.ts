@@ -14,6 +14,7 @@ import {
 import { villageObject } from './village';
 import { saveProfile } from '../loot/profile';
 import { shopDecor, whileShopShown } from '../world/shopDecor';
+import { tellCurios } from '../world/curiosBuilt';
 import { onMessages } from '../net/messages';
 import { isHost, isGuest } from '../net/role';
 import { sendControl, sendPeer } from '../net/session';
@@ -115,6 +116,13 @@ export function heardHostDay(day: number | null): void {
   hostDay = day;
   stockShop();
 }
+
+// (the day's stock told his room's build, which builds them off the page: world/curiosBuilt.ts)
+tellCurios(() => {
+  const day = shopDay();
+  const sold = soldOn(day);
+  return stockOf(day).filter((_, i) => !sold.includes(i));
+});
 
 // (each spot's object away while it's bare: not named, not near, not used)
 for (let i = 0; i < SHOP_SPOTS; i++) {

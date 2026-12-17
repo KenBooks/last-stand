@@ -9,10 +9,10 @@
 // rock under them merged with the cavern's.
 import { floats, Geometry, LitMaterial, Mat4, Quat, Vec3 } from '../../engine/api/index.ts';
 import { valueNoise3 } from '../../core/patterns';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { TAU } from '../../util';
-import { boulderGeo } from '../props';
+import { boulderGeo } from '../rockGeo';
 
 /** the tints a shaft glows in (linear RGB), one a column of the emissive map */
 const TINTS: readonly (readonly [number, number, number])[] = [

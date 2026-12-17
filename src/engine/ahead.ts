@@ -62,6 +62,9 @@ export class Ahead {
    *  pipelines are asked for (`readyQuarters`); one met after stays drawn by the joined ones */
   private aparts = new Map<string, [number, boolean, boolean, boolean]>();
 
+  /** told of each mesh handed over: its first records written then where they wait (`Draws.writeAhead`) */
+  prepared: (mesh: Mesh) => void = () => {};
+
   constructor(private core: Core, private geometries: Geometries, private materials: Materials) {}
 
   /**
@@ -199,11 +202,13 @@ export class Ahead {
     if (mesh.userData.particles || mesh.name === 'dazed stars') return;
     if (!import.meta.env.DEV) {
       this.prepareMeshNow(mesh, queue);
+      this.prepared(mesh);
       return;
     }
     ASKING.mesh = meshPath(mesh);
     this.prepareMeshNow(mesh, queue);
     ASKING.mesh = '';
+    this.prepared(mesh);
   }
 
   /** `prepareMesh`'s work. */

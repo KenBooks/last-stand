@@ -1,30 +1,36 @@
 // The tavern's room, the Ember & Oak (data/houses/tavern.ts: its cottage, its size, what's used in it): the hearth, the
 // bar with its shelves of bottles and kegs, the party's round table for Wordwatch and the party board.
-// Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder.
+// Built of the rooms' kit (world/rooms.ts) and found by world/houses.ts with every other house's room in this folder;
+// left unfinished (`built`), its keeper set to work as it's finished on the page (world/roomLives/tavern.ts). What it
+// loads names nothing of the page, held by `npm run check:worker-imports` (#1506), so a worker may build it.
 import { LitMaterial, Mesh, Node, Outline, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
-  banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, finish,
-  framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, type Room, rug, sign, stool, stoolSeatOf, table,
+  banner, barrel, begin, bench, BENCH_SAT, BODY, box, built, type Built, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY,
+  framed, hearth, heldCandle, keepApart, lantern, LANTERN, type Mats, onWall, parchment, RIDGE_UNDER, ROOM_LOOK, rug, sign, stool, stoolSeatOf, table,
   pedestal, writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
-import { perchFinch } from '../hearthfinch';
+import { buildFinch, type FinchParts } from '../finchPerch';
 import { bread } from '../tavernBread';
 import { barCounter } from '../tavernBar';
-import { lengthSeat } from '../seats';
+import { lengthSeat } from '../seatKit';
 import { registerStool } from '../wordwatchSeats';
 import { mulberry } from '../../util';
-import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
 import { buildChessTable, takenSpots } from '../chessTable';
 import { fireside, houseCup, roundTop, shelfTrim, supperTable } from '../tavernJoinery';
 import { part, turned } from '../decorKit';
 import { BAR_STOOL_HIGH, BAR_STOOL_RUNG, BAR_STOOL_X, BAR_STOOLS } from '../../data/tavern';
 import { buildRoomParchment } from '../parchments';
+import type { ShelfBottle } from '../tavernDressing';
+
+/** What the tavern's keeper is set to work by as it's finished (world/roomLives/tavern.ts): the bottles standing on its
+ *  shelves, each where it stands in the room, for him to wipe the real ones. */
+export interface TavernBuilt { shelved: ShelfBottle[]; finch: FinchParts }
 
 /** Two axes crossed behind a round shield on a wall (its frame, facing +z), centred at (x, y). */
 function crossedAxes(g: Node, M: Mats, x: number, y: number): void {
@@ -86,7 +92,7 @@ const DOOR_LANTERNS = 3.8;
 
 /** The tavern: the hearth in the back wall, the bar down the east wall with its shelves of bottles and kegs, the party's
  *  Wordwatch table by the hearth, a long table and benches, barrels by the door, the party board beside it. */
-export function* build(group: Node): Generator<void, Room, undefined> {
+export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefined> {
   const id: RoomId = 'tavern', b = begin(id, group, 4711), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // (its tables and seats in a wood of their own: in the floor's dark oak they read as one with it, from play, "tables
@@ -105,7 +111,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   fireside(g, M, 0.6, -hz);
   // (on its top at 1.45, jugs, tankards and candles: five tankards alike stood a centimetre over it)
   mantel(g, M, 0.6, MANTEL_TOP, -hz + 0.8);
-  yield;
   // --- the bar: a counter down the east wall, a shelf of bottles behind it, kegs on a rack ---
   const barX = hx - 1.3, barFrom = -hz + 0.9, barTo = 1.0;
   // (framed and fielded, a thick top with its nosing, a brass foot rail: world/tavernBar.ts)
@@ -145,7 +150,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1, BAR_LIGHT);
   lantern(east, M, 0.6, 2.6, 0, 0, 1, BAR_LIGHT);
-  yield;
   // --- Wordwatch. Extra chairs appear between the first four when players join. ---
   const [px, pz] = [-hx + 2.2, -hz + 2.4];
   pedestal(g, T, px, pz, 1.5, obstacles, TOP - WORN);
@@ -164,7 +168,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4, true);
   TOP_THINGS.length = 0;
   TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM });
-  yield;
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];
   table(g, T, lx, lz, 0.9, 2.2, obstacles, TOP - WORN);
@@ -179,7 +182,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   supper(g, M, lx, lz + 0.44);
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) houseCup(g, M, lx + dx, TOP, lz + dz, dz < 0);
   TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
-  yield;
   // --- a small table in the middle, a chessboard on it (world/chessTable.ts) ---
   pedestal(g, T, 0.3, -0.2, 0.9, obstacles, TOP - WORN);
   roundTop(g, T, 0.3, TOP, -0.2, 0.45, top, band);
@@ -208,7 +210,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   heldCandle(g, M, cx, TOP, cz, 0.16, { ...CANDLE, color: 0xffd6a0, intensity: 1.12 }, -CHESS_WHITE, true);
   TOP_THINGS.push({ x: cx, z: cz, room: HELD_CANDLE_ROOM }, { x: 0.3, z: -0.2, room: CHESS_BOARD_ROOM },
     ...takenSpots().map((at) => ({ ...at, room: CHESS_TAKEN_ROOM })));
-  yield;
   // --- barrels by the door, the party board beside it ---
   barrel(g, M, -hx + 0.5, 0, hz - 0.5);
   barrel(g, M, -hx + 1.15, 0, hz - 0.45);
@@ -216,7 +217,8 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   obstacles.push({ x: -hx + 0.8, z: hz - 0.5, r: 0.7, h: 1.6 });
   barrel(g, M, hx - 0.45, 0, hz - 0.5);
   obstacles.push({ x: hx - 0.45, z: hz - 0.5, r: 0.35, h: 0.8 });
-  b.updaters.push(perchFinch(east, M, hz - 0.5, () => keeperTalk.talking));
+  // (his flight and song set going on the page: world/roomLives/tavern.ts)
+  const finch = buildFinch(east, M, hz - 0.5);
   const board = writing(M, 512, 640, 0.9, 1.12);
   framed(east, M, board, hz - 1.7, 1.6, 0.9, 1.12);
   board.write((cx, w, h) => drawPartyBoard(cx, w, h));
@@ -254,16 +256,11 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // (under the ridge beam and hung from it, as the house of records' is: at 0.4 off it, the beam ran through its wheel)
   chandelier(g, M, -0.4, high - CHANDELIER_DROP, 0.05, high - RIDGE_UNDER).intensity = CHANDELIER_LIGHT;
   rug(g, M, 0.2, 2.2, 2.0, 1.4, ['#3a2414', '#a07030', '#5a1a14'], 77);
-  // (its keeper behind the bar, his cask, his mugs and his ale: world/tavernKeeper.ts)
-  const keep = tavernKeeper(b, () => keeperTalk.talking, shelved);
   // (one lost page behind the bar while the hunt shows it: world/parchments.ts)
   buildRoomParchment(g, 'tavern', 1.8, -1.4);
-  yield;
-  return finish(id, b, {
-    look: tavernLook(),
-    *seatFolk() { yield* keep.seatSteps(); },
-    keeper: keep.keeper, serveAle: keep.serve, always: keep.always, tavern: () => keep,
-  });
+  // (its keeper behind the bar, his cask, his mugs and his ale, in this piece as it's finished, and the room finished
+  // in the next: world/roomLives/tavern.ts, `finishSteps` in world/roomFinish.ts)
+  return built(id, b, { look: tavernLook() }, { shelved, finch });
 }
 
 /** Bread and orchard fruit on the long table, inside the strip left clear for returning mugs. */

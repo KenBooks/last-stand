@@ -26,6 +26,17 @@ import { intoChamber } from './trialTunnel';
 /** the masonry kit, where the tree has it (an A/B's commit before it pictures the portal alone) */
 const KITS = import.meta.glob<typeof Masonry>('../../../src/world/trials/masonry.ts');
 let masonry: typeof Masonry;
+
+/** A wall's covers as an older commit laid them: a test of a point on its face. */
+type CoversTest = (x: number, y: number) => boolean;
+
+/** Whether (x, y) on `wall`'s face lies in what it must cover: by its shape's name (`coversAt`, #1506), or by
+ *  the test an older commit laid it with (an A/B's other side). */
+function coveredAt(wall: Masonry.LaidWall, x: number, y: number): boolean {
+  const laid: unknown = wall.covers;
+  if (typeof laid === 'function') return (laid as CoversTest)(x, y);
+  return masonry.coversAt(wall, x, y);
+}
 /** the sunken stair's door wall laid as masonry, where the tree has it (round 25) */
 const DOOR_KITS = import.meta.glob<typeof StairDoor>('../../../src/world/trials/stairDoor.ts');
 /** the door wall's stone the canary leaves out: the west one at the ring's foot, where the hole was */
@@ -156,7 +167,7 @@ function readFace(wall: Masonry.LaidWall, holder: Node): FaceRead {
   }
   for (let y = minY + GRID / 2; y < maxY; y += GRID) {
     for (let x = minX + GRID / 2; x < maxX; x += GRID) {
-      if (!wall.covers(x, y)) continue;
+      if (!coveredAt(wall, x, y)) continue;
       read.rays++;
       const onFace = frame.origin.clone().addScaledVector(frame.across, x).addScaledVector(frame.up, y);
       const from = onFace.clone().addScaledVector(frame.out, CAST.from);

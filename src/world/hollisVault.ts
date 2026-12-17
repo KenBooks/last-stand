@@ -4,7 +4,7 @@ import { Node, Vec3 } from '../engine/api/index.ts';
 import type { Scholar } from '../entities/models/scholar';
 import { takeItAt } from '../core/hollisVoice';
 import { VAULT } from '../data/vault';
-import { buildLedger } from './vaultLedger';
+import { mechanismOf, type Ledger } from './vaultLedger';
 
 export function ease(t: number, from: number, duration: number): number {
   const k = Math.max(0, Math.min(1, (t - from) / duration));
@@ -16,11 +16,17 @@ export const chuckleShot = (t: number) => t >= 7.12 && t < 8.36;
 
 const BOOK = { y: 0.76, z: 0.55 };
 
+/** Where the ledger stands on the desk (its frame). */
+export function placeLedger(ledger: Ledger): void {
+  ledger.root.position.set(0, BOOK.y, BOOK.z);
+}
+
 /** The desk is a fixed stage even when the conversation began beside a shelf. Suspend the rounds and keep
- *  their poses and carried props intact, including a book he was partway through shelving. */
-export function buildVault(desk: Node, book: Node, gift: Node, props: Node[]) {
-  const { root, cover, door, wheel, mechanism, trayDepth } = buildLedger(desk, gift);
-  root.position.set(0, BOOK.y, BOOK.z);
+ *  their poses and carried props intact, including a book he was partway through shelving. The ledger is laid with
+ *  the room (`buildLedger`, `placeLedger`, which a worker may run, #1506) and worked here. */
+export function buildVault(desk: Node, book: Node, gift: Node, props: Node[], ledger: Ledger) {
+  const { root, cover, door, wheel, trayDepth } = ledger;
+  const mechanism = mechanismOf(ledger);
   const point = (x: number, y: number, z: number) => desk.localToWorld(new Vec3(x, y, z));
   let play: ((dt: number, lines: number) => void) | null = null;
   function begin(s: Scholar, clock: () => number, lens: Vec3) {

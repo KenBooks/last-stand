@@ -4,10 +4,10 @@
 // in, and then a second at a time the frames, the longest gap between two and whether the loading bar shows; last, how
 // long after the click the bar came up and went (the boot's end picture shows him inside). It goes to
 // `out/read-N.before.json`. A house's villager is built as it's first walked into (`folkComing` in
-// `src/game/rooms.ts`, #838): this reads what that entry holds up. Which house: `HOUSE` below (the library's scholar
-// is the longer build; "Odo's Wares" is the merchant's).
+// `src/game/rooms.ts`, #838): this reads what that entry holds up. Which house: the address's `house` (`?house=Homestead`;
+// the map's name for it, "Odo's Wares" the merchant's), else the library.
 (async () => {
-  const HOUSE = 'Library';
+  const HOUSE = new URLSearchParams(location.search).get('house') ?? 'Library';
   const SECONDS_READ = 12;
   const POLL_MS = 50;
   const log = [];
@@ -47,6 +47,11 @@
     longest = 0;
   }
   clearInterval(watch);
-  log.push(`the loading bar: up at ${barUp ?? 'never'} s, down at ${barDown ?? 'never'} s after the click`);
+  log.push(`${HOUSE}'s loading bar: up at ${barUp ?? 'never'} s, down at ${barDown ?? 'never'} s after the click`);
+  // (the game's own marks of its rooms' openings, src/world/roomMarks.ts, each from the click)
+  for (const mark of performance.getEntriesByType('mark')) {
+    if (!mark.name.startsWith('room ') || mark.startTime < clicked) continue;
+    log.push(`${((mark.startTime - clicked) / 1000).toFixed(2)} s: ${mark.name}`);
+  }
   return log;
 })()

@@ -1,4 +1,6 @@
 // Entry point: boots every system, owns the main loop and the lobby (the village) <-> run flow.
+// (first of all: the page's canvases for every picture drawn, core/canvasMaker.ts)
+import './core/pageCanvas';
 import { Vec3 } from './engine/api/index.ts';
 import { FrameClock } from './core/clock';
 import { afterBiome, biomeReady, everyBiomeReady, readyBiome, readyEveryBiome } from './game/biomeReady';

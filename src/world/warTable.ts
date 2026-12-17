@@ -13,7 +13,7 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import type { Obstacle } from '../types';
 import { turned } from './decorKit';
 import { HOURGLASS } from '../data/houses/records';
-import { runningGlass } from './decor/hourglass';
+import { buildGlass } from './decor/hourglass';
 import { model as inkwellSet } from './decor/inkwellSet';
 import { model as spyglass } from './decor/spyglass';
 import { box, candle, DISPLAY, drum, type Mats, writing } from './rooms';
@@ -144,7 +144,7 @@ function buildFrame(t: Node, M: Mats): void {
 
 /** What lies on the ledges: on the far one the reversible hourglass, a spyglass and a candle in a brass
  *  stick; on the near one an inkwell set, a rolled map tied with a cord, and the order of battle under a dagger. */
-function buildLedges(t: Node, M: Mats, O: Own) {
+function buildLedges(t: Node, M: Mats, O: Own): void {
   const { half, deep, top } = WAR_TABLE;
   const farZ = -deep + LEDGE.far / 2, nearZ = deep - LEDGE.near / 2;
   const at = (x: number, z: number, turn: number, scale = 1): Node => {
@@ -155,7 +155,8 @@ function buildLedges(t: Node, M: Mats, O: Own) {
     t.add(n);
     return n;
   };
-  const glass = runningGlass(at(HOURGLASS.x, HOURGLASS.z, 0, 1.1));
+  // (its sand run by the room's life on the page: `liveGlass`, world/roomLives/records.ts)
+  buildGlass(at(HOURGLASS.x, HOURGLASS.z, 0, 1.1));
   spyglass(at(0.18, farZ + 0.01, 0.15), M);
   // (a brass stick with its candle, lit, no light of its own: the room's chandeliers light the table)
   const cx = half - 0.3, cz = farZ;
@@ -196,7 +197,6 @@ function buildLedges(t: Node, M: Mats, O: Own) {
   put(dagger, shapes.box(0.008, 0.006, 0.06), M.brass, 0, 0, 0);
   put(dagger, shapes.cylinder(0.007, 0.008, 0.07, 8).rotateZ(Math.PI / 2), M.leather, -0.04, 0, 0);
   put(dagger, shapes.sphere(0.01, 8, 6), M.brass, -0.078, 0, 0);
-  return glass;
 }
 
 /** A brass plate on the near rim's face, under the player's hands, naming the map: "THE KNOWN LANDS". */
@@ -220,7 +220,7 @@ function buildPlate(t: Node, M: Mats): void {
 
 /** The war table built into `g` at (x, z), its long sides along x, its near side +z; what keeps bodies off it into
  *  `obstacles`. */
-export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles: Obstacle[]) {
+export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles: Obstacle[]): void {
   const O = ownMats(), t = new Node();
   t.name = 'war table';
   t.position.set(x, 0, z);
@@ -228,7 +228,7 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
   buildFrame(t, M);
   dressFrame(t, M, O);
   buildKnownLands(t, M, { ...FIELD, sand: WAR_TABLE.sand });
-  const glass = buildLedges(t, M, O);
+  buildLedges(t, M, O);
   buildPlate(t, M);
   const { half, deep, top } = WAR_TABLE;
   // Keep the circles inside the rim. The old centre row extended 0.55 m beyond
@@ -240,5 +240,4 @@ export function buildWarTable(g: Node, M: Mats, x: number, z: number, obstacles:
       obstacles.push({ x: x + dx * (half - r), z: z + dz, r, h: top });
     }
   }
-  return glass;
 }

@@ -143,6 +143,8 @@ const isOwn = (callFrame) => Boolean(callFrame.url) && !isLab(callFrame)
 
 /** the profiler's frames for no task of the page's: a stretch ends at one */
 const BETWEEN_TASKS = new Set(['(idle)', '(program)', '(root)']);
+/** the profiler's frame for the garbage collector: a sample of it belongs to the task it ran in */
+const COLLECTOR = '(garbage collector)';
 
 /** A run of samples of one kind of task with nothing between them (a frame the lab stepped, or the page's own tasks
  *  between its frames): when it began and its length (ms), and each of the game's functions' time in it (once per
@@ -152,7 +154,15 @@ class Stretch {
     this.at = at;
     this.stepped = stepped;
     this.ms = 0;
+    /** how much of it the garbage collector took (ms) */
+    this.collected = 0;
     this.places = new Map();
+  }
+
+  /** `ms` of the garbage collector's in it. */
+  addCollected(ms) {
+    this.ms += ms;
+    this.collected += ms;
   }
 
   add(ms, places) {
@@ -165,7 +175,9 @@ class Stretch {
     const busiest = [...this.places].sort((a, b) => b[1] - a[1]).slice(0, STRETCH_PLACES);
     const named = busiest.map(([place, ms]) => `${place} ${ms.toFixed(0)}`).join(', ') || "none of the page's own";
     const kind = this.stepped ? 'a frame the lab stepped' : 'between frames';
-    return `  ${this.ms.toFixed(0).padStart(6)} ms at ${(this.at / 1000).toFixed(2)} s, ${kind}: ${named}`;
+    // (a collection's samples are a node of their own, with no stack: named, or the function it stopped is blamed)
+    const collected = this.collected >= 1 ? `, the garbage collector ${this.collected.toFixed(0)} ms` : '';
+    return `  ${this.ms.toFixed(0).padStart(6)} ms at ${(this.at / 1000).toFixed(2)} s, ${kind}: ${named}${collected}`;
   }
 }
 
@@ -193,8 +205,17 @@ export function longestStretches(profile, sourceOf = () => null, within = null) 
   profile.samples.forEach((id, index) => {
     const ms = (profile.timeDeltas[index] ?? 0) / 1000;
     time += ms;
-    if (BETWEEN_TASKS.has(nodes.get(id).callFrame.functionName)) {
+    const kindOfFrame = nodes.get(id).callFrame.functionName;
+    if (BETWEEN_TASKS.has(kindOfFrame)) {
       current = null;
+      return;
+    }
+    if (kindOfFrame === COLLECTOR) {
+      if (!current && !within) {
+        current = new Stretch(time, false);
+        stretches.push(current);
+      }
+      current?.addCollected(ms);
       return;
     }
     const frames = framesOf(id);

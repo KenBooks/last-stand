@@ -9,7 +9,7 @@
 // (`cutAway`): from above the room is seen as a dollhouse, and over the shoulder the camera's boom stops at the walls
 // (`Room.wall`).
 import {
-  AdditiveBlending, CanvasTexture, Color, DoubleSide, Light, LitMaterial, Material, Mesh,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, LitMaterial, Material, Mesh,
   Node, PointLight, Texture, UnlitMaterial, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
@@ -22,30 +22,28 @@ import { HOUSES, roomAt, roomBehind, ROOM_IDS, type RoomId, type TrophyKind, typ
 import type { Odo } from '../entities/models/merchant';
 import type { EnemyId } from '../data/enemies';
 import { ashlar, bannerCloth, ctx2d, canvasOf, flagstone, floorboards, limewash, pbrMaterialMaps, textureFromCanvas, wood } from '../core/textures';
-import { roomContact } from './roomContact';
+import { keptPicture } from '../core/keptPictures';
 import { wovenRug } from './roomRugs';
 import { LAMP_SOFT } from '../core/lamps';
 import { lettered } from '../core/lettered';
-import { particles, col } from '../fx/particles';
-import { mulberry, rand } from '../util';
+import { mulberry } from '../util';
 import { joinParts, seatWoods, STOOL_R } from './stool';
-import { bannerGeo, CRYPT_ENV } from './crypt';
-import { buildFire, emberMat, type FireLog } from './fire';
-import { boxWithUV, staticShadow, type BiomeLook, type Updater } from './props';
+import { bannerGeo, CRYPT_ENV } from './cryptKit';
+import { boxWithUV, staticShadow, type Updater } from './propKit';
+import type { BiomeLook } from './props';
 import { mergeStill } from './stillMerge';
 import { Wall } from './wall';
 import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
 import { windowGlass, windowLight } from './windowLight';
-import { liveFlames } from './candleFlames';
-import { roomGhosts } from './roomGhosts';
 import {
   CANDLE_FLAME, CHAMBERSTICK, chamberstickGeometry, fingerLoopGeometry, flameGeometry, spilledWax, taperWax, taperWick,
 } from './candleKit';
 import type { Relief } from './ground';
 import type { Obstacle } from '../types';
-import { stoolSeat, type Seat } from './seats';
+import { stoolSeat, type Seat } from './seatKit';
+import type { Prepared } from './roomPrepare';
 import { shelfOfBooks, shelveAsOne, type Shelving } from './books';
 
 /** A board of rows the house of records writes on a surface (a ledger's page, a board, a plaque): its title and each
@@ -194,7 +192,7 @@ export function openingOf(id: RoomId): { half: number; high: number } | null {
 }
 
 /** the fires' light: the hearth's (soft close to, as the village's bonfire), a chandelier's, a candle's, a lantern's */
-const HEARTH = { color: 0xff8e40, intensity: 55, reach: 8, soft: 6 };
+export const HEARTH = { color: 0xff8e40, intensity: 55, reach: 8, soft: 6 };
 const CHANDELIER = { color: 0xffd6a0, intensity: 30, reach: 9 };
 export const CANDLE = { color: 0xffb060, intensity: 2.4, reach: 3.6 };
 export const LANTERN = { color: 0xffb35f, intensity: 6.5, reach: 5.5 };
@@ -483,11 +481,11 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
   const own = (side: 'back' | 'west' | 'east'): Opening[] => (HOUSES[id].windows ?? []).filter((w) => w.side === side)
     .map((w) => ({ x: w.x, half: WINDOW.half, low: w.low, high: w.high }));
   const front = (HOUSES[id].within ? [] : [-hx * 0.55, hx * 0.55]).map((x) => ({ x, half: WINDOW.half, low: WINDOW.low, high: WINDOW.high }));
-  const walls: { length: number; at: Vec3; turn: number; door: boolean; windows: Opening[]; outside: (e: Vec3) => boolean }[] = [
-    { length: hx * 2, at: new Vec3(0, 0, -hz), turn: 0, door: !!roomBehind(id), windows: own('back'), outside: (e) => e.z < -hz - OUTSIDE },
-    { length: hx * 2, at: new Vec3(0, 0, hz), turn: Math.PI, door: true, windows: front, outside: (e) => e.z > hz + OUTSIDE },
-    { length: hz * 2, at: new Vec3(-hx, 0, 0), turn: Math.PI / 2, door: false, windows: own('west'), outside: (e) => e.x < -hx - OUTSIDE },
-    { length: hz * 2, at: new Vec3(hx, 0, 0), turn: -Math.PI / 2, door: false, windows: own('east'), outside: (e) => e.x > hx + OUTSIDE },
+  const walls: { length: number; at: Vec3; turn: number; door: boolean; windows: Opening[]; outside: Past }[] = [
+    { length: hx * 2, at: new Vec3(0, 0, -hz), turn: 0, door: !!roomBehind(id), windows: own('back'), outside: { axis: 'z', way: -1, beyond: hz + OUTSIDE } },
+    { length: hx * 2, at: new Vec3(0, 0, hz), turn: Math.PI, door: true, windows: front, outside: { axis: 'z', way: 1, beyond: hz + OUTSIDE } },
+    { length: hz * 2, at: new Vec3(-hx, 0, 0), turn: Math.PI / 2, door: false, windows: own('west'), outside: { axis: 'x', way: -1, beyond: hx + OUTSIDE } },
+    { length: hz * 2, at: new Vec3(hx, 0, 0), turn: -Math.PI / 2, door: false, windows: own('east'), outside: { axis: 'x', way: 1, beyond: hx + OUTSIDE } },
   ];
   windowLight(plane, walls, id === 'library');
   for (const [i, w] of walls.entries()) {
@@ -589,8 +587,18 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
   // middle of the view looking through to the living room, a black band; its chandeliers hang from the planks)
   if (!roomBehind(id)) box(ceiling, hx * 2, 0.24, 0.26, 0, high - 0.5, 0, M.timber);
   wall.add(ceiling, false);
-  sides.push({ group: ceiling, outside: (e) => e.y > high - 0.05 });
+  sides.push({ group: ceiling, outside: { axis: 'y', way: 1, beyond: high - 0.05 } });
   return { sides, door };
+}
+
+/** A hearth's fire, waiting on its hearth (`userData.hearthFire`) to be lit as the room is finished, on the page
+ *  (`lightHearths` in roomFinish.ts): where the hearth stands and how it's turned, its light, and where its fire's
+ *  updater goes among the room's (`Build.updaters`) */
+export interface HearthFire {
+  at: Vec3; turn: number; light: PointLight; updaterAt: number;
+  /** its logs, laid as the room's pure finish begins (`layLogs` in roomPrepare.ts), merged within themselves, given
+   *  their char on the page */
+  logs?: Node;
 }
 
 /** A hearth in the middle of a wall (the wall's frame: `side`, 0 its middle, facing +z): a stone chimney breast, its
@@ -611,31 +619,17 @@ export function hearth(g: Node, M: Mats, at: Vec3, turn: number, high: number, u
   box(h, W + 0.4, 0.06, 1.45, 0, 0, 0.675, M.hearthStone, false);
   box(h, W + 0.3, 0.1, 0.32, 0, open.high + 0.35, D + 0.06, M.timber);
   for (const sx of [-1, 1]) box(h, 0.12, 0.3, 0.2, sx * (W / 2 + 0.05), open.high + 0.05, D + 0.02, M.timber);
-  // firedogs and logs
+  // firedogs (the logs on them lit with the fire)
   const world = (x: number, y: number, z: number) => new Vec3(x, y, z).applyAxisAngle(new Vec3(0, 1, 0), turn).add(at);
   for (const sx of [-1, 1]) box(h, 0.04, 0.22, 0.4, sx * 0.32, 0.06, 0.4, M.iron);
-  const logs: FireLog[] = [];
-  const char = emberMat(world(0, 0.15, 0.4), 0.5);
-  for (const [x0, y0, z0, x1, y1, z1, r] of [[-0.42, 0.14, 0.32, 0.42, 0.14, 0.36, 0.07], [-0.4, 0.15, 0.5, 0.38, 0.16, 0.46, 0.065],
-    [-0.2, 0.26, 0.42, 0.25, 0.27, 0.4, 0.055]] as const) {
-    const from = world(x0, y0, z0), to = world(x1, y1, z1);
-    logs.push({ from, to, radius: r * 0.9 });
-    const len = from.distanceTo(to);
-    const log = new Mesh(shapes.cylinder(r, r, len, 8), char);
-    log.position.copy(from).add(to).multiplyScalar(0.5).sub(at).applyAxisAngle(new Vec3(0, 1, 0), -turn);
-    log.quaternion.setFromUnitVectors(new Vec3(0, 1, 0), to.clone().sub(from).normalize()
-      .applyAxisAngle(new Vec3(0, 1, 0), -turn));
-    log.castShadow = true;
-    h.add(log);
-  }
   const light = new PointLight(HEARTH.color, HEARTH.intensity, HEARTH.reach, 2 + HEARTH.soft);
   light.position.copy(world(0, 0.75, 1.1));
   staticShadow(light);
   g.add(light);
-  buildFire(g, {
-    at: world(0, 0.06, 0.42), radius: 0.42, height: 0.85, dish: 0, light, intensity: HEARTH.intensity,
-    smoke: 0, smokeColour: 0x2a2826, embers: 4, logs, glow: 0.7,
-  }, updaters);
+  // (its logs and its fire lit as the room is finished, on the page, `lightHearths` in roomFinish.ts: a fire is the
+  // engine's look and the fight's particles. Its updater goes where it stood among the room's, as built here)
+  const fire: HearthFire = { at: at.clone(), turn, light, updaterAt: updaters.length };
+  h.userData.hearthFire = fire;
   const o = world(0, 0, D / 2);
   obstacles.push({ x: o.x, z: o.z, r: 0.75, h: high });
 }
@@ -665,6 +659,27 @@ export function writing(M: Mats, w: number, h: number, pw: number, ph: number, p
   if (!picture) lettered(m);
   const mesh = new Mesh(shapes.plane(pw, ph), m);
   mesh.receiveShadow = true;
+  return {
+    mesh,
+    write(draw) {
+      const cx = ctx2d(c);
+      cx.clearRect(0, 0, w, h);
+      draw(cx, w, h);
+      texture.needsUpdate = true;
+    },
+  };
+}
+
+/** A surface written on (`writing`), its mesh built elsewhere (a room built in a worker, #1506), taken up again here to
+ *  be written on: a canvas of its picture's size, with what it showed, made its picture. */
+export function writingOf(mesh: Mesh): Writing {
+  const texture = (mesh.material as LitMaterial).map!;
+  const shown = texture.image as CanvasImageSource & { width: number; height: number };
+  const w = shown.width, h = shown.height;
+  const c = canvasOf(w, h);
+  ctx2d(c).drawImage(shown, 0, 0);
+  texture.image = c;
+  texture.needsUpdate = true;
   return {
     mesh,
     write(draw) {
@@ -903,6 +918,13 @@ const PAGE_CELL = { w: 192, h: 256, across: 4 };
 let pageAtlas: CanvasTexture | null = null;
 function pagesAtlas(): CanvasTexture {
   if (pageAtlas) return pageAtlas;
+  pageAtlas = textureFromCanvas(keptPicture('open book pages', paintPages));
+  pageAtlas.anisotropy = 4;
+  return pageAtlas;
+}
+
+/** Every page an open book may show painted. */
+function paintPages(): HTMLCanvasElement {
   const { w, h, across } = PAGE_CELL, rows = Math.ceil((PAGE_MARKS.length * 2) / across);
   const c = canvasOf(w * across, h * rows), cx = ctx2d(c);
   PAGE_MARKS.forEach((mark, v) => {
@@ -915,9 +937,7 @@ function pagesAtlas(): CanvasTexture {
       cx.restore();
     }
   });
-  pageAtlas = textureFromCanvas(c);
-  pageAtlas.anisotropy = 4;
-  return pageAtlas;
+  return c;
 }
 /** `page` (a clone of the page atlas) set to show book `variant`'s first page (`initial`) or its facing one: the atlas's
  *  cell picked by the texture's offset and repeat, a uniform, its image one for every book */
@@ -959,11 +979,21 @@ export function sign(g: Node, M: Mats, x: number, y: number, words: string, sub:
 // The rooms
 
 /** the shell's walls and its ceiling by name, in the order it builds them */
-const SIDE_NAMES = ['back', 'front', 'west', 'east', 'ceiling'] as const;
+export const SIDE_NAMES = ['back', 'front', 'west', 'east', 'ceiling'] as const;
 
 /** What both rooms share as they're built. */
 export interface Build { g: Node; M: Mats; wall: Wall; obstacles: Obstacle[]; updaters: Updater[]; rng: () => number;
-  sides: { group: Node; outside: (e: Vec3) => boolean; opening?: boolean }[]; door: Door; seats: Seat[] }
+  sides: { group: Node; outside: Outside; opening?: boolean }[]; door: Door; seats: Seat[] }
+
+/** Where an eye is outside a wall or the ceiling: past a plane of the room's along one of its axes (`way` the side
+ *  of it, `beyond` how far along it, m): data, so a room built in a worker carries it to the page (#1506). */
+export interface Past { axis: 'x' | 'y' | 'z'; way: 1 | -1; beyond: number }
+/** A side's test of an eye outside it: a plane it's past, or a test of its own (the Homestead's loft's, which
+ *  reads the hero: `homeLoft.ts`, built on the page). */
+export type Outside = Past | ((eye: Vec3) => boolean);
+/** Whether `eye` (the room's frame) is outside a side by its test `outside`. */
+export const isOutside = (outside: Outside, eye: Vec3): boolean =>
+  typeof outside === 'function' ? outside(eye) : eye[outside.axis] * outside.way > outside.beyond;
 
 export function begin(id: RoomId, group: Node, seed: number): Build {
   const M = makeMats(), wall = new Wall('village');
@@ -974,108 +1004,25 @@ export function begin(id: RoomId, group: Node, seed: number): Build {
   return { g: group, M, wall, obstacles: [], updaters: [], rng: mulberry(seed), sides, door, seats: [] };
 }
 
-/** A room as built, its walls sealed. */
-export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
-  b.wall.seal();
-  // (kept out of the room's merge, `mergeRoom`: the walls cut away by the camera, and each seat, outlined and sat on)
-  for (const side of b.sides) keepApart(side.group, true);
-  // (what stands against each wall, cut away with it: gathered into one group a wall, merged within itself, apart
-  // from the room's whole; each frame merged on its own was a draw a material a frame, 10 to 25 a room)
-  b.g.updateMatrixWorld(true);
-  roomContact(id, b.g, new Set(b.sides.map(s => s.group)));
-  const against = SIDE_NAMES.map((name) => {
-    const objects = b.g.children.filter((child) => child.userData.againstWall === name);
-    if (!objects.length) return [];
-    const holder = new Node();
-    holder.name = `against the ${name} wall`;
-    b.g.add(holder);
-    for (const object of objects) holder.attach(object);
-    keepApart(holder, true);
-    return [holder];
-  });
-  // (a lantern's light stays in the room as its wall is cut away: moved onto the room's group where it stands, its
-  // frame's meshes alone hidden with the wall; a light hidden with them would leave the room darker from above)
-  for (const objects of against) {
-    for (const object of objects) {
-      const lights: Light[] = [];
-      object.traverse((part) => { if ((part as Light).isLight) lights.push(part as Light); });
-      for (const light of lights) b.g.attach(light);
-    }
-  }
-  // (what thins, and how: each wall with what stands against it a ghost as the camera passes it, what stands free
-  // opened round him where it hides him, both blended, `roomGhosts.ts`. The camera passes a room's walls
-  // (`cameraWall` in core/renderer.ts): drawn in by them it came in close behind him at every wall and table, from
-  // Victor's review of #1076, "camera should be see through, not zoom/in constantly.. its annoying". Marked before
-  // the room's merge, which keeps nothing of a part's own for a kind with no reach; the floor and the rugs lie under
-  // the hole's foot anyway)
-  const ghosts = roomGhosts(roomBehind(id) ? 1 : 0, b.sides.length);
-  const kept = new Set<Material>([b.M.floor, b.M.rug]);
-  b.sides.forEach((s, i) => {
-    // The beam and banners over a full-width opening are interior fittings. Never give them a whole-wall fade,
-    // even if the same wall slot in the previous house is still fading back in.
-    const ghost = s.opening ? ghosts.free : ghosts.sides[i];
-    ghost.take(s.group, kept);
-    for (const object of against[i] ?? []) ghost.take(object, kept);
-  });
-  ghosts.free.take(b.g, kept);
-  // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
-  // The light is already on the room. Cut its wheel and flames with the roof in overhead view.
-  const wheels = b.g.children.filter(child => child.name === 'chandelier');
-  liveFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat(), ...wheels]), b.updaters);
-  for (const seat of b.seats) {
-    for (const target of seat.outline) keepApart(target.root);
-    for (const mesh of seat.meshes) keepApart(mesh);
-  }
-  const [hx, hz] = HOUSES[id].half;
-  // (motes of dust drifting in the firelight, where the room stands in its house's scene)
-  let due = 0;
-  b.updaters.push((dt) => {
-    due += dt * 4;
-    for (; due >= 1; due--) {
-      particles.glow.spawn({
-        x: rand(-hx + 0.5, hx - 0.5), y: rand(0.6, 2.6), z: b.g.position.z + rand(-hz + 0.5, hz - 0.5),
-        vx: rand(-0.03, 0.03), vy: rand(-0.01, 0.04), vz: rand(-0.03, 0.03),
-        life: rand(4, 7), size: rand(0.008, 0.014), sizeEnd: 0.005,
-        color: col(0xffd8a8, 0.45), colorEnd: col(0xffb070, 0.08), gravity: 0, drag: 0.2,
-      });
-    }
-  });
-  return {
-    id, group: b.g, look: ROOM_LOOK, wall: b.wall, obstacles: b.obstacles, seats: b.seats,
-    relief: { half: 1, cell: 1, n: 2, heights: new Float32Array(4), dais: false },
-    update(dt, t) {
-      for (const u of b.updaters) u(dt, t);
-      for (const ghost of [...ghosts.sides, ghosts.free]) ghost.ease(dt);
-    },
-    cutAway(eye, close = false) {
-      for (const wheel of wheels) wheel.visible = close;
-      b.sides.forEach((s, i) => {
-        const past = !(close && s.opening) && s.outside(eye);
-        // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past.
-        // A ceiling the camera is over is left out in any view, as a roof over him is: a ghost of the Hall of Records'
-        // lower ceiling lay dark over the lower half of the screen with the camera drawn out over it, from Victor's
-        // review of #1076, "also here a thinning bug")
-        const ceiling = SIDE_NAMES[i] === 'ceiling';
-        const ghosted = close && past && !ceiling;
-        s.group.visible = !past || ghosted;
-        for (const object of against[i] ?? []) object.visible = s.group.visible;
-        ghosts.sides[i].toward = ghosted ? 1 : 0;
-      });
-    },
-    showSide(side, shown) {
-      const at = SIDE_NAMES.indexOf(side);
-      b.sides[at].group.visible = shown;
-      for (const object of against[at] ?? []) object.visible = shown;
-      if (!shown) ghosts.sides[at].toward = 0;
-    },
-    showAll() {
-      for (const wheel of wheels) wheel.visible = true;
-      for (const s of b.sides) s.group.visible = true;
-      for (const objects of against) for (const object of objects) object.visible = true;
-    },
-    // (a side a room adds past the shell's by its group's name: Homestead's eaves, world/homeLoft.ts)
-    cutNow: () => b.sides.flatMap((s, i) => (s.group.visible ? [] : [SIDE_NAMES[i] ?? s.group.name])),
-    ghostNow: () => b.sides.flatMap((s, i) => (ghosts.sides[i].toward > 0 ? [SIDE_NAMES[i] ?? s.group.name] : [])),
-    ...extra,
-  };
+/** A room built and left unfinished by its builder, which may not load what a room does as it runs (#1506): finished
+ *  on the page (`finishSteps` in roomFinish.ts), with what its house does as it runs made from it there (its `life`,
+ *  world/roomLives/<id>.ts). Its build, what it adds to its `Room`, and what its life is made from. */
+export interface Built<Life = undefined> {
+  unfinished: true; id: RoomId; b: Build; extra: Partial<Room>; life: Life;
+  /** what its pure finish left, where a worker ran it (`prepareRoom` in roomPrepare.ts) */
+  prepared?: Prepared;
+}
+
+/** A room laid by its builder, what it does as it runs and all its finish left to the page, which makes it a room
+ *  from its `life` (its life in world/roomLives/<id>.ts, `LaidLife` in roomFinish.ts): the Trials' islands, which build
+ *  no room of the rooms' kit (#1506). Its group, and what its life is made from. */
+export interface Laid<Life = unknown> { unfinished: true; laid: true; id: RoomId; group: Node; life: Life }
+
+/** Room `id` laid into `group`, its life made from `life` on the page (`Laid`). */
+export const laid = <Life>(id: RoomId, group: Node, life: Life): Laid<Life> =>
+  ({ unfinished: true, laid: true, id, group, life });
+
+/** Room `id` built, its finish left to the page (`Built`). */
+export function built<Life>(id: RoomId, b: Build, extra: Partial<Room>, life: Life): Built<Life> {
+  return { unfinished: true, id, b, extra, life };
 }

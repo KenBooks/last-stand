@@ -9,6 +9,7 @@ import {
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
+import { keptPicture } from '../core/keptPictures';
 import { mulberry } from '../util';
 import type { Mats } from './rooms';
 
@@ -100,7 +101,7 @@ export function bookModel(): BookParts {
 
 /** each spine design's material, made once: the shelves', his table's books' and the book in his hands' */
 const spineMaterials: LitMaterial[] = [];
-export const spineMaterial = (design: number) => (spineMaterials[design] ??= new LitMaterial({ map: textureFromCanvas(spineCanvas(design, 300 + design)), roughness: 0.75 }));
+export const spineMaterial = (design: number) => (spineMaterials[design] ??= new LitMaterial({ map: textureFromCanvas(keptPicture(`book spine ${design}`, () => spineCanvas(design, 300 + design))), roughness: 0.75 }));
 
 /** a wall's shelving with no books on it yet: a list of them for each spine */
 export const shelvingOf = (): Shelving => Array.from({ length: SPINES }, () => ({ matrices: [], colours: [] }));

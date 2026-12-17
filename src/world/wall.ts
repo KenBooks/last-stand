@@ -6,14 +6,15 @@
 // it (an instanced mesh's culling moves its instances), sorted by the slices of the ring they cross. What bounds the
 // floor is read once, with rays out from the middle at a body's heights: the nearest surface along each slice, a
 // line round the ring a body's circle is kept off.
-import { thinsByBlending } from '../core/seeThrough';
+import { thinsByBlending } from '../core/seeThroughMarks';
 import {
   BackSide, Box3, DoubleSide, Geometry, Hit, InstancedMesh, Mat3, Mat4, Material, Mesh, Node, NormalBlending, Raycaster,
   Sphere, UnlitMaterial, Vec3,
 } from '../engine/api/index.ts';
 import { TAU } from '../util';
+import { perfClock } from '../core/perfClock';
 import { faceAt, pastWall } from './edge';
-import { WALL_R } from './props';
+import { WALL_R } from './propKit';
 import { entersHull, hullOf } from './hull';
 import { entersOutline, outlineOf, pushOff, type Outline } from './outline';
 import { standsAloft } from './ground';
@@ -22,6 +23,12 @@ import type { PlaceId } from '../data/biomes';
 /** the ring's slices (a quarter of a degree, 12 cm apart at the wall: at half a degree, the hero stood 8 cm into a
  *  buttress's corner) */
 const BINS = 1440;
+/** the slices a step of `sealing` reads at most (a room's 1440 took some 40 ms whole, and 160 by the Homestead's
+ *  doorway, where a ray meets most parts, 18; 32 still 14) */
+const SEAL_STEP = 12;
+/** the time a step of `sealing` reads slices for at most (ms, by `perfClock`): 12 slices by the doorway, their rays
+ *  at the room's merged meshes, were still a step of 11 to 14 */
+const SEAL_MS = 3;
 /** the times over a body is kept off the stretches it comes to, each frame */
 const KEEP_PASSES = 4;
 /** the heights what bounds the floor is read at (m): a knee, a hip, a head (a banner's hem hangs at 1.5 m) */
@@ -84,9 +91,13 @@ interface Part {
    *  unset, both */
   aloft?: boolean;
   /** whether a cast passes it now (Homestead's loft's floor, while the hero stands under it: the camera rises through
-   *  it, the loft cut away over him, world/homeLoft.ts, where pressed under it the camera sat on his head) */
-  passes?: () => boolean;
+   *  it, the loft cut away over him, world/homeLoft.ts, where pressed under it the camera sat on his head); or the
+   *  name its test is set by on the page (`letPass`: a room built in a worker, #1506), met till then */
+  passes?: Passes;
 }
+
+/** A part's test of whether a cast passes it now, or the name it's set by on the page (`Wall.letPass`). */
+export type Passes = (() => boolean) | string;
 
 /** A surface a ray met: how far along it, where, its face's normal there (in the world), and the part it's on. */
 interface Met {
@@ -157,6 +168,12 @@ export class Wall {
 
   constructor(private readonly biome: PlaceId) {}
 
+  /** Every part whose pass test was named `key` given `test` (a room built in a worker: its builder names the test,
+   *  the page has it). */
+  letPass(key: string, test: () => boolean): void {
+    for (const part of this.parts) if (part.passes === key) part.passes = test;
+  }
+
   /** Every part's geometry, once each: what the wall is cast against (the dedicated server keeps their places alone,
    *  src/headless). */
   geometries(): Set<Geometry> {
@@ -165,7 +182,7 @@ export class Wall {
 
   /** `geometry` placed by `matrix` (in the arena's frame) as a part of the wall (met by `hull`'s planes if given). */
   addGeometry(geometry: Geometry, matrix: Mat4, stone: boolean, use: WallUse = 'wall',
-    hull?: Float32Array, name = '', aloft?: boolean, passes?: () => boolean): void {
+    hull?: Float32Array, name = '', aloft?: boolean, passes?: Passes): void {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     const sphere = geometry.boundingSphere!.clone().applyMatrix4(matrix);
@@ -183,7 +200,7 @@ export class Wall {
    * (`Part.aloft`); `passes`: a cast passes it while this says so (`Part.passes`).
    */
   add(object: Node, stone: boolean, use: WallUse = 'wall', hulled: boolean | Geometry[] = false, aloft?: boolean,
-    passes?: () => boolean): void {
+    passes?: Passes): void {
     object.updateWorldMatrix(true, true);
     object.traverse((o) => {
       const mesh = o as Mesh;
@@ -208,7 +225,18 @@ export class Wall {
   /** Every part of `other` (unsealed or not) added to this one, moved by `matrix` (in this one's frame): two rooms of
    *  one house joined into one scene (world/houseScene.ts), each built as its own room. */
   take(other: Wall, matrix: Mat4): void {
+    for (const _ of this.taking(other, matrix)) { /* each step at once */ }
+  }
+
+  /** `take` a step at a time, a step each `SEAL_MS` (a part's hull is made as it's taken: the Homestead's two walls
+   *  taken whole were most of a piece of 12 ms on the page, #1506). */
+  *taking(other: Wall, matrix: Mat4): Generator<void, void, undefined> {
+    let since = perfClock.now();
     for (const part of other.parts) {
+      if (perfClock.now() - since >= SEAL_MS) {
+        yield;
+        since = perfClock.now();
+      }
       const placed = new Mat4().multiplyMatrices(matrix, part.matrix);
       this.addGeometry(part.geometry, placed, part.stone, part.use, part.hull, part.name, part.aloft, part.passes);
     }
@@ -216,8 +244,19 @@ export class Wall {
 
   /** Its parts sorted into the slices they cross, and what bounds the floor read: once, after the biome is built. */
   seal(): void {
+    for (const _ of this.sealing()) { /* each step at once */ }
+  }
+
+  /** `seal` a step at a time: its parts sorted, then `SEAL_STEP` of its slices read a step (a house's two rooms
+   *  joined on the page, world/houseScene.ts: sealed whole, the Homestead's wall was a piece of 43 ms there). */
+  *sealing(): Generator<void, void, undefined> {
     let nearest = Infinity;
+    let sorting = perfClock.now();
     for (const part of this.parts) {
+      if (perfClock.now() - sorting >= SEAL_MS) {
+        yield;
+        sorting = perfClock.now();
+      }
       this.sort(part, this.bins);
       if (!part.hullGeometry || part.use === 'beyond') continue;
       part.outline = outlineOf(part.hullGeometry, part.matrix, HEIGHTS);
@@ -226,7 +265,12 @@ export class Wall {
       nearest = Math.min(nearest, Math.hypot(part.sphere.center.x, part.sphere.center.z) - part.sphere.radius);
     }
     const bounds = (part: Part) => part.use !== 'beyond';
+    let since = perfClock.now();
     for (let bin = 0; bin < BINS; bin++) {
+      if (bin % SEAL_STEP === 0 || perfClock.now() - since >= SEAL_MS) {
+        yield;
+        since = perfClock.now();
+      }
       const angle = angleOf(bin);
       // (the outlined parts' hulls met only short of what else bounds it: the gates' triangles, met one by one, were
       // most of the time it took, and cast twice)
@@ -566,7 +610,7 @@ export class Wall {
     ray.set(a, _d.divideScalar(length));
     ray.near = 0;
     ray.far = length;
-    const meets = (part: Part): boolean => part.use !== 'keep' && (foliage || part.use !== 'foliage') && (whole || !part.passes?.());
+    const meets = (part: Part): boolean => part.use !== 'keep' && (foliage || part.use !== 'foliage') && (whole || typeof part.passes !== 'function' || !part.passes());
     if (!this.nearest(this.partsAlong(a, b), meets)) return false;
     hit.point.copy(met.point);
     hit.t = met.distance / length;

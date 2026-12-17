@@ -266,6 +266,16 @@ place, never at the end.
   GPU once; its relief raised 12 times, the ranger read 106 and the warrior none). Shaded flat, the mage's own
   152 had "caught" it over the first limit of 100. Pictured as `skin in steps`.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
+- `uiStates/roomsHeld.ts`: each house's opening is said by its phases where the commit times them (`its opening`,
+  `its build's finish`, read through `import.meta.glob` or a namespace: main has neither), and on both sides when
+  its room was built against when it showed (`built at`, read each frame). what's queued behind the lobby is built before each hold (`behindBuilt`, `BuildingWait`):
+  the other heroes, queued as he nears the hall, build in what a frame leaves. A room built on the page left them no
+  time, and one built in a worker leaves most of each frame: built in the Homestead's hold, their pieces (a 230 ms
+  frame) and the mage's three pipelines were read as the room's, the hold 4.5 s (#1506). Each hold names the
+  textures it left held after he walked off (`keptLines`: the Homestead's curios' paintings, crossed twice, 14 MB) and
+  the frames whose new meshes the engine took slowly (`heldMeshes.ts`, `slowMeshes`): one mesh can't be paced. Its
+  longest task is any of the page's, the game's own frame among them: on a loaded PC the hero's animation and the
+  heroes built behind the lobby read as a hold's long task, so a profile says whose it is.
 - `uiStates/summaryLong.ts`: the canary lists the bank one item a chip (`groupPlant` in `bankGroups.ts`): as groups,
   120 items are 7 chips, too few to push the button anywhere, and the box scrolling whole went unseen.
 - `uiStatusMany.ts`, `statusRowPlace.ts`, `uiStates/statusMany.ts`, `statusManyTouch.ts`: the status row with every

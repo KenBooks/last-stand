@@ -10,6 +10,7 @@
 import { Attribute, LitMaterial, Node, Vec2 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { keptPicture } from '../../core/keptPictures';
 import { shaped } from '../decorCarve';
 import { part, swept, turned } from '../decorKit';
 import { rope, satinMetals } from '../jewelKit';
@@ -182,7 +183,7 @@ function paintUrn(): HTMLCanvasElement {
 let glazed: LitMaterial | null = null;
 /** the painted porcelain under its glaze: a clear sheen off the glaze, its ground an old ivory, no light of its own */
 const glazeMaterial = (): LitMaterial => (glazed ??= new LitMaterial({
-  map: textureFromCanvas(paintUrn()), roughness: 0.2, metalness: 0, envMapIntensity: 0.75,
+  map: textureFromCanvas(keptPicture('urn', paintUrn)), roughness: 0.2, metalness: 0, envMapIntensity: 0.75,
 }));
 
 /** A lathe of `rows` with its picture's v set to `from` + its share of the way times `span`. */

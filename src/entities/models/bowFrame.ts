@@ -4,7 +4,7 @@
 // the grip, are stretched or shortened to its length, so the hand and the arrow lie on every bow as on the first.
 import { Attribute, CatmullRom3, Geometry, mergeGeometries, Maths, Outline, floats, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { twist, scaleUV } from './armor';
+import { twist, scaleUV } from './shapes';
 import type { BowStyle } from './bowStyles';
 
 /** the limbs' pockets stand this far in front of the grip (a deflexed riser) */

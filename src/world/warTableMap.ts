@@ -13,8 +13,6 @@
 // distances, the Crypt's and the Thornwood's soft edges) that every vertex of the relief reads.
 import { CatmullRom3, floats, Geometry, LitMaterial, type Material, Mesh, type Node, Vec2, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
-import { rustLook } from '../engine/custom';
-import { warTableSea } from '../engine/looks/warTableSea';
 import { tablePins } from './warTablePins';
 import { reliefInk } from './warTableInk';
 import { valueNoise3 } from '../core/patterns';
@@ -370,12 +368,23 @@ function riverGeometry(F: MapField, P: Placing): Geometry {
   return g;
 }
 
+/** the sea's material's name: its waves are the engine's look (`warTableSea`), given it on the page by the room's
+ *  life (world/roomLives/records.ts), as the room may be built in a worker (#1506) */
+export const WAR_TABLE_SEA = 'war table sea';
+
+/** The sea's material, named for its look. */
+function seaMaterial(): LitMaterial {
+  const sea = new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 });
+  sea.name = WAR_TABLE_SEA;
+  return sea;
+}
+
 /** The map's own materials, made once. */
 interface MapMats { relief: Material; sea: Material; river: Material }
 let mapMats: MapMats | undefined;
 const mapMatsOf = (trees: readonly ChartAt[]): MapMats => (mapMats ??= {
   relief: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92, map: reliefInk(trees) }),
-  sea: rustLook(new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.36, metalness: 0.1, envMapIntensity: 1.4 }), warTableSea),
+  sea: seaMaterial(),
   river: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, envMapIntensity: 1.4 }),
 });
 

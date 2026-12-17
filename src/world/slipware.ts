@@ -227,6 +227,9 @@ export function slipwareMaterial(): LitMaterial {
 }
 
 /** Very low's plain plates, or the trailed designs (`plainSlipware` in data/quality.ts): the map swapped, live. */
+/** Whether the plates are plain now (told to a worker's build: roomPack/carriers.ts). */
+export const plainSlipware = (): boolean => plain;
+
 export function setPlainSlipware(on: boolean): void {
   plain = on;
   if (!made) return;

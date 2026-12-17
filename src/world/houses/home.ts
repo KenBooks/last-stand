@@ -13,16 +13,13 @@ import { LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { HOME_CHEST } from '../../data/houses/home';
 import { HOME_CASES, HOME_SHELF } from '../../data/decor';
-import { takeStashChest } from '../village';
-import { preloadBust } from '../decor/bust';
-import { dressHomeDecor } from '../homeDecor';
 import { dressDesk } from '../homeDesk';
 import { dressHomeFurniture } from '../homeFurniture';
 import { buildLoft, keepBox } from '../homeLoft';
-import { watchCurios } from '../../ui/trophyCard';
+import { buildCurios } from '../curiosBuilt';
 import {
-  begin, box, CANDLE, candle, chandelier, drum, finish, framed, hearth, lantern, LANTERN,
-  keepApart, onWall, RIDGE_UNDER, type Room, rug, stool, stoolSeatOf, table, writing,
+  begin, box, CANDLE, candle, chandelier, drum, framed, hearth, lantern, LANTERN,
+  onWall, RIDGE_UNDER, rug, stool, stoolSeatOf, table, writing, built, type Built,
 } from '../rooms';
 
 /** where the reading desk stands along the east wall (the room's frame, z), as the house of records' */
@@ -75,27 +72,18 @@ function landscape(cx: CanvasRenderingContext2D, w: number, h: number, seed: num
 }
 
 /** The player's house's room. */
-export function* build(group: Node): Generator<void | Promise<void>, Room, undefined> {
-  const bust = preloadBust();
+/** What the living room's life is made from (world/roomLives/home.ts): where its updaters stood among the room's. */
+export interface HomeBuilt { updatersAt: number }
+
+export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined> {
   const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
-  yield;
   // --- the back wall: the stash's chest in its middle at the nook's front, a candlestand beside it; up in the loft a
   // light over each end, a painting over the bed ---
   const back = onWall(g, id, 'back');
-  const chest = takeStashChest();
-  chest.node.position.set(HOME_CHEST.x, 0, HOME_CHEST.z);
-  chest.node.rotation.set(0, HOME_CHEST.facing, 0);
-  g.add(chest.node);
-  // (kept out of the room's merge: its lid swings and its hoard rises. Not merged within itself either, which is for
-  // what stands still: frozen and merged a material, its lid's wood and iron joined the box's and stayed shut while
-  // the lining swung up alone, and the gems, goblet and crown stood where they were built, through the shut lid; from
-  // Kenneth: "the chest in the house is broken when it opens, also some floating gems on top of it when closed".
-  // buildChest has merged its box's and its lid's parts each already, `mergeChildren`)
-  keepApart(chest.node);
-  b.updaters.push((dt) => chest.update(dt));
-  // (a curio on display pointed at or tapped: its name, small, ui/trophyCard.ts)
-  b.updaters.push(watchCurios());
+  // (the stash's chest stood at HOME_CHEST by the room's life on the page, the village's own: world/roomLives/home.ts;
+  // its updater and the curios' names' where they stood among the room's)
+  const updatersAt = b.updaters.length;
   // (its footprint on the floor under the loft, as the candlestand's and the drawers' are: walked by on the loft over
   // them, world/homeLoft.ts)
   keepBox(b, HOME_CHEST.x - 0.6, HOME_CHEST.z - 0.37, HOME_CHEST.x + 0.6, HOME_CHEST.z + 0.37, false);
@@ -114,10 +102,8 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   (over.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(back, M, over, 3.35, 3.3, 0.96, 0.72);
   over.write((cx, w, h) => landscape(cx, w, h, 7));
-  yield;
   // --- the middle: a rug before the hearth and the chest ---
   rug(g, M, 0.8, 0.4, 3.0, 2.2, ['#2a3a5a', '#c0a060', '#5a1a16'], 43);
-  yield;
   // --- the west wall: the bookcases round a painting over the round table; the curios lectern by the door ---
   const west = onWall(g, id, 'west');
   const view = writing(M, 512, 640, 1.0, 1.25, true);
@@ -131,7 +117,6 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // between them and the stair, Victor's review)
   for (const kase of HOME_CASES.cases) keepBox(b, -hx, -kase.along - kase.wide / 2, -hx + HOME_CASES.deep + 0.04, -kase.along + kase.wide / 2);
   keepBox(b, -hx, HOME_SHELF.z - HOME_SHELF.wide / 2, -hx + HOME_SHELF.deep + 0.03, HOME_SHELF.z + HOME_SHELF.wide / 2);
-  yield;
   // --- the east wall: the hearth, a reading desk by the door, a chest of drawers in the back corner ---
   const east = onWall(g, id, 'east');
   hearth(g, M, new Vec3(hx, 0, 0.25), -Math.PI / 2, high, b.updaters, obstacles);
@@ -164,16 +149,10 @@ export function* build(group: Node): Generator<void | Promise<void>, Room, undef
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(g, west, M, obstacles, rng);
   // (the loft, its stair and the nook under it; the room's floor its relief)
-  yield;
   gamesTable(b, 'home');
-  yield;
   const { relief, camera, flight } = buildLoft(b, high);
-  yield;
-  const room = finish(id, b, { relief, camera, flight });
-  yield;
-  yield bust;
-  yield;
-  yield* dressHomeDecor(room, M);
-  yield;
-  return room;
+  // (every curio built with it, hidden: set on its spot in the finished room on the page, from the save, by its
+  // life's `finishing`)
+  yield* buildCurios(g, M);
+  return built(id, b, { relief, camera, flight }, { updatersAt });
 }

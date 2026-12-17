@@ -2,14 +2,30 @@
 // models, use same as library"): its cover, and each half a block of pages from its outer edge to the spine, curving down
 // into the gutter, its printed page over it edge to spine (entities/models/book.ts). Lifted out of world/houses/library.ts
 // for the house of records' two lecterns to use as well; the library's own books are built here as they were.
-import { DoubleSide, LitMaterial, Mesh, Node } from '../engine/api/index.ts';
+import { type Color, DoubleSide, LitMaterial, Mesh, Node, type Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { blockGeometry, bookShape, printGeometry, type BookShape } from '../entities/models/book';
-import { box, pageTexture, type Mats } from './rooms';
+import { box, pageTexture, pageVariant, showPage, type Mats } from './rooms';
 import { lettered } from '../core/lettered';
 
 /** how thick an open book's cover is (m): its pages lie on it */
 export const COVER = 0.012;
+
+/** An open book laid in `group` alone (`openBook`, `width` across; its own cover's material), opened as book `n` of
+ *  size `size` and colour `colour` (as wide across as twice its depth, as deep as it's tall, its pages the very
+ *  book's): from its nodes, so the page sets it up from a room built in a worker (#1506). */
+export function openAsOf(group: Node, width: number): (size: Vec3, colour: Color, n: number) => void {
+  const book = group.children[0] as Node;
+  const cover = book.children.find((part): part is Mesh => (part as Mesh).isMesh)!;
+  const prints: Mesh[] = [];
+  group.traverse((part) => { if ((part as Mesh).isMesh && part.userData.initial !== undefined) prints.push(part as Mesh); });
+  const depth = book.userData.depth as number;
+  return (size, colour, n) => {
+    group.scale.set((size.z * 2) / width, 1, size.y / depth);
+    (cover.material as LitMaterial).color.copy(colour);
+    for (const print of prints) showPage((print.material as LitMaterial).map!, print.userData.initial, pageVariant(n));
+  };
+}
 
 /** An open book as built: its two halves' blocks of pages (each in its own frame, x from the spine to its outer edge:
  *  models/book.ts), their printed pages, and its shape. */
@@ -70,5 +86,6 @@ export function openBook(
     tail.position.set(0, COVER + shape.gutter + 0.0015, length / 2 - 0.02);
     b.add(tail);
   }
+  b.userData.depth = shape.depth;
   return { blocks, prints, shape };
 }

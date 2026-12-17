@@ -14,7 +14,7 @@ import { RUN } from '../data/balance';
 import { CAMPFIRE, VILLAGE_OBJECTS, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
-import { roomWhileHeld } from './roomsAhead';
+import { roomsNear, roomWhileHeld } from './roomsAhead';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, spendPress, wasPressed, cylinder } from '../core/input';
 import { cameraStaged, setLens, viewMode, viewShare } from '../core/renderer';
@@ -670,6 +670,7 @@ export function updateVillage(dt = 0): void {
     // visit nothing did, and the hall's plinths stood empty, from play "forgot to render other heroes in hall")
     want('heroes');
   }
+  roomsNear(p.pos);
   syncLabels();
 }
 

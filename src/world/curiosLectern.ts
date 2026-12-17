@@ -70,6 +70,12 @@ function registerPage(cx: CanvasRenderingContext2D, w: number, h: number, left: 
 /** The register written for the room's arrangement (world/homeDecor.ts `showHomeDecor`): the curios on display in
  *  the menu's order of their spots, the first `ROWS` on the left page and the next on the right. */
 export function writeRegister(shown: ReadonlyMap<SpotId, DecorId>): void {
+  const steps = writeRegisterSteps(shown);
+  while (!steps.next().done);
+}
+
+/** `writeRegister` a page a step (each 4 to 5 ms: a room's finish as its door is held, #1506). */
+export function* writeRegisterSteps(shown: ReadonlyMap<SpotId, DecorId>): Generator<void, void, undefined> {
   if (!register) return;
   const rows = SPOT_IDS.flatMap((spot): (readonly [DecorId, SpotId])[] => {
     const id = shown.get(spot);
@@ -83,6 +89,7 @@ export function writeRegister(shown: ReadonlyMap<SpotId, DecorId>): void {
   registerListed = listed;
   const [left, right] = register;
   left.write((cx, w, h) => registerPage(cx, w, h, true, rows.slice(0, ROWS), rows.length));
+  yield;
   right.write((cx, w, h) => registerPage(cx, w, h, false, rows.slice(ROWS, ROWS * 2), rows.length));
 }
 
@@ -136,7 +143,7 @@ export function curiosLectern(room: Room, M: Mats): void {
   register = [writing(M, 384, 512, 0.2, 0.27), writing(M, 384, 512, 0.2, 0.27)];
   registerListed = null;
   const pages = register.map((page) => (page.mesh.material as LitMaterial).map!) as [Texture, Texture];
-  writeRegister(new Map());
+  // (its pages written empty by the room's dressing, a piece of their own: world/homeDecor.ts)
   openBook(desk, M, 0, -0.015 + COVER / 2, 0, 0, BOOK.size, 0, { pages, cover: 0x1e3a2a });
   // (a ledge on an arm out of the column under the desk's side, a velvet cushion on it and a gold ring with a ruby
   // lying on the cushion: held by a bracket that stopped short of the column, it stood in the air)

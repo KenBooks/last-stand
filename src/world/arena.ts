@@ -43,6 +43,7 @@ import { emit } from '../events';
 import { G } from '../state';
 import { stumpPreloaded } from './stump';
 import type { Seat } from './seats';
+import { markRoom } from './roomMarks';
 
 export { groundHeight };
 export type { Portal } from './props';
@@ -239,12 +240,14 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   function* roomSteps(id: RoomId): BuildSteps<Room> {
     const built = yield* sceneSteps(id);
     const r = built[id]!;
+    // (baked and merged already where its room was built in a worker: `settleStill` in roomPrepare.ts)
+    const done = r.group.userData.stillDone === true;
     yield;
-    bakeStaticShadows(r.group);
+    if (!done) bakeStaticShadows(r.group);
     yield;
     trimShadowCasters(r.group, shadowCameraFor(moon, r.look));
     yield;
-    mergeRoom(r.group);
+    if (!done) mergeRoom(r.group);
     yield;
     r.group.visible = false;
     r.group.matrixAutoUpdate = false;
@@ -263,6 +266,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     const at = sceneOf(id);
     let build = roomBuilds.get(at);
     if (!build) {
+      markRoom(at, 'build begun');
       build = stepsOf(roomSteps(at), () => roomBuilds.delete(at));
       roomBuilds.set(at, build);
     }

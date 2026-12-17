@@ -14,10 +14,10 @@ import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { valueNoise3 } from '../../core/patterns';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { haloPicture } from './stairWake';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { canvasOf, ctx2d, limestone, pbrMaterialMaps, textureFromCanvas } from '../../core/textures';
 import { TAU } from '../../util';
-import type { Updater } from '../props';
+import type { Updater } from '../propKit';
 import { cavernReach, DROP, ease, WALLS_TO, wrap } from './shape';
 import { plinthRunes, trianglesOfParts, WARDEN_POSES, wardenParts } from './wardenStatue';
 
@@ -298,8 +298,8 @@ function column(seed: number, long: number, s: number, toward: Vec3): Geometry {
   return weathered(flat, seed, 0.42, toward);
 }
 
-/** What `buildWalls` needs of the room's: its materials (the cut stone, the rock) and its per-frame work. */
-export interface WallsKit { stones: LitMaterial; rock: LitMaterial; updaters: Updater[] }
+/** What `buildWalls` needs of the room's: its materials (the cut stone, the rock). */
+export interface WallsKit { stones: LitMaterial; rock: LitMaterial }
 
 /** Each of the walls' features, built into the slice it stands in (`slices`, `cavern.ts`' by its way round). */
 export function buildWalls(slices: readonly Node[], faceAt: FaceAt, kit: WallsKit): void {
@@ -384,16 +384,6 @@ export function buildWalls(slices: readonly Node[], faceAt: FaceAt, kit: WallsKi
     foam.userData.noBake = true;
     slices[sliceOf(FALL.at)].add(bank, foam);
   }
-  // (its water running down, each layer at its own pace by its picture's length on it: a flow, never a flicker; the
-  // picture's placement is read as its materials are sent, so they're sent again. Its v grows down the ribbon and a
-  // pixel shows the picture at its v plus the offset, so the offset falls for the picture to move down: rising, it
-  // ran up the chute)
-  let flow = 0;
-  kit.updaters.push((dt) => {
-    flow = (flow + dt * FALL.scroll) % 1;
-    water.offset.y = FALL_FLOW.down ? 1 - flow : flow;
-    for (const look of layers) look.needsUpdate = true;
-  });
   // --- the columns against the east wall, from the water into the roof ---
   for (const [k, at] of COLUMNS.at.entries()) {
     const sc = scaleAt(at), r = cavernReach(at) - COLUMNS.off * sc, foot = -DROP - 6;
@@ -429,4 +419,25 @@ export function buildWalls(slices: readonly Node[], faceAt: FaceAt, kit: WallsKi
 export function seamCluster(n: number): [number, number] {
   const t = (n + 0.5) / SEAM.clusters;
   return [SEAM.from[0] + (SEAM.to[0] - SEAM.from[0]) * t, SEAM.from[1] + (SEAM.to[1] - SEAM.from[1]) * t];
+}
+
+/** The walls built into the cavern's slices (`buildWalls`) made to move, their updater into `updaters`: the fall's
+ *  water running down its chute. */
+export function liveFall(group: Node, updaters: Updater[]): void {
+  const layers = Array.from({ length: FALL.layers }, (_, n) => {
+    const sheet = group.getObjectByName(`fall ${n}`) as Mesh | undefined;
+    if (!sheet) throw new Error(`the cavern has no fall ${n}`);
+    return sheet.material as UnlitMaterial;
+  });
+  const water = layers[0].map!;
+  // (its water running down, each layer at its own pace by its picture's length on it: a flow, never a flicker; the
+  // picture's placement is read as its materials are sent, so they're sent again. Its v grows down the ribbon and a
+  // pixel shows the picture at its v plus the offset, so the offset falls for the picture to move down: rising, it
+  // ran up the chute)
+  let flow = 0;
+  updaters.push((dt) => {
+    flow = (flow + dt * FALL.scroll) % 1;
+    water.offset.y = FALL_FLOW.down ? 1 - flow : flow;
+    for (const look of layers) look.needsUpdate = true;
+  });
 }

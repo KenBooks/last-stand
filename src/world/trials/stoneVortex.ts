@@ -2,7 +2,7 @@
 // Only the lensing halo follows the eye. The disc and its sparks pass behind the sphere.
 import { AdditiveBlending, Color, DoubleSide, floats, Geometry, Mesh, Node, UnlitMaterial } from '../../engine/api/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { mulberry, TAU } from '../../util';
 
 /** One strip texture across every stream. A narrow white core bleeds out into the surrounding gas. */
@@ -55,23 +55,41 @@ function currents(seed: number, kind: 'mist' | 'filament' | 'ember' | 'halo'): G
   return g;
 }
 
-export function stoneVortex(whirl: Node, rim: Node) {
+/** the vortex's layers by name, in the order `liveVortex` moves them */
+const LAYERS = ['gas', 'blue', 'violet', 'sparks', 'lens', 'edge'] as const;
+/** a layer's mesh's name */
+const layerName = (layer: (typeof LAYERS)[number]): string => `vortex ${layer}`;
+
+/** The black hole's vortex built into its whirl and its rim (the halo's layers), each layer named. */
+export function buildVortex(whirl: Node, rim: Node): void {
   const map = streamLight();
-  function layer(seed: number, kind: Parameters<typeof currents>[1], tint: number, power: number) {
+  function layer(name: (typeof LAYERS)[number], seed: number, kind: Parameters<typeof currents>[1], tint: number,
+    power: number) {
     const mesh = new Mesh(currents(seed, kind), nearGlow(new UnlitMaterial({
       map, color: new Color(tint).multiplyScalar(power), transparent: true,
       blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
     })));
+    mesh.name = layerName(name);
     (kind === 'halo' ? rim : whirl).add(mesh);
     return mesh;
   }
-  const gas = layer(7219, 'mist', 0x5436ff, 0.25);
-  const blue = layer(3701, 'filament', 0x38cbff, 2.8);
-  const violet = layer(421, 'filament', 0xc581ff, 1.15);
-  const sparks = layer(722, 'ember', 0xbaffff, 3.5);
-  const lens = layer(834, 'halo', 0x603cff, 0.28);
-  const edge = layer(835, 'halo', 0xa6ecff, 0.93);
+  layer('gas', 7219, 'mist', 0x5436ff, 0.25);
+  layer('blue', 3701, 'filament', 0x38cbff, 2.8);
+  const violet = layer('violet', 421, 'filament', 0xc581ff, 1.15);
+  layer('sparks', 722, 'ember', 0xbaffff, 3.5);
+  layer('lens', 834, 'halo', 0x603cff, 0.28);
+  layer('edge', 835, 'halo', 0xa6ecff, 0.93);
   violet.rotation.x = 0.15;
+}
+
+/** The vortex built into `whirl` and `rim` (`buildVortex`) made to turn: how far open it is (0 to 1) each frame. */
+export function liveVortex(whirl: Node, rim: Node): (open: number) => void {
+  const found = (layer: (typeof LAYERS)[number]): Mesh => {
+    const mesh = (layer === 'lens' || layer === 'edge' ? rim : whirl).getObjectByName(layerName(layer));
+    if (!mesh) throw new Error(`the stone's vortex has no ${layer}`);
+    return mesh as Mesh;
+  };
+  const [gas, blue, violet, sparks, lens, edge] = LAYERS.map(found);
   const bands = [gas, blue, violet, sparks, lens, edge];
   return (open: number) => {
     // Shear between orbits, with all speeds taken from the stone's eased turn.
@@ -81,6 +99,6 @@ export function stoneVortex(whirl: Node, rim: Node) {
     sparks.rotation.y = 0.19 * spin;
     lens.rotation.z = -0.48 * spin;
     edge.rotation.z = -0.84 * spin;
-    for (const band of bands) band.material.opacity = Math.max(0.01, open);
+    for (const band of bands) (band.material as UnlitMaterial).opacity = Math.max(0.01, open);
   };
 }

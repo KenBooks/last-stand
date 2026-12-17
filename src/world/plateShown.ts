@@ -14,10 +14,11 @@ import { portraitAlone, portraitMade } from '../ui/guide/portraits';
 import type { EnemyId } from '../data/enemies';
 import { engraveInSlices, engravingSource } from './foeEngraving';
 import { drawFoePlate, engravedAt } from './foePlate';
+import { plateWritten } from './plateWorker';
 import { parchment, type Writing } from './rooms';
 
-/** the plate's canvas (px): its page's own size, so its lines are drawn a pixel to a pixel */
-export const PLATE_SIZE = { w: 896, h: 1040 };
+import { PLATE_SIZE } from './scrollShelf';
+export { PLATE_SIZE };
 /** the foe shown before any is studied */
 const FIRST: EnemyId = 'imp';
 /** the parchment's seed */
@@ -33,9 +34,34 @@ let wanted: EnemyId = FIRST;
 /** a task's pause between the engraving's slices: the page draws its frames meanwhile */
 const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** `foe`'s plate written onto the page, with its figure where its picture is made: engraved first a slice of rows a
- *  task (`engraveInSlices`), and the page written once it's done, if `foe` is still the one wanted. */
+/**
+ * `foe`'s plate written onto the page, with its figure where its picture is made, if `foe` is still the one wanted
+ * as it's done: written in the plate's worker (plateWorker.ts) and drawn onto the page as one picture. Written here
+ * (`writtenHere`), the library's plate was a task of 87 to 94 ms on the page as its door was held, nearly all of it
+ * its words' `measureText` (#1506): here only where the worker can't write it.
+ */
 async function written(foe: EnemyId, picture: HTMLCanvasElement | null): Promise<void> {
+  const page = plateShown.page;
+  if (!page) return;
+  const made = await plateWritten(foe, picture, PLATE_SIZE.w, PLATE_SIZE.h, SEED);
+  if (!made?.plate) {
+    await writtenHere(foe, picture);
+    return;
+  }
+  const plate = made.plate;
+  if (wanted !== foe || plateShown.page !== page) {
+    plate.close();
+    return;
+  }
+  page.write((cx) => cx.drawImage(plate, 0, 0));
+  plate.close();
+  plateShown.foe = foe;
+  plateShown.figure = made.figure;
+}
+
+/** `foe`'s plate written on the page: its figure engraved first a slice of rows a task (`engraveInSlices`), and
+ *  the page written once it's done, if `foe` is still the one wanted. */
+async function writtenHere(foe: EnemyId, picture: HTMLCanvasElement | null): Promise<void> {
   const page = plateShown.page;
   if (!page) return;
   const source = picture ? engravingSource(picture) : null;

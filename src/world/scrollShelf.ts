@@ -14,7 +14,12 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import { box, candle, drum, framed, writing, keepApart, DISPLAY, BODY, type Mats } from './rooms';
 import type { Texture } from '../engine/api/index.ts';
 import type { Obstacle } from '../types';
-import { hangPlate, PLATE_SIZE } from './plateShown';
+
+/** the bestiary plate's canvas (px, world/plateShown.ts writes it): its page's own size, so its lines are drawn a
+ *  pixel to a pixel */
+export const PLATE_SIZE = { w: 896, h: 1040 };
+/** the plate's mesh's name: hung by the room's builder, taken up by the page (`hangPlate`, plateShown.ts) */
+export const PLATE_NAME = 'foe plate';
 
 /** the cabinet: its width, height and depth (m), its pigeonholes across and up, and its boards' thickness */
 const CABINET = { wide: 1.0, high: 1.2, deep: 0.36, cols: 5, rows: 5, board: 0.025 };
@@ -177,8 +182,7 @@ function plate(frame: Node, M: Mats, x: number, y: number): void {
   const page = writing(M, PLATE_SIZE.w, PLATE_SIZE.h, PLATE_HUNG.w, PLATE_HUNG.h);
   (page.mesh.material as unknown as { map: Texture }).map.anisotropy = PLATE_ANISOTROPY;
   framed(frame, M, page, x, y, PLATE_HUNG.w, PLATE_HUNG.h);
-  page.mesh.name = 'foe plate';
-  hangPlate(page);
+  page.mesh.name = PLATE_NAME;
 }
 
 /** where the lectern stands in the wall's frame from the cabinet's middle `x` along it: along it toward the front

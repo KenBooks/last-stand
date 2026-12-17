@@ -19,6 +19,7 @@ import { SEE_FLAGS, type SeeKinds } from './seeKinds';
 import { OWN, OWN_FLOATS, OwnNumbers, kitOf, writeKit } from './ownNumbers';
 import { casterGeometry, casterHanded } from '../entities/models/farDetail';
 import { isLettered } from '../core/lettered';
+import { perfClock } from '../core/perfClock';
 
 /** a record's flags (plan.rs) */
 const CASTS_SHADOW = 1, NEVER_CULLED = 2, SHADOW_ONLY = 4, ARMS = 8, SOLID = 16, LOW_RES = 32;
@@ -33,6 +34,9 @@ const RAW_INSTANCES = 7;
 type Cast = 'own' | 'none' | 'only';
 /** how a view draws a mesh: the world's camera, his arms' through his eyes, for its shadow alone, or none */
 type Role = 'seen' | 'arms' | 'unseen' | 'none';
+
+/** how long a frame writes the first records of meshes come in hidden (ms by `perfClock`, `later`) */
+const LATER_MS = 1.5;
 
 const IDENTITY = new Float32Array(new Mat4().elements);
 const scratchMatrix = new Mat4();
@@ -77,6 +81,17 @@ export class Draws {
   private entries = new Map<Mesh, Entry>();
   private pending = new Set<Mesh>();
   private eachFrame = new Set<Entry>();
+  /**
+   * Meshes to be written that no view sees now (hidden, or under a hidden place): written `LATER_MS` of a frame, the
+   * frame they're seen, or as they're handed over ahead (`writeAhead`). A house's room joins the scene hidden as its
+   * build ends, and the frame after wrote every one of its meshes' records in one go: 149 ms for the Homestead's, 50
+   * for the library's (#1506, `lab ui --states roomsHeld --cold --profile=revealDrawn`). It's shown only once its
+   * meshes are handed over, which writes them (game/roomsAhead.ts). And the frame's key moves every frame as a room's
+   * walls ease in (`houseSmoothNow`), which wrote every mesh of every place again, the hidden village's too.
+   */
+  private later = new Set<Entry>();
+  /** whether each parent asked of this frame is seen (`seenNow`), cleared after its writes */
+  private shownParents = new Map<Node, boolean>();
   private materialUse = new Map<AnyMaterial, Use>();
   /** which of the materials and geometries in use the frame looks at (`useWatch.ts`) */
   private materialWatch = watchMaterials();
@@ -144,6 +159,7 @@ export class Draws {
     this.dropRecords(entry);
     this.unlist(entry);
     this.eachFrame.delete(entry);
+    this.later.delete(entry);
     this.entries.delete(mesh);
     this.pending.delete(mesh);
     const instanced = mesh as InstancedMesh;
@@ -276,9 +292,17 @@ export class Draws {
       this.pending.clear();
       for (let i = 0; i < writing.length; i++) {
         const entry = this.entries.get(writing[i]);
-        if (entry) this.write(entry);
+        if (!entry) continue;
+        if (!this.seenNow(entry.mesh, seen)) {
+          this.later.add(entry);
+          continue;
+        }
+        this.later.delete(entry);
+        this.write(entry);
       }
     }
+    if (this.later.size) this.writeLater(seen);
+    this.shownParents.clear();
     for (const entry of this.eachFrame) if (seen(entry.mesh)) this.recordInto(entry.mesh, true);
     const glowMoved = takeGlows();
     if (glowMoved.size) {
@@ -316,6 +340,37 @@ export class Draws {
       this.glows = new Float32Array(memory, at, this.drawnMost);
     }
     return this.glows;
+  }
+
+  /** The records of meshes waiting unseen (`later`): each one seen now, and the rest for `LATER_MS`. */
+  private writeLater(seen: (node: Node) => boolean): void {
+    const until = perfClock.now() + LATER_MS;
+    for (const entry of this.later) {
+      if (perfClock.now() >= until && !this.seenNow(entry.mesh, seen)) continue;
+      this.later.delete(entry);
+      this.write(entry);
+    }
+  }
+
+  /** Whether `mesh` is seen this frame (`seen`), its parent's answer kept for the frame (`shownParents`): a room's
+   *  thousands of meshes share a few hundred parents, and each asked walked up to the world. */
+  private seenNow(mesh: Mesh, seen: (node: Node) => boolean): boolean {
+    const parent = mesh.parent;
+    if (!parent) return seen(mesh);
+    if (!mesh.visible) return false;
+    let shown = this.shownParents.get(parent);
+    if (shown === undefined) {
+      shown = seen(parent);
+      this.shownParents.set(parent, shown);
+    }
+    return shown;
+  }
+
+  /** `mesh`'s records written now if they wait (`later`): as it's handed over ahead (ahead.ts). */
+  writeAhead(mesh: Mesh): void {
+    const entry = this.entries.get(mesh);
+    if (!entry || !this.view || !this.later.delete(entry)) return;
+    this.write(entry);
   }
 
   /** `entry`'s records written again where what they're written under changed. */

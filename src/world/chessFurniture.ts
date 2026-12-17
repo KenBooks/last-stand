@@ -6,7 +6,7 @@ import { pbrMaterialMaps, wood as grain } from '../core/textures';
 import { part } from './decorKit';
 import { TABLES } from '../chess/villagers';
 import { box, drum, keepApart, type Build } from './rooms';
-import { chairSeat } from './seats';
+import { chairSeat } from './seatKit';
 import { joinParts, seatWoods } from './stool';
 import { buildChessTable } from './chessTable';
 

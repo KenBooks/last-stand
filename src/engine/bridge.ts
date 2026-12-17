@@ -112,6 +112,7 @@ export class Bridge {
     this.lit.ownSlot = (light) => this.lampShadows.ownSlot(light);
     this.particles = new Sprites(core);
     this.draws = new Draws(core, this.materials, this.geometries, this.seeKinds);
+    this.ahead.prepared = (mesh) => this.draws.writeAhead(mesh);
     this.stage = new Stage(core, wasm, this.draws);
     crowdHost({ engine: core.engine, wasm, posedBy: (crowd) => { this.stage.crowd = crowd; } });
     this.bodies = new Bodies(core, this.draws);

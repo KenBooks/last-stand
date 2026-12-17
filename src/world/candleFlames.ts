@@ -151,30 +151,49 @@ function move(flames: Flames, t: number): void {
   position.needsUpdate = true;
 }
 
+/** A light breathing with its candle's flame: its strength as built and its candle's phase. */
+interface Breath { light: PointLight; strength: number; phase: number }
+
 /** The lights the candles' tongues name (`userData.light`: a candle's own, or its lantern's), each breathing about its
  *  own strength with its flame, but a light marked steady (`userData.steady`: the chess table's near candle's). */
-function breathing(room: Node): Updater | null {
-  const lights: { light: PointLight; strength: number; phase: number }[] = [];
+function breathing(room: Node): Breath[] {
+  const lights: Breath[] = [];
   room.updateMatrixWorld(true);
   room.traverse((object) => {
     const light = object.userData.candleFlame === 'tongue' ? object.userData.light as PointLight | undefined : undefined;
     if (light && !light.userData.steady) lights.push({ light, strength: light.intensity, phase: phaseAt(object.matrixWorld) });
   });
-  if (!lights.length) return null;
-  return (dt, t) => {
-    for (const { light, strength, phase } of lights) light.intensity = strength * (1 + BREATHES * waver(t, phase, 1));
-  };
+  return lights;
+}
+
+/** A room's flames gathered (`gatherFlames`): each part's mesh and its flames, and the lights breathing with them.
+ *  Data alone, so a room built in a worker carries it to the page (#1506), which makes it live (`flamesLive`). */
+export interface GatheredFlames { parts: Flames[]; breaths: Breath[] }
+
+/** The room's candles' flames gathered, their tongues, cores and glows one mesh each, and their lights noted:
+ *  `hidable`, what the camera cuts away (its walls and what stands against them). */
+export function gatherFlames(room: Node, hidable: ReadonlySet<Node>): GatheredFlames {
+  const breaths = breathing(room);
+  const parts: Flames[] = [];
+  for (const part of ['tongue', 'core', 'halo'] as const) {
+    const made = gather(room, part, hidable);
+    if (made) parts.push(made);
+  }
+  return { parts, breaths };
+}
+
+/** Gathered flames made live: each part's flames moved and the lights breathing, by the room's `updaters`. */
+export function flamesLive({ parts, breaths }: GatheredFlames, updaters: Updater[]): void {
+  for (const made of parts) updaters.push((dt, t) => move(made, t));
+  if (!breaths.length) return;
+  updaters.push((dt, t) => {
+    for (const { light, strength, phase } of breaths) light.intensity = strength * (1 + BREATHES * waver(t, phase, 1));
+  });
 }
 
 /** The room's candles' flames made live: their tongues, cores and glows one mesh each, moved by the room's
  *  updaters, their lights breathing. `hidable`: what the camera cuts away (its walls and what stands against them).
  *  Called as the room is finished. */
 export function liveFlames(room: Node, hidable: ReadonlySet<Node>, updaters: Updater[]): void {
-  const breathe = breathing(room);
-  for (const part of ['tongue', 'core', 'halo'] as const) {
-    const made = gather(room, part, hidable);
-    if (!made) continue;
-    updaters.push((dt, t) => move(made, t));
-  }
-  if (breathe) updaters.push(breathe);
+  flamesLive(gatherFlames(room, hidable), updaters);
 }

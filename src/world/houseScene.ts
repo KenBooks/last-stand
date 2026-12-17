@@ -22,14 +22,16 @@ if (Math.abs(BETWEEN_ROOMS - WALL_THICK * 2) > 1e-6) {
 }
 
 /** `rooms` built (one a house's room), each house of two rooms joined into one scene: a joined house's rooms are the
- *  same `Room`, shown, walked and drawn as one place. */
-export function joinHouses(rooms: Partial<Record<RoomId, Room>>): Partial<Record<RoomId, Room>> {
+ *  same `Room`, shown, walked and drawn as one place. A step a share of each joined wall's seal (`Wall.sealing`). */
+export function* joinHouses(rooms: Partial<Record<RoomId, Room>>): Generator<void, Partial<Record<RoomId, Room>>, undefined> {
   const joined = { ...rooms };
   for (const id of Object.keys(rooms) as RoomId[]) {
     const behind = roomBehind(id);
     const inner = behind && rooms[behind], front = rooms[id];
     if (!behind || !inner || !front || roomBehind(behind)) continue;
-    const scene = joinRooms(inner, front);
+    const scene = yield* joinRooms(inner, front);
+    yield;
+    yield* scene.wall.sealing();
     joined[behind] = scene;
     joined[id] = scene;
   }
@@ -46,12 +48,15 @@ export const scenesOf = (rooms: Partial<Record<RoomId, Room>>): Room[] =>
  * stopping the camera alone, bodies kept off them beside the doorway), their obstacles and seats in its frame, and the
  * beam over the opening cut away from above when the camera is over the other room.
  */
-function joinRooms(inner: Room, front: Room): Room {
+function* joinRooms(inner: Room, front: Room): Generator<void, Room, undefined> {
   const at = roomAt(front.id);
   const scene = new Node();
   scene.name = `house ${inner.id}`;
   // (the rooms' own groups, each as it was built: what the lab and the warm-ups name stays theirs)
   scene.userData.rooms = [inner.group, front.group];
+  // (both rooms built in a worker came baked and merged each (`settleStill`): baked again as one, the house's caster
+  // took in theirs, held twice on the GPU, and the page merged them again, 9.8 MB more and some 700 ms, #1506)
+  scene.userData.stillDone = inner.group.userData.stillDone === true && front.group.userData.stillDone === true;
   scene.add(inner.group);
   front.group.position.z = at;
   scene.add(front.group);
@@ -59,11 +64,14 @@ function joinRooms(inner: Room, front: Room): Room {
   moveInto(front, at);
   // (its hearth's fire reads the world, and took its place as the room was built, before it was set here)
   firesMoved(front.group, new Mat4().makeTranslation(0, 0, at));
+  yield;
+  // (each wall's parts taken a step at a time: whole, the two were most of a 12 ms piece of the hold, #1506)
   const wall = new Wall('village');
-  wall.take(inner.wall, new Mat4());
-  wall.take(front.wall, new Mat4().makeTranslation(0, 0, at));
+  yield* wall.taking(inner.wall, new Mat4());
+  yield;
+  yield* wall.taking(front.wall, new Mat4().makeTranslation(0, 0, at));
   keepBesideDoorway(wall, inner.id);
-  wall.seal();
+  // (sealed by `joinHouses`, a step at a time)
   // (the line between the rooms, the middle of the walls between them, in the scene's frame)
   const between = HOUSES[inner.id].half[1] + BETWEEN_ROOMS / 2;
   const frontEye = new Vec3();

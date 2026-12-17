@@ -8,14 +8,17 @@
 // Decor alone: nothing reads them. Each stands turned as the player turned it, to any angle (degrees: loot/decor.ts
 // `Turns`), only where the turn keeps it inside its spot's share of the top (`turnFits`, the share `lab decor` holds
 // it to), and its own way otherwise; a turn dragged past what fits stops at the last angle that does (`turnToward`).
-import { Box3, Node, boundsOf, type Vec3 } from '../engine/api/index.ts';
+import { type Box3, type Mesh, Node, type Vec3 } from '../engine/api/index.ts';
 import {
   DECOR, DECOR_IDS, DISPLAY_SPOTS, GRAND_SCALE, SPOT_IDS, type DecorId, type SpotId,
 } from '../data/decor';
-import { buildPiece } from './decorPieces';
+import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
+import { asKept, ownBoxOf, ownBoxSteps, takeCurio } from './curiosBuilt';
+// (the Marble Bust's model, the page's alone: decorPieces.ts `ON_PAGE`)
+import './decor/bust';
 import { shelfBooks } from './homeFurniture';
-import { curiosLectern, writeRegister } from './curiosLectern';
-import { keepApart, type Mats, type Room } from './rooms';
+import { curiosLectern, writeRegister, writeRegisterSteps } from './curiosLectern';
+import type { Mats, Room } from './rooms';
 import { circletOnShow } from './trophies/circlet';
 import { medallionOnShow } from './trophies/medallion';
 
@@ -142,17 +145,44 @@ export function turnShown(spot: SpotId, degrees: number): void {
 /** A piece of curio `id` built for the room as the first ones were (a copy set out). */
 function pieceOf(id: DecorId): HomePiece {
   const p: HomePiece = { id, piece: buildPiece(id, mats!), spot: null, shown: false };
-  if (!ownBoxes.has(id)) {
-    // (read as built, in its own frame: its foot at 0, facing +z, its own size)
-    p.piece.updateMatrixWorld(true);
-    ownBoxes.set(id, boundsOf(p.piece, new Box3(), true));
-  }
-  keepApart(p.piece, true);
-  // (kept out of the room's baked shadows, which take hidden meshes too: baked, a piece cast its shadow where it was
-  // built for good, shown or not; it casts as it stands)
-  p.piece.traverse((part) => { part.userData.noBake = true; });
-  p.piece.visible = false;
+  // (read as built, in its own frame: its foot at 0, facing +z, its own size)
+  if (!ownBoxes.has(id)) ownBoxes.set(id, ownBoxOf(p.piece));
+  asKept(p.piece, true);
   return p;
+}
+
+/** Curio `id`'s first piece: as the room's build made it (curiosBuilt.ts: in its worker), else built here a step
+ *  at a time (its model, its merge, its box). One built on the page alone (`ON_PAGE`, the Marble Bust) is left
+ *  unmerged, each part on a copy of its stone of its own made a step (`ownStone`): merged whole it was 174 thousand
+ *  vertices in a piece of 11 to 13 ms as the door was held, for 11 draws saved; on the stone every build shares
+ *  (`madeParts` in decor/bust.ts), which a room's dispose keeps, the Homestead let go kept 12 MB on the GPU. */
+function* firstPieceOf(id: DecorId, group: Node): Generator<void, HomePiece, undefined> {
+  const taken = takeCurio(group, id);
+  if (taken) {
+    ownBoxes.set(id, taken.box);
+    return { id, piece: taken.piece, spot: null, shown: false };
+  }
+  yield;
+  const merged = !ON_PAGE.has(id);
+  const piece = yield* buildPieceSteps(id, mats!, merged);
+  if (!merged) yield* ownStone(piece);
+  yield;
+  if (!ownBoxes.has(id)) ownBoxes.set(id, yield* ownBoxSteps(piece));
+  asKept(piece, merged);
+  return { id, piece, spot: null, shown: false };
+}
+
+/** Each part of `piece` on a copy of its geometry of its own, let go with the room: a part a step. */
+function* ownStone(piece: Node): Generator<void, void, undefined> {
+  const meshes: Mesh[] = [];
+  piece.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
+  for (const mesh of meshes) {
+    yield;
+    const own = mesh.geometry.clone();
+    // (a clone shares its source's `userData`, and with it the mark that keeps it on a dispose)
+    own.userData = {};
+    mesh.geometry = own;
+  }
 }
 
 /** A point in the player's house's room frame (`DISPLAY_SPOTS`) in the world's, moved in place (the spot dialog's
@@ -199,18 +229,22 @@ export function showHomeDecor(shown: ReadonlyMap<SpotId, DecorId>, register = tr
   }
 }
 
-/** Every piece built into the player's house's room (after its build: world/houses/home.ts), each on its own spot
- *  and hidden till the slot shows it; shown by the room's warm-up with the rest. */
+/** Every piece set into the player's house's room (after its build: world/houses/home.ts, which built every piece
+ *  but the page's own, `buildCurios`), each on its own spot and hidden till the slot shows it; shown by the room's
+ *  warm-up with the rest. A step a piece built here, none for one taken up. */
 export function* dressHomeDecor(room: Room, M: Mats): Generator<void, void, undefined> {
   mats = M;
   roomGroup = room.group;
-  // (the lectern the curios are arranged at, by the mantel)
+  // (the lectern the curios are arranged at, by the mantel, and its register's pages written empty, a piece each: in
+  // one, 10 ms of a piece as the door was held)
   curiosLectern(room, M);
+  yield;
+  yield* writeRegisterSteps(new Map());
+  yield;
   westWall = room.group.getObjectByName('against the west wall') ?? null;
   pieces = [];
   for (const id of DECOR_IDS) {
-    yield;
-    const p = pieceOf(id);
+    const p = yield* firstPieceOf(id, room.group);
     standOn(p, DECOR[id].spot);
     pieces.push(p);
   }

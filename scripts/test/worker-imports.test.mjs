@@ -6,8 +6,8 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { ENTRIES, policyOf } from '../workerImports/entries.mjs';
 import { crossingLine, fails, judge, summary } from '../workerImports/gate.mjs';
-import { entriesIn, moduleReader, resolveImport, walk } from '../workerImports/graph.mjs';
-import { blanked, domNamesIn, importsOf, typeOnly } from '../workerImports/source.mjs';
+import { entriesIn, globbed, moduleReader, resolveImport, walk } from '../workerImports/graph.mjs';
+import { blanked, domNamesIn, globsOf, importsOf, typeOnly } from '../workerImports/source.mjs';
 
 const ROOT = resolve('/planted');
 const SRC = resolve(ROOT, 'src');
@@ -42,7 +42,7 @@ function plantedDisk(changes = {}) {
   const tree = { ...TREE, ...changes };
   const files = new Map(Object.entries(tree).filter(([, text]) => text !== null)
     .map(([path, text]) => [resolve(SRC, path), text]));
-  return { read: (file) => files.get(file), isFile: (file) => files.has(file) };
+  return { read: (file) => files.get(file), isFile: (file) => files.has(file), files: [...files.keys()] };
 }
 
 /** The inn's verdict on the planted disk, with its policy. */
@@ -83,6 +83,41 @@ test('source: imports, re-exports and dynamic imports load; types, comments and 
 test('source: the page\'s globals are named where code uses them, never as a property, comment or string', () => {
   assert.deepEqual(domNamesIn('const w = window.innerWidth; localStorage.getItem(k);'), ['window', 'localStorage']);
   assert.deepEqual(domNamesIn('opts.window = 1; const documents = x; // document\nsay(\'window\');'), []);
+  assert.deepEqual(domNamesIn('const gore = { reach: 1.9,\n  window: 0.16, hurt: 0.75 };'), []);
+  assert.deepEqual(domNamesIn('const w = wide ? window : frame;'), ['window']);
+  assert.deepEqual(domNamesIn('fit(frame, window);'), ['window']);
+});
+
+test('source: a glob\'s patterns are read, one or a list, past a type argument holding brackets of its own', () => {
+  const text = [
+    'const MODELS = import.meta.glob<Model>(\'./trophies/*.ts\', { eager: true });',
+    'const LIVES = import.meta.glob<(t: Node) => Life>([\'./lives/*.ts\', \'!./lives/old.ts\'], { eager: true });',
+    '// import.meta.glob(\'./commented/*.ts\')',
+    'const said = "import.meta.glob(\'./quoted/*.ts\')";',
+  ].join('\n');
+  assert.deepEqual(globsOf(text), [['./trophies/*.ts'], ['./lives/*.ts', '!./lives/old.ts']]);
+});
+
+test('graph: a glob loads what it matches, a folder deep only by `**`, less what a `!` pattern matches', () => {
+  const disk = plantedDisk({ 'a/one.ts': '', 'a/two.ts': '', 'a/deep/three.ts': '', 'a/old.ts': '' });
+  const from = resolve(SRC, 'a/main.ts');
+  const found = (patterns) => globbed(from, patterns, disk).map((file) => file.slice(SRC.length + 1).split('\\').join('/'));
+  assert.deepEqual(found(['./*.ts', '!./old.ts']).sort(), ['a/one.ts', 'a/two.ts']);
+  assert.deepEqual(found(['./**/*.ts']).sort(), ['a/deep/three.ts', 'a/old.ts', 'a/one.ts', 'a/two.ts']);
+  assert.deepEqual(found(['@/a/*.ts']), []);
+});
+
+test('gate: a module a glob loads is walked, and its page import caught (the canary: a model reaching the page)', () => {
+  const untangled = {
+    'util.ts': 'export const lerp = (a, b) => a + b;',
+    'world/houses/innShapes.ts': 'export const canvas = new OffscreenCanvas(1, 1);',
+    'world/houses/innLazy.ts': 'export const ale = 1;',
+    'world/houses/innKit.ts': 'export const table = 1;\nconst SIGNS = import.meta.glob(\'./signs/*.ts\', { eager: true });',
+    'world/houses/signs/ale.ts': 'export const sign = document.title;',
+  };
+  const verdict = innVerdict(untangled);
+  assert.deepEqual(verdict.crossings.map(crossingLine), ['world/houses/innKit.ts > world/houses/signs/ale.ts (document)']);
+  assert.equal(fails(verdict), true);
 });
 
 test('graph: a specifier finds its file by the spellings TypeScript allows; a bundler\'s query is not followed', () => {

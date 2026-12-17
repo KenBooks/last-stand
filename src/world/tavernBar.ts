@@ -7,7 +7,7 @@ import { Material, Mesh, Node } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { box, type Mats } from './rooms';
 import { woodTint } from './woodTint';
-import { boxWithUV } from './props';
+import { boxWithUV } from './propKit';
 
 /** the counter's woods, apart from the floor's and the walls' browns (in the rooms' woods it sank into the room, from
  *  play): a frame stained near black and fields of pale honey oak (redder, review read them as "red pleated

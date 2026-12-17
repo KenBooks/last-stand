@@ -6,11 +6,16 @@
 import { Node } from '../engine/api/index.ts';
 import { roomsOfScene, type RoomId } from '../data/houses';
 import type { Room } from './rooms';
+import { beginAhead, finishSteps, type Unfinished } from './roomFinish';
 import { joinHouses } from './houseScene';
 import { perfClock } from '../core/perfClock';
+import { apartSteps, beginApart, BUILT_APART } from './roomWorker';
 
+/** A room as built: finished by its builder, or left for the page to finish (`Built`, `Laid`: `finishSteps` in
+ *  roomFinish.ts). */
+type Made = Room | Unfinished;
 /** A room built at once, or in pieces with a chance to paint between them. */
-type Builder = (group: Node) => Room | Generator<void | PromiseLike<unknown>, Room, undefined>;
+type Builder = (group: Node) => Made | Generator<void | PromiseLike<unknown>, Made, undefined>;
 const BUILDERS = import.meta.glob<Builder>('./houses/*.ts', { eager: true, import: 'build' });
 
 /** The builder of house `id`'s room. */
@@ -23,24 +28,30 @@ function builderOf(id: RoomId): Builder {
 /** A build in pieces: a piece a `next()`, a promise yielded where the next must wait for it (a worker's head). */
 export type BuildSteps<T> = Generator<void | PromiseLike<unknown>, T, undefined>;
 
-/** Room `id` built alone into a group of its own (hidden till shown), a piece a step. */
+/** Room `id` built alone into a group of its own (hidden till shown), a piece a step: in a worker of its own where
+ *  its builder may be (`BUILT_APART`, roomWorker.ts), the page making it again and finishing it. */
 function* roomSteps(id: RoomId): BuildSteps<Room> {
   const group = new Node();
   group.name = `room ${id}`;
-  const room = builderOf(id)(group);
-  if (!('next' in room)) return room;
-  return yield* room;
+  const building = BUILT_APART.has(id) ? apartSteps(id) : builderOf(id)(group);
+  const made = 'next' in building ? yield* building : building;
+  return 'unfinished' in made ? yield* finishSteps(made) : made;
 }
 
 /** Room `id`'s house's scene built a piece a step: each of its rooms (a house of two joined into one scene, both its
  *  rooms' ids the one `Room`). */
 export function* sceneSteps(id: RoomId): BuildSteps<Partial<Record<RoomId, Room>>> {
   const rooms: Partial<Record<RoomId, Room>> = {};
+  // (each room's build in its worker and what its life waits on begun at once, not as the room before is finished)
+  for (const room of roomsOfScene(id)) {
+    beginApart(room);
+    beginAhead(room);
+  }
   for (const room of roomsOfScene(id)) {
     yield;
     rooms[room] = yield* roomSteps(room);
   }
-  return joinHouses(rooms);
+  return yield* joinHouses(rooms);
 }
 
 /** A build in pieces stepped by whoever wants it (a door's hold a few pieces a frame, its house's bar the rest in
@@ -55,6 +66,10 @@ export interface RoomBuild {
   /** the pieces built so far */
   readonly pieces: number;
 }
+
+/** the last build finished under a bar (`RoomBuild.finish`), timed by `perfClock` for a harness (`lab ui --states
+ *  roomsHeld`): the time it waited on promises (a worker, the bust), built its pieces, and paused for frames */
+export const FINISH_TIMED = { waitedMs: 0, waits: 0, builtMs: 0, pausedMs: 0, pauses: 0, each: [] as number[] };
 
 /** each piece of a room's build timed (ms by `perfClock`), for a harness (`lab ui --states roomsAhead`): the
  *  pieces built since it was last emptied, in order */
@@ -119,17 +134,26 @@ export function stepsOf<T>(steps: BuildSteps<T>, ended: () => void): RoomBuild {
       return done;
     },
     async finish(pause, sliceMs) {
+      const timed = FINISH_TIMED;
+      Object.assign(timed, { waitedMs: 0, waits: 0, builtMs: 0, pausedMs: 0, pauses: 0, each: [] });
       let since = perfClock.now();
       while (!done) {
         const building = next();
         if (building.waiting) {
           await building.waiting;
+          timed.waitedMs += perfClock.now() - since;
+          timed.each.push(perfClock.now() - since);
+          timed.waits++;
           since = perfClock.now();
           continue;
         }
+        const from = perfClock.now();
         building.piece();
+        timed.builtMs += perfClock.now() - from;
         if (perfClock.now() - since < sliceMs) continue;
         await pause();
+        timed.pausedMs += perfClock.now() - since;
+        timed.pauses++;
         since = perfClock.now();
       }
     },
