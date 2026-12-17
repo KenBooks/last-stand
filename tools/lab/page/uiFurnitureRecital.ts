@@ -143,7 +143,8 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
   const check = mode === 'check';
   const read: Played = { played: 0, down: 0, reach: 0, seen: new Set(), misses: [] };
   const whole = { x: 0, y: 0, width: innerWidth, height: innerHeight };
-  const stride = close ? 2 : film ? 4 : 3;
+  const stride = check ? 3 : 4;
+  const excerpt = 7.33;
   let orbit: Vec3 | undefined;
   let captured = 0;
   // Step normally through sitting and the first phrase. Then visit each attack
@@ -159,7 +160,9 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
       if (cameraStaged() || G.camera.position.distanceTo(orbit) < .24) throw new Error('Camera locked at spinet');
       orbitBy(-170);
     }
-    cameraAt(frame, film);
+    if (close) {
+      if (frame === 0) stageCamera(HANDS, true);
+    } else cameraAt(frame, film);
     if (check && recitalClock.elapsed >= 7) {
       if (jump === attacks.length) break;
       recitalClock.elapsed = attacks[jump++][0] / 1000 - 1 / 60 + .002;
@@ -178,9 +181,15 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
     }
     if (film && read.played === 1 && performing) pictures.push(await lab.screenNow(`down-${frame}`, [], whole));
     const t = recitalClock.elapsed;
-    if (close && t >= 11.5 && t < 25.1) {
+    if (close && performing && t >= 0 && t < excerpt) {
       if (!captured) pictures.push(await lab.screenNow(`cue-${Math.round(t * 1000)}`, [], whole));
       pictures.push(await lab.screenNow(`hands-${String(captured++).padStart(3, '0')}`, [], whole));
+    }
+    if (close && captured && t >= excerpt) {
+      // Only the opening is in the close-up. Skip the rest, then let him stand.
+      recitalClock.elapsed = RELEASE - .05;
+      await lab.step(110);
+      break;
     }
     if (film || (check && REVIEWED.includes(frame))) {
       pictures.push(await lab.screenNow(`recital-${String(frame / stride).padStart(3, '0')}`, [], whole));

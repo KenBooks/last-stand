@@ -19,12 +19,13 @@ function string(ctx: BaseAudioContext, midi: number): AudioBuffer {
     const h = i + 1;
     const freq = hz * h * Math.sqrt(1 + .00019 * (h * h - 1));
     if (freq > 9500) break;
-    const decay = 1.53 + hz / 460 + .42 * i + .12 * i * i;
+    const decay = 1.21 + hz / 680 + .44 * i + .12 * i * i;
     const r = Math.exp(-decay / rate);
-    for (const offset of [-.00078, .00086]) {
+    // The centre string keeps ringing when its two neighbours beat out of phase.
+    for (const offset of [-.00062, 0, .00079]) {
       const angle = 2 * Math.PI * freq * (1 + offset) / rate;
       const k = 2 * Math.cos(angle) * r;
-      let last = -Math.sin(angle) * partials[i], now = 0;
+      let last = -Math.sin(angle) * partials[i] * (offset ? .55 : .9), now = 0;
       const n = Math.min(y.length, Math.ceil(9 * rate / decay));
       for (let j = 0; j < n; j++) {
         y[j] += now;
@@ -37,14 +38,14 @@ function string(ctx: BaseAudioContext, midi: number): AudioBuffer {
   // The felt hammer hits the soundboard before the strings settle.
   // The direct attack falls away faster than the sympathetic ringing.
   let seed = midi, felt = 0, hammer = 1;
-  const fall = Math.exp(-(6 + hz / 62) / rate);
+  const fall = Math.exp(-(6 + hz / 95) / rate);
   for (let i = 0; i < y.length; i++) {
     if (i < 1440) {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
       felt += .19 * (seed / 4294967296 - .5 - felt);
       y[i] += felt * .65 * Math.exp(-i / 370);
     }
-    y[i] *= (.34 + .96 * hammer) * Math.min(1, i / 112);
+    y[i] *= (.49 + .81 * hammer) * Math.min(1, i / 112);
     hammer *= fall;
   }
   strings.set(midi, buffer);
@@ -78,7 +79,7 @@ export function playSpinet(ctx: BaseAudioContext, output: AudioNode, elapsed = 0
         key.buffer = string(ctx, pitch);
         key.connect(gain).connect(bus);
         const volume = .072 * (velocity / 80) ** 1.7 / chord.length ** .39;
-        const damp = at + Math.min(3.5, Math.max(gap * 1.65, pitch < 60 ? .49 : .32));
+        const damp = at + Math.min(3.5, Math.max(gap * 2, pitch < 60 ? .68 : .58));
         gain.gain.setValueAtTime(volume, at);
         gain.gain.setTargetAtTime(0, damp, .13);
         key.start(at);
