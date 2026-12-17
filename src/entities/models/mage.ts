@@ -1813,7 +1813,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
         st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0,
         trailL, trailR, leadL, leadR);
       // (sat low, the robe's hem lies on the floor)
-      if (st.sit) over.keepAbove(floorUnder(skirts[0]));
+      if (st.sit && !st.sit.recline) over.keepAbove(floorUnder(skirts[0]));
     }
     else short.update(fL, fR, move, t, dt, legBodies.list, handBodies.list);
     // (sat, no flutter, and each panel's lower half hanging from the knee as far as the robe under it lets it: swung as

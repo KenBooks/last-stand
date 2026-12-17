@@ -11,6 +11,7 @@ import { Material, Maths, Node, PointLight, SkinnedMesh, Vec3 } from '../engine/
 import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
+import { bedPose } from './bedRest';
 import { flippingGlass, glassPose } from '../game/hourglass';
 import { drawingCup, stillPose } from '../game/copperStill';
 import { recitalPose, puttingAway } from '../game/recital';
@@ -2020,6 +2021,8 @@ export class Player {
         this.chessQuiet = stillHands?.matches ? (chess ? 1 : 0)
           : Maths.clamp(this.chessQuiet + (chess ? owed / 0.85 : -owed / 1.05), 0, 1);
       }
+      const seat = this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null;
+      const resting = bedPose(this.model, seat, t);
       this.model.animate({
         giantHands: this.giantHands,
         t, dt: owed * aloftSlow(this), phase: this.phase, move, moveDir: dir, lean, action, calm: scenePose ? poseCalm(scenePose) : 0,
@@ -2029,11 +2032,11 @@ export class Player {
         nocked: this.nocked,
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
-        sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
+        sit: seat,
         chessQuiet: this.chessQuiet,
-        over: chess ? () => chess(owed) : this.local && this.sitting.drawingChair && this.model.hands
+        over: resting ?? (chess ? () => chess(owed) : this.local && this.sitting.drawingChair && this.model.hands
           ? () => this.sitting.drawChair(this.model.hands!)
-          : heroEmote.over(this, owed, this.local ? recitalPose(this, owed) ?? glassPose() ?? stillPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined),
+          : heroEmote.over(this, owed, this.local ? recitalPose(this, owed) ?? glassPose() ?? stillPose() ?? (this.eyes ? mapPoseOf(this.model) : undefined) : undefined)),
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);

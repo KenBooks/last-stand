@@ -88,6 +88,15 @@ export function seatStands(s: Seat): boolean {
 export function seatSpot(seat: Seat, px: number, pz: number, radius: number): SeatSpot | null {
   if (!seatStands(seat)) return null;
   const { cx, cz, nx, nz } = nearestOn(seat, px, pz);
+  if (seat.bed) {
+    // Try the nearer long edge first, then the other if that side is against a wall.
+    const side = (px - cx) * nx + (pz - cz) * nz < 0 ? -1 : 1;
+    const foot = .46, out = seat.sit + foot;
+    const fx = cx + side * nx * out, fz = cz + side * nz * out;
+    if (!floorFree(seat, fx, fz, radius)) return null;
+    return { seat, x: cx + side * nx * seat.sit, z: cz + side * nz * seat.sit, fx, fz,
+      yaw: Math.atan2(side * nx, side * nz), hip: seat.bed + SEAT.hipOver, foot };
+  }
   const x = cx + nx * seat.sit, z = cz + nz * seat.sit;
   if (seat.ground) {
     // (by a fire, his feet towards it, where he sits down behind them clear too)

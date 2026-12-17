@@ -20,6 +20,8 @@ export interface Seat {
   ground?: boolean;
   /** Pull the stool out to play. Its cushion is still under the keyboard at approach. */
   piano?: boolean;
+  /** Quilt height above the floor. The headboard is at local +X. */
+  bed?: number;
   /** A movable stool belongs to its own floor, even directly above another seat. */
   floor?: number;
   /** how near its circles a hero comes to sit (m: `SEAT.near` unless given; an armchair's one circle round its arms

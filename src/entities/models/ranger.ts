@@ -1595,7 +1595,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     tunic.update(-j.thighL.rotation.x, -j.thighR.rotation.x, st.move, st.t, dt, fp ? undefined : legBodies.list, outer,
       satBy(st.sit), tuck);
     // (sat on the floor, the coat's hem lies on it)
-    if (st.sit) tunic.keepAbove(floorUnder(hem));
+    if (st.sit && !st.sit.recline) tunic.keepAbove(floorUnder(hem));
     bendShoulders();
   }
   /** each shoulder's part-turned joints (`SetInShoulders.bend`), and each wrist's */

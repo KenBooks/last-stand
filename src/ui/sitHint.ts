@@ -24,7 +24,8 @@ function hintAt(): { x: number; y: number; z: number } | null {
 /** Sets the prompt going the first time a seat is outlined: placed each frame by the overlay from then on. */
 export function updateSitHint(): void {
   if (!G.player.sitting.pointed) return;
-  const next = G.player.sitting.pianoHint ? 'Play piano' : 'Sit';
+  const sit = G.player.sitting;
+  const next = sit.bedHint ? 'Lie down' : sit.pianoHint ? 'Play piano' : 'Sit';
   if (label && action === next) return;
   action = next;
   label ??= anchorLabel(ORDER.tag, hintAt, true);

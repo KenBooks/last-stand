@@ -79,7 +79,15 @@ export function showFurniture(room: Room, layout: Layout): void {
   current = layout;
   finishHome(room, layout.palette);
   const obstacles = new Set(room.obstacles), seats = new Set(room.seats);
-  for (const [id, { circles, seat }] of pieces) {
+  for (const [id, piece] of pieces) {
+    const { circles, node } = piece;
+    // Original furniture and Odo's orders arrive from different workers.
+    // Keep a single seat per bed here, where both have their collision rows.
+    if (!piece.seat && (id === 'bed' || id.endsWith('Bed'))) {
+      piece.seat = { ax: 0, az: 0, bx: 0, bz: 0, sit: .32, near: .21, bed: id === 'bed' ? .5 : .636,
+        faces: { x: 0, z: 1 }, circles: circles.map(c => c.o), meshes: [], outline: [{ root: node }] };
+    }
+    const { seat } = piece;
     const p = position(layout, id);
     poseFurniture(id, p);
     for (const c of circles) {
@@ -99,7 +107,7 @@ export function showFurniture(room: Room, layout: Layout): void {
         seat.faces.x = Math.sin(facing);
         seat.faces.z = Math.cos(facing);
       }
-      if (!seat.piano) for (const circle of seat.circles) { circle.x = cx; circle.z = cz; circle.aloft = !!p.loft; }
+      if (!seat.piano && !seat.bed) for (const circle of seat.circles) { circle.x = cx; circle.z = cz; circle.aloft = !!p.loft; }
       if (p.stored) seats.delete(seat);
       else seats.add(seat);
     }

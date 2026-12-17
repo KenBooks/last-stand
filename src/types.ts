@@ -746,7 +746,11 @@ export interface SitTurn {
   by?: (before: number) => number;
 }
 
-export interface SitState { w: number; hip: number; foot: number; before: number; after: number }
+export interface SitState {
+  w: number; hip: number; foot: number; before: number; after: number;
+  /** Progress from the edge of a bed to its pillow, signed by the side used. */
+  recline?: number;
+}
 
 /** A foe an overhead blow comes down on (`AnimState.strike`): its middle on the ground, its radius and its top (m). */
 export interface Struck { x: number; z: number; r: number; top: number }

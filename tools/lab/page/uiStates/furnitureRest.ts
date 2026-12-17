@@ -1,0 +1,115 @@
+// Sleep on the original loft bed and an order facing across the ground floor.
+// Check the actual head and boots in bed coordinates, then wake and step off.
+import { Mesh, Vec3 } from '../../../../src/engine/api/index.ts';
+import { stageCamera } from '../../../../src/core/renderer';
+import { type Placement, STEP_TURN } from '../../../../src/data/furniture';
+import { level, offset, position } from '../../../../src/game/furniture';
+import { writeHome } from '../../../../src/game/rooms';
+import { G } from '../../../../src/state';
+import type { Seat } from '../../../../src/world/seats';
+import { standAt } from '../decorStand';
+import { everyFrame, furnitureState, inHome, pictures } from '../uiFurnitureKit';
+import type { Lab } from '../lab';
+import type { Steps } from '../uiKit';
+
+/** Enter on the open side. Measure the settled pose relative to the pillow, even after a turn. */
+async function sleep(lab: Lab, at: Placement, side: number, name: string, lines: string[]): Promise<void> {
+  const hero = G.player, sit = hero.sitting;
+  const eyes: Mesh[] = [];
+  hero.model.joints!.head.traverse(n => { if (n instanceof Mesh && n.name === 'eye') eyes.push(n); });
+  const open = eyes.map(eye => eye.material);
+  const floor = level(at), yaw = at.turn * STEP_TURN;
+  const point = (x: number, y: number, z: number) => {
+    const [px, pz] = offset(at, x, z);
+    return new Vec3(px, y + floor, pz);
+  };
+  const from = point(0, 0, 1.06 * side);
+  await standAt(lab, from.x, from.z, yaw + (side > 0 ? Math.PI : 0), 'top', floor);
+  const aim = point(0, at.loft ? .5 : .64, 0);
+  await lab.step(10, () => ({ aim }));
+  if (!sit.bedHint || !sit.pointed) throw new Error(`Missing bed prompt on floor ${floor} at ${hero.pos.toArray()}`);
+  if (at.loft) await lab.step(1, () => ({ aim, keys: ['e'] }));
+  else if (!sit.useAt(hero, G.arena.seats.find(s => s.bed)!)) throw new Error('Bed rejected pointer use');
+  for (let i = 0; i < 96 && !sit.sat; i++) await lab.step(5);
+  if (!sit.sat) throw new Error(`Missed bed at ${hero.pos.toArray()}`);
+  stageCamera({ pos: point(-.58, 2.34, 2.37 * side), look: point(0, .77, 0), fov: 46 }, true);
+  const shot = async (name: string) => {
+    pictures.push(await lab.screenNow(name, [], { x: 0, y: 0, width: innerWidth, height: innerHeight }));
+  };
+  await lab.step(59);
+  if (at.loft) await shot('loft-turn');
+  await lab.step(105);
+  if (eyes.length !== 2 || eyes.some((eye, i) => eye.material === open[i])) throw new Error('Eyes still open');
+  await shot(name);
+  if (at.loft) {
+    stageCamera({ pos: point(.23, 1.38, .5), look: point(.67, .72, 0), fov: 32 }, true);
+    await lab.step(6);
+    await shot('eyes-shut');
+  }
+  const j = hero.model.joints!;
+  const local = (joint: typeof j.head) => joint.getWorldPosition(new Vec3()).sub(aim)
+    .applyAxisAngle(new Vec3(0, 1, 0), -yaw);
+  const head = local(j.head), feet = [local(j.ankleL), local(j.ankleR)];
+  if (at.loft || name === 'briarBed') {
+    const pos = point(-.33, .91, (at.loft ? 1.36 : 2.24) * side);
+    stageCamera({ pos, look: point(-.27, .71, 0), fov: at.loft ? 39 : 29 }, true);
+    await lab.step(6);
+    await shot(name + '-side');
+  }
+  const gaps = [j.ankleL, j.ankleR].map(a => a.localToWorld(new Vec3(0, -.059, -.074)).y - aim.y);
+  const palms = [j.handL, j.handR].map(h => h.localToWorld(new Vec3(0, -.067, -.019)).y - aim.y);
+  lines.push(`${name} heel and palm clearance in mm: ${[...gaps, ...palms].map(v => Math.round(v * 1000))}`);
+  if ([...gaps, ...palms].some(v => v < -.014 || v > .019)) throw new Error(`Hands or boots off ${name}`);
+  if (sit.pose?.recline !== side || head.x < .46 || head.x > .9 || head.y < .06 || head.y > .39
+    || Math.abs(head.z) > .22 || feet.some(p => p.x > -.53 || p.x < -1 || Math.abs(p.z) > .38 || p.y < .02 || p.y > .29)) {
+    throw new Error(`Off mattress: head ${head.toArray()} ankles ${feet.map(p => p.toArray())}`);
+  }
+  stageCamera(null, true);
+  await lab.step(1, () => ({ keys: [at.loft ? 'e' : 'w'] }));
+  for (let i = 0; i < 80 && sit.under; i++) await lab.step(5);
+  if (eyes.some((eye, i) => eye.material !== open[i])) throw new Error('Eyes still shut');
+  if (sit.under || Math.hypot(hero.pos.x - from.x, hero.pos.z - from.z) > .56) {
+    throw new Error(`Did not stand beside bed on floor ${floor}: ${hero.pos.toArray()}, pose ${JSON.stringify(sit.pose)}`);
+  }
+}
+
+const STATE: Steps = furnitureState({
+  order: 561,
+  screen: '864x576@1',
+  run: (lab, found) => inHome(lab, async () => {
+    const bed = position({}, 'bed');
+    writeHome({});
+    document.querySelector<HTMLButtonElement>('#perf-ask:not(.hidden) .pa-later')?.click();
+    const sits = G.player.sits;
+    G.player.sits = true;
+    try {
+      await sleep(lab, bed, 1, 'loft-asleep', found.lines);
+      const moved = { x: 1.25, z: 7.25, turn: 2 };
+      for (const id of ['moonBed', 'vesperBed', 'briarBed', 'willowBed'] as const) {
+        writeHome({ bed: { ...bed, stored: true }, [id]: moved, war: { x: 3.3, z: 4.5, turn: 0 } });
+        if (G.arena.seats.filter(s => s.bed).length !== 1) throw new Error('Stored bed still available');
+        await sleep(lab, moved, -1, id, found.lines);
+      }
+    } finally {
+      G.player.sits = sits;
+    }
+  }),
+  canary: {
+    name: 'Missing bed prompt',
+    what: 'take each bed for a plain seat',
+    plant(lab) {
+      const kept = new Map<Seat, number>();
+      const stop = everyFrame(lab, () => {
+        for (const seat of G.arena.seats) if (seat.bed) {
+          kept.set(seat, seat.bed);
+          seat.bed = undefined;
+        }
+      });
+      return () => {
+        stop();
+        for (const [seat, height] of kept) seat.bed = height;
+      };
+    },
+  },
+});
+export default STATE;

@@ -46,7 +46,7 @@ const PARTS = [
   'revive-wave-end-1: a hero up by himself as the wave is won, the raise event marked end, the spoils of that wave left behind; the loot event of a wave reward marked w (game/run.ts forfeitWave)',
   'rootmother-3: the Rootmother vines, burrow, heart, pods and great pods, thorns, cracks, eruptions, spores, thrown branches and their bramble, root cage and its great root, enemy fx (entities/bosses/rootmother.ts)',
   'ruins-wake-1: the ruins woken by a hero\'s Sunken Key, ctl ruinsWoke (game/ruinsWake.ts)',
-  'sit-1: how far a hero is sat on a seat, StateMsg sw, sh, sf, sb, sa (entities/sitting.ts)',
+  'sit-2: seat and signed progress onto a bed, StateMsg sw, sh, sf, sb, sa, sr (entities/sitting.ts)',
   'snarebloom-1: a foe rooted, a guest\'s hit report\'s root and the snapshot\'s flag 16 (net/sync.ts); a partner caught in a hero\'s vines, ctl ffr (game/friendlyFire.ts)',
   'stag-1:the Stag of Ash lane, run, fire, gore, crash, antler gore, stamp, kick, breath, burning wood, toss and embers, enemy fx (entities/bosses/stag.ts)',
   'tavern-1: the tavern\'s keeper and mugs, ctl tv (the host\'s ledger and keeper) and tv? (a guest\'s asks) (world/tavernKeeper.ts)',

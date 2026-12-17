@@ -507,11 +507,11 @@ function bindPointer(): void {
       : alt ? objectAt(at.clientX, at.clientY) : over(e);
     if (!o && (alt || e.target === canvas && viewMode() === 'top') && hooks.active() && !dialogOpen()
       && !G.menuOpen && !overPanels.at(at.clientX, at.clientY) && !pointClaimed(at.clientX, at.clientY)
-      && !dropNameAt(at.clientX, at.clientY) && G.arena.seats.some(s => s.piano)) {
+      && !dropNameAt(at.clientX, at.clientY) && G.arena.seats.some(s => s.piano || s.bed)) {
       ndc.set(at.clientX * 2 / innerWidth - 1, 1 - at.clientY * 2 / innerHeight);
       ray.setFromCamera(ndc, G.camera);
       const hit = seatPointed(ray.ray, G.arena.seats, G.player.pos, 25);
-      if (hit?.seat.piano && G.player.sitting.playAt(G.player, hit.seat)) {
+      if (hit && G.player.sitting.useAt(G.player, hit.seat)) {
         e.preventDefault();
         e.stopPropagation();
         return;
