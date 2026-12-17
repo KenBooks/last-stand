@@ -61,6 +61,7 @@ import { QUALITY } from '../data/quality';
 import { farDetail, type FarDetail } from './models/farDetail';
 import { HeroAsOne } from './models/heroAsOne';
 import { setDrapeAfar } from './models/armor';
+import { posePace } from './posePace';
 import { countDown, countHealed, countTaken } from '../game/stats';
 import { ownColour } from '../net/heroColour';
 import type { HeroColourId } from '../data/heroColours';
@@ -1995,12 +1996,16 @@ export class Player {
     // (the legs told where the body is going, as the game eases it there: a stop's last stride lands where it rests)
     const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
     if (this.local && !this.dash && this.steered) legs?.intend(this.goal, this.facesWay);
-    // (Very low: a co-op partner posed one frame in `poseEvery`, the time between given to that one; where he stands
-    // and faces above every frame. The local hero and the hall's are posed every frame)
-    const every = this.local ? 1 : QUALITY[qualityLevel()].poseEvery;
+    // (a co-op partner posed one frame in a few as he's seen from afar or not at all, at Very low one in
+    // `poseEvery` at least, the time between given to that one, the copies taking turns by their place; where he stands and
+    // faces above every frame: `posePace.ts`. The local hero and the hall's are posed every frame)
+    const least = QUALITY[qualityLevel()].poseEvery;
+    const every = this.local ? 1 : posePace(this.pos.x, this.obj.position.y, this.pos.z, this.model.height,
+      this.farDetail.far, least);
     this.putBy();
     this.poseOwed += dt;
-    if (draw && !(every > 1 && G.players.includes(this) && ++this.poseTurn % every)) {
+    const place = every > 1 ? G.players.indexOf(this) : -1;
+    if (draw && !(place >= 0 && (++this.poseTurn + place) % every)) {
       const owed = this.poseOwed;
       this.poseOwed = 0;
       this.putAway.bringBack();

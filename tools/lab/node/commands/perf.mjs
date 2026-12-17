@@ -4,6 +4,16 @@ import { labError } from '../errors.mjs';
 import { fixtureFrom, playAsDevice, qualityOf, asText, problemsIn } from '../commandKit.mjs';
 import { picturePairs, textWithSheetEach } from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
+import { filmWritten } from '../sceneFilm.mjs';
+
+/** the rate a partners' film plays at: one of the lab's frames a picture, as a 60 Hz screen shows them */
+const PARTNERS_FILM_RATE = 60;
+
+/** Each side's text, then the film its frames make. */
+function filmText(results, dir) {
+  const text = results.map(([side, result]) => `${side.name}\n${asText(result)}`).join('\n\n');
+  return `${text}\n\n${filmWritten(results, dir, PARTNERS_FILM_RATE)}`;
+}
 
 /** `lab perf`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -111,8 +121,19 @@ export default {
     partners: {
       kind: 'number',
       usage: 'k',
-      help: 'k partners (1 to 3, the other classes) walking round the hero, posed and drawn as a co-op game '
-        + 'holds a party\'s others: the report\'s party of four',
+      help: 'k partners (1 to 7, the other classes first, then round the classes again) walking round the hero, '
+        + 'posed and drawn as a co-op game holds its others: the report\'s party of four, a room of eight',
+    },
+    'partners-film': {
+      kind: 'number',
+      usage: 'frames',
+      help: 'with --partners, that many frames in a row of them walking round the hero, before the phases, made '
+        + 'into an mp4 at 60 a second (out/perf/film/partners.mp4)',
+    },
+    'partners-class': {
+      kind: 'text',
+      usage: 'class',
+      help: 'with --partners, every partner of this class (ranger: the dearest pose, a room of 8\'s profile)',
     },
     crowd: {
       kind: 'number',
@@ -167,8 +188,14 @@ export default {
     if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
     if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
     if (options.crowd !== undefined && !(options.crowd >= 1)) throw labError('perf --crowd: 1 or more');
-    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 3)) {
-      throw labError('perf --partners: 1 to 3');
+    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 7)) {
+      throw labError('perf --partners: 1 to 7');
+    }
+    if (options['partners-film'] !== undefined && options.partners === undefined) {
+      throw labError('perf --partners-film: with --partners');
+    }
+    if (options['partners-class'] !== undefined && options.partners === undefined) {
+      throw labError('perf --partners-class: with --partners');
     }
     if (options.crowd !== undefined && options.wave === undefined) throw labError('perf --crowd: with --wave');
     if (options.quality !== undefined) qualityOf(options.quality);
@@ -213,6 +240,8 @@ export default {
       budget: options.budget,
       crowd: options.crowd === undefined ? 1 : Math.round(options.crowd),
       partners: options.partners === undefined ? 0 : Math.round(options.partners),
+      partnersClass: options['partners-class'],
+      partnersFilm: options['partners-film'] === undefined ? undefined : Math.round(options['partners-film']),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       requireHit: Boolean(options['require-hit']),
@@ -230,7 +259,9 @@ export default {
     return side.command('perf', command);
   },
   // (`--coming --pictures`: each side's pictures of the crowd, a sheet each, in tools/lab/out/perf)
-  finish(results, _options, session) {
+  // (`--partners-film`: each side's frames made into an mp4 in tools/lab/out/perf/film instead)
+  finish(results, options, session) {
+    if (options['partners-film'] !== undefined) return filmText(results, session.outFor('perf'));
     return textWithSheetEach(results, session.outFor('perf'), session.browser);
   },
   textOf: asText,

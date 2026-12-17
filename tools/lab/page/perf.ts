@@ -67,8 +67,12 @@ export interface PerfOptions {
   oneFoe?: boolean;
   /** with `coming`: frames round the hero pictured after the timed phase */
   film?: number;
-  /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
+  /** partners walking round the hero (`perfPartners.ts`), a party's or a room's others: 0 to 7 */
   partners?: number;
+  /** every partner of this class (`--partners-class`), else the other classes first */
+  partnersClass?: string;
+  /** with `--partners`, this many frames in a row of them filmed before the phases (`--partners-film`) */
+  partnersFilm?: number;
   biome: BiomeId;
   view: renderer.ViewMode;
   /** the way the hero faces and casts, degrees (0 is +z) */
@@ -223,7 +227,7 @@ interface Phase {
   /** Frame indices of actual damage events, including separate strikes in the same frame. */
   hits?: number[];
   /** with `--partners`: their copies' update, a frame's mean (ms), each copy's and all of theirs */
-  partners?: { each: number; all: number; own: number };
+  partners?: { each: number; all: number; own: number; posed: number };
 }
 
 /** the partners walking round the hero while a phase is timed (`--partners`), none solo */
@@ -428,8 +432,10 @@ async function storageCanary(lab: Lab): Promise<{ lines: string[]; problems: str
 /** A phase as lines: its frame, the page's work and the GPU's, what it drew, the GPU by pass and the update by
  *  stage. */
 /** What the partners' copies took of the update, a frame's mean. */
-function partnersLine(spent: { each: number; all: number; own: number }): string {
-  return `  the partners' copies' update: ${ms(spent.all)} a frame, ${ms(spent.each)} each; the hero's own ${ms(spent.own)}`;
+function partnersLine(spent: { each: number; all: number; own: number; posed: number }): string {
+  const posed = `each posed in ${Math.round(spent.posed * 100)}% of the frames`;
+  return `  the partners' copies' update: ${ms(spent.all)} a frame, ${ms(spent.each)} each (${posed}); `
+    + `the hero's own ${ms(spent.own)}`;
 }
 
 function phaseLines(phase: Phase, device?: Device): string[] {
@@ -1100,7 +1106,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     return { text: [title, ...each.lines].join('\n'), problems: [], moments: each.moments };
   }
   const moments = crowdOf && options.pictures ? await crowdPictures(lab, crowdOf, options.coming!) : [];
-  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
+  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners, options.partnersClass) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
   const budget = options.budget;
@@ -1124,6 +1130,11 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
     if (crowd > 1) lines.push(`the wave's foes ${crowd} times as many, as many more let stand (perf --crowd)`);
     if (party) lines.push(`${options.partners} partners walking round the hero (perf --partners)`);
+    if (party && options.partnersFilm) {
+      const film = await (await import('./perfPartners')).filmPartners(lab, options.partnersFilm);
+      moments.push(...film);
+      lines.push(`the partners filmed: ${film.length} frames in a row`);
+    }
     if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
     if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
     // The standing village's material checks, counted outside the timed frames as for a wave.

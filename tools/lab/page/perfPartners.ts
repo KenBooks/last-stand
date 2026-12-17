@@ -7,6 +7,11 @@ import { G } from '../../../src/state';
 import { Player } from '../../../src/entities/player';
 import { CLASS_IDS } from '../../../src/data/classes';
 import { loadProfile } from '../../../src/loot/profile';
+import { Vec3 } from '../../../src/engine/api/index.ts';
+import type { Clip, Lab, Pictured } from './lab';
+
+/** the box round the hero a film frame is (css px): the ring of partners round him, 4 m out, from above */
+const FILM_BOX = { width: 1000, height: 760 };
 
 /** how far round the hero the partners walk (m), and at what pace (m/s) */
 const RING = { reach: 4, pace: 3 };
@@ -14,7 +19,7 @@ const RING = { reach: 4, pace: 3 };
 /** The partners standing, what their updates took and how to take them away. */
 export interface Partners {
   /** the copies' update time (ms) over the frames since `reset`, a frame's mean, each copy's and all of theirs */
-  readonly spent: () => { each: number; all: number; own: number; frames: number };
+  readonly spent: () => { each: number; all: number; own: number; frames: number; posed: number };
   /** the update times counted afresh (a phase's start) */
   readonly reset: () => void;
   /** the copies gone and the update put back */
@@ -32,17 +37,61 @@ function onRing(hero: Player, index: number, count: number, t: number): { x: num
   return { x, z, vx, vz };
 }
 
-/** `count` partners (1 to 3) of the other classes added to the game's players, walking round its hero. */
-export function addPartners(count: number): Partners {
+/** `counted` called each time `copy`'s model is posed. */
+function countPoses(copy: Player, counted: () => void): void {
+  const model = copy.model;
+  const animate = model.animate.bind(model);
+  model.animate = (...args: Parameters<typeof model.animate>) => {
+    counted();
+    return animate(...args);
+  };
+}
+
+/** The classes of `count` partners: all `only`, else the other classes first, then round them all again. */
+function partnerClasses(hero: Player, count: number, only?: string): string[] {
+  if (only !== undefined && !CLASS_IDS.includes(only)) {
+    throw new Error(`perf --partners-class: one of ${CLASS_IDS.join(', ')}`);
+  }
+  const round = only ? [only] : [...CLASS_IDS.filter((id) => id !== hero.cls.id), hero.cls.id];
+  return Array.from({ length: count }, (_, index) => round[index % round.length]);
+}
+
+/** The box round the hero, inside the window. */
+function boxRoundHero(): Clip {
   const hero = G.player;
-  const classes = [...CLASS_IDS.filter((id) => id !== hero.cls.id), hero.cls.id].slice(0, count);
+  const middle = new Vec3(hero.pos.x, hero.pos.y + 1, hero.pos.z).project(G.camera);
+  const x = (middle.x + 1) / 2 * window.innerWidth - FILM_BOX.width / 2;
+  const y = (1 - middle.y) / 2 * window.innerHeight - FILM_BOX.height / 2;
+  const left = Math.min(Math.max(0, x), window.innerWidth - FILM_BOX.width);
+  const top = Math.min(Math.max(0, y), window.innerHeight - FILM_BOX.height);
+  return { x: left, y: top, ...FILM_BOX };
+}
+
+/** `frames` frames in a row of the partners walking round the hero, a picture each (`--partners-film`), each frame the
+ *  lab's 60th of a second: the film plays at 60 a second as a 60 Hz screen shows them, the paced poses' worst. */
+export async function filmPartners(lab: Lab, frames: number): Promise<Pictured[]> {
+  const moments: Pictured[] = [];
+  for (let frame = 0; frame < frames; frame++) {
+    await lab.step(1);
+    moments.push(await lab.screenNow(`partners-${frame + 1}`, [], boxRoundHero()));
+  }
+  return moments;
+}
+
+/** `count` partners (1 to 7) added to the game's players, walking round its hero: of the other classes first, or
+ *  all of class `only`. */
+export function addPartners(count: number, only?: string): Partners {
+  const hero = G.player;
+  const classes = partnerClasses(hero, count, only);
   const copies = classes.map((id) => new Player(id, loadProfile(id).equipped, false));
   for (const copy of copies) {
     G.players.push(copy);
     copy.reset();
   }
   const now = window.__labClock.realNow;
-  const timed = { all: 0, own: 0, frames: 0, lastTime: -1 };
+  const timed = { all: 0, own: 0, frames: 0, lastTime: -1, poses: 0 };
+  // (each copy's poses counted: a copy paced by what's seen of him is posed in some frames alone, `posePace.ts`)
+  for (const copy of copies) countPoses(copy, () => timed.poses++);
   const original = Player.prototype.update;
   Player.prototype.update = function partnerUpdate(this: Player, ...args: Parameters<Player['update']>): void {
     const index = copies.indexOf(this);
@@ -70,12 +119,14 @@ export function addPartners(count: number): Partners {
   const spent = () => {
     const frames = Math.max(1, timed.frames);
     const each = timed.all / frames / copies.length;
-    return { each, all: timed.all / frames, own: timed.own / frames, frames: timed.frames };
+    const posed = timed.poses / frames / copies.length;
+    return { each, all: timed.all / frames, own: timed.own / frames, frames: timed.frames, posed };
   };
   const reset = () => {
     timed.all = 0;
     timed.own = 0;
     timed.frames = 0;
+    timed.poses = 0;
   };
   const remove = () => {
     Player.prototype.update = original;

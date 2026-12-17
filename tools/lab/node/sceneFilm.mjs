@@ -22,8 +22,20 @@ function writeFrames(folder, frames) {
   });
 }
 
-/** ffmpeg's joining of a folder's numbered frames into an mp4 that plays in any browser or phone. */
+/** ffmpeg's joining of a folder's numbered frames into an mp4 that plays in any browser or phone; false where no
+ *  ffmpeg is on the path (a lent PC has none: its frames are left to fetch and join here). */
 function encode(folder, file, rate) {
+  try {
+    joinFrames(folder, file, rate);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+/** ffmpeg run over a folder's numbered frames. */
+function joinFrames(folder, file, rate) {
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error', '-framerate', String(rate), '-i', join(folder, '%04d.png'),
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', file,
@@ -42,10 +54,14 @@ export function filmWritten(results, dir, rate = RATE) {
     const film = join(dir, 'film');
     mkdirSync(film, { recursive: true });
     for (const [scene, frames] of byScene) {
-      writeFrames(join(film, scene), frames);
+      // (each side's frames a folder of its own: an A/B's second side wrote over the first's)
+      const folder = join(film, `${side.filePrefix}${scene}`);
+      writeFrames(folder, frames);
       const file = join(film, `${side.filePrefix}${scene}.mp4`);
-      encode(join(film, scene), file, rate);
-      lines.push(`${scene}: ${frames.length} frames, ${(frames.length / rate).toFixed(1)} s: ${relative(REPO, file)}`);
+      const seconds = (frames.length / rate).toFixed(1);
+      const made = encode(folder, file, rate);
+      const where = made ? relative(REPO, file) : `no ffmpeg on the path: its frames in ${relative(REPO, folder)}`;
+      lines.push(`${side.filePrefix}${scene}: ${frames.length} frames, ${seconds} s: ${where}`);
     }
   }
   return lines.join('\n');
