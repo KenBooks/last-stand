@@ -152,4 +152,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-17 1527 Odo\'s shop music plays alone: the village tune resumes as you leave',
   '2026-12-17 1528 Hailfletch hits only what it falls on. No headshots on bosses',
   '2026-12-17 1529 Smoother frame rates in the tavern and during slow co-op frames',
+  '2026-12-17 1530 The Deepstone Guardian hits harder up close',
 ];
