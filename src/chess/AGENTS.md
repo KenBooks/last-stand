@@ -4,6 +4,8 @@ Follow the [root instructions](../../AGENTS.md). Keep the rules free of the engi
 
 ## Notes by module
 
+- `chessMenu.ts` pairs each choice with a seal. Keep the shared pause rail’s `active` class and `aria-pressed` in sync. The War Table highlight follows the turn. For a continuous demo run `npm run lab -- ui --states chessFourFilm` and encode `chess-%03d.png` at 20 fps.
+
 - `four.ts` uses a 14×14 cross. Armies 0–3 are the near, left, far and right seats in the board’s local frame. Always derive positions with `home` and reject corner squares. The inviter validates and broadcasts plies in `net/fourChess.ts`, including all Wisp choices. Keep settlement and classic board picking separate. Run `lab ui --states chessFour` for the seated menu, wall clearance, moves and replies in both rooms and `lab coop --scenarios chess --party 4` for invitations, synchronized turns and departure.
 
 - `ghost.ts` searches in `ui/screens/chess/ghost.worker.ts`. The internal levels wisp, shade, wraith and revenant map to Easy, Medium, Hard and Expert. The Homestead names all four **Wisp** and sets `practice`. Never settle gear or ratings for practice.

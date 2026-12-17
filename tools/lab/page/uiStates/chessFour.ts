@@ -14,12 +14,12 @@ import { asked, caught, type Steps } from '../uiKit';
 
 const wall = { name: 'wall', what: 'treat the wall nook as four clear seats' };
 const shots: Pictured[] = [], lines: string[] = [], problems: string[] = [];
-function click(selector: string) {
+export function click(selector: string) {
   const button = document.querySelector<HTMLElement>('#chess ' + selector);
   if (!button) throw new Error('Missing chess control ' + selector);
   button.click();
 }
-function point(type: string, rank: number, height = 0) {
+export function point(type: string, rank: number, height = 0) {
   const foot = fourPoint(home(0, 4, rank));
   foot.y += height;
   const p = chessTable()!.board.localToWorld(foot).project(G.camera);

@@ -521,7 +521,9 @@ function setupPage(open: boolean) {
   $('#chess .ch-modes').classList.toggle('hidden', !open || !available);
   $('#chess .ch-row').classList.toggle('hidden', open);
   for (const b of document.querySelectorAll<HTMLElement>('#chess .ch-mode')) {
-    b.setAttribute('aria-pressed', String((b.dataset.mode === 'four') === fourPage));
+    const active = (b.dataset.mode === 'four') === fourPage;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
   }
 }
 
