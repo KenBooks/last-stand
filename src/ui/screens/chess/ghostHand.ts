@@ -65,7 +65,7 @@ let worker: Worker | null = null;
  *  and its slope), its share of the light (the wrist's fading to its end), the finger it's on and how much it bends with
  *  it; where its fingertips are (in `tilt`); the light under the piece, and the bloom round the hand. */
 let hand: { root: Node; tilt: Node; mat: UnlitMaterial; mesh: Mesh; base: Float32Array; baseNormal: Float32Array;
-  share: Float32Array; finger: Int8Array; bend: Float32Array; tips: Vec3;
+  share: Float32Array; finger: Int8Array; bend: Float32Array; web: Uint32Array; tips: Vec3;
   glow: Mesh; glowMat: ReturnType<typeof additive>; bloom: Mesh; bloomMat: ReturnType<typeof additive> } | null = null;
 const ease = (t: number): number => t * t * (3 - 2 * t);
 
@@ -114,7 +114,7 @@ function makeHand(): NonNullable<typeof hand> {
   glow.scale.setScalar(HAND.glowSize);
   return { root, tilt, mat, mesh, base: Float32Array.from(pos.array as Float32Array),
     baseNormal: Float32Array.from(g.attributes.normal.array as Float32Array), share, finger: shape.finger,
-    bend: shape.bend, tips: new Vec3(...shape.tips), glow, glowMat, bloom, bloomMat };
+    bend: shape.bend, web: shape.web, tips: new Vec3(...shape.tips), glow, glowMat, bloom, bloomMat };
 }
 
 /** The fingers curled by `curls` (rad, each at its knuckle, index to thumb) from the hand as made. */
@@ -131,15 +131,34 @@ function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[], pinc
     }
     // (turned about the knuckle's crosswise line, down)
     const at = FINGERS[f].at, c = Math.cos(a), s = Math.sin(a);
-    const y = b[k + 1] - at[1], z = b[k + 2] - at[2];
-    // Oppose the thumb to the index pad while the other fingers fold in.
-    const opposition = f === 4 ? pinch * h.bend[i] : 0;
-    p[k] = b[k] - .036 * opposition;
-    p[k + 1] = at[1] + y * c - z * s - .006 * opposition;
-    p[k + 2] = at[2] + y * s + z * c + .028 * opposition;
+    const y = b[k + 1] - at[1];
+    let z = b[k + 2] - at[2], nz = bn[k + 2];
+    p[k] = b[k];
     q[k] = bn[k];
-    q[k + 1] = bn[k + 1] * c - bn[k + 2] * s;
-    q[k + 2] = bn[k + 1] * s + bn[k + 2] * c;
+    if (f === 4 && pinch) {
+      // Pivot about the thumb base before curling. Swing its resting
+      // splay toward the index and carry the outline normals with it.
+      const turn = (FINGERS[4].yaw - .08) * pinch * h.bend[i];
+      const u = Math.cos(turn), v = Math.sin(turn), x = b[k] - at[0];
+      p[k] = at[0] + x * u - z * v;
+      z = x * v + z * u;
+      q[k] = bn[k] * u - nz * v;
+      nz = bn[k] * v + nz * u;
+    }
+    p[k + 1] = at[1] + y * c - z * s;
+    p[k + 2] = at[2] + y * s + z * c;
+    q[k + 1] = bn[k + 1] * c - nz * s;
+    q[k + 2] = bn[k + 1] * s + nz * c;
+  }
+  // Share a quarter of the neighbouring finger's displacement, leaving
+  // the resting shape intact. This stops a fold at the edge of the web.
+  for (let i = 0; i < h.web.length; i += 2) {
+    for (let axis = 0; axis < 3; axis++) {
+      const u = h.web[i] + axis, v = h.web[i+1] + axis;
+      const delta = ((p[u] - b[u]) - (p[v] - b[v])) * .25;
+      p[u] -= delta;
+      p[v] += delta;
+    }
   }
   pos.needsUpdate = true;
   nor.needsUpdate = true;
@@ -272,23 +291,28 @@ function show(m: Match | null): void {
   hand.glowMat.color.set(tone).multiplyScalar(HAND.glow);
   hand.bloomMat.color.set(tone).multiplyScalar(cross ? .08 : HAND.bloomLight);
   hand.tilt.scale.setScalar(cross ? .64 : HAND.size);
+  // Roll back slightly so thumb and index meet opposite sides of the crown.
+  hand.tilt.rotation.x = cross ? -.16 : HAND.dip;
   const t = performance.now() / 1000;
   const rise = doing === 'going' ? HAND.rises * ease(Math.min(1, since / HAND.goes)) : 0;
   // (its fingers from the Ghost's side toward the piece and the player beyond, swaying a little)
   hand.root.rotation.set(0, Math.atan2(-side.x, -side.z), Math.sin(t * 1.1) * 0.05);
   // (placed so its fingertips hover over the piece's top, a little short of its middle on the Ghost's side, with a slow
   // drift round there, as if held up by nothing)
-  const top = KIND_HIGH[(piece.userData.piece as Piece | undefined)?.k ?? 'p'];
+  const kind = (piece.userData.piece as Piece | undefined)?.k ?? 'p';
+  const top = KIND_HIGH[kind];
   hand.root.position.set(0, 0, 0);
   hand.root.updateWorldMatrix(true, true);
   if (cross) {
     // Track the crown in world space through the entire lift. Recede on the
     // same arc after releasing it, opening the thumb before the hand fades.
     const open = 1 - seen, pinch = ease(Math.max(0, 1 - open * 2.5));
-    hand.tilt.localToWorld(tipsAt.set(.032, -.062, .103));
+    // Grip the narrow pawn head more closely than a mane or parapet.
+    const narrow = kind === 'p' || kind === 'b';
+    hand.tilt.localToWorld(tipsAt.set(.035, -.061, narrow ? .092 : .094));
     hand.root.position.set(at.x + side.x * .065 * open - tipsAt.x,
       at.y + top * .82 + .051 * open - tipsAt.y, at.z + side.z * .065 * open - tipsAt.z);
-    curlFingers(hand, [.45, .53, .6, .67, .1].map(a => .04 + pinch * a), pinch);
+    curlFingers(hand, [narrow ? .49 : .41, .53, .6, .67, .06].map(a => .04 + pinch * a), pinch);
   } else {
     hand.tilt.localToWorld(tipsAt.copy(hand.tips));
     const dx = Math.sin(t * 0.63) * HAND.drift, dz = Math.cos(t * 0.47) * HAND.drift;

@@ -93,11 +93,14 @@ export function handDistance(x: number, y: number, z: number): number {
 
 /** The hand made: its geometry (positions and normals), and for each vertex the finger it's on (-1: the palm, wrist
  *  or pad) and how much it bends with that finger at its knuckle (0 at the knuckle, 1 a little along). */
-export interface HandShape { geometry: Geometry; finger: Int8Array; bend: Float32Array; tips: V3 }
+export interface HandShape { geometry: Geometry; finger: Int8Array; bend: Float32Array; web: Uint32Array; tips: V3 }
 
 /** The hand found on a grid `cell` apart (m). */
 export function handShape(cell = 0.0028): HandShape {
-  const lo = [-0.05, -0.05, -0.05], hi = [0.075, 0.02, 0.17];
+  // The outstretched thumb centre already reaches x=75 and y=-51 mm.
+  // Leave room for the whole pad and one outside cell on every face,
+  // including the rounded end of the wrist (invisible as it fades).
+  const lo = [-0.05, -0.065, -0.068], hi = [0.09, 0.02, 0.17];
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1,
     nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
   const at = (i: number, j: number, k: number): number => i + nx * (j + ny * k);
@@ -177,9 +180,19 @@ export function handShape(cell = 0.0028): HandShape {
     const s = BONES[which][0];
     const bx = s.b[0] - s.a[0], by = s.b[1] - s.a[1], bz = s.b[2] - s.a[2];
     const along = ((x - s.a[0]) * bx + (y - s.a[1]) * by + (z - s.a[2]) * bz) / Math.hypot(bx, by, bz);
-    const w = clamp01(along / (FINGERS[which].lens[0] * 0.45));
+    // Keep the web anchored. Spread the bend past the knuckle so adjacent
+    // fingers' different curl angles cannot pull a seam across the palm.
+    const w = clamp01((along - .005) / .026);
     finger[q] = which;
     bend[q] = w * w * (3 - 2 * w);
+  }
+  // The web between fingers shares motion from both sides. Record the
+  // edges straddling a joint once (each triangle winds the opposite way
+  // to its neighbour). Values are offsets into the xyz arrays.
+  const web: number[] = [];
+  for (let i = 0; i < index.length; i++) {
+    const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
+    if (a < b && finger[a] !== finger[b]) web.push(3*a, 3*b);
   }
   const geometry = new Geometry();
   geometry.setAttribute('position', new Attribute(new Float32Array(pos), 3));
@@ -191,5 +204,5 @@ export function handShape(cell = 0.0028): HandShape {
     const j = jointsOf(FINGERS[f]);
     for (let a = 0; a < 3; a++) tip[a] += j[j.length - 1][a] / 4;
   }
-  return { geometry, finger, bend, tips: [tip[0], tip[1], tip[2]] };
+  return { geometry, finger, bend, web: new Uint32Array(web), tips: [tip[0], tip[1], tip[2]] };
 }

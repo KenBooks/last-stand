@@ -3,7 +3,7 @@ import { home } from '../../../../src/chess/four';
 import { G } from '../../../../src/state';
 import { fourSeatsFit, problem } from '../../../../src/furniture/game/furniture';
 import { writeHome } from '../../../../src/game/rooms';
-import { Vec3 } from '../../../../src/engine/api/index.ts';
+import { Mesh, Vec3 } from '../../../../src/engine/api/index.ts';
 import { stageCamera } from '../../../../src/core/renderer';
 import { fourMatch } from '../../../../src/net/fourChess';
 import { chessTable, fourSeats, seatSpot } from '../../../../src/world/chessTable';
@@ -30,6 +30,24 @@ export function point(type: string, rank: number, height = 0) {
     clientX: (p.x + 1) * innerWidth / 2, clientY: (1 - p.y) * innerHeight / 2,
   }));
 }
+// A closed surface has no single-use edges. A pulled knuckle can be
+// technically closed but stretch one triangle across the whole web.
+function checkGrip(mesh: Mesh) {
+  const { index, attributes: { position: p } } = mesh.geometry;
+  if (!index) throw new Error('Missing Wisp hand indices');
+  const edges = new Set<number>();
+  let longest = 0;
+  for (let i = 0; i < index.count; i++) {
+    const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+    const key = Math.min(a,b) * p.count + Math.max(a,b);
+    if (!edges.delete(key)) edges.add(key);
+    longest = Math.max(longest, Math.hypot(p.getX(a)-p.getX(b), p.getY(a)-p.getY(b), p.getZ(a)-p.getZ(b)));
+  }
+  const report = 'Wisp grip · ' + edges.size + ' open edges, longest edge ' + (1000*longest).toFixed(1) + ' mm';
+  lines.push(report);
+  if (edges.size || longest > .01) problems.push(report);
+}
+
 function clearLayout() {
   for (let z = 1; z < 12; z += .5) for (let x = -3; x <= 3; x += .5) {
     const draft = { chess: { x, z, turn: 0 } };
@@ -126,8 +144,25 @@ const STATE: Steps = {
         if (!start || !lifted || lifted.position.y < start.y + .04) throw new Error('Wisp did not lift on ply ' + ply);
         if (movingSide(t.game) !== ply - 1) throw new Error('Wrong moving army on ply ' + ply);
         if (room === 'tavern') shots.push(await lab.screenNow('wisp-' + ply));
-        await lab.step(38);
+        else if (ply === 4) shots.push(await lab.screenNow('wisp-seat'));
+        if (ply === 2) {
+          const palm = lifted.children[0], mesh = palm.children[0];
+          if (!(mesh instanceof Mesh)) throw new Error('Missing Wisp mesh');
+          checkGrip(mesh);
+          const camera = G.camera;
+          const previous = { pos: camera.position.clone(), look: camera.getWorldDirection(new Vec3()).add(camera.position), fov: camera.fov };
+          const pos = lifted.localToWorld(new Vec3(.16, .035, .102));
+          const look = lifted.localToWorld(new Vec3(.019, -.045, .046));
+          stageCamera({ pos, look, fov: 38, near: .015 }, true);
+          try {
+            await lab.step(1);
+            if (innerWidth > innerHeight) shots.push(await lab.screenNow(room + '-grip', [],
+              { x: Math.round(innerWidth * .2), y: 0, width: Math.round(innerWidth * .54), height: innerHeight }));
+          } finally { stageCamera(previous, true); }
+        }
+        await lab.step(ply === 2 ? 37 : 38);
         await lab.until(() => !hand() && movingSide(t.game) == null, 10, 'Wisp did not release on ply ' + ply);
+        if (ply === 2 && room === 'home') click('[data-view="seat"]');
       }
       if (t.game.turn !== 0 || t.game.board.filter(Boolean).length > 64) problems.push('Broken turn order');
       lines.push(room + ' · auto-open, ' + mode + ', pawn and three Wisp replies');
