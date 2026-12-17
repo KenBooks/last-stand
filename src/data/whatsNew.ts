@@ -117,6 +117,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-14 1459 Brighter daylight makes shaded village paths easier to see',
   '2026-12-14 1460 Both fountain benches now sit along the edge of the square',
   '2026-12-14 1461 Bertram wears a brass oak leaf on his new leather apron',
+  '2026-12-14 1462 Hear Bertram welcome you and explain his three drinks',
   '2026-12-15 1355 Fewer buildings fade out when you switch camera views',
   '2026-12-15 1361 The skill bar finishes loading after you resize the window',
   '2026-12-15 1365 Unarmed Warriors can deflect bolts while facing the caster',

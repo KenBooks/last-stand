@@ -88,6 +88,8 @@ export interface FaceShape {
   /** how round the ears are (0 as most, 1 round): the top of the rim rounded, the rim rolled round from front to back
    *  (pointed and with a flat band of an edge, the mage's read as an elf's) */
   earRound?: number;
+  /** Sculpt the inner folds on a face that doesn't use the heroes' other features. */
+  earFolds?: boolean;
   /** The shared facial features of the Mage and his alternate looks. */
   mageFeatures?: boolean;
   warriorFeatures?: boolean;
@@ -856,6 +858,7 @@ const VARIANTS = {
   // narrower under heavy brows, a full beard trimmed short with its moustache over the lip; ruddy, a drinker's nose,
   // copper hair and beard greying. Not a hero's look: painted and made only where the village is (world/tavern.ts)
   keeper: { base: 'warrior', F: { warriorFeatures: false, lipFwd: 10.5, lidUp: 1.25, lidLow: 1.03, eyeW: 14, eyeTilt: -0.3, iris: [0.33, 0.316, 0.204], jaw: 50, chin: 7, noseLen: 52, noseW: 16.5, nosePro: 1.75, hump: 0.25, tip: 1.35, lips: 1.0,
+      earIn: 1.7, earFlare: 0.21, earThick: 4.8, earRound: 1, earFolds: true,
       eyeOpen: 3.15, browDrop: 2.4, cheek: 1.15, beardDepth: 6, beardFull: 13, beardLine: 15, beardUnder: -20, stacheCurve: 10 },
     L: { skin: [0.84, 0.6, 0.52], hair: [0.31, 0.17, 0.095], streak: [0.56, 0.34, 0.18], ao: 0.55, beardHair: [0.34, 0.18, 0.095], eyeShade: 0.4, flush: 1.7, noseWarm: 0.4, lipGloss: 0.3, grey: 0.24, beard: 1, age: 0.75, folds: 0.35, brows: 1.1, hairDrop: 14, nape: 45, cheekShade: 0.45, stubble: 0.18, beardClump: 1, contour: 0.55, browArch: 0.36, pores: 0.95, lipTint: 1.25, lipColor: [0.72, 0.42, 0.38], nostrils: 1.15, alar: 1.1, browTail: 0, browFill: 0.45, browEven: 1, under: 0.95, browLift: 2.5, browY: -5.5, browIn: 10, templeDrop: 18 } },
 } as const satisfies Record<string, { base: BaseFace; F: Partial<FaceShape>; L: Partial<FaceLook> }>;
@@ -911,6 +914,8 @@ function tnoise(x: number, y: number, px: number, seed: number): number {
 
 /** how far below the hairline at the back short hair (`nape`) thins out down the neck (mm) */
 const NAPE_FADE = 16;
+/** Rise in mm from the middle of the ranger's nape to the sides, for both pigment and short hair. */
+export const rangerNapeRise = (ax: number): number => 13 * sm(4, 44, ax);
 /** 0 on the face, 1 where hair grows on the scalp: the forehead's line with recessions at the temples,
  *  sideburns in front of the ears, above the ears, down to the nape */
 export function scalp(ax: number, y: number, z: number, drop = 0, temple = 0, nape = 0): number {
@@ -1265,7 +1270,14 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
       const sc0 = yy > 70 - (L.nape ?? 0) - fade ? scalp(ax, yy, z, L.hairDrop, L.templeDrop, L.nape) : 0;
       const s1 = tnoise(tx * 0.9, ty * 0.15, w * 0.9, 12);
       const line = fade ? hairline(ax, z, L.hairDrop, L.templeDrop, L.nape) : 0;
-      const sc = fade ? Math.max(sc0, sm(line - fade, line + 3, yy) * sm(0.25, 0.75, s1 + 0.35 * sm(line - fade, line, yy))) : sc0;
+      let sc = fade ? Math.max(sc0, sm(line - fade, line + 3, yy) * sm(0.25, 0.75, s1 + 0.35 * sm(line - fade, line, yy))) : sc0;
+      if (F.rangerFeatures && fade && yy < line + 28) {
+        // At the bar the flat painted edge showed below the locks as a square strip. Let the
+        // shorter hairs thin out sooner at the sides and vary their tips along the nape.
+        const edge = line + rangerNapeRise(ax) + 5 * (0.5 - s1);
+        const taper = sm(edge - 19, edge + 11, yy);
+        sc = lerp(sc, taper, fade / NAPE_FADE);
+      }
       if (sc > 0) {
         mixHair(sc * 0.97, lerp(HAIR[0], L.streak[0], s1 * 0.4), lerp(HAIR[1], L.streak[1], s1 * 0.4), lerp(HAIR[2], L.streak[2], s1 * 0.4));
         hh += sc * s1 * 0.6; rr = lerp(rr, 0.75, sc);

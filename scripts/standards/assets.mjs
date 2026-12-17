@@ -9,6 +9,7 @@ export const ALLOWED = [
   { where: /^docs\//, why: 'screenshots in docs', most: 512 * KB },
   { where: /^public\//, why: 'the page\'s own files, served as they are', most: 256 * KB },
   { where: /^src\/audio\/(bertram|hollis|odo)\/[a-zA-Z0-9]+\.mp3$/, why: 'village dialogue', most: 100 * KB },
+  { where: /^src\/audio\/bertram-welcome\.mp3$/, why: 'the requested first greeting (#1462)', most: 180 * KB },
   { where: /^src\/audio\/music\//, why: 'the music (npm run check:music holds its files)', most: null },
   { where: /^src\/audio\/sfx\/sfx-moonleap-(float|headshot|landing|launch|loose|mark)\.mp3$/,
     why: 'Moonleap effects', most: 20 * KB },

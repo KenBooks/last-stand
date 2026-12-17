@@ -6,6 +6,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 ## Notes by module
 
+The serving mugs share the oak maps and turned parts in `src/entities/models/mugDetail.ts`.
+Their signs face -X at the bar. Keep the grip, foot and rim fixed for the drinking pose. Check
+`lab keeperwelcome` for the close-ups. The handled tankards are separate props in `world/rooms.ts`.
+
 What's learned about one of the tavern's modules goes in this list, one bullet a note, led by the module's name in
 backticks, in its alphabetical place, never at the end (`npm run check:sorted` holds the order; the root's
 Workflow).
@@ -17,6 +21,10 @@ Workflow).
 - `tavernBread.ts`: the crust and score marks share one skin. Fit the oats to the risen surface after recomputing its normals. The long table's serving lane starts outside the platter.
 - `tavernDressing.ts`: the tavern's bottles behind the bar (five forms, never one twice side by side, in two rows, turned a little, their labels toward the room, never one label twice side by side; glossy, matte or clear glass, a clear one its drink in it; some moulded, ribbed, quilted or with a glass seal, always glossy: matte, a fluted bottle read as plain; the stoneware in the pottery's clay, `CLAY`, between its two rows: on its glazed row it shone as glass), its herbs hung over the bar (dense bunches head down, stalks, leaves and flower spikes in dried colours, a bound neck: a cone a bunch read as "colored cones, not sure what those are"), and its mantel (jugs, tankards, candles in the lectern's dishes, not a symmetric row: five tankards alike stood a centimetre over it). Each draws from a stream of its own, and the room's stream still draws the old bottles' numbers (`oldBottleDraws`), so the banner built after them stays. `lab dressing`.
 - `tavernJoinery.ts`: all three table surfaces meet at 0.76 m. Keep the 96 divisions of the round tops in phase with the lathed rim. The old raised panel left a bright step under a grazing candle. Cut the inlay from neighbouring strips so no two surfaces compete at the same depth. `lab dressing` shows the tabletop joints, supper, hearth and shelves and measures the chambersticks. Keep the serving space in `TOP_THINGS` clear.
+- `tavernKeeper.ts` keeps his rounds running during the local welcome. The speaking model takes its gaze from
+  `keeperWelcome.ts`, which samples the hero's eyes before hiding the hero. He looks into the lens on the
+  greeting and closing line, then back at the guest between phrases. Check both targets from the middle
+  and either side with `lab keeperwelcome` (`--canary` looks into the lens on the drink offer).
 - `tavernKeeper.ts`: the bar wiped standing (Kenneth's clip of round 7: "a flat white rectangle... a sheet of paper",
   "a clenched fist, on a straight stiff arm", "the hand barely travels"). The cloth spread under his hand is his own
   towel, its material and a bunched shape of its own (`towelPadGeometry`, `dressPad`: heaped under the palm, ridged,

@@ -1,6 +1,6 @@
 // Talking to the village's folk (`#talk`, opened by using one: data/talk.ts has what each says): a card at the foot of
 // the screen, his portrait and name plate beside what he says and the replies to pick, all shown together as the card
-// opens (from play: "why do you need to click to get to the next text option, dont want to do that"). Each reply is a
+// opens, after a skippable greeting on a hero's first talk with Bertram. Each reply is a
 // button: a click, a tap, its number's key, or the arrows and Enter; what's got first, then what can be asked about
 // (`.tk-chat`), under it. A reply leads on to what he says next, or ends the talk; the × and Escape (main.ts) end it too. What was heard, and how many times they've
 // talked, is kept in the hero's profile (`Profile.talk`).
@@ -21,6 +21,7 @@ import { saveProfile } from '../../../loot/profile';
 import { keySceneWanted, playKeyScene } from '../../../game/keyScene';
 import { scholarTalk } from '../../../world/houses/library';
 import { keeperTalk } from '../../../world/tavernKeeper';
+import { welcomeKeeper } from './keeperWelcome';
 import { closedFrom, villageObject } from '../../../game/village';
 import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
@@ -46,6 +47,9 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = do
 
 let speaker: Speaker | null = null;
 let replay: (() => void) | undefined;
+let welcome: ReturnType<typeof welcomeKeeper> = null;
+export const welcoming = (): boolean => !!welcome;
+export const welcomePrompt = () => welcome?.skip;
 /** the curio of Odo's asked about as his talk opened (its spot and piece), or none */
 let curioAsked: { spot: number; id: DecorId } | null = null;
 let context: TalkContext | null = null;
@@ -78,8 +82,8 @@ function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => voi
 
 /** Whether a talk is up. */
 export const talkOpen = (): boolean => idOpen('talk');
-/** Whether the talk can be answered: as soon as it's up (a harness reads it). */
-export const talkAnswerable = (): boolean => talkOpen();
+/** The choices are live after the first greeting, or immediately on a return. */
+export const talkAnswerable = (): boolean => talkOpen() && !welcome;
 /** The replies the card offers now, in its buttons' order (a harness reads it: `lab talkthreads`). */
 export const talkOffered = (): readonly TalkReply[] => replies;
 /** The node the talk is at (a harness reads it). */
@@ -87,6 +91,7 @@ export const talkNode = (): string => node;
 
 /** A talk with `id` (data/talk.ts `SPEAKERS`) begun: a first meeting's start, or a later visit's. */
 export function openTalk(id: string, replayGift?: () => void): void {
+  if (welcome) closeTalk();
   const person = villagerFor(id);
   if (person && offDuty(person)) {
     if (id === 'shopCounter') takeAsked();
@@ -131,9 +136,39 @@ export function openTalk(id: string, replayGift?: () => void): void {
   $('.tk-ask .tk-label', card).textContent = id === 'scholar' ? 'Ask Hollis' : 'Ask about';
   face().show(speaker.portrait ?? null);
   card.classList.remove('hidden');
+  changed(true, speaker.id);
+  if (id === 'keeper' && context.first) welcome = welcomeKeeper($('.tk-caption div', card));
+  if (welcome) {
+    node = 'welcome';
+    replies = [];
+    showWelcome(true);
+  } else startTalk();
+}
+
+function startTalk(): void {
+  if (!speaker || !context) return;
   go(speaker.start(context));
   talkAt(villageObject(speaker.id) ?? null);
-  changed(true, speaker.id);
+}
+
+function showWelcome(on: boolean): void {
+  $('#talk').classList.toggle('welcoming', on);
+  $('#talk .tk-box').classList.toggle('hidden', on);
+  for (const part of ['.tk-caption', '.tk-shade']) $('#talk ' + part).classList.toggle('hidden', !on);
+}
+
+function finishWelcome(leaving = false): void {
+  if (!welcome) return;
+  welcome.end();
+  welcome = null;
+  showWelcome(false);
+  if (!leaving) startTalk();
+}
+
+function frame(): void {
+  if (!welcome) return;
+  if (G.mode !== 'menu' || G.arena.room !== 'tavern') closeTalk();
+  else if (welcome.done()) finishWelcome();
 }
 
 /** his portrait in the oval (ui/folkFace.ts): the picture of his model, a spinner while it comes */
@@ -143,6 +178,7 @@ const face = (): FolkFace => (faceOf ??= new FolkFace($('#talk .tk-portrait')));
 /** The talk ended. */
 export function closeTalk(): void {
   if (!talkOpen()) return;
+  finishWelcome(true);
   $('#talk').classList.add('hidden');
   const id = speaker?.id ?? '';
   hush('talk');
@@ -160,6 +196,7 @@ export function closeTalk(): void {
 export function talkKeys(): void {
   if (!talkOpen() || !speaker) return;
   const enter = wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space');
+  if (welcome) return;
   if (!replies.length) { if (enter) closeTalk(); return; }
   for (let i = 0; i < replies.length && i < 9; i++) if (wasPressed(String(i + 1))) { pick(i); return; }
   if (wasPressed('arrowdown') || wasPressed('arrowright')) setFocus((focus + 1) % replies.length);
@@ -284,7 +321,7 @@ function pick(i: number): void {
 }
 
 // (the keys while it's up, and Escape ending it: ui/dialogs.ts)
-dialog({ open: () => talkOpen(), close: () => closeTalk(), keys: () => talkKeys() });
+dialog({ open: talkOpen, close: () => { if (!welcome) closeTalk(); }, keys: talkKeys });
 // (a talk opened by using one of the village's folk: game/villageUses.ts)
 villageUse('talk', {
   use(o) { showVillageCard(null); openPanels(null); openTalk(o.id); },
@@ -324,4 +361,4 @@ function talkChanged(on: boolean, id: string): void {
 }
 
 // (a screen of its own, started by ui/screens.ts; each thing he says, a nod to it)
-screen({ init: () => initTalk(talkChanged, () => { if (speaker?.id === 'scholar') scholarTalk.lines++; }) });
+screen({ init: () => initTalk(talkChanged, () => { if (speaker?.id === 'scholar') scholarTalk.lines++; }), frame });

@@ -6,7 +6,9 @@
 // swallows, lowered to the chest through a contented breath), from a stave mug held round its body in the flask's place
 // (`buildMug`, in the flask's group: shown in its stead while the drink is the ale).
 import { BREW_IDS, type BrewId } from '../../data/tavern';
-import { DoubleSide, Geometry, Material, Mesh, Node, Quat, Vec2, Vec3 } from '../../engine/api/index.ts';
+import { MUG, mugParts, mugWood } from './mugDetail';
+export { MUG } from './mugDetail';
+import { Geometry, Material, Mesh, Node, Quat, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import type { Joints } from './rig';
 import { curve, type Keys } from './motion';
@@ -52,9 +54,6 @@ const DRINK = tunable('drink', {
 
 /** the neck's radius where the fist closes round it, and how far the flask's mouth is from there, up its length */
 const NECK_R = 0.019, MOUTH_UP = 0.047;
-/** the ale's mug: its radius where the fist closes round its body, how far its rim is above there, its rim's radius,
- *  and how far down its foot is (m: a stave mug a hand tall, held a little above its middle) */
-export const MUG = { gripR: 0.036, up: 0.05, rimR: 0.039, foot: 0.085 } as const;
 /** the ale through the eyes (`drink`'s `eyes`): where the mug's near rim is in the view as it's held up (camera space,
  *  m: across towards the hand's side, down, ahead), how much higher and nearer it comes tipped at a swallow, and its
  *  tilt as a share of the one seen from beside him (tipped as far towards the camera, it showed its foot) */
@@ -172,85 +171,41 @@ function mugShape(name: string, make: () => Geometry): Geometry {
 }
 
 export function buildMug(kit: MaterialKit): Node {
-  const wood = kit.std({ color: 0x7a4a26, roughness: 0.8, side: DoubleSide });
-  const iron = kit.std({ color: 0x3a3836, metalness: 0.8, roughness: 0.45 });
-  const foam = kit.std({ color: 0xf4ead6, roughness: 0.95 });
+  const { wood, hoops, crown, bubbles } = mugParts();
   const g = new Node();
   g.name = 'mug';
-  const put = (geo: Geometry, m: Material, y: number): Mesh => {
+  const put = (geo: Geometry, m: Material, parent = g): Mesh => {
     const o = new Mesh(geo, m);
     o.userData.drawsAlone = true;
-    o.position.y = y;
     o.castShadow = false;
-    g.add(o);
+    parent.add(o);
     return o;
   };
-  const tall = MUG.up + MUG.foot;
-  // (its staves: a ring of flats round it, a little wider at the rim, open at the top; a foot under it)
-  const staves = mugShape('staves', () => shapes.cylinder(MUG.rimR, MUG.gripR - 0.001, tall, 14, 1, true));
-  put(staves, wood, (MUG.up - MUG.foot) / 2);
-  put(mugShape('foot', () => shapes.circle(MUG.gripR - 0.002, 14).rotateX(Math.PI / 2)), wood, -MUG.foot + 0.004);
-  for (const y of [-MUG.foot + 0.018, MUG.up - 0.014]) {
-    const hoop = () => shapes.torus(MUG.gripR + 0.002 + (y > 0 ? 0.0025 : 0), 0.003, 5, 20).rotateX(Math.PI / 2);
-    put(mugShape(`hoop ${y}`, hoop), iron, y);
-  }
-  // (the ale in it: its surface, which `setMugFill` raises and lowers, and its foam, a disc and a soft dome standing
-  // over the rim when it's full; an empty mug shows its dark inside)
-  // (a surface and a head for each brew, the ones not poured at no size: drawn so, no look changed as it's poured)
+  // All three finishes warm together. Swap the entire shell so the hoops never overlap.
   for (const brew of BREW_IDS) {
     const look = BREW_LOOKS[brew];
-    const liquid = kit.std({ color: look.liquid, roughness: 0.25 });
-    const froth = brew === 'ale' ? foam : kit.std({ color: look.froth, roughness: 0.95 });
-    const surface = mugShape('surface', () => shapes.circle(1, 16).rotateX(-Math.PI / 2));
-    put(surface, liquid, 0).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
-    const head = new Node();
-    head.name = brew === 'ale' ? 'foam' : `foam-${brew}`;
-    head.position.y = MUG.up - 0.006;
-    g.add(head);
-    head.add(new Mesh(mugShape('froth', () => shapes.circle(MUG.rimR - 0.002, 16).rotateX(-Math.PI / 2)), froth));
-    const domeShape = () => shapes.sphere(MUG.rimR * 0.95, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1);
-    const dome = new Mesh(mugShape('dome', domeShape), froth);
-    dome.position.y = 0.002;
-    head.add(dome);
-  }
-  // (the cider's and the bitter's mugs each marked: a broad painted band round the staves, metal over the two hoops;
-  // the ale's stays bare oak and iron)
-  const radiusAt = (y: number): number => MUG.gripR - 0.001 + (MUG.rimR - MUG.gripR + 0.001) * ((y + MUG.foot) / tall);
-  const low = MUG.up * 0.12, high = MUG.up * 0.62;
-  for (const brew of BREW_IDS) {
-    const look = BREW_LOOKS[brew].trim;
-    if (!look) continue;
     const trim = new Node();
     trim.name = `trim-${brew}`;
     g.add(trim);
-    const paint = kit.std({ color: look.band, roughness: 0.45 });
-    const metal = kit.std({ color: look.hoops, metalness: 0.85, roughness: 0.3 });
-    const bandShape = () => shapes.cylinder(radiusAt(high) + 0.0012, radiusAt(low) + 0.0012, high - low, 14, 1, true);
-    const band = new Mesh(mugShape('band', bandShape), paint);
-    band.position.y = (low + high) / 2;
-    trim.add(band);
-    for (const y of [-MUG.foot + 0.018, MUG.up - 0.014]) {
-      const trimHoop = () => shapes.torus(MUG.gripR + 0.0028 + (y > 0 ? 0.0025 : 0), 0.0036, 5, 20).rotateX(Math.PI / 2);
-      const hoop = new Mesh(mugShape(`trim hoop ${y}`, trimHoop), metal);
-      hoop.position.y = y;
-      trim.add(hoop);
-    }
-    for (const part of trim.children) {
-      part.userData.drawsAlone = true;
-      part.castShadow = false;
-    }
+    put(wood, kit.std({ color: 0xffffff, map: mugWood(brew), roughness: 0.79 }), trim);
+    put(hoops, kit.std({ color: look.hoops, metalness: 0.78, roughness: 0.38 }), trim);
+    const liquid = kit.std({ color: look.liquid, roughness: 0.25 });
+    put(mugShape('surface', () => shapes.circle(1, 24).rotateX(-Math.PI / 2)), liquid).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
+    const froth = put(crown, kit.std({ color: look.froth, map: bubbles, roughness: 0.86 }));
+    froth.name = brew === 'ale' ? 'foam' : `foam-${brew}`;
+    froth.position.y = MUG.up - 0.008;
   }
   setMugBrew(g, 'ale');
   setMugFill(g, 1);
   return g;
 }
 
-/** each brew in its mug: its liquid, its head, and the band and hoops that mark the mug (none on the ale's) */
-export const BREW_LOOKS: Readonly<Record<BrewId, { liquid: number; froth: number; trim?: { band: number; hoops: number } }>> = {
-  ale: { liquid: 0xb06a14, froth: 0xf4ead6 },
-  cider: { liquid: 0xd8b818, froth: 0xeaf0a0, trim: { band: 0x3f9a24, hoops: 0xd9a83a } },
-  bitter: { liquid: 0x3a0830, froth: 0xc89ad0, trim: { band: 0x6a1f8a, hoops: 0xc8ccd4 } },
-};
+/** Bare oak and iron for ale, brass for cider and pale metal for bitter. */
+export const BREW_LOOKS = {
+  ale: { liquid: 0xb06a14, froth: 0xf4ead6, hoops: 0x80766b },
+  cider: { liquid: 0xd8b818, froth: 0xeaf0a0, hoops: 0xd9a83a },
+  bitter: { liquid: 0x3a0830, froth: 0xc89ad0, hoops: 0xc8ccd4 },
+} as const;
 
 /** which brew's mug `mug` is: its beer's colour and its trim, from the next `setMugFill` */
 export function setMugBrew(mug: Node, brew: BrewId): void {
