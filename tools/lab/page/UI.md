@@ -95,6 +95,12 @@ place, never at the end.
 - `uiFurnitureOrder.ts`: the order played from Odo's list (`furniture`, and `furnitureDirections`, `Arrival`,
   `Tour`, `Showcase`, `OrderFilm` for what each follows past it); `film` turns the preview over 60 frames and
   pictures every receipt, the rest turn it in a frame.
+- `uiFurnitureOwl.ts`: the barn owl alone (`furnitureOwlViews`, 1024x1024@1), pictured as its reference photographs
+  take it (front, three-quarter, side, back, its face close) on a long lens at its eyes' height, its aviary placed,
+  all of it but the bird hidden and its pose held 0.2 s into its cycle, each view drawn 8 frames after its cut, to set
+  beside the references on one sheet (`node tools/lab/node/contactSheet.mjs`; the owner's "it looks lame", #1463).
+  The blocky patch on its breast from play was the room lamps' shadow texels, the head's and wings' shadows on it at
+  some centimetres a texel: they cast nothing now, the body still casts. Its canary stores the aviary.
 - `uiFurniturePieces.ts`: each piece placed alone and pictured (`gallery`: still, perched, checked to stand, seat
   and hold its exhibits, or filmed), used by `furniturePieces`, `Catalogue`, `Guild`, `Loft`,
   `Details` and `Garden`.

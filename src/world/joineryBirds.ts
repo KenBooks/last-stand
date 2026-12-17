@@ -1,6 +1,6 @@
 // The two song perches face -X with a slight turn towards the open doors. The owl faces +Z.
 // Dimensions in metres. Each bird keeps its own proportions, pose and cadence.
-import { LitMaterial, type Node } from '../engine/api/index.ts';
+import { LitMaterial, Mesh, type Node } from '../engine/api/index.ts';
 import { sphere } from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { calling, cycles } from '../core/sounds/birds';
@@ -292,6 +292,11 @@ export function barnOwl(perch: Node) {
   const head = group(body, 0, .126, .023);
   const { eyes, bill } = owlHead(head);
   const wings = sides.map(s => owlWing(body, s));
+  // (the head and wings cast nothing: the room's lamp maps are some centimetres a texel, and their shadows on the
+  // breast stood in steps, the blocky patch on it from play; the body still casts the bird's shadow on the room)
+  for (const shading of [head, ...wings]) shading.traverse(node => {
+    if (node instanceof Mesh) node.castShadow = false;
+  });
   joints(feet, body, head, bill);
   return (age: number) => {
     const t = age % cycles.barnOwl, call = calling('barnOwl', t);
