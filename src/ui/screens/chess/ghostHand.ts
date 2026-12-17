@@ -46,6 +46,11 @@ const HAND = {
 type Doing = 'idle' | 'coming' | 'carrying' | 'going';
 
 let doing: Doing = 'idle';
+// A shared hand can be used by all four seats because their moves are serial.
+// Keep the moving army, even after the rules have advanced to the next turn.
+let cross: { seat: number; angle: number } | undefined;
+const wispLight = [0xffb8a1, 0x93cfff, 0x92edcf, 0xddd8ff];
+const approach = .41, retreat = .42;
 /** the game and its move count the Ghost was asked for, and its answer when it came */
 let asked: { id: string; n: number } | null = null;
 let answer: Move | null = null;
@@ -113,7 +118,7 @@ function makeHand(): NonNullable<typeof hand> {
 }
 
 /** The fingers curled by `curls` (rad, each at its knuckle, index to thumb) from the hand as made. */
-function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[]): void {
+function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[], pinch = 0): void {
   const g = h.mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal;
   const p = pos.array as Float32Array, q = nor.array as Float32Array, b = h.base, bn = h.baseNormal;
   for (let i = 0; i < h.finger.length; i++) {
@@ -127,9 +132,11 @@ function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[]): voi
     // (turned about the knuckle's crosswise line, down)
     const at = FINGERS[f].at, c = Math.cos(a), s = Math.sin(a);
     const y = b[k + 1] - at[1], z = b[k + 2] - at[2];
-    p[k] = b[k];
-    p[k + 1] = at[1] + y * c - z * s;
-    p[k + 2] = at[2] + y * s + z * c;
+    // Oppose the thumb to the index pad while the other fingers fold in.
+    const opposition = f === 4 ? pinch * h.bend[i] : 0;
+    p[k] = b[k] - .036 * opposition;
+    p[k + 1] = at[1] + y * c - z * s - .006 * opposition;
+    p[k + 2] = at[2] + y * s + z * c + .028 * opposition;
     q[k] = bn[k];
     q[k + 1] = bn[k + 1] * c - bn[k + 2] * s;
     q[k + 2] = bn[k + 1] * s + bn[k + 2] * c;
@@ -152,7 +159,7 @@ function lightByEye(h: NonNullable<typeof hand>): void {
     vert.set(pos.getX(i), pos.getY(i), pos.getZ(i));
     norm.set(nor.getX(i), nor.getY(i), nor.getZ(i));
     const facing = Math.abs(norm.dot(toEye.subVectors(eye, vert).normalize()));
-    const light = share[i] * (HAND.fill + HAND.rim * (1 - facing) ** HAND.rimPow);
+    const light = share[i] * ((cross ? .67 : HAND.fill) + HAND.rim * (1 - facing) ** HAND.rimPow);
     c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = light;
   }
   col.needsUpdate = true;
@@ -199,9 +206,10 @@ export function stepGhost(dt: number, busy: boolean): void {
     ghostPlays(move.from, move.to, move.promo);
   }
   if (doing === 'coming') {
-    seen = Math.max(seen, ease(Math.min(1, since / HAND.comes)));
+    const duration = cross ? approach : HAND.comes;
+    seen = Math.max(seen, ease(Math.min(1, since / duration)));
     if (!piece?.userData.moving) go();
-    else if (since >= HAND.comes) {
+    else if (since >= duration) {
       doing = 'carrying';
       since = 0;
     }
@@ -212,10 +220,20 @@ export function stepGhost(dt: number, busy: boolean): void {
     go();
   }
   if (doing === 'going') {
-    seen = seenAsGone * (1 - ease(Math.min(1, since / HAND.goes)));
-    if (since >= HAND.goes) { doing = 'idle'; seen = 0; }
+    const duration = cross ? retreat : HAND.goes;
+    seen = seenAsGone * (1 - ease(Math.min(1, since / duration)));
+    if (since >= duration) { doing = 'idle'; seen = 0; cross = undefined; }
   }
   show(m);
+}
+
+/** A Wisp starts on its own side, independently of the local player's camera. */
+export function fourGrasp(target: Node, seat: number, white: number): boolean {
+  if (piece !== target || !cross) {
+    ghostGone();
+    cross = { seat, angle: white + seat * Math.PI / 2 };
+  }
+  return ghostGrasp(target);
 }
 
 /** The board asks again for each piece, including a victim and a castling rook. */
@@ -248,7 +266,12 @@ function show(m: Match | null): void {
     piece.updateWorldMatrix(true, false);
     piece.localToWorld(at.set(0, 0, 0));
   }
-  const side = sideOf(ghostSide(m) ?? 'b');
+  const side = cross ? { x: Math.cos(cross.angle), z: Math.sin(cross.angle) } : sideOf(ghostSide(m) ?? 'b');
+  const tone = cross ? wispLight[cross.seat] : HAND.color;
+  hand.mat.color.set(tone).multiplyScalar(cross ? 2.15 : HAND.light);
+  hand.glowMat.color.set(tone).multiplyScalar(HAND.glow);
+  hand.bloomMat.color.set(tone).multiplyScalar(cross ? .08 : HAND.bloomLight);
+  hand.tilt.scale.setScalar(cross ? .64 : HAND.size);
   const t = performance.now() / 1000;
   const rise = doing === 'going' ? HAND.rises * ease(Math.min(1, since / HAND.goes)) : 0;
   // (its fingers from the Ghost's side toward the piece and the player beyond, swaying a little)
@@ -258,14 +281,23 @@ function show(m: Match | null): void {
   const top = KIND_HIGH[(piece.userData.piece as Piece | undefined)?.k ?? 'p'];
   hand.root.position.set(0, 0, 0);
   hand.root.updateWorldMatrix(true, true);
-  hand.tilt.localToWorld(tipsAt.copy(hand.tips));
-  const dx = Math.sin(t * 0.63) * HAND.drift, dz = Math.cos(t * 0.47) * HAND.drift;
-  hand.root.position.set(at.x + side.x * HAND.short + dx - tipsAt.x,
-    at.y + top + HAND.gap + rise + Math.sin(t * 1.7) * HAND.sway - tipsAt.y, at.z + side.z * HAND.short + dz - tipsAt.z);
-  // (the fingers rippling one after another, curling in a little more while it carries, as if gripping by its will)
-  const grip = doing === 'carrying' ? 0.1 : 0;
-  curlFingers(hand, FINGERS.map((_, i) =>
-    grip + Math.sin(t * HAND.rippleSpeed - i * HAND.rippleLag) * HAND.ripple * (i === 4 ? 0.5 : 1)));
+  if (cross) {
+    // Track the crown in world space through the entire lift. Recede on the
+    // same arc after releasing it, opening the thumb before the hand fades.
+    const open = 1 - seen, pinch = ease(Math.max(0, 1 - open * 2.5));
+    hand.tilt.localToWorld(tipsAt.set(.032, -.062, .103));
+    hand.root.position.set(at.x + side.x * .065 * open - tipsAt.x,
+      at.y + top * .82 + .051 * open - tipsAt.y, at.z + side.z * .065 * open - tipsAt.z);
+    curlFingers(hand, [.45, .53, .6, .67, .1].map(a => .04 + pinch * a), pinch);
+  } else {
+    hand.tilt.localToWorld(tipsAt.copy(hand.tips));
+    const dx = Math.sin(t * 0.63) * HAND.drift, dz = Math.cos(t * 0.47) * HAND.drift;
+    hand.root.position.set(at.x + side.x * HAND.short + dx - tipsAt.x,
+      at.y + top + HAND.gap + rise + Math.sin(t * 1.7) * HAND.sway - tipsAt.y, at.z + side.z * HAND.short + dz - tipsAt.z);
+    const grip = doing === 'carrying' ? 0.1 : 0;
+    curlFingers(hand, FINGERS.map((_, i) =>
+      grip + Math.sin(t * HAND.rippleSpeed - i * HAND.rippleLag) * HAND.ripple * (i === 4 ? 0.5 : 1)));
+  }
   hand.mat.opacity = seen;
   lightByEye(hand);
   // (the bloom round the middle of the hand, turned to the eye)
@@ -277,10 +309,12 @@ function show(m: Match | null): void {
 }
 
 /** Whether the hand is coming up over the piece it will take. */
-export const ghostReaching = (): boolean => doing === 'coming';
+export const ghostReaching = (): boolean => !cross && doing === 'coming';
 
 /** The hand put away at once (the panel's game closed, the room gone). */
 export function ghostGone(): void {
+  cross = undefined;
+  piece = null;
   doing = 'idle';
   seen = 0;
   asked = null;

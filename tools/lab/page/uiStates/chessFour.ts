@@ -3,6 +3,7 @@ import { home } from '../../../../src/chess/four';
 import { G } from '../../../../src/state';
 import { fourSeatsFit, problem } from '../../../../src/furniture/game/furniture';
 import { writeHome } from '../../../../src/game/rooms';
+import { movingSide } from '../../../../src/world/fourBoard';
 import { fourMatch } from '../../../../src/net/fourChess';
 import { chessTable, fourSeats, seatSpot } from '../../../../src/world/chessTable';
 import { fourPoint } from '../../../../src/world/fourBoard';
@@ -99,8 +100,21 @@ const STATE: Steps = {
         await lab.step(24);
         shots.push(await lab.screen('four-tavern'));
       }
-      await lab.until(() => t.game.ply === 4, 390, 'Missing Wisp move');
-      await lab.step(36);
+      // A move in the rules precedes the physical carry. Check all three
+      // reaches in the scene, including the last one after our turn begins.
+      const hand = () => G.scene.children.find(n => n.name === 'ghost hand');
+      for (let ply = 2; ply <= 4; ply++) {
+        await lab.until(() => t.game.ply === ply && !!hand(), 126, 'Missing Wisp hand on ply ' + ply);
+        await lab.step(25);
+        const start = hand()?.position.clone();
+        await lab.step(13);
+        const lifted = hand();
+        if (!start || !lifted || lifted.position.y < start.y + .04) throw new Error('Wisp did not lift on ply ' + ply);
+        if (movingSide(t.game) !== ply - 1) throw new Error('Wrong moving army on ply ' + ply);
+        if (room === 'tavern') shots.push(await lab.screenNow('wisp-' + ply));
+        await lab.step(38);
+        await lab.until(() => !hand() && movingSide(t.game) == null, 10, 'Wisp did not release on ply ' + ply);
+      }
       if (t.game.turn !== 0 || t.game.board.filter(Boolean).length > 64) problems.push('Broken turn order');
       lines.push(room + ' · auto-open, ' + mode + ', pawn and three Wisp replies');
       if (room === 'home') break;

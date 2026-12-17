@@ -49,7 +49,7 @@ const STATE: Steps = {
       point('pointerup', 3);
       for (let i = 0; i < 110 && fourMatch()?.game.ply !== 4; i++) await film(1);
     }
-    await film(24);
+    await film(37);
   },
   check: () => ({ lines: [frames.length + ' frames at 20 fps'], problems:
     fourMatch()?.game.ply === 4 ? [] : ['No completed opening round'] }),

@@ -8,9 +8,9 @@ import { villageUse } from '../../../game/villageUses';
 import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
 import { input, isDown, wasPressed } from '../../../core/input';
-import { Vec3 } from '../../../engine/api/index.ts';
+import { Vec3, type Node } from '../../../engine/api/index.ts';
 import { fourMatch, joinFour, leaveFour, revision, startFour, stepFour } from '../../../net/fourChess';
-import { showFour } from '../../../world/fourBoard';
+import { movingSide, showFour } from '../../../world/fourBoard';
 import { menuAction } from './chessMenu';
 import { fourSeats, seatSpot } from '../../../world/chessTable';
 import { clearFour, fourCards, fourHint, fourStatus, fourOptions, listenFour, selectedFour } from './fourPanel';
@@ -45,7 +45,7 @@ import {
 import { cameraGliding, cameraNow, chessLens, chessShot, glideCamera, NUDGE, VIEWS, type ChessView, type Nudge } from './chessShot';
 import { markSquares, pickSquares, squareNear, type Mark } from './chessMarks';
 import { chessBox, drawChess } from './chessSheet';
-import { ghostGone, ghostGrasp, ghostReaching, stepGhost } from './ghostHand';
+import { fourGrasp, ghostGone, ghostGrasp, ghostReaching, stepGhost } from './ghostHand';
 import { PLAYERS } from '../../../chess/villagers';
 import { saveProfile } from '../../../loot/profile';
 import { atBoard } from '../../../audio/bertram';
@@ -393,7 +393,7 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
 
 /** Leaving a rated game requires confirming resignation. Practice can end immediately. */
 function leave(): void {
-  if (fourMatch()) { leaveFour(); showFour(); }
+  if (fourMatch()) { leaveFour(); ghostGone(); showFour(); }
   const m = chessMatch();
   if (m?.phase === 'playing' && (m.practice || (!m.ghost && !m.with))) resignMatch();
   if (m?.phase === 'playing') {
@@ -1154,7 +1154,7 @@ function stepTable() {
   if (fourSeen !== revision) {
     fourSeen = revision;
     clearFour();
-    if (!match || !t) { showFour(); showChess(false); return; }
+    if (!match || !t) { ghostGone(); showFour(); showChess(false); return; }
     if (!chessOpen()) use();
     if (match.phase === 'play' && satFor !== match.id) {
       const spot = seatSpot(fourSeats()[match.mine]);
@@ -1171,8 +1171,12 @@ function stepTable() {
   }
   if (t && match) {
     const last = match.game.last;
-    const mine = last && match.game.board[last.to]?.side === match.mine;
-    showFour(t, match.game, selectedFour, mine ? heroReach?.take : undefined);
+    const mover = last && match.game.board[last.to]?.side;
+    const reach = mover === match.mine ? heroReach?.take : mover != null && !match.players[mover]
+      ? (target: Node) => fourGrasp(target, mover, t.white) : undefined;
+    const moving = movingSide(match.game);
+    showFour(t, match.game, selectedFour, reach);
+    if (moving != null && movingSide(match.game) == null) render();
   }
 }
 

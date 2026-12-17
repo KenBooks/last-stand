@@ -89,7 +89,7 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
     // it at 45 degrees, the board filled a third of the screen, "need a better topdown view", Kenneth's)
     const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
     const high = underLoft ? 1.16 : fourSeat === undefined ? SHOT.high : 1.4;
-    fov = (360 / Math.PI) * Math.atan((fourSeat === undefined ? SHOT.keep : 0.61) / (2 * high * free));
+    fov = (360 / Math.PI) * Math.atan((fourSeat === undefined ? SHOT.keep : 0.66) / (2 * high * free));
     pos.set(aim.x + s.x * SHOT.nudge, aim.y + high, aim.z + s.z * SHOT.nudge);
   }
   // (from the board's h-file side whoever looks, black's left hand and white's right: the candle and the watcher's stool

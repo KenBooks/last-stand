@@ -332,7 +332,7 @@ function boardOf(board: Node): void {
 
 /** A veneer `wide` (along x) by `deep` (along z), `BOARD.inlay` thick, its middle's foot at `at`, its grain along z
  *  (or along x, `across`), cut from the grain at a place of its own (`cut`, any number: it's hashed). */
-function veneer(board: Node, wide: number, deep: number, at: readonly [number, number, number], wood: Material,
+export function veneer(board: Node, wide: number, deep: number, at: readonly [number, number, number], wood: Material,
   across: boolean, cut: number): void {
   const geo = shapes.box(wide, BOARD.inlay, deep);
   const pos = geo.getAttribute('position'), normal = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
@@ -349,7 +349,7 @@ function veneer(board: Node, wide: number, deep: number, at: readonly [number, n
 
 /** The frame's moulding (`MOULDING`) round the board, its inner wall `inside` out from the middle: a rail a side,
  *  mitred at the corners, each rail's grain along it. */
-function mouldingOf(inside: number): Geometry {
+export function mouldingOf(inside: number, waist = inside): Geometry {
   const F = new Facets();
   const profile = MOULDING.map((p) => ({ ...p, out: inside + p.out }));
   // (each stretch's normal out of the frame, and each point's: its stretches' between, or its own at a crease)
@@ -379,7 +379,15 @@ function mouldingOf(inside: number): Geometry {
         [along[0] * t + out[0] * e.d, e.y, along[1] * t + out[1] * e.d], e.n, [e.s / VENEER + du, t / VENEER + dv]);
       const [a, b] = ends;
       const n = facing[j];
-      F.quad(corner(a, -a.d), corner(a, a.d), corner(b, b.d), corner(b, -b.d), [out[0] * n[0], n[1], out[1] * n[0]]);
+      // The cross has a shorter end rail and two returns parallel to it.
+      // Offset both ends of each return together for the re-entrant mitre.
+      const cut = inside - waist;
+      const normal = [out[0] * n[0], n[1], out[1] * n[0]] as const;
+      F.quad(corner(a, cut - a.d), corner(a, a.d - cut), corner(b, b.d - cut), corner(b, cut - b.d), normal);
+      if (cut > 0) for (const sign of [-1, 1]) {
+        const u = { ...a, d: a.d - cut }, v = { ...b, d: b.d - cut };
+        F.quad(corner(u, sign * u.d), corner(u, sign * a.d), corner(v, sign * b.d), corner(v, sign * v.d), normal);
+      }
     }
   });
   return F.geometry();
@@ -824,7 +832,7 @@ function standsOn(n: Node, sq: number): boolean {
 // Contact shadows share one draw. The candle is to the left of the board.
 // Keep a dark core at the foot and feather the penumbra away from the light.
 let contact: UnlitMaterial | undefined;
-function footShadow() {
+export function footShadow() {
   if (contact) return contact;
   const c = canvasOf(96), ctx = ctx2d(c);
   const shade = ctx.createRadialGradient(37, 48, 12, 47, 48, 46);

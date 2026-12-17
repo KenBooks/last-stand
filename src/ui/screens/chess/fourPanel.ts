@@ -5,7 +5,7 @@ import { G } from '../../../state';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { chessPartners, partnerName } from '../../../net/chessMatch';
 import { createFour, fourAvailable, fourMatch, inviteFour, moveFour } from '../../../net/fourChess';
-import { fourPoint, pickFour, TINTS } from '../../../world/fourBoard';
+import { movingSide, fourPoint, pickFour, TINTS } from '../../../world/fourBoard';
 import { chessTable, fourSeats } from '../../../world/chessTable';
 import { hitBody } from './chessMarks';
 import { menuAction, seatRow } from './chessMenu';
@@ -36,6 +36,8 @@ export function fourStatus(t: Match) {
   if (g.over) return g.winner === null ? 'Draw' : g.teams
     ? SIDES[g.winner] + ' and ' + SIDES[g.winner + 2] + ' win!'
     : SIDES[g.winner] + ' wins!';
+  const moving = movingSide(g);
+  if (moving != null) return SIDES[moving] + ' moving…';
   return (g.turn === t.mine ? 'Your move' : SIDES[g.turn] + ' to move') + (g.check(g.turn) ? ' · Check!' : '');
 }
 export function fourHint(t: Match) {
@@ -48,7 +50,7 @@ export function fourCards(t: Match, card: Card) {
   const g = t.game;
   const rows: HTMLElement[] = t.players.map((id, i) => {
     const status = g.out.has(i) ? 'Out' : t.mine === i ? 'You' : id ? partnerName(id) : 'Wisp';
-    const active = t.phase === 'play' && !g.over && i === g.turn;
+    const active = t.phase === 'play' && !g.over && i === (movingSide(g) ?? g.turn);
     const team = g.teams ? i % 2 === t.mine % 2 ? 'Ally' : 'Rival' : '';
     return seatRow(TINTS[i], SIDES[i], status, active ? 'Move' : i === t.mine ? '' : team, active);
   });
@@ -84,7 +86,7 @@ function squareAt(e: PointerEvent) {
 export function listenFour() {
   addEventListener('pointerdown', e => {
     const t = fourMatch();
-    if (!t || t.phase !== 'play' || t.game.over || t.game.turn !== t.mine || !G.player.sitting.sat ||
+    if (!t || t.phase !== 'play' || t.game.over || t.game.turn !== t.mine || movingSide(t.game) != null || !G.player.sitting.sat ||
         e.button !== 0 || !(e.target instanceof HTMLCanvasElement) || elementAt(e.clientX, e.clientY)) return;
     const at = squareAt(e);
     if (selectedFour >= 0 && t.game.legal(selectedFour).some(m => m.to === at)) {

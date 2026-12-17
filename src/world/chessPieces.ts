@@ -199,7 +199,8 @@ export function chessPiece(k: Kind, white: boolean, enamel?: { body: LitMaterial
   part(at, turnedWood(ring(rim - 0.0008, rim, height), ROUND.piece, grain), band);
   if (k === 'r') {
     // Recessed parapet floor and tall narrow windows under each merlon.
-    part(at, shapes.cylinder(0.0081, 0.0081, 0.00045, 24), band, [0, 0.042, 0]);
+    part(at, shapes.cylinder(0.0081, 0.0081, 0.00045, 24), enamel ? W.dark : band, [0, 0.042, 0]);
+    if (enamel) part(at, turnedWood(ring(.0064, .0074, .043), ROUND.piece, grain), band);
     const pitch = (Math.PI * 2) / MERLON.n, half = (pitch * MERLON.fill) / 2;
     for (let i = 0; i < MERLON.n; i++) {
       const a = i * pitch;
