@@ -162,6 +162,8 @@ export class Wall {
   private bounds: ({ part: Part; y: number } | null)[] = new Array(BINS).fill(null);
   /** the nearest any part comes to the middle (m): a step nearer than that meets nothing */
   private inner = Infinity;
+  /** the furthest what bounds the floor reaches (m), cached in `sealing` so `most` is O(1) */
+  private furthest = 0;
   /** the nearest the line a body is kept inside of, or an outline, comes to the middle (m) */
   private least = Infinity;
   private casts = 0;
@@ -266,6 +268,7 @@ export class Wall {
     }
     const bounds = (part: Part) => part.use !== 'beyond';
     let since = perfClock.now();
+    let maxReach = 0;
     for (let bin = 0; bin < BINS; bin++) {
       if (bin % SEAL_STEP === 0 || perfClock.now() - since >= SEAL_MS) {
         yield;
@@ -275,11 +278,14 @@ export class Wall {
       // (the outlined parts' hulls met only short of what else bounds it: the gates' triangles, met one by one, were
       // most of the time it took, and cast twice)
       const limit = this.reachOut(bin, (part) => bounds(part) && !part.outline, this.farthest(bin));
-      this.reach[bin] = this.reachOut(bin, (part) => !!part.outline, limit);
+      const r = this.reachOut(bin, (part) => !!part.outline, limit);
+      this.reach[bin] = r;
+      if (r > maxReach) maxReach = r;
       this.limit[bin] = limit;
       this.edge[bin * 2] = Math.cos(angle) * limit;
       this.edge[bin * 2 + 1] = Math.sin(angle) * limit;
     }
+    this.furthest = maxReach;
     this.least = Math.min(nearest, ...this.limit);
   }
 
@@ -428,7 +434,7 @@ export class Wall {
 
   /** The furthest what bounds the floor reaches (m): the floor a grid over it must cover. */
   get most(): number {
-    return Math.max(...this.reach);
+    return this.furthest;
   }
 
   /** Fast test for whether a body of `radius` at `(x, z)` is moved less than `tolerance` by `keepIn`: rejects points

@@ -259,7 +259,7 @@ export class Draws {
       if (!use) continue;
       // (one asked every frame and drawn nowhere now, another place's: asked once it's drawn again. The crypt's fight
       // asked the village's grass, portals and skies every frame)
-      if (this.materialWatch.isPolled(material) && !anySeen(use.meshes, seen)) continue;
+      if (this.materialWatch.isPolled(material) && !this.anySeenNow(use.meshes, seen)) continue;
       // (a look run before its draw sets its numbers there, and its meshes are written each frame anyway: asked
       // here, before that, it sent the numbers the last draw left, and a picture drawn apart in the frame's task
       // (dev/agentSteps.ts) gave the player's frame after it its grass's, 2.2% of it changed, `lab invite`)
@@ -345,18 +345,26 @@ export class Draws {
   /** The records of meshes waiting unseen (`later`): each one seen now, and the rest for `LATER_MS`. */
   private writeLater(seen: (node: Node) => boolean): void {
     const until = perfClock.now() + LATER_MS;
+    let expired = false;
     for (const entry of this.later) {
-      if (perfClock.now() >= until && !this.seenNow(entry.mesh, seen)) continue;
+      if (!expired && perfClock.now() >= until) expired = true;
+      if (expired && !this.seenNow(entry.mesh, seen)) continue;
       this.later.delete(entry);
       this.write(entry);
     }
+  }
+
+  /** Whether any of `meshes` is shown now, reusing the per-frame `shownParents` ancestor cache. */
+  private anySeenNow(meshes: Set<Mesh>, seen: (node: Node) => boolean): boolean {
+    for (const mesh of meshes) if (this.seenNow(mesh, seen)) return true;
+    return false;
   }
 
   /** Whether `mesh` is seen this frame (`seen`), its parent's answer kept for the frame (`shownParents`): a room's
    *  thousands of meshes share a few hundred parents, and each asked walked up to the world. */
   private seenNow(mesh: Mesh, seen: (node: Node) => boolean): boolean {
     const parent = mesh.parent;
-    if (!parent) return seen(mesh);
+    if (!parent || !parent.parent) return seen(mesh);
     if (!mesh.visible) return false;
     let shown = this.shownParents.get(parent);
     if (shown === undefined) {
@@ -817,10 +825,4 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-}
-
-/** Whether any of `meshes` is shown now. */
-function anySeen(meshes: Set<Mesh>, seen: (node: Node) => boolean): boolean {
-  for (const mesh of meshes) if (seen(mesh)) return true;
-  return false;
 }

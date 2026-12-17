@@ -545,13 +545,20 @@ function blendedOrder(a: Sorted, b: Sorted): number {
 
 /** How far `object` stands from the eye, squared, for the order of what blends: a ring's by its nearest part ahead, any
  *  other's by its middle. */
-const awayFromEye = (object: Node): number =>
-  nearestAhead.get(object) ?? middleOf(object).distanceToSquared(sortEye.value);
+function awayFromEye(object: Node): number {
+  if (ringsStale) {
+    ringsStale = false;
+    measureRings(sortToward);
+  }
+  return nearestAhead.get(object) ?? middleOf(object).distanceToSquared(sortEye.value);
+}
 
 /** what's ordered by its part nearest the eye (`sortByNearest`): each one's parts' places in the world */
 const ringParts = new Map<Node, Vec3[]>();
-/** each such one's distance this frame, squared (`sortBlendedFrom`) */
+/** each such one's distance this frame, squared (computed lazily when `awayFromEye` is read) */
 const nearestAhead = new Map<Node, number>();
+const sortToward = new Vec3();
+let ringsStale = false;
 /** whether a harness has the rings ordered by their middles, as they were */
 let ringsByMiddle = false;
 
@@ -575,6 +582,7 @@ export function sortByNearest(mesh: InstancedMesh): void {
 /** For a harness (tools/lab): the rings ordered by their middles, as they were. */
 export function holdRingsByMiddle(held: boolean): void {
   ringsByMiddle = held;
+  ringsStale = true;
 }
 
 /** Each ring's part nearest the eye ahead of it (`toward`, the way it looks), squared, kept for this frame's order. */
@@ -639,7 +647,8 @@ const allBlendedSolid = (): boolean =>
  *  each column and each other: what's see-through or cut out, 21 ms of the 4080's 34 ms scene pass there). */
 export function sortBlendedFrom(eye: Vec3, toward: Vec3): void {
   sortEye.value.copy(eye);
-  measureRings(toward);
+  sortToward.copy(toward);
+  ringsStale = true;
   solidNow = allBlendedSolid();
 }
 
