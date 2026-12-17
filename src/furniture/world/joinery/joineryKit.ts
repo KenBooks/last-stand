@@ -20,7 +20,7 @@ function materials() {
   const foliage = textile('leaf');
   return {
     oak: timber(0xffd69b), walnut: timber(0xb57d64), ebony: timber(0x745660),
-    brass: new LitMaterial({ color: 0xd4a25b, metalness: .72, roughness: .41 }),
+    brass: new LitMaterial({ color: 0xbb8f55, metalness: .72, roughness: .58 }),
     leather: new LitMaterial({ map: textile('hide'), color: 0xa35731, roughness: .62 }),
     get brocade() { return print('brocade'); },
     get map() { return print('map'); },
@@ -35,7 +35,7 @@ function materials() {
     get letter() { return print('letter'); },
     polish: new LitMaterial({ color: 0xbcc0c8, metalness: .75, roughness: .45, envMapIntensity: 1.2 }),
     steel: new LitMaterial({ color: 0x7c91aa, metalness: .72, roughness: .42 }),
-    pearl: new LitMaterial({ color: 0xe7e8eb, roughness: .75 }),
+    pearl: new LitMaterial({ color: 0xccc9c2, roughness: .78 }),
     ivory: new LitMaterial({ color: 0xbca889, roughness: .76 }),
     slate: new LitMaterial({ color: 0x455067, metalness: .48, roughness: .41 }),
     pane: new LitMaterial({ color: 0x8ad6e5, transparent: true, opacity: .074, roughness: .32, depthWrite: false }),
@@ -47,13 +47,13 @@ function materials() {
     glass: new LitMaterial({ map: textile('silver'), color: 0xc7e0f0, roughness: .21, metalness: .38 }),
     jade: new LitMaterial({ color: 0x23736b, roughness: .28 }), terra: cloth(0xb94e29),
     bronze: new LitMaterial({ color: 0x995125, metalness: .61, roughness: .4 }),
-    gilt: new LitMaterial({ color: 0xf3c781, metalness: .61, roughness: .34 }),
+    gilt: new LitMaterial({ color: 0xdcb070, metalness: .61, roughness: .48 }),
     sage: new LitMaterial({ color: 0xb5cc69, map: foliage }), fruit: cloth(0xff881b), berry: cloth(0x9b193a),
     peacock: new LitMaterial({ color: 0x26787a, map: weave, roughness: .9 }),
     velvet: new LitMaterial({ name: 'Home fabric', map: weave, color: 0x9d213b, roughness: .87 }),
     marble: new LitMaterial({ ...pbrMaterialMaps(marble(33, 5), 1, .5), color: 0xfff2d7, roughness: .39 }),
     linen: cloth(0xf2d299), teal: cloth(0x206369), blue: cloth(0x273552), leaf: new LitMaterial({ color: 0x689451, map: foliage }),
-    jewel: new LitMaterial({ color: 0x81eaff, emissive: 0x2287ba, emissiveIntensity: 1.5, roughness: .16, metalness: .25 }),
+    jewel: new LitMaterial({ color: 0x81eaff, emissive: 0x2287ba, emissiveIntensity: .6, roughness: .24, metalness: .25 }),
   };
 }
 export type Paint = ReturnType<typeof materials>;
@@ -218,7 +218,7 @@ export function flower(g: Node, x: number, y: number, z: number, r: number, peta
   const { gilt, bronze } = paint();
   for (let i = 0; i < petals; i++) {
     const a = tau * i / petals;
-    const leaf = part(g, shapes.octahedron(r, 0), gilt, x + .56 * r * Math.sin(a), y + .56 * r * Math.cos(a), z);
+    const leaf = part(g, shapes.sphere(r, 8, 6), gilt, x + .56 * r * Math.sin(a), y + .56 * r * Math.cos(a), z);
     leaf.scale.set(.19, .51, .14);
     leaf.rotation.z = -a;
   }

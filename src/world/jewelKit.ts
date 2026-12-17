@@ -16,8 +16,8 @@ let satin: Satin | null = null;
  *  the mantel over the hearth. */
 export function satinMetals(): Satin {
   return (satin ??= {
-    gold: new LitMaterial({ color: 0xe8b850, metalness: 1, roughness: 0.42, envMapIntensity: 1.05 }),
-    silver: new LitMaterial({ color: 0xd8dce4, metalness: 1, roughness: 0.42, envMapIntensity: 1.05 }),
+    gold: new LitMaterial({ color: 0xdcb050, metalness: 1, roughness: 0.5, envMapIntensity: 0.9 }),
+    silver: new LitMaterial({ color: 0xbcc0c8, metalness: 1, roughness: 0.62, envMapIntensity: 0.9 }),
     brass: new LitMaterial({ color: 0xc89a50, metalness: 1, roughness: 0.5, envMapIntensity: 0.9 }),
     brushed: new LitMaterial({ color: 0xb8bcc4, metalness: 0.9, roughness: 0.62, envMapIntensity: 0.8 }),
   });

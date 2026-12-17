@@ -39,12 +39,12 @@ export interface Fine {
 
 /** a cut stone: its colour deep in it, a glint off its facets, a little glow of its own so it reads in a dim room (as
  *  the shop's own gems are, world/houses/merchant.ts) */
-const stone = (colour: number, glow = 0.28): LitMaterial => new LitMaterial({
+const stone = (colour: number, glow = 0.2): LitMaterial => new LitMaterial({
   color: colour, roughness: 0.15, metalness: 0.25, flatShading: true,
-  emissive: new Color(colour).multiplyScalar(glow), envMapIntensity: 2.2,
+  emissive: new Color(colour).multiplyScalar(glow), envMapIntensity: 1.4,
 });
 const metal = (colour: number, roughness: number, metalness = 1): LitMaterial =>
-  new LitMaterial({ color: colour, metalness, roughness, envMapIntensity: 1.6 });
+  new LitMaterial({ color: colour, metalness, roughness, envMapIntensity: 1.2 });
 const matte = (colour: number, roughness = 0.95): LitMaterial =>
   new LitMaterial({ color: colour, roughness });
 
@@ -52,15 +52,17 @@ let fine: Fine | null = null;
 /** The curios' materials, made at the first piece built. */
 export function fineMats(): Fine {
   return (fine ??= {
-    gold: metal(0xf0c050, 0.4),
-    silver: metal(0xdfe3ea, 0.4),
-    brass: metal(0xd0a050, 0.45, 0.95),
+    // (satin, not polished: polished, a candlestick's brass and a tray's gilt bloomed by the room's lamps, from play
+    // "overbloom on props", `lab ui --states furnitureGlare`)
+    gold: metal(0xe4b850, 0.5),
+    silver: metal(0xd0d4dc, 0.5),
+    brass: metal(0xbc9250, 0.6, 0.95),
     // (an old bronze, browned, its polish worn to a dull sheen)
     bronze: metal(0x8a5a30, 0.48, 0.9),
-    pewter: metal(0xa4a49c, 0.5, 0.8),
+    pewter: metal(0x9c9c94, 0.62, 0.8),
     // (a blade's: brushed, not a mirror; in the silver, by the hearth's fire on the mantel, it blew out white)
     steel: metal(0xb8bcc4, 0.42, 0.85),
-    walnut: matte(0x6e4426, 0.55),
+    walnut: matte(0x6e4426, 0.68),
     marble: new LitMaterial({ color: 0xd8d2c6, roughness: 0.3 }),
     // (a carved marble's: white, its grey veins in its vertex colours, painted by where each part is in the stone; a
     // faint cool fill of its own, as daylight from a window gives white stone, well under anything that blooms: the
@@ -69,19 +71,19 @@ export function fineMats(): Fine {
     // (its ground a grey-white and its fill a third of what it was: near white with the fill as strong, the bust bloomed
     // on the menu's card and in the room, its face lost, from Kenneth's review of #1076)
     veined: new LitMaterial({ color: 0xffffff, roughness: 0.38, vertexColors: true, envMapIntensity: 0.9, emissive: 0x141c24 }),
-    wax: matte(0xf2e8cc, 0.6),
-    pearl: new LitMaterial({ color: 0xf4eee2, roughness: 0.18, metalness: 0.1, envMapIntensity: 1.8 }),
+    wax: matte(0xe6dcc0, 0.7),
+    pearl: new LitMaterial({ color: 0xe6ddcc, roughness: 0.34, metalness: 0.1, envMapIntensity: 1 }),
     sand: matte(0xd8b878, 1),
     glass: new LitMaterial({ color: 0xdfe8f0, roughness: 0.04, metalness: 0.1, transparent: true,
-      opacity: 0.22, depthWrite: false, envMapIntensity: 2 }),
+      opacity: 0.22, depthWrite: false, envMapIntensity: 1.2 }),
     leather: matte(0x3a1a12, 0.6),
     velvetRed: matte(0x5a1420, 1),
     velvetBlue: matte(0x1a2448, 1),
     velvetGreen: matte(0x14301e, 1),
     ruby: stone(0xd0202c), sapphire: stone(0x2050e0), emerald: stone(0x20b050), amber: stone(0xe08a18, 0.4),
     amethyst: stone(0x9a4ae0), garnet: stone(0x8a0a1a, 0.35),
-    moonstone: new LitMaterial({ color: 0xdce6f0, roughness: 0.12, metalness: 0.05,
-      emissive: 0x30405a, emissiveIntensity: 0.6 }),
+    moonstone: new LitMaterial({ color: 0xd4dce6, roughness: 0.26, metalness: 0.05,
+      emissive: 0x30405a, emissiveIntensity: 0.3 }),
     porcelain: new LitMaterial({ color: 0xeef0f2, roughness: 0.12, metalness: 0.02, envMapIntensity: 1.6 }),
     cobalt: new LitMaterial({ color: 0x1c3a8a, roughness: 0.14, metalness: 0.05, envMapIntensity: 1.6 }),
     jade: new LitMaterial({ color: 0x3a8a62, roughness: 0.25, metalness: 0.05, envMapIntensity: 1.4 }),
@@ -112,8 +114,8 @@ export function fineMats(): Fine {
     crystal: new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.06, metalness: 0.15, flatShading: true,
       envMapIntensity: 2.2, emissive: 0x1a0a2c }),
     iron: metal(0x2c2a2a, 0.55, 0.8),
-    paintedSilver: new LitMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 0.4, envMapIntensity: 0.95 }),
-    paintedGold: new LitMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 0.42, envMapIntensity: 0.9 }),
+    paintedSilver: new LitMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 0.52, envMapIntensity: 0.8 }),
+    paintedGold: new LitMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 0.52, envMapIntensity: 0.8 }),
   });
 }
 
