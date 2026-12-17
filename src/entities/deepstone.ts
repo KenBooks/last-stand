@@ -4,7 +4,7 @@
 // (enemyAI's `fx`, which co-op guests replay):
 //
 // - **Swipe**: up close, its gauntlet swept through a wide arc before it, a blade of cold light trailing it.
-// - **Smite**: up close every `smite.every`th blow, both fists locked over its helm as its carvings burn gold and its
+// - **Smite**: every other close blow, both fists locked over its helm as its carvings burn gold and its
 //   lantern blazes, runes ringing the floor before it, then hammered down: the floor cracking open, crystals bursting
 //   up in a ring, a hero in the ring struck hard and thrown off it. Its warning is its longest up close.
 // - **Shard fan**: its carvings traced in gold as both fists rise, five lanes burning onto the floor before it in the
@@ -39,6 +39,7 @@ import { mergeGeometries } from '../engine/api/geometry/index.ts';
 import { slashMesh } from '../combat/skills/slash';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
+import { BLOCK } from '../data/balance';
 import { SENTINEL } from '../data/foes/sentinel';
 import { SHARD_COLOURS, DEEPSTONE, DEEPSTONE_GOLD, DEEPSTONE_LIGHT } from '../data/foes/deepstone';
 import { hurtPlayer } from '../combat/damage';
@@ -118,7 +119,7 @@ export function deepstoneAI(e: Enemy): void {
     const name = b.blows % W.smite.every === 0 ? 'smite' : 'swipe';
     if (name === 'smite') smite(e);
     else swipe(e);
-    e.cd = telegraphTime(e, name) + rest * 0.6;
+    e.cd = telegraphTime(e, name) + rest * W.closeRest;
     return;
   }
   b.close = 0;
@@ -866,22 +867,31 @@ export function beamAt(id: number, x: number, z: number, ax: number, az: number,
   // (where it aims: its turn and how far off, swung after this game's hero as it burns)
   let facing = Math.atan2(ax - x, az - z), off = Math.hypot(ax - x, az - z);
   const path = beamPath(), { from, way, end } = path;
-  let len = 0;
+  const p = G.player, chest = new Vec3(), source = new Vec3();
+  let len = 0, hit = false, blocked = false;
   const aim = (): void => {
-    const fx0 = foe?.alive ? foe.pos.x : x, fz0 = foe?.alive ? foe.pos.z : z;
-    len = beamPathOf(path, foe, fx0, fz0, facing, off).len;
+    source.set(foe?.alive ? foe.pos.x : x, 0, foe?.alive ? foe.pos.z : z);
+    len = beamPathOf(path, foe, source.x, source.z, facing, off).len;
+    // Test cover before shortening the visible beam. Keep the hit for the normal
+    // shield block, including its sparks, sound and combat log.
+    chest.set(p.pos.x, BEAM_AIM.high, p.pos.z).sub(from);
+    const along = chest.dot(way);
+    hit = p.active && along > 0 && along < len && chest.addScaledVector(way, -along).length() < b.width / 2 + p.radius;
+    blocked = hit && p.shieldRaised && angleOff(Math.atan2(source.x - p.pos.x, source.z - p.pos.z), p.facing) < BLOCK.arc;
+    if (blocked) {
+      len = Math.max(0, along - p.radius);
+      end.copy(from).addScaledVector(way, len);
+    }
   };
   aim();
   sfx.starfallImpact();
   sfx.nova();
   addShake(0.4);
-  // (as it fires: a flash out of the lantern, a ring thrown out where it lands and the floor burst up there)
+  // The shield takes the sparks. Only a hit on the scenery tears up the floor.
   burst(from, { count: 26, color: 0xffffff, colorEnd: DEEPSTONE_LIGHT, intensity: 3, speed: 7, up: 1, life: 0.35, size: 0.12, gravity: 0 });
   const lands = BEAM_LOOK.old ? { ring: 5, ringBright: 2.6, crack: 3.2, crackBright: 2.4, pillar: 1.3, pillarBright: 1.6 }
     : BEAM_LOOK.lands;
-  shockwave(end, { color: DEEPSTONE_LIGHT, intensity: lands.ringBright, from: 0.4, to: lands.ring, life: 0.55 });
   burst({ x: end.x, y: end.y + 0.1, z: end.z }, { count: 30, color: 0xd8fbff, colorEnd: DEEPSTONE_LIGHT, intensity: 3, speed: 8, up: 7, life: 0.7, size: 0.13, gravity: 9 });
-  debris(end, { count: 8, color: 0x3a3f46, speed: 5, size: 0.12, life: 0.9 });
   // (its layers kept faint: looked down from over his shoulder they lie over each other the beam's whole length, and
   // brighter they blew him out white where it struck)
   const L = BEAM_LOOK, lit = L.old ? { core: 2.4, glow: 1.5, haze: 1, ribbon: 2, rings: 2.4, flare: 3, light: 18 } : L.bright;
@@ -913,11 +923,15 @@ export function beamAt(id: number, x: number, z: number, ax: number, az: number,
   G.scene.add(holder);
   for (const m of [hazeMesh, spin, flare, ...rings]) m.name = 'deepstone beam glow';
   // (where it lands: the floor cracked, a pillar of light, a light of its own)
-  crackDecal(end, { size: lands.crack, color: DEEPSTONE_LIGHT, intensity: lands.crackBright, life: 3 });
-  lightPillar(end, { color: 0xd8fbff, intensity: lands.pillarBright, radius: lands.pillar, height: 5, life: 0.5 });
+  if (!blocked) {
+    shockwave(end, { color: DEEPSTONE_LIGHT, intensity: lands.ringBright, from: 0.4, to: lands.ring, life: 0.55 });
+    debris(end, { count: 8, color: 0x3a3f46, speed: 5, size: 0.12, life: 0.9 });
+    crackDecal(end, { size: lands.crack, color: DEEPSTONE_LIGHT, intensity: lands.crackBright, life: 3 });
+    lightPillar(end, { color: 0xd8fbff, intensity: lands.pillarBright, radius: lands.pillar, height: 5, life: 0.5 });
+  }
   const light = flash({ color: DEEPSTONE_LIGHT, intensity: lit.light, distance: 13, life: b.life, pos: { x: end.x, y: end.y + 0.6, z: end.z } });
   let t = 0, tick = 0, spark = 0;
-  const p = G.player, chest = new Vec3(), cracked = end.clone();
+  const cracked = end.clone();
   addEffect({
     update(dt: number) {
       t += dt;
@@ -936,7 +950,7 @@ export function beamAt(id: number, x: number, z: number, ax: number, az: number,
       holder.lookAt(end);
       light.light.position.set(end.x, end.y + 0.6, end.z);
       // (the floor cracked along the way it burns)
-      if (cracked.distanceTo(end) > 1.4) {
+      if (!blocked && cracked.distanceTo(end) > 1.4) {
         cracked.copy(end);
         crackDecal(end, { size: lands.crack * 0.7, color: DEEPSTONE_LIGHT, intensity: lands.crackBright * 0.8, life: 2.2 });
         // (the floor scorched where it burned: dark smoke left rising off the line)
@@ -965,24 +979,22 @@ export function beamAt(id: number, x: number, z: number, ax: number, az: number,
       if (spark <= 0) {
         spark = 0.07;
         burst({ x: end.x, y: end.y + 0.1, z: end.z }, { count: 8, color: 0xd8fbff, colorEnd: DEEPSTONE_LIGHT, intensity: 3, speed: 5, up: 5, life: 0.5, size: 0.1, gravity: 9 });
-        if (Math.random() < 0.5) debris(end, { count: 1, color: 0x3a3f46, speed: 3, size: 0.09, life: 0.7 });
-        groundFlash(end, { color: DEEPSTONE_LIGHT, intensity: 1.1, radius: lands.crack * 0.6, life: 0.2 });
+        if (!blocked) {
+          if (Math.random() < 0.5) debris(end, { count: 1, color: 0x3a3f46, speed: 3, size: 0.09, life: 0.7 });
+          groundFlash(end, { color: DEEPSTONE_LIGHT, intensity: 1.1, radius: lands.crack * 0.6, life: 0.2 });
+        }
       }
       if (Math.random() < 0.3) smokePuff({ x: end.x, y: end.y, z: end.z }, { count: 1, color: 0x9adfff, alpha: 0.25, size: 0.6, sizeEnd: 1.8, speed: 1.4, life: 0.8 });
       tick -= dt;
-      if (tick <= 0 && p.active) {
-        chest.set(p.pos.x, 1.0, p.pos.z).sub(from);
-        const along = chest.dot(way);
-        if (along > 0 && along < len && chest.addScaledVector(way, -along).length() < b.width / 2 + p.radius) {
-          tick = b.every;
-          hurtPlayer(p, damage * b.hurt, 'arcane', new Vec3(x, 0, z), { foe, attack: 'beam' });
-        }
+      if (tick <= 0 && hit) {
+        tick = b.every;
+        hurtPlayer(p, damage * b.hurt, 'arcane', source, { foe, attack: 'beam' });
       }
       return k < 1;
     },
     dispose() {
       // (what it leaves: the last of its light on the floor, smoke rising off it)
-      groundFlash(end, { color: DEEPSTONE_LIGHT, intensity: 1.2, radius: 2.2, life: 0.8 });
+      if (!blocked) groundFlash(end, { color: DEEPSTONE_LIGHT, intensity: 1.2, radius: 2.2, life: 0.8 });
       smokePuff({ x: end.x, y: end.y, z: end.z }, { count: 4, color: 0x23272d, alpha: 0.4, size: 0.8, sizeEnd: 2.6, speed: 1, life: 2 });
       G.scene.remove(coreMesh, holder);
       for (const g of helices) g.dispose();

@@ -17,11 +17,12 @@ export default {
     + 'the Sentinels\' old walk (its cycle snapped, no leg IK), which must read as sliding or jumping',
   help: 'the Trial\'s fight: the sentinels, the Guardian, its attacks, a column against its beam, a win and a fall',
   options: {
+    pressure: { kind: 'switch', help: 'play the Guardian up close without dodging, and check the Warrior’s shield against its beam' },
     canary: { kind: 'switch', help: 'the beam\'s line cleared (it must reach him) and the old walk back (it must fail)' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('trialFight', { canary: Boolean(options.canary) });
+    return side.command('trialFight', { canary: Boolean(options.canary), pressure: Boolean(options.pressure) });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('trialfight'), session.browser);

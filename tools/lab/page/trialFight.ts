@@ -47,7 +47,7 @@ import { untilOnBrowserTime } from './browserTurns';
 import { builtRoom } from './roomFrame';
 
 /** `lab trialfight`'s options. */
-export interface TrialFightOptions { canary: boolean }
+export interface TrialFightOptions { canary: boolean; pressure?: boolean }
 /** the shares of a Sentinel's wake its strip is pictured at (its helm lifting, pushing up, rising, stood) */
 const WAKE_STRIP = [0.15, 0.5, 0.7, 0.95];
 /** the cycle snapped to sixths, as the old walk had it: the canary's */
@@ -617,6 +617,7 @@ async function win(lab: Lab, seen: Seen): Promise<void> {
 }
 
 export async function trialFight(lab: Lab, options: TrialFightOptions): Promise<Report> {
+  if (options.pressure) return (await import('./trialPressure')).trialPressure(lab, options.canary);
   await toVillage(lab);
   if (!builtRoom('trials')) return { text: 'no stone chamber in this tree', problems: ['no trials room built'] };
   lab.drawing = true;
