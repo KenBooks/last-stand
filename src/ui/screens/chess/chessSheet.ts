@@ -24,8 +24,8 @@ const STOP = 52;
 const UPRIGHT = mediaQuery('(orientation: portrait)');
 /** an upright phone (`(orientation: portrait) and (max-width: 600px)`): the parts smaller */
 const PHONE = mediaQuery('(orientation: portrait) and (max-width: 600px)');
-const GOLD = '#ffd27a';
-const PALE = '#ffe7b0';
+const GOLD = '#d5b886';
+const PALE = '#e5d3b2';
 /** a card's edge where it has no rarity (someone to play) */
 const PLAIN = '#b9a27a';
 /** the band the touch buttons take over a sideways screen's right side (css px: `padding-top: 58px`) */
@@ -110,7 +110,7 @@ const PANEL: Sheet = [
     },
     look: { fill: '#302329', border: '#573c39', radius: 5 },
     text: { size: 26, weight: 700, line: 1, color: '#fbf1d6', align: 'center' },
-    hover: { look: { fill: '#c02c22' }, text: { color: '#fff' } },
+    hover: { look: { fill: '#874642' }, text: { color: '#fff' } },
   },
   // (the button that makes the panel small, beside the X and as big, quieter: Kenneth, "you should be able to minimzize
   // it or something, too in your way"; small, it's the one that makes it whole again)
@@ -164,7 +164,7 @@ const VIEWS: Sheet = [
     hover: { look: { fill: 'rgba(255,231,176,.12)', border: GOLD } },
   },
   { at: '.ch-view[data-view="opponent"]', box: { grow: 1.5 } },
-  { at: '.ch-view.on', look: { fill: ['#ffe3a3', '#c89148'], border: GOLD, radius: 4 }, text: { color: '#271706' } },
+  { at: '.ch-view.on', look: { fill: ['#deccad', '#ae9065'], border: GOLD, radius: 4 }, text: { color: '#271706' } },
   { at: '.ch-key', flex: true, box: () => ({ display: TOUCH() || innerWidth / uiScales.ui < 895 ? 'none' : 'flex', minWidth: 15, height: 16,
     padding: [0, 3], border: 1, alignItems: 'center', justify: 'center', shrink: 0 }),
     look: { fill: 'rgba(0,0,0,.45)', border: alpha(FRAME, 0.6), radius: 3 },
@@ -186,12 +186,12 @@ const TABLE: Sheet = [
   { at: '.ch-action svg', picture: [40, 40], box: { width: 40, height: 40, shrink: 0 } },
   { at: '.ch-action .ch-arrow', picture: [12, 20], box: { width: 12, height: 20, shrink: 0 } },
   { at: '.ch-copy', flex: true, box: { direction: 'column', grow: 1, shrink: 1, basis: 0, minWidth: 0, gap: 3 } },
-  { at: '.ch-copy .ch-name', text: { size: 17, color: '#ffe3af', align: 'start' } },
+  { at: '.ch-copy .ch-name', text: { size: 17, color: '#e0cfb1', align: 'start' } },
   { at: '.ch-copy .ch-what', text: { size: 14, color: '#c6c4c9', align: 'start' } },
   { at: '.ch-seat', flex: true, box: { direction: 'row', padding: [5, 8], gap: 9, border: [0, 0, 0, 2],
     minHeight: 32, alignItems: 'center', shrink: 0 }, look: { fill: '#1c1e26', border: 'transparent', radius: 3 } },
   { at: '.ch-seat svg', picture: [22, 24], box: { width: 22, height: 24, shrink: 0 } },
-  { at: '.ch-active', look: e => ({ fill: alpha(cardColour(e), .15), border: cardColour(e) }) },
+  { at: '.ch-active', look: e => ({ fill: alpha(cardColour(e), .12), border: cardColour(e) }) },
   { at: '.ch-army', box: { width: 81, shrink: 0 },
     text: e => ({ color: cardColour(e.parentElement!), size: 15, weight: 700, align: 'start' }) },
   { at: '.ch-person', box: { grow: 1, shrink: 1, minWidth: 0, basis: 0 }, text: { color: INK, size: 14, align: 'start' } },

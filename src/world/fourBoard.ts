@@ -10,21 +10,22 @@ import { mergeChildren } from './stillMerge';
 import { part } from './decorKit';
 import type { ChessTable } from './chessTable';
 
-export const TINTS = ['#ff7771', '#79baff', '#55e9a9', '#e7edff'];
+export const TINTS = ['#d49892', '#92afcc', '#8cbda7', '#cdcdd0'];
 const cell = .036, top = .015;
-const tones = [0xe3353e, 0x265cff, 0x18cc83, 0xd9ecff];
+const tones = [0xad5960, 0x57779e, 0x589881, 0xc9ced2];
 const lacquer: LitMaterial[] = [];
 function enamel(side: number) {
   if (!lacquer[side]) {
     const surface = lustre(tones[side]);
-    surface.metalness = .38;
-    surface.roughness = .67;
+    surface.metalness = .26;
+    surface.emissiveIntensity = .18;
+    surface.roughness = .82;
     surface.envMapIntensity = .08;
     lacquer[side] = surface;
   }
   return lacquer[side];
 }
-const gold = new LitMaterial({ color: 0xf4bd62, metalness: .36, roughness: 1.2, envMapIntensity: .09 });
+const gold = new LitMaterial({ color: 0xc3a273, metalness: .36, roughness: 1.2, envMapIntensity: .09 });
 const pattern = new Map<string, Node>();
 function model(piece: Man) {
   const key = piece.side + piece.kind;
@@ -45,8 +46,8 @@ export function fourPoint(at: number) {
 function tray(home: boolean) {
   const root = new Node();
   const frame = chessWood(home ? 0x281921 : 0x663021), edge = chessWood(0x251514);
-  const ivory = chessWood(home ? 0xfff0d3 : 0xe7c99b);
-  const jade = chessWood(home ? 0x18515b : 0x0a5548);
+  const ivory = chessWood(home ? 0xe3d5bc : 0xd5bfa1);
+  const jade = chessWood(home ? 0x324f54 : 0x30524b);
   const half = cell * 4, end = cell * 7, lip = .015;
   for (const [w,h,y,material] of [[.015,.006,0,edge],[.014,.0015,.006,gold],[.014,.0055,.0075,frame]] as const) {
     box(root, (end + w) * 2, h, (half + w) * 2, 0, y, 0, material);
@@ -86,8 +87,8 @@ function build(table: ChessTable) {
   node.rotation.y = table.board.rotation.y;
   table.board.parent!.add(node);
   const men = new Map<Man, Node>(), hints: Mesh[] = [];
-  const ink = [0xffc838, 0x7affea, 0xff5147, 0xffda78].map(color =>
-    new LitMaterial({ color, emissive: color, emissiveIntensity: .65 }));
+  const ink = [0xe4bb74, 0xafd1c1, 0xd48274, 0xe7cf9d].map(color =>
+    new LitMaterial({ color, emissive: color, emissiveIntensity: .44 }));
   const rings = [.012, .005, .015, .014].map((r,i) => ring(i === 1 ? 0 : r-.0025,r,32).rotateX(-Math.PI/2));
   let last = -1, selected = -2, game: FourGame | undefined, since = 0;
   let carried: Node | undefined, lifting = false;
