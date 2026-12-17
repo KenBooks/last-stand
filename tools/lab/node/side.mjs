@@ -89,14 +89,25 @@ function loadingOutcome() {
  * frame is run here, then the page let go a task for what the frame set off (a warm-up's step resumes in a timeout
  * after its frame), then the next. Run a frame a poll from Node (every 16 ms and a round trip each), the fight's,
  * the heroes', the rooms' and the bosses' warm-ups took 23 to 27 s of a 45 to 52 s boot, about 35 ms a frame.
+ * Returns null once all came, else what it still waited on (`__dev.warmWaiting`: a tree from before it says only
+ * "allWarm") and why it gave up: past `mostMs`, or nothing of it moved for `stallMs` (a partner's boot in
+ * `lab coop --party 8` waited out the whole 180 s on a warm-up that had stopped, saying nothing of which).
  */
-async function warmAll(mostMs) {
+async function warmAll({ mostMs, stallMs }) {
   const clock = window.__labClock;
   const start = clock.realNow();
   const allWarm = () => window.__dev?.allWarm?.() !== false;
+  const waitingNow = () => (window.__dev?.warmWaiting?.() ?? ['allWarm']).join('; ');
+  let waiting = '';
+  let movedAt = start;
   window.__dev?.hurry?.();
   while (!allWarm()) {
-    if (clock.realNow() - start > mostMs) return false;
+    const now = clock.realNow();
+    const waitingThen = waiting;
+    waiting = waitingNow();
+    if (waiting !== waitingThen) movedAt = now;
+    if (now - movedAt > stallMs) return { waiting, why: `nothing moved for ${Math.round((now - movedAt) / 1000)} s` };
+    if (now - start > mostMs) return { waiting, why: `not done in ${Math.round(mostMs / 1000)} s` };
     if (clock.mode === 'manual') {
       clock.t += clock.frame;
       const callbacks = clock.queue.splice(0);
@@ -104,8 +115,12 @@ async function warmAll(mostMs) {
     }
     await new Promise((resolve) => setTimeout(resolve));
   }
-  return true;
+  return null;
 }
+
+/** how long a boot's warm-ups may go with nothing of them moving before it gives up (a warm-up step is well under a
+ *  second on the lent laptops; held up, every boot waited out its whole `BOOT_TIMEOUT_MS`) */
+const WARM_STALL_MS = 30_000;
 
 /**
  * How a page boots: at `quality` (`low@518400`, the pixels let go; null: the lab's own, High), `cold` or
@@ -888,8 +903,11 @@ export class Side {
       // as a first visit's)
       if (!cold) {
         this.waitingFor = 'the warm-ups';
-        const warm = await page.evaluate(warmAll, BOOT_TIMEOUT_MS);
-        if (!warm) throw labError(`${prefix}the warm-ups after the lobby weren't done in ${BOOT_TIMEOUT_MS / 1000} s`);
+        const unwarmed = await page.evaluate(warmAll, { mostMs: BOOT_TIMEOUT_MS, stallMs: WARM_STALL_MS });
+        if (unwarmed) {
+          const { why, waiting } = unwarmed;
+          throw labError(`${prefix}the warm-ups after the lobby gave up (${why}), waiting on ${waiting}`);
+        }
         this.bootSteps?.done('the warm-ups');
       }
     } catch (error) {

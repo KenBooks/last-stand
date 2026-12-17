@@ -27,6 +27,8 @@ export type RoomAsk = { load: RoomId; fonts: string | null } | { build: RoomId; 
 
 /** What the worker hands back: the room and its stores packed, and its times (ms); or why it failed. */
 export type RoomBuilt = RoomCrossed | { failed: string; crossed?: undefined };
+/** A step the worker reached on its way (`fonts loaded`, `built`...), marked on the page's timeline as it comes. */
+export interface RoomStep { step: string }
 /** The room and its stores packed, and its times (ms): its build and packing, and the page's read and wait. */
 export interface RoomCrossed {
   crossed: PackedValue; fontsMs: number; buildMs: number; packMs: number; receivedMs?: number; waitedMs?: number;
@@ -94,7 +96,11 @@ function buildApart(id: RoomId): Building {
   const spawned = perfClock.now();
   const worker = takeSpare(id) ?? startWorker();
   const result = new Promise<RoomBuilt>((resolve) => {
-    worker.onmessage = (event: MessageEvent<RoomBuilt>) => {
+    worker.onmessage = (event: MessageEvent<RoomBuilt | RoomStep>) => {
+      if ('step' in event.data) {
+        markRoom(id, `worker: ${event.data.step}`);
+        return;
+      }
       // (the message is made here as it's first read: timed, as it's a task of the page's)
       const from = perfClock.now();
       const data = event.data;

@@ -850,6 +850,9 @@ const SLOW_GUEST_CANARY = 'the host\'s wave came while the guest readied the run
  */
 export async function runCoop(side, options) {
   const { scenarios, ping = DEFAULT_PING, jitter = DEFAULT_JITTER, pictures = false, party = 2, canary } = options;
+  if (options.profiled && !scenarios?.some((name) => name === 'load' || name === 'load-servers')) {
+    throw labError('coop: --profiled goes with load or load-servers');
+  }
   const hiddenHost = scenarios?.includes('hidden-host');
   if (scenarios?.includes('wordwatch') && scenarios.length !== 1) throw labError('coop: wordwatch runs alone');
   const swarm = scenarios?.find((name) => name === 'swarm' || name === 'outline-battle');
@@ -926,7 +929,13 @@ export async function runCoop(side, options) {
   const most = roomLoad ? ROOM_MOST : PARTY_MOST;
   if (party < 2 || party > most) throw labError(`coop: --party is 2 to ${most}${roomLoad ? '' : ' (8 with load)'}`);
   const partners = [];
-  for (let index = 1; index < party; index++) partners.push(await side.openPartner(side.heroClass));
+  /** each partner's boot, s (said as the run's first line: 7 of them were most of a room's run) */
+  const bootSeconds = [];
+  for (let index = 1; index < party; index++) {
+    const started = Date.now();
+    partners.push(await side.openPartner(side.heroClass));
+    bootSeconds.push(((Date.now() - started) / 1000).toFixed(1));
+  }
   const guest = partners[0];
   try {
     const frameMs = await side.page.evaluate(() => window.__labClock.frame);
@@ -934,6 +943,7 @@ export async function runCoop(side, options) {
     const settle = await side.page.evaluate(async () => (await import('/tools/lab/page/coop.ts')).SETTLE_FRAMES);
     const pair = new Pair({ pages: [side.page, ...partners], ping, jitter, frameMs });
     const lines = [`a link of ${ping} ms round trip, each way up to ${jitter} ms later`];
+    lines.push(`partners booted in ${bootSeconds.join(', ')} s`);
     if (scenarios?.length === 1 && scenarios[0] === 'wordwatch') {
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       const { wordwatch } = await import('./coopWordwatch.mjs');
@@ -944,7 +954,8 @@ export async function runCoop(side, options) {
       // (what a room's size costs each game and the relay, in the village and in its fights: node/coopLoad.mjs)
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       const { measureLoad } = await import('./coopLoad.mjs');
-      problems.push(...await measureLoad(pair, lines, { canary, pictures, servers: loadServers }));
+      const profiled = options.profiled ?? null;
+      problems.push(...await measureLoad(pair, lines, { canary, pictures, servers: loadServers, profiled, side }));
       return { text: lines.join('\n'), problems };
     }
     if (scenarios?.length === 1 && scenarios[0] === 'colours') {

@@ -13,7 +13,13 @@ import { pack } from './roomPack/pack';
 import type { Built, Laid } from './rooms';
 import type { Unfinished } from './roomFinish';
 import { prepareRoom, settleStill } from './roomPrepare';
-import type { RoomAsk, RoomBuilt } from './roomWorker';
+import type { RoomAsk, RoomBuilt, RoomStep } from './roomWorker';
+
+/** The page told a step reached (marked on its timeline: what a build that never answers got to). */
+function reached(step: string): void {
+  const said: RoomStep = { step };
+  self.postMessage(said);
+}
 
 type Made = Built<unknown> | Laid<unknown> | { unfinished?: undefined };
 type Builder = (group: Node) => Made | Generator<void | PromiseLike<unknown>, Made, undefined>;
@@ -72,14 +78,18 @@ self.onmessage = async ({ data }: MessageEvent<RoomAsk>) => {
     return;
   }
   try {
+    reached('asked');
     mapsAsRecipes();
     hear(data.told);
     const asked = performance.now();
     await loadFonts(data.fonts);
+    reached('fonts loaded');
     const from = performance.now();
     const made = await buildWhole(data.build);
+    reached('built');
     const crossing = { made: settled(made), carried: carriedNow() };
     const built = performance.now();
+    reached('settled');
     const { value, transfer } = await pack(crossing, (canvas) => mapRecipeOf(canvas) ?? keptOnPageKey(canvas));
     const answer: RoomBuilt = {
       crossed: value, fontsMs: from - asked, buildMs: built - from, packMs: performance.now() - built,
