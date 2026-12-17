@@ -15,6 +15,21 @@ import type { Unfinished } from './roomFinish';
 import { prepareRoom, settleStill } from './roomPrepare';
 import type { RoomAsk, RoomBuilt, RoomStep } from './roomWorker';
 
+/** Every 2D canvas painted here is read back to cross to the page (`pack`'s pixels), so each is drawn on the CPU
+ *  (`willReadFrequently`): on the GPU each read is a round trip to the GPU's process, waiting behind its work, and in
+ *  a room of eight pages, each compiling its pipelines, the Homestead's build hung in its packing for good, every
+ *  other house's build queued behind it (its marks: settled, never packed; `lab coop --scenarios load --party 8`). */
+function paintOnTheCpu(): void {
+  type Open = (kind: string, options?: object) => unknown;
+  const prototype = OffscreenCanvas.prototype as unknown as { getContext: Open };
+  const open = prototype.getContext;
+  prototype.getContext = function cpuContext(this: OffscreenCanvas, kind: string, options?: object): unknown {
+    const asked = kind === '2d' ? { ...options, willReadFrequently: true } : options;
+    return open.call(this, kind, asked);
+  };
+}
+paintOnTheCpu();
+
 /** The page told a step reached (marked on its timeline: what a build that never answers got to). */
 function reached(step: string): void {
   const said: RoomStep = { step };
@@ -91,6 +106,7 @@ self.onmessage = async ({ data }: MessageEvent<RoomAsk>) => {
     const built = performance.now();
     reached('settled');
     const { value, transfer } = await pack(crossing, (canvas) => mapRecipeOf(canvas) ?? keptOnPageKey(canvas));
+    reached('packed');
     const answer: RoomBuilt = {
       crossed: value, fontsMs: from - asked, buildMs: built - from, packMs: performance.now() - built,
     };
