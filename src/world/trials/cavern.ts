@@ -31,7 +31,8 @@ import { gridGround } from './gridGround';
 /** the cavern's slices round the middle, its columns and rows (the walls up to `WALLS_TO`, the roof over them) */
 const SLICES = 16, AROUND = 160, WALL_ROWS = 68, ROOF_ROWS = 26;
 /** Share bearings across both joins. The wall starts half a slice back, an integral five columns. */
-const WALL_AROUND = AROUND, CLIFF_AROUND = AROUND;
+const WALL_AROUND = AROUND;
+export const CLIFF_AROUND = AROUND;
 /** the walls: their buttresses' depth (m), fissures' depth (m), strata's height and overhang (m), caves' depth (m) and
  *  the scree's reach out from their foot into the water (m) */
 const WALL = { buttress: 6, fissure: 2.25, strata: 4.2, overhang: 1.5, cave: 18, scree: 10 };

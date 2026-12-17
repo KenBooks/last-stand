@@ -336,7 +336,7 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
   // --- the tunnel he comes in by: down from the blocked crack, round its bend, down its stairs to the chamber ---
   const tunnel = o.tunnel ? buildTunnel(group, { rock: M.rock, stone: M.dressed, iron: M.iron, panes: M.panes }) : null;
   // (its mouth framed in dressed stone, an arch on jambs into the cliff: round 15's 328, the flared rock read unmade)
-  const portal = o.tunnel ? buildPortal(group, M.dressed) : null;
+  const portal = tunnel ? buildPortal(group, M.dressed, tunnel.bounds) : null;
   const flags = new Mesh(brokenFlags(o.ruins ? shrineFloors() : []), M.flags);
   flags.receiveShadow = true;
   flags.name = 'flagstones';
