@@ -48,6 +48,8 @@ export const WORDWATCH: Sheet = [
   { at: '.ww-prompt', flex: true, box: () => ({ ...stretch, direction: 'column', justify: 'center',
     alignItems: 'start', gap: unit(short() ? 1 : 4) }) },
   { at: '.waiting .ww-prompt', box: { grow: 0, basis: 'auto' } },
+  // Leave room for the full heading beside Return to board in Room and Tilt.
+  { at: '.ww-console.viewing', when: () => !tight(), box: () => ({ minWidth: unit(560) }) },
   { at: '.ww-play', flex: true, box: () => ({ ...row, gap: unit(tight() ? 5 : 9), shrink: 0 }) },
   { at: '.giving .ww-play', box: () => ({ width: innerWidth < 560 ? '100%' : unit(innerWidth < 740 ? 300 : 390) }) },
   { at: '.giving .ww-prompt', when: () => innerWidth < 560, box: { grow: 0, basis: 'auto', alignItems: 'center' } },
