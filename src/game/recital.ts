@@ -1,6 +1,8 @@
-// Tide at Dusk. The instrument, the hands and the score use the same clock and local coordinates.
-import { cueMusic, musicClock, musicReady, type MusicWanted } from '../core/music';
-import { TRACKS, type TrackId } from '../data/music';
+// The instrument, the hands and the score use the same clock and local coordinates.
+import type { MusicWanted } from '../core/music';
+import { startSpinet } from '../core/spinet';
+import { ELISE, RELEASE } from '../data/elise';
+import type { TrackId } from '../data/music';
 import { Quat, Vec3, type Node } from '../engine/api/index.ts';
 import { clampWrist } from '../entities/models/anatomy';
 import { solveArm } from '../entities/models/armIK';
@@ -9,35 +11,40 @@ import type { Player } from '../entities/player';
 import { G } from '../state';
 import { furnitureNode } from '../world/furniture';
 
-const piece = 'tide-at-dusk';
 const fade = { in: .15, out: .52 };
-const end = TRACKS[piece].loop[1];
-// Recorded attacks in seconds (including the opening rest), white key (C4 = 14),
-// hold before release, digit from index to little, optional second digit for a chord.
-// The recording has a soft repeated D under the melody and a delayed final chord.
-type Note = readonly [number, number, number, number, number?];
-const bass: Note[] = [
-  [.954, 15, .96, 0], [2.836, 15, .64, 2], [4.709, 19, .65, 0], [6.109, 19, .73, 0],
-  [8.457, 15, 1.12, 0], [10.33, 15, .78, 2], [12.21, 22, .55, 0, 3], [13.14, 22, .21, 0],
-  [13.61, 19, .53, 0], [15.96, 12, .21, 3], [16.414, 17, .54, 0], [17.37, 14, .86, 2],
-  [19.71, 19, .65, 0], [21.11, 19, .71, 0], [23.62, 15, 2.48, 0],
-];
-const treble: Note[] = [
-  [1.428, 17, .24, 0], [1.895, 19, .22, 1], [2.358, 22, .41, 3], [3.77, 22, .26, 3],
-  [4.709, 24, .22, 3], [5.175, 23, .23, 2], [5.644, 22, .24, 1], [6.109, 22, .22, 1],
-  [6.58, 22, .26, 1], [7.52, 22, .27, 1],
-  [8.927, 17, .19, 0], [9.397, 22, .19, 3], [9.86, 19, .2, 0], [10.33, 22, .37, 3],
-  [11.27, 22, .24, 1], [12.21, 26, .21, 2], [12.68, 25, .2, 1], [13.14, 24, .22, 0],
-  [13.61, 24, .2, 0], [14.08, 22, .26, 0], [15.02, 22, .25, 0],
-  [15.96, 23, .21, 2], [16.414, 22, .22, 1], [16.89, 21, .19, 0], [17.37, 25, .21, 3],
-  [17.83, 22, .28, 0], [18.77, 22, .28, 0], [19.71, 24, .22, 3, 1], [20.175, 23, .22, 2],
-  [20.644, 22, .48, 1], [21.58, 22, .29, 1], [22.52, 22, .25, 1], [23.612, 17, 2.39, 0],
-];
+let solo: ReturnType<typeof startSpinet>;
+// C4 = 14. A half-step between white keys names its own shorter, raised key.
+// Follow the outer voices of chords with the hands. All voices sound.
+type Note = [at: number, key: number, hold: number, digit: number];
+const bass: Note[] = [], treble: Note[] = [];
+const steps = [0, .5, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6];
+function strike(notes: Note[], ms: number, midi: number) {
+  const key = (Math.floor(midi / 12) - 3) * 7 + steps[midi % 12];
+  const digit = notes === bass ? (key <= 5 ? 3 : key < 10 ? 2 : 0)
+    : key <= 20 ? 0 : key <= 21.5 ? 1 : key <= 22.5 ? 2 : 3;
+  const previous = notes[notes.length - 1];
+  if (previous) previous[2] = Math.min(.48, (ms / 1000 - previous[0]) * .36);
+  notes.push([ms / 1000, key, .89, digit]);
+}
+for (const [ms, , ...chord] of ELISE) {
+  if (chord[0] < 60) strike(bass, ms, chord[0] === 33 ? 45 : chord[0]);
+  const high = chord[chord.length - 1];
+  if (high >= 60) strike(treble, ms, high);
+}
 export const spinetScore = { bass, treble };
 const smooth = (x: number) => (x = Math.max(0, Math.min(1, x)), x * x * (3 - 2 * x));
 /** The lab film advances game frames faster or slower than the audio device. */
 export const recitalClock = { simulated: false, elapsed: -1 };
-let cued = false, time = -1, waiting = 0;
+let cued = false, time = -1;
+function release() {
+  solo?.stop();
+  solo = undefined;
+  cued = false;
+  time = -1;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { solo?.stop(); solo = undefined; }
+});
 let instrument: Node | undefined;
 const keys = new Map<number, Node>();
 const away = new Set<Node>();
@@ -46,10 +53,11 @@ const old = [new Quat(), new Quat(), new Quat()];
 
 export function recitalMusic(lobby: TrackId): MusicWanted | undefined {
   const sit = G.player?.sitting;
-  if (!sit?.pianist) { cued = false; time = -1; waiting = 0; return; }
-  const ready = [lobby, piece] as TrackId[];
-  if (!sit.performing || !cued) return { track: lobby, fade, ready };
-  return { track: piece, fade, ready };
+  if (!sit?.performing || G.mode !== 'menu') {
+    if (cued) release();
+    return;
+  }
+  return { track: null, fade, ready: [lobby] };
 }
 
 export const puttingAway = (player: Player) => player.sitting.pianist;
@@ -57,22 +65,25 @@ export const puttingAway = (player: Player) => player.sitting.pianist;
 // Move only after the previous key has risen. Long rests give the hands time
 // to settle over the next group, short intervals use adjacent fingers.
 function phrase(notes: Note[]) {
-  let i = 0;
-  while (i + 1 < notes.length && time >= notes[i + 1][0] - .38) i++;
-  const note = notes[i], previous = notes[Math.max(0, i - 1)];
-  const [at] = note;
-  const start = Math.max(at - .38, previous[0] + previous[2] + .102);
-  const travel = i ? smooth((time - start) / (at - .068 - start)) : 1;
-  const current = time < start ? previous : note;
+  let lo = 0, hi = notes.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (notes[mid][0] < time) lo = mid + 1;
+    else hi = mid;
+  }
+  const note = notes[lo], previous = notes[Math.max(0, lo - 1)];
+  const gap = note[0] - previous[0];
+  const start = Math.max(note[0] - .36, previous[0] + previous[2]);
+  const travel = lo ? smooth((time - start) / (note[0] - Math.min(.04, gap * .2) - start)) : 1;
+  const current = travel < .5 ? previous : note;
   const t = time - current[0];
-  const press = smooth((t + .042) / .042) * smooth((current[2] + .068 - t) / .068);
-  const touch = smooth((t + .12) / .078) * smooth((current[2] + .102 - t) / .068);
+  const press = smooth((t + .028) / .028) * smooth((current[2] + .03 - t) / .03);
+  const touch = smooth((t + .05) / .03) * smooth((current[2] + .04 - t) / .04);
   const centre = previous[1] + (note[1] - previous[1]) * travel;
   return { current, travel, previous, note, touch, press, centre };
 }
 
-const pitch = .0325;
-const ivoryTop = .041; // cap above the hinge
+const pitch = .0254;
 const fan = (digit: number) => (digit - 1.5) * pitch;
 const keyX = (k: number) => keys.get(k)!.position.x;
 const rise = new Vec3(), focus = new Vec3(), facing = new Quat();
@@ -93,14 +104,17 @@ function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, wei
   old[1].copy(elbow.quaternion);
   old[2].copy(hand.quaternion);
   poseHand(h, .19, .23);
-  h.thumb.j[0].rotation.z += h.s * (.204 + .034 * press + 1.34 * (h.build.reach - 1));
+  h.thumb.j[0].rotation.z += h.s * (.395 + .034 * press + 1.34 * (h.build.reach - 1));
   const hinge = keys.get(current[1])!.position;
   // Roll in towards the fallboard for the shorter little finger. With a
   // fixed wrist depth its pad missed the front lip even at full extension.
-  const short = (n: Note) => n[3] === 3 || n[4] === 3 ? 1 : 0;
+  const short = (n: Note) => n[3] === 3 ? 1 : 0;
   const pinky = short(previous) + (short(note) - short(previous)) * travel;
-  const y = hinge.y + ivoryTop + (.061 - pinky * .007) * scale + lift - .009 * press;
-  const z = .326 + (.164 - pinky * .022) * scale;
+  const sharp = (n: Note) => Number(!Number.isInteger(n[1]));
+  const black = sharp(previous) + (sharp(note) - sharp(previous)) * travel;
+  const top = .041 + .0265 * black;
+  const y = hinge.y + top + (.061 - pinky * .007) * scale + lift - .009 * press;
+  const z = .326 - .08 * black + (.164 - pinky * .022) * scale;
   const x = anchor(previous) + dx * travel;
   // Lead a cross-body reach with the forearm. Pivot about the pads so
   // turning the hand inwards doesn't swing the fingers onto the next key.
@@ -112,9 +126,9 @@ function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, wei
   // to put its rounded pad on the tilted cap, including both notes of a chord.
   for (let d = 0; d < 4; d++) {
     const f = h.f[d], [base, middle, tip] = f.j;
-    const playing = d === current[3] || d === current[4];
+    const playing = d === current[3];
     const aim = playing ? touch : 0;
-    const angle = playing ? .063 * press * weight : 0;
+    const angle = playing ? (.063 + .031 * black) * press * weight : 0;
     if (playing) keys.get(current[1] + sign * (d - current[3]))!.rotation.x = angle;
     const radius = f.r * .865;
     const a = .52 + .09 * aim, b = .31 + .065 * aim;
@@ -127,7 +141,7 @@ function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, wei
     // A lifted finger follows the wrist with a looser curl. At contact solve
     // the height in the key's unrotated frame, accounting for the pad radius.
     const height = (y - hinge.y) / scale + base.position.z
-      + ((z - hinge.z) / scale + base.position.y) * Math.tan(angle) - (ivoryTop / scale + radius) / Math.cos(angle);
+      + ((z - hinge.z) / scale + base.position.y) * Math.tan(angle) - (top / scale + radius) / Math.cos(angle);
     const curl = Math.asin(Math.min(.999, height * Math.cos(angle) / span)) - Math.atan2(down, run) - angle;
     const rest = .126 + d * .024 + .052 * press - .075 * lift / .029;
     base.rotation.set(rest + (curl - rest) * aim, 0, Math.asin(across / along));
@@ -170,7 +184,10 @@ export function recitalPose(p: Player, dt: number): (() => void) | undefined {
   if (instrument !== board) {
     instrument = board;
     keys.clear();
-    board.traverse(n => { if (n.name.startsWith('Ivory ')) keys.set(Number(n.name.slice(6)), n); });
+    board.traverse(n => {
+      if (n.name.startsWith('Ivory ')) keys.set(Number(n.name.slice(6)), n);
+      if (n.name.startsWith('Ebony ')) keys.set(Number(n.name.slice(6)) + .5, n);
+    });
   }
   for (const key of keys.values()) key.rotation.x = 0;
   bench = Math.max(0, Math.min(1, bench + (sit.pianist ? 1 : -1) * dt * 2.4));
@@ -178,17 +195,19 @@ export function recitalPose(p: Player, dt: number): (() => void) | undefined {
   if (stool) stool.position.z = .245 + .74 * smooth(bench);
   if (!sit.pianist || !p.model.joints || !p.model.hands) return;
   if (sit.performing) {
-    waiting += dt;
-    if (!cued && (recitalClock.simulated || musicReady(piece) || waiting > 2)) {
-      cueMusic(piece);
+    if (!cued) {
       cued = true;
-      time = 0;
+      time = recitalClock.elapsed = 0;
     }
-    if (cued) time = recitalClock.simulated ? time + dt : musicClock(piece) ?? time + dt;
+    if (recitalClock.simulated) time = recitalClock.elapsed + dt;
+    else {
+      if (!solo && !document.hidden) solo = startSpinet(time);
+      time = solo?.advance() ?? time + dt;
+    }
     recitalClock.elapsed = time;
-    if (time >= end - .04) sit.finishPiece();
+    if (time >= RELEASE) sit.finishPiece();
   }
-  const w = smooth(((sit.pose?.w ?? 0) - .44) / .56) * smooth((27.8 - time) / 1.65);
+  const w = smooth(((sit.pose?.w ?? 0) - .44) / .56) * smooth((RELEASE - time) / 1.65);
   return () => {
     for (const n of p.model.carried ?? []) if (n.visible) {
       away.add(n);

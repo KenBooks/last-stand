@@ -7,6 +7,7 @@
 // tune: #413's "the background music gets duplicated"), the nodes it made and its silence once it's over.
 import type { Report } from './lab';
 import { effectsOutput, playClip, playInto, sfx } from '../../../src/core/audio';
+import { playSpinet } from '../../../src/core/spinet';
 import { HOLLIS_STEMS } from '../../../src/core/hollisScore';
 import { HEARTH } from '../../../src/game/hearthHandoff';
 import { KEY_AT, KEY_SCENE } from '../../../src/game/keyScene';
@@ -43,6 +44,7 @@ interface Cue {
 interface Scene {
   what: string;
   cues: Cue[];
+  duration?: number;
   score?: (ctx: OfflineAudioContext) => Promise<void>;
   held?: [number, number];
   /** the loudest its loudest half second may be (dB), where a sound must stay under the music */
@@ -570,6 +572,11 @@ function sceneFor(name: string): Scene {
       { at: 3.84, sound: ['hearthfinch.sing'], args: ['chirp', 0.9, 0.22, 1670, 0.175, 0.83] },
     ],
   };
+  if (name === 'spinet') return {
+    what: 'Für Elise, first phrase on the Homestead spinet',
+    cues: [], duration: 17,
+    async score(c) { playSpinet(c, c.destination).advance(14.5); },
+  };
   if (name === 'hollis') return {
     what: 'Hollis, the Sunken Key and the library strings',
     cues: [
@@ -595,7 +602,7 @@ function sceneFor(name: string): Scene {
 
 /** How long a scene renders (s): to the hall's ring's end after its last cue. */
 function lengthOf(scene: Scene): number {
-  if (scene.score) return KEY_SCENE.for;
+  if (scene.score) return scene.duration ?? KEY_SCENE.for;
   return Math.max(...scene.cues.map((cue) => cue.at)) + RING;
 }
 
@@ -757,6 +764,13 @@ async function measureScene(name: string, canary: boolean) {
     for (const [call, at] of Object.entries(DOVE_CUES)) {
       const section = mixed.subarray(Math.round(at * RATE), Math.round((at + 1.2) * RATE));
       if (loudestOf(section, RATE, LOUDEST_SPAN) < -65) problems.push('Missing dove ' + call);
+    }
+  }
+  if (name === 'spinet') {
+    for (const [start, end] of [[.2, .48], [.74, .98], [13.18, 13.4]]) {
+      if (loudestOf(mixed.subarray(Math.round(start * RATE), Math.round(end * RATE)), RATE, .1) < -52) {
+        problems.push(`Spinet silent at ${start} s`);
+      }
     }
   }
   if (broken) problems.push(`${name}: a sample isn't a number`);

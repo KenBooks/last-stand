@@ -4,9 +4,7 @@ The music's tracks, one for each biome's lobby (and between its runs' waves) and
 
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
-- `tide-at-dusk.mp3` is the Homestead spinet solo. Its once-only music clock also drives the score in `game/recital.ts`.
-  Made with ElevenLabs as a solo piano piece (`tools/music/README.md`); whose it is and under what terms, as the
-  sfx note says for its clips, is for its author to add (from the review of #1463).
+- The Homestead spinet plays Beethoven’s Für Elise from `data/elise.ts` using `core/spinet.ts` on the music bus. Its timing reference is the Clavier-Music performance (Pixabay 216331). No recording ships with the instrument.
 
 - `merchants-cozy-satchel.mp3` plays for the whole visit to Odo's Wares. Use the hero's room, since talking,
   trading and looking around are all part of the same visit. Keep the file at the usual level and the quieter shop

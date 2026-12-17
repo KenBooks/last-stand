@@ -15,7 +15,7 @@ export function spinet(g: Node, m: Paint, live = false) {
   }
   plinth(g, 1.669, .774, .638);
   soft(g, m.walnut, 0, .787, -.102, 1.546, .139, .519, .023);
-  // Six octaves. The ivory cap overhangs a thinner key stick. A low bevel
+  // Fifty-five naturals. The ivory cap overhangs a thinner key stick. A low bevel
   // runs down each ebony sharp, with a longer slope on the player's end.
   const ivory = m.ivory.clone(), ebony = m.ivory.clone();
   ivory.color.setHex(0xb9ad98);
@@ -24,17 +24,22 @@ export function spinet(g: Node, m: Paint, live = false) {
   ebony.roughness = .58;
   soft(g, m.walnut, 0, .732, .253, 1.422, .046, .244, .005);
   soft(g, m.velvet, 0, .799, .177, 1.398, .014, .014, .004);
-  for (let i = -4; i <= 38; i++) {
-    const x = (i - 17) * .0325;
+  for (let i = -10; i <= 44; i++) {
+    const x = (i - 17) * .0254;
     const key = group(g, x, .744, .147);
-    soft(key, m.ivory, 0, .021, .111, .031, .026, .219, .0019);
-    soft(key, ivory, 0, .0355, .114, .0314, .011, .225, .0023);
-    if (live && i >= 12 && i <= 26) {
+    soft(key, m.ivory, 0, .021, .111, .0239, .026, .219, .0019);
+    soft(key, ivory, 0, .0355, .114, .0244, .011, .225, .0023);
+    if (live && i >= -2 && i <= 37) {
       key.name = 'Ivory ' + i;
       keepApart(key, true);
     }
-    if (![2, 6].includes((i + 7) % 7) && i < 38) {
-      const sharp = soft(g, ebony, x + .01625, .795, .225, .018, .033, .112, .0027);
+    if (![2, 6].includes((i + 14) % 7) && i < 44) {
+      const raised = group(g, x + .0127, .744, .147);
+      if (live && i >= 0 && i < 37) {
+        raised.name = 'Ebony ' + i;
+        keepApart(raised, true);
+      }
+      const sharp = soft(raised, ebony, 0, .051, .078, .0145, .033, .112, .0027);
       const geo = sharp.geometry, p = geo.attributes.position;
       for (let j = 0; j < p.count; j++) {
         const up = p.getY(j) / .033 + .5;
@@ -42,7 +47,7 @@ export function spinet(g: Node, m: Paint, live = false) {
       }
       geo.computeVertexNormals();
     }
-    bar(g, m.brass, .0016, [x, .86, .109], [x, .86, -.31 + (i + 4) * .0064]);
+    bar(g, m.brass, .0016, [x, .86, .109], [x, .86, -.31 + (i + 10) * .005]);
   }
   bar(g, m.brass, .011, [-.69, .869, -.31], [.69, .869, -.042]);
   soft(g, m.walnut, 0, .867, .143, 1.452, .092, .056, .014);

@@ -1,6 +1,7 @@
 // The spinet played through (`uiStates/furnitureRecital*.ts`): sat at by E, the score struck key by key by the pad
 // of the finger it names, the wrists, thumbs and head held to a pianist's, the camera free to orbit, and the
 // keys let go as he stands. Filmed whole (`film`) and its hands close (`close`) for review.
+import { ELISE, RELEASE } from '../../../src/data/elise';
 import { wristAngles } from '../../../src/entities/models/anatomy';
 import { recitalClock, spinetScore } from '../../../src/game/recital';
 import { writeHome } from '../../../src/game/rooms';
@@ -16,7 +17,7 @@ import { everyFrame, pictures, type PartCanary } from './uiFurnitureKit';
 /** where the spinet stands */
 const AT = { x: 1.25, z: 7.25 };
 /** the score's playing time (s) over which the hands, head and gear are held to a pianist's */
-const PLAYING = 25;
+const PLAYING = RELEASE - 2;
 
 /** A key's pad as struck: the skinned fingertip's lowest point in the key's hinged frame. */
 function padOn(cap: Node, mesh: SkinnedMesh, digit: number): Vec3 {
@@ -38,21 +39,19 @@ function strikes(root: Node, seen: Set<string>, misses: string[]): void {
   for (const left of [true, false]) {
     const hand = left ? hands!.L : hands!.R;
     const mesh = hand.bareSkin?.visible ? hand.bareSkin : hand.skin;
-    for (const [at, key, , finger, other] of left ? spinetScore.bass : spinetScore.treble) {
+    for (const [at, id, , digit] of left ? spinetScore.bass : spinetScore.treble) {
       if (t < at || t > at + .052) continue;
-      for (const digit of [finger, other]) {
-        if (digit === undefined) continue;
-        const id = key + (left ? -1 : 1) * (digit - finger);
-        const label = `${at}/${id}`;
-        if (seen.has(label)) continue;
-        seen.add(label);
-        const cap = root.getObjectByName(`Ivory ${id}`)!;
-        const pad = padOn(cap, mesh, digit);
-        if (cap.rotation.x < .055 || Math.abs(pad.x) > .01 || Math.abs(pad.y - .041) > .003
-          || pad.z < .14 || pad.z > .222) {
-          const off = [pad.x, pad.y - .041, pad.z].map((value) => Math.round(value * 1000));
-          misses.push(`${label} x/gap/z mm ${off}`);
-        }
+      const label = `${at}/${id}`;
+      if (seen.has(label)) continue;
+      seen.add(label);
+      const black = !Number.isInteger(id);
+      const cap = root.getObjectByName(black ? `Ebony ${id - .5}` : `Ivory ${id}`)!;
+      const top = black ? .0675 : .041;
+      const pad = padOn(cap, mesh, digit);
+      if (cap.rotation.x < .055 || Math.abs(pad.x) > .01 || Math.abs(pad.y - top) > .003
+        || (black ? pad.z < .022 || pad.z > .125 : pad.z < .14 || pad.z > .222)) {
+        const off = [pad.x, pad.y - top, pad.z].map((value) => Math.round(value * 1000));
+        misses.push(`${label} x/gap/z mm ${off}`);
       }
     }
   }
@@ -147,7 +146,11 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
   const stride = close ? 2 : film ? 4 : 3;
   let orbit: Vec3 | undefined;
   let captured = 0;
-  for (let frame = 0; frame < (check ? 1728 : 2040); frame += stride) {
+  // Step normally through sitting and the first phrase. Then visit each attack
+  // directly, including the 90 ms notes. Films keep their continuous time.
+  const attacks = ELISE.filter(([ms]) => ms > 7000);
+  let jump = 0;
+  for (let frame = 0; frame < (check ? 3300 : Math.ceil((RELEASE + 6) * 60)); frame += stride) {
     if (frame === 144 && check) {
       orbit = G.camera.position.clone();
       orbitBy(170);
@@ -157,7 +160,11 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
       orbitBy(-170);
     }
     cameraAt(frame, film);
-    await lab.step(stride);
+    if (check && recitalClock.elapsed >= 7) {
+      if (jump === attacks.length) break;
+      recitalClock.elapsed = attacks[jump++][0] / 1000 - 1 / 60 + .002;
+      await lab.step(1);
+    } else await lab.step(stride);
     const performing = player.sitting.performing;
     if (check && performing) {
       strikes(root, read.seen, read.misses);
@@ -167,7 +174,7 @@ async function play(lab: Lab, mode: RecitalMode, root: Node): Promise<Played> {
       read.played++;
       const hand = player.model.joints!.handR.getWorldPosition(new Vec3());
       read.reach = Math.max(read.reach, Math.abs(hand.x - AT.x));
-      if (root.children.length && root.getObjectByName('Ivory 15')?.rotation.x) read.down++;
+      if (root.children.length && root.getObjectByName('Ivory 23')?.rotation.x) read.down++;
     }
     if (film && read.played === 1 && performing) pictures.push(await lab.screenNow(`down-${frame}`, [], whole));
     const t = recitalClock.elapsed;
@@ -198,15 +205,19 @@ export async function recital(lab: Lab, mode: RecitalMode): Promise<void> {
     }
     if (check) {
       const notes = [...spinetScore.bass, ...spinetScore.treble];
-      const struck = notes.reduce((sum, note) => sum + (note[4] === undefined ? 1 : 2), 0);
+      const struck = notes.length;
       if (seen.size !== struck || misses.length) {
-        throw new Error(`Spinet contacts ${seen.size}/${struck} ${misses.join(' | ')}`);
+        throw new Error(`Spinet contacts (${misses.length} misses) ${seen.size}/${struck} ${misses.slice(0, 12).join(' | ')}`);
       }
     }
     if (!check && player.sitting.under) throw new Error('Did not stand after the final chord');
-    if (check) await lab.step(5, () => ({ keys: ['w'] }));
+    if (check) {
+      recitalClock.elapsed = RELEASE - .05;
+      await lab.step(6);
+      if (player.sitting.performing) throw new Error('Spinet continued beyond the release');
+    }
     await lab.step(100);
-    if (player.sitting.under || root.getObjectByName('Ivory 15')?.rotation.x) throw new Error('Piano did not release');
+    if (player.sitting.under || root.getObjectByName('Ivory 23')?.rotation.x) throw new Error('Piano did not release');
   } finally {
     player.sits = false;
     recitalClock.simulated = false;

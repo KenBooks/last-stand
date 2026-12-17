@@ -56,7 +56,7 @@ export const CATALOGUE = {
   rack: piece('Weapons rack', 'Hall · One equipped weapon for each hero in this save.', 1.43, 0.54, 3, 'rare'),
   weaponCase: piece('Weapon display case', 'Hall · Your equipped weapon, fitted under glass.', 1.57, 0.63, 4, 'epic'),
   armour: piece('Armour stand', 'Hall · Your worn headgear, chest armour and gloves.', 0.94, 0.63, 4, 'epic'),
-  spinet: piece('Rosewood spinet', 'Music · Sit at the keys and play Tide at Dusk.', 1.68, 0.79, 4, 'epic'),
+  spinet: piece('Rosewood spinet', 'Music · Sit at the keys and play Für Elise.', 1.68, 0.79, 4, 'epic'),
   loom: piece('Tapestry loom', 'Workshop · A stag in moonlit woods and spools of dyed yarn.', 1.37, 0.69, 3, 'rare'),
   wheel: piece('Spinning wheel', 'Workshop · A double-rimmed wheel, flax, treadle and bobbin.', 1.25, 0.64, 3, 'magic'),
   voyager: piece('Voyager model', 'Mariner · A three-masted ship with billowing sails on a carved cradle.', 1.69, 0.66, 4, 'epic'),
