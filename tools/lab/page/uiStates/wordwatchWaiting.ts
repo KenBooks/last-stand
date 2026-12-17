@@ -7,7 +7,7 @@ import { caught, type Steps } from '../uiKit';
 import { approach, part, sitDown } from './wordwatch';
 
 let previous: Role;
-const state: Steps = {
+const STATE: Steps = {
   order: 228,
   async open(lab) {
     previous = role.current;
@@ -56,4 +56,4 @@ const state: Steps = {
     await goOut(lab);
   },
 };
-export default state;
+export default STATE;
