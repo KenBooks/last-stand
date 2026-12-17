@@ -374,7 +374,7 @@ export const ODO: Speaker = {
   start: (c) => (c.curio ? 'ask' : 'start'),
   nodes: {
     start: {
-      says: [(c) => (c.curiosLeft > 0 ? 'Gear for gear, no coin. What will it be?'
+      says: [(c) => (c.curiosLeft > 0 ? 'Gear for gear. What will it be?'
         : 'Gear for gear, no coin. Curios are sold out today.')],
       replies: ODO_REPLIES,
     },
