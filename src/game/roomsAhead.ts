@@ -17,7 +17,7 @@ import { perfClock } from '../core/perfClock';
 import { seeThrough } from '../core/seeThrough';
 import { readyRoomWorker } from '../world/roomWorker';
 import { beginAhead } from '../world/roomFinish';
-import { letFurnitureGo } from './furnitureAhead';
+import { letFurnitureGo } from '../furniture/game/furnitureAhead';
 
 /**
  * What a room draws with that the village never does, as samples the lobby's warm-up hands over (game/warmup.ts): the

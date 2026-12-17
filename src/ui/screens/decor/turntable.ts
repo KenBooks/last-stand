@@ -1,7 +1,7 @@
 // A single, disposable showroom model. The small cached shop portraits stay front-facing.
 import { sceneApart } from '../../../core/renderer';
-import type { FurnitureId } from '../../../data/furniture';
-import { disposeFurnitureModel, furnitureKey, furnitureModel, furnitureView } from '../../furnitureView';
+import type { FurnitureId } from '../../../furniture/data/furniture';
+import { disposeFurnitureModel, furnitureKey, furnitureModel, furnitureView } from '../../../furniture/ui/furnitureView';
 import { drawnNow } from '../../guide/portraitDraw';
 import { handedOver } from '../../guide/portraits';
 import { drawnAt } from '../../kit/press';

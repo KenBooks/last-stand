@@ -4,7 +4,7 @@
 // pointed at shows its card, the war table's hourglass runs and its sea takes its waves, and the circlet and the
 // medallion are the game's to refresh (#1506).
 import { Vec3, type LitMaterial, type Mesh, type Node } from '../../engine/api/index.ts';
-import { deliveryCases } from '../deliveryCases';
+import { deliveryCases } from '../../furniture/world/deliveryCases';
 import { rustLook } from '../../engine/custom';
 import { warTableSea } from '../../engine/looks/warTableSea';
 import { TROPHY_PLACES } from '../../data/houses/records';

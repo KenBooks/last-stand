@@ -16,7 +16,7 @@ import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
 import { asKept, ownBoxOf, ownBoxSteps, takeCurio } from './curiosBuilt';
 // (the Marble Bust's model, the page's alone: decorPieces.ts `ON_PAGE`)
 import './decor/bust';
-import { placedSpot } from './furniture';
+import { placedSpot } from '../furniture/world/furniture';
 import { shelfBooks } from './homeFurniture';
 import { curiosLectern, writeRegister, writeRegisterSteps } from './curiosLectern';
 import type { Mats, Room } from './rooms';

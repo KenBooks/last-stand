@@ -4,12 +4,12 @@
 // owl's face, the loft's rugs, the inlaid floors and the map and chart prints were painted larger than any view
 // shows them, 103 MB with every design owned; they're half their side now.
 import { canvasOf, pbrMaterialMaps, textureFromCanvas, type PBRCanvases } from '../../../../src/core/textures';
-import { designs, type Design } from '../../../../src/data/joinery';
+import { designs, type Design } from '../../../../src/furniture/data/joinery';
 import { Box3, LitMaterial, Mesh, Vec3, type Node } from '../../../../src/engine/api/index.ts';
 import { plane } from '../../../../src/engine/api/shapes/index.ts';
-import { inlaidFloor } from '../../../../src/world/inlaidFloor';
-import { furnitureNode, unpacked, unpackFurniture } from '../../../../src/world/furniture';
-import { disposeFurnitureModel, furnitureModel } from '../../../../src/ui/furnitureView';
+import { inlaidFloor } from '../../../../src/furniture/world/inlaidFloor';
+import { furnitureNode, unpacked, unpackFurniture } from '../../../../src/furniture/world/furniture';
+import { disposeFurnitureModel, furnitureModel } from '../../../../src/furniture/ui/furnitureView';
 import type { Lab, Pictured } from '../lab';
 import { boundsOf } from '../sceneApi.ts';
 import { cameraOn, shoot, studio, type Shot } from '../studio';
@@ -23,7 +23,7 @@ const ALL_MOST_MB = 60;
 const ONE_MOST_MB = 2.8;
 /** how many of the largest are named */
 const NAMED = 6;
-/** the floor finishes painted for the Homestead alone (`world/homeFinishes.ts`: 4 and 5) */
+/** the floor finishes painted for the Homestead alone (`furniture/world/homeFinishes.ts`: 4 and 5) */
 const INLAID = [4, 5];
 const BIG_CANARY: Planted = {
   name: 'Picture past its budget',
@@ -175,7 +175,7 @@ async function piecePictured(lab: Lab, id: Design, close: [number, number, numbe
   }
 }
 
-/** The two inlaid floors as the room lays them (`world/homeFinishes.ts`: at 0.5 a metre), a metre and a half of each,
+/** The two inlaid floors as the room lays them (`furniture/world/homeFinishes.ts`: at 0.5 a metre), a metre and a half of each,
  *  from a standing eye's height and close. */
 async function floorsPictured(lab: Lab): Promise<Pictured> {
   const scene = studio(true);

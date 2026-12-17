@@ -20,10 +20,10 @@ import { DoubleSide, LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../eng
 import * as shapes from '../engine/api/shapes/index.ts';
 import { HOUSES } from '../data/houses';
 import { HOME_LOFT } from '../data/decor';
-import { furnishing, type FurnitureId } from '../data/furniture';
-import { cabinet, movable } from './furnitureKit';
-import { bedTrim, footChest, legRings, pressDoors, pull, raisedPanel, washTrim } from './homeCarving';
-import { group, paint, soft } from './joineryKit';
+import { furnishing, type FurnitureId } from '../furniture/data/furniture';
+import { cabinet, movable } from '../furniture/world/furnitureKit';
+import { bedTrim, footChest, legRings, pressDoors, pull, raisedPanel, washTrim } from '../furniture/world/homeCarving';
+import { group, paint, soft } from '../furniture/world/joinery/joineryKit';
 import { LOFT } from '../data/houses/home';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import type { Relief } from './ground';

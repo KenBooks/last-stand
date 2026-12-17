@@ -8,7 +8,7 @@ import { angleDamp, clamp } from '../util';
 import { freeHands, graspHandle, type HandAction } from './handAction';
 import { eyesOf } from '../entities/models/readPose';
 import { villageUse } from './villageUses';
-import { tableAngle } from '../world/furniture';
+import { tableAngle } from '../furniture/world/furniture';
 import type { runningGlass } from '../world/decor/hourglass';
 
 declare module '../data/village' {

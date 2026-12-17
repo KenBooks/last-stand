@@ -7,8 +7,8 @@ import { challengesCleared, challengesNeed, challengeRewardDone } from '../game/
 import { guests, invitations, inOwnHouseRoom, visiting, visitHome, type HomeView } from '../game/home';
 import { questDone } from '../game/hollisQuest';
 import { leaveRoom, ownRecords, writeHome, writeRecords } from '../game/rooms';
-import { exhibitsForGuests, ownExhibits, readExhibits, type Exhibits } from '../game/displayGear';
-import { readLayout } from '../game/furniture';
+import { exhibitsForGuests, ownExhibits, readExhibits, type Exhibits } from '../furniture/game/displayGear';
+import { readLayout } from '../furniture/game/furniture';
 import { arrangementOf, furnitureOf, turnsOf } from '../loot/decor';
 import { saveSlot } from '../loot/saveSlots';
 import { G } from '../state';

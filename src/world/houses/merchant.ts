@@ -34,7 +34,7 @@ import {
 import { dressShopDecor } from '../shopSpots';
 import { buildCurios, curiosTold } from '../curiosBuilt';
 import { SHOP_PACKING, SHOP_TABLE } from '../../data/decor';
-import { packingCrates } from '../packingCrates';
+import { packingCrates } from '../../furniture/world/packingCrates';
 
 /** how much of the lowest left shelf is left bare for Odo to stock (m) */
 const STOCK_GAP = 0.4;

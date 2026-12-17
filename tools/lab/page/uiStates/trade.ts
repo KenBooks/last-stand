@@ -3,7 +3,7 @@ import { closeTradeState, openTradeState, SCREEN_CANARY, screenShown, TRADE } fr
 import { caught } from '../uiKit';
 import { G } from '../../../../src/state';
 import { ordersOf } from '../../../../src/loot/decor';
-import { furnitureOffer, readOffers, storedFurniture } from '../../../../src/loot/furnitureTrade';
+import { furnitureOffer, readOffers, storedFurniture } from '../../../../src/furniture/loot/furnitureTrade';
 import { saveProfile } from '../../../../src/loot/profile';
 import { tradeLocked } from '../../../../src/loot/trade';
 import { tradeHeard, tradeView } from '../../../../src/net/trade';

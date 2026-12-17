@@ -1,9 +1,9 @@
 // Undo and redo hold immutable drafts. Only Save writes the profile and publishes to guests.
 import { wasPressed } from '../../../core/input';
-import { CATALOGUE, designs, FINISHES, TABLETOPS, isDesign, type Finish, type Orders } from '../../../data/joinery';
-import { furnishing, furnitureIds, type FurnitureId, type Layout, type Placement } from '../../../data/furniture';
+import { CATALOGUE, designs, FINISHES, TABLETOPS, isDesign, type Finish, type Orders } from '../../../furniture/data/joinery';
+import { furnishing, furnitureIds, type FurnitureId, type Layout, type Placement } from '../../../furniture/data/furniture';
 import { inOwnHouseRoom, visiting } from '../../../game/home';
-import { fitsLoft, level, position, problem } from '../../../game/furniture';
+import { fitsLoft, level, position, problem } from '../../../furniture/game/furniture';
 import { roomHere, writeHome } from '../../../game/rooms';
 import { onClaimPress } from '../../kit/scroll';
 import { closedFrom } from '../../../game/village';
@@ -14,7 +14,7 @@ import { tradeLocked } from '../../../loot/trade';
 import { onTradeChange } from '../../../net/trade';
 import { G } from '../../../state';
 import { floatText } from '../../floaters';
-import { furnitureNode } from '../../../world/furniture';
+import { furnitureNode } from '../../../furniture/world/furniture';
 import { AHEAD } from '../../../engine/pipelinesAside';
 import { dialog } from '../../dialogs';
 import { outline } from '../../overlay/outline';

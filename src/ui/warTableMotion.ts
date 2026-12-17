@@ -7,7 +7,7 @@ import { Maths, Vec3 } from '../engine/api/index.ts';
 import type { WarMode } from '../game/warTable';
 import { planningAtTable, showCarriedGear } from '../game/home';
 import { G } from '../state';
-import { tableAngle } from '../world/furniture';
+import { tableAngle } from '../furniture/world/furniture';
 import { tablePins } from '../world/warTablePins';
 import { CameraAxis as Axis } from './cameraAxis';
 import { SHORT } from './controlsSheet';

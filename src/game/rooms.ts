@@ -29,14 +29,14 @@ import { emit } from '../events';
 import { rand } from '../util';
 import { chronicleForDisplay, favouriteSkill } from './chronicle';
 import { invitations, visitHome, visitedHome } from './home';
-import { ownExhibits } from './displayGear';
-import { updateDisplays } from '../world/displayCopies';
-import { furnitureNode, showDeckPieces, showFurniture } from '../world/furniture';
+import { ownExhibits } from '../furniture/game/displayGear';
+import { updateDisplays } from '../furniture/world/displayCopies';
+import { furnitureNode, showDeckPieces, showFurniture } from '../furniture/world/furniture';
 import { arrangementOf, furnitureOf, turnsOf } from '../loot/decor';
-import { support } from './furniture';
+import { support } from '../furniture/game/furniture';
 import { homeDecor, showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
-import { furnitureLeft } from './furnitureAhead';
+import { furnitureLeft } from '../furniture/game/furnitureAhead';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
 import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
@@ -569,7 +569,7 @@ export function writeRecords(): void {
 }
 
 /** The player's house shown as the save slot has it: its curios as arranged (world/homeDecor.ts). */
-export function writeHome(draft?: import('../data/furniture').Layout): void {
+export function writeHome(draft?: import('../furniture/data/furniture').Layout): void {
   const owner = visitedHome();
   const home = G.arena.rooms.home;
   if (!home) return;

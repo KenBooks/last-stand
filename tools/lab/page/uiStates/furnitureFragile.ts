@@ -1,9 +1,9 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): two curios bought after a piece: their
 // fragile cases come in two minutes and are opened by E, each curio shown on its spot, the piece's case unstamped
 // after.
-import { clockShort, furnitureState } from '../uiFurnitureKit';
+import { clockShort, furnitureState } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { CURIO_MS, fragileDelivery } from '../uiFurnitureShop';
+import { CURIO_MS, fragileDelivery } from '../furniture/uiFurnitureShop';
 
 const STATE: Steps = furnitureState({
   order: 302,

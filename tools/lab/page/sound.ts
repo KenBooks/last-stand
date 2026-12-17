@@ -7,7 +7,7 @@
 // tune: #413's "the background music gets duplicated"), the nodes it made and its silence once it's over.
 import type { Report } from './lab';
 import { effectsOutput, playClip, playInto, sfx } from '../../../src/core/audio';
-import { playSpinet } from '../../../src/core/spinet';
+import { playSpinet } from '../../../src/furniture/game/spinet';
 import { HOLLIS_STEMS } from '../../../src/core/hollisScore';
 import { HEARTH } from '../../../src/game/hearthHandoff';
 import { KEY_AT, KEY_SCENE } from '../../../src/game/keyScene';

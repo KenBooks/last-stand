@@ -1,10 +1,10 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): each loft bed's layout allowed, every
 // finish of the room from one sight line, and the loft's beds, tables and weaves placed alone.
-import { designs } from '../../../../src/data/joinery';
-import { furnitureState, inHome, pieceHidden } from '../uiFurnitureKit';
+import { designs } from '../../../../src/furniture/data/joinery';
+import { furnitureState, inHome, pieceHidden } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { gallery, loftLayouts } from '../uiFurniturePieces';
-import { finishes } from '../uiFurnitureRooms';
+import { gallery, loftLayouts } from '../furniture/uiFurniturePieces';
+import { finishes } from '../furniture/uiFurnitureRooms';
 
 const STATE: Steps = furnitureState({
   order: 314,

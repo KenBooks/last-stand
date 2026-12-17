@@ -7,7 +7,7 @@
 import { Vec3 } from '../../../engine/api/index.ts';
 import type { Shot } from '../../../core/renderer';
 import { DECOR, HOME_LOFT, type DecorId, type SpotId } from '../../../data/decor';
-import { placedSpot } from '../../../world/furniture';
+import { placedSpot } from '../../../furniture/world/furniture';
 import { HOUSES, sceneBounds } from '../../../data/houses';
 import { homeToWorld } from '../../../world/homeDecor';
 

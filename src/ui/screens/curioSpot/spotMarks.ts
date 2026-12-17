@@ -8,7 +8,7 @@
 // The halo is the effects' own (an additive quad on the halo's map, `groundFlash`'s program), so nothing compiles.
 import { Mesh, Vec3 } from '../../../engine/api/index.ts';
 import * as shapes from '../../../engine/api/shapes/index.ts';
-import { placedSpot } from '../../../world/furniture';
+import { placedSpot } from '../../../furniture/world/furniture';
 import { SPOT_IDS, type SpotId } from '../../../data/decor';
 import { additive } from '../../../core/materials';
 import { haloMap } from '../../../fx/effects';

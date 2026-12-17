@@ -36,9 +36,9 @@ import type { Model, Profile } from '../../types';
 import { FOLK, folkStaged, isFolk, type FolkId } from './folkPortraits';
 import type { DecorId } from '../../data/decor';
 import { curioPiece } from '../../world/homeDecor';
-import { isDesign, type Design } from '../../data/joinery';
-import type { FurnitureId } from '../../data/furniture';
-import { disposeFurnitureModel, furnitureModel, furnitureView } from '../furnitureView';
+import { isDesign, type Design } from '../../furniture/data/joinery';
+import type { FurnitureId } from '../../furniture/data/furniture';
+import { disposeFurnitureModel, furnitureModel, furnitureView } from '../../furniture/ui/furnitureView';
 import { lastFrameMs } from '../../perf/frameParts';
 import { stillMaking } from '../kit/drawn';
 

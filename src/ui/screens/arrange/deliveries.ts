@@ -1,5 +1,5 @@
 import { DECOR, type DecorId } from '../../../data/decor';
-import { CATALOGUE, CURIO_DELIVERY_MS, DELIVERY_MS, designs, type Design, type Orders } from '../../../data/joinery';
+import { CATALOGUE, CURIO_DELIVERY_MS, DELIVERY_MS, designs, type Design, type Orders } from '../../../furniture/data/joinery';
 import { shopNow } from '../../../game/decorShop';
 import { curioOrdersOf } from '../../../loot/decor';
 import { G } from '../../../state';

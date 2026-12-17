@@ -9,8 +9,8 @@ import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKi
 import { LEDGER, TROPHY_PLACES, WAR_TABLE_AT } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 import { buildRoomParchment } from '../parchments';
-import { movable } from '../furnitureKit';
-import { deskFrame, stoolTrim } from '../homeCarving';
+import { movable } from '../../furniture/world/furnitureKit';
+import { deskFrame, stoolTrim } from '../../furniture/world/homeCarving';
 import { buildWarTable } from '../warTable';
 import { recordsDesk } from '../recordsDesk';
 import { placeCirclet } from '../trophies/circlet';

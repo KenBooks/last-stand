@@ -1,0 +1,45 @@
+# `tools/lab/page/furniture`
+
+The furniture's `lab ui` states' modules (`../uiStates/furniture*.ts` each a state, chosen by its name: `npm run lab -- ui --states furniture*` runs them all). The feature itself is `src/furniture/` ([its notes](../../../../src/furniture/AGENTS.md)). The rules across the lab's page are [`../AGENTS.md`](../AGENTS.md), and those of `lab ui`'s states [`../UI.md`](../UI.md).
+
+## Notes by module
+
+Keep module notes alphabetical, one bullet per module with its name in backticks.
+
+- `uiFurnitureExhibits.ts`: `lab ui --states furnitureExhibits` (960x960@1): every class's weapons in the glass
+  case, the suit on the stand and the rack as a guest's snapshot shows them, each exhibit's box inside the glass;
+  its canary scales the case's exhibits by half again.
+- `uiFurnitureKit.ts`: what the furniture's states share (`furnitureState`: Odo's list opened and checked, the
+  part run, the profile put back). The furniture's parts are states of their own, chosen by name
+  (`--states furnitureRecital`), never by the screen's exact size: each state's first line names the screen its
+  pictures were made at, and a layout reads the screen's shape alone (landscape, or upright for touch). Its
+  canaries hold a part's own state off every frame (`lab.beforeFrame`): a piece stored (`pieceHidden`, through
+  `userData.stored`: the rooms show and hide every piece each frame, so `visible` set once is undone), the shop's
+  clock held short of a delivery (`clockShort`) or stopped (`clockHeld`).
+- `uiFurnitureOrder.ts`: the order played from Odo's list (`furniture`, and `furnitureDirections`, `Arrival`,
+  `Tour`, `Showcase`, `OrderFilm` for what each follows past it); `film` turns the preview over 60 frames and
+  pictures every receipt, the rest turn it in a frame.
+- `uiFurnitureOwl.ts`: the barn owl alone (`furnitureOwlViews`, 1024x1024@1), pictured as its reference photographs
+  take it (front, three-quarter, side, back, its face close) on a long lens at its eyes' height, its aviary placed,
+  all of it but the bird hidden and its pose held 0.2 s into its cycle, each view drawn 8 frames after its cut, to set
+  beside the references on one sheet (`node tools/lab/node/contactSheet.mjs`; the owner's "it looks lame", #1463).
+  The blocky patch on its breast from play was the room lamps' shadow texels, the head's and wings' shadows on it at
+  some centimetres a texel: they cast nothing now, the body still casts. Its canary stores the aviary.
+- `uiFurniturePieces.ts`: each piece placed alone and pictured (`gallery`: still, perched, checked to stand, seat
+  and hold its exhibits, or filmed), used by `furniturePieces`, `Catalogue`, `Guild`, `Loft`,
+  `Details` and `Garden`.
+- `uiFurnitureRecital.ts`: the spinet played (`furnitureRecital`, `RecitalFilm`, `RecitalHands`); its canary
+  takes the spinet's stool for a plain seat (`Player.sits` is his idle sitting alone: turned off, E still sat).
+- `uiFurnitureRooms.ts`: the room's finishes (`furnitureLoft`), the stairs' rails filmed and each style checked
+  shown alone (`furnitureRailings`, canary: every rail shown), the aviaries' birds (`furnitureBirds`; filmed by
+  `BirdsFilm` and `OwlFilm`: the three filmed in one state passed the most a state's pictures can send back,
+  `ERR_STRING_TOO_LONG`) and the stash chest moved (`furnitureCatalogue`).
+- `uiFurnitureShop.ts`: the shop's order preview and armour stand (`furnitureShop`) and two fragile curios'
+  delivery (`furnitureFragile`).
+- `uiFurnitureStill.ts`: the still poured, the cup carried and drunk (`furnitureStill`, filmed by
+  `furnitureStillFilm`); its canary stops his walk every frame.
+- `uiStates/furnitureRest.ts`: E at the original loft bed, then the pointer action at each ordered bed on the
+  other side downstairs after a quarter turn. Checks the pillow, heels, palms, both coat edges (ranger and
+  mage), eyes and getting back up. Pictures the lap at the edge, knees raised and shoulders lowering. The canary
+  takes the beds for ordinary seats. `furnitureRestFilm` also captures the whole Briar bed sequence from
+  standing to standing at 20 fps (`rest-<class>-NNN`), including the eyes closing and the wake-up by E.

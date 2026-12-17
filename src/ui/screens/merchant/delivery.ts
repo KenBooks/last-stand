@@ -1,8 +1,8 @@
 // Pickup is a use of the physical cases. The catalogue never grants a paid order.
-import { CASE_STEP, pack } from '../../../data/delivery';
+import { CASE_STEP, pack } from '../../../furniture/data/delivery';
 import { DECOR } from '../../../data/decor';
 import { showHomeDecor } from '../../../world/homeDecor';
-import { CATALOGUE } from '../../../data/joinery';
+import { CATALOGUE } from '../../../furniture/data/joinery';
 import { sameScene } from '../../../data/houses';
 import { HOME_DELIVERY } from '../../../data/houses/records';
 import { visiting } from '../../../game/home';
@@ -12,7 +12,7 @@ import { villageUse } from '../../../game/villageUses';
 import { arrangementOf, collectDelivery, curioOrdersOf, ordersOf, readyOrders, turnsOf } from '../../../loot/decor';
 import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
-import { leaveShipment, openShipment, showShipment, unpacking } from '../../../world/deliveryCases';
+import { leaveShipment, openShipment, showShipment, unpacking } from '../../../furniture/world/deliveryCases';
 import { saveSlot } from '../../../loot/saveSlots';
 import { pointToDelivery } from '../../houseMarks';
 import { deliveryNotice, stepDeliveryNotice } from './deliveryNotice';

@@ -1,9 +1,9 @@
 // Use the same portraits and fixed gear prices as Odo's order book.
-import { furnishing, type FurnitureId } from '../../../data/furniture';
-import { CATALOGUE, isDesign } from '../../../data/joinery';
+import { furnishing, type FurnitureId } from '../../../furniture/data/furniture';
+import { CATALOGUE, isDesign } from '../../../furniture/data/joinery';
 import { rarityOf } from '../../../loot/items';
 import { picture } from '../../curioPicture';
-import { furnitureKey } from '../../furnitureView';
+import { furnitureKey } from '../../../furniture/ui/furnitureView';
 import { reducedMotion } from '../../kit/motion';
 import { shelfFrame, stepTurntable } from '../decor/turntable';
 import { curioPicture } from '../../curioPictureSheet';

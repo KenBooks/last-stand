@@ -1,13 +1,13 @@
 // Every design the furniture's worker builds is the page's own build (the review of #1463): the worker builds each
-// piece off the page and sends it packed (src/world/furnitureBuild.worker.ts, furniturePack.ts), and the page makes
+// piece off the page and sends it packed (src/furniture/world/furnitureBuild.worker.ts, furniturePack.ts), and the page makes
 // it again (furnitureUnpack.ts). Each is built here both ways and held to the other: its nodes, their places and
 // flags, every geometry's arrays to the bit, each material's fields and colours, each map the same object or the
 // same pixels, and the moving ones posed by the worker at a few ages against the page's own animation.
-import { designs } from '../../../../src/data/joinery';
+import { designs } from '../../../../src/furniture/data/joinery';
 import { Mesh, type Material, type Node, type Texture } from '../../../../src/engine/api/index.ts';
 import { FIELDS } from '../../../../src/engine/api/material/index.ts';
-import { builtPiece, type Animate } from '../../../../src/world/joinery';
-import { askAgain, askBuilt, FURNITURE_WORKER, takeBuilt, whenCome } from '../../../../src/world/furnitureWorker';
+import { builtPiece, type Animate } from '../../../../src/furniture/world/joinery/joinery';
+import { askAgain, askBuilt, FURNITURE_WORKER, takeBuilt, whenCome } from '../../../../src/furniture/world/furnitureWorker';
 import type { Lab } from '../lab';
 import { caught, type Found, type Planted, type Steps } from '../uiKit';
 

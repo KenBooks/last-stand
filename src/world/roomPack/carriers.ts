@@ -4,7 +4,7 @@
 // room's own, shared by identity) and kept again on the page. And what the page says that a build reads (the plates
 // plain or not) is told the worker as it begins. A module whose store a builder adds to is listed here, or what it
 // adds is lost on the page.
-import { keepPieces, piecesKept } from '../furnitureKit';
+import { keepPieces, piecesKept } from '../../furniture/world/furnitureKit';
 import { glowsKept, keepGlows } from '../doorGlow';
 import { keepPages, pagesKept } from '../parchments';
 import { keepStillShadows, stillShadowsKept } from '../propKit';

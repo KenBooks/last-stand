@@ -1,8 +1,8 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): each style of the stairs' rails filmed
 // along a moving shot, shown alone.
-import { furnitureState, inHome } from '../uiFurnitureKit';
+import { furnitureState, inHome } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { finishes, RAILS_ALL } from '../uiFurnitureRooms';
+import { finishes, RAILS_ALL } from '../furniture/uiFurnitureRooms';
 
 const STATE: Steps = furnitureState({
   order: 317,

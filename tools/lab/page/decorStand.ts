@@ -32,7 +32,7 @@ export async function goInto(lab: Lab, id: RoomId): Promise<void> {
   if (G.arena.room) leaveRoom();
   await lab.step(2);
   enterRoom(id);
-  // (the browser let go each frame: the Homestead's door waits for the furniture's worker, world/furnitureWorker.ts,
+  // (the browser let go each frame: the Homestead's door waits for the furniture's worker, furniture/world/furnitureWorker.ts,
   // whose messages never come while frames are stepped back to back)
   for (let frame = 0; frame < DOOR_FRAMES && G.arena.room !== id; frame++) {
     await lab.step(1);

@@ -21,7 +21,7 @@ import { saveProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
 import { offerProblem, tradeLocked } from '../loot/trade';
 import { exchangeFurniture } from '../loot/decor';
-import { furnitureOffer, offeredDesign, readOffers, splitTrade, storedFurniture, type Offer } from '../loot/furnitureTrade';
+import { furnitureOffer, offeredDesign, readOffers, splitTrade, storedFurniture, type Offer } from '../furniture/loot/furnitureTrade';
 import { keepOverInventory } from '../loot/stores';
 import { ilvlReached, legalFrom } from '../loot/legal';
 import { LEGAL } from '../data/legal';

@@ -4,18 +4,18 @@
 // save of 8 to 10 placed designs held it up; built behind the lobby from its first seconds, every owned design was
 // held on the GPU for a house he might never walk into. Each design is built by the furniture's worker, and every
 // frame of the hold is held to a budget (`HOLD_FRAME_MOST`): built on the page, one took 40 to 80 ms of a frame.
-import { designs, type Design } from '../../../../src/data/joinery';
+import { designs, type Design } from '../../../../src/furniture/data/joinery';
 import { AHEAD, PIPELINES } from '../../../../src/engine/pipelinesAside';
 import { queued } from '../../../../src/game/behind';
 import {
   FURNITURE_AHEAD, FURNITURE_JOB, furnitureLeft, furnitureNear, furnitureWhileHeld, ownedUnbuilt, queueFurnitureAhead,
-} from '../../../../src/game/furnitureAhead';
+} from '../../../../src/furniture/game/furnitureAhead';
 import { HOLD_TO_USE } from '../../../../src/game/village';
 import type { Mesh, Node } from '../../../../src/engine/api/index.ts';
 import { perfClock } from '../../../../src/core/perfClock';
 import { G } from '../../../../src/state';
-import { furnitureNode, unpacked } from '../../../../src/world/furniture';
-import { FURNITURE_WORKER, WORKER_BUILT } from '../../../../src/world/furnitureWorker';
+import { furnitureNode, unpacked } from '../../../../src/furniture/world/furniture';
+import { FURNITURE_WORKER, WORKER_BUILT } from '../../../../src/furniture/world/furnitureWorker';
 import type { Lab } from '../lab';
 import { caught, type Found, type Planted, type Steps } from '../uiKit';
 

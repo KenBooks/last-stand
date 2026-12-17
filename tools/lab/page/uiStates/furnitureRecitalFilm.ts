@@ -1,8 +1,8 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): the recital filmed whole for review
 // (15 frames a second), standing after the final chord.
-import { furnitureState, inHome } from '../uiFurnitureKit';
+import { furnitureState, inHome } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { recital, SPINET_UNSEATED } from '../uiFurnitureRecital';
+import { recital, SPINET_UNSEATED } from '../furniture/uiFurnitureRecital';
 
 const STATE: Steps = furnitureState({
   order: 307,

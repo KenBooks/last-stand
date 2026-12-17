@@ -11,10 +11,10 @@ import { Material, Maths, Node, PointLight, SkinnedMesh, Vec3 } from '../engine/
 import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
-import { bedPose } from './bedRest';
+import { bedPose } from '../furniture/game/bedRest';
 import { flippingGlass, glassPose } from '../game/hourglass';
-import { drawingCup, stillPose } from '../game/copperStill';
-import { recitalPose, puttingAway } from '../game/recital';
+import { drawingCup, stillPose } from '../furniture/game/copperStill';
+import { recitalPose, puttingAway } from '../furniture/game/recital';
 import { heroEmote } from './heroEmote';
 import { heroReading } from './heroReading';
 import { handsEmptied, mapPoseOf } from './heldMap';

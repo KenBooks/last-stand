@@ -5,7 +5,7 @@ import { HOUSE_OBJECTS } from '../../../../src/data/houses';
 import { Vec3 } from '../../../../src/engine/api/index.ts';
 import { G } from '../../../../src/state';
 import { ARRANGE_WHEEL, arranging } from '../../../../src/ui/screens/arrange/arrange';
-import { furnitureNode } from '../../../../src/world/furniture';
+import { furnitureNode } from '../../../../src/furniture/world/furniture';
 import { boxOf, type Lab, type PagePoint } from '../lab';
 import { caught, type Found, type Planted, type Steps } from '../uiKit';
 import { closeCuriosState, openCuriosState } from '../uiScreens';

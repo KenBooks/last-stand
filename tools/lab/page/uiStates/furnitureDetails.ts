@@ -1,8 +1,8 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): the mantel's necklace and the lit
 // hearth close up, the stairs' three rails with their finishes, the chart and the aviary's dove perched.
-import { furnitureState, inHome, pieceHidden } from '../uiFurnitureKit';
+import { furnitureState, inHome, pieceHidden } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { details, gallery } from '../uiFurniturePieces';
+import { details, gallery } from '../furniture/uiFurniturePieces';
 
 const STATE: Steps = furnitureState({
   order: 315,

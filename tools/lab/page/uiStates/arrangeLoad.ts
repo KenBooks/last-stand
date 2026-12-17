@@ -1,8 +1,8 @@
 // A saved Homestead that fails its check on load (the review of #1463): a later change to the room can leave one
 // piece clashing with a fixed box. That piece is put away and the rest of the plan kept; refused whole, every
 // placement and the finishes were lost, and the next Save wrote the default house over them.
-import { readLayout, READ_LAYOUT, problem } from '../../../../src/game/furniture';
-import type { Layout } from '../../../../src/data/furniture';
+import { readLayout, READ_LAYOUT, problem } from '../../../../src/furniture/game/furniture';
+import type { Layout } from '../../../../src/furniture/data/furniture';
 import { caught, type Found, type Planted, type Steps } from '../uiKit';
 
 /** The War Table stood on the stairs, where Arrange refuses it; the drawers stored; a finish chosen. */

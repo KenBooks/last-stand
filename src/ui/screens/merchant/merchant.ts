@@ -17,7 +17,7 @@ import { dialog } from '../../dialogs';
 import { villageUse } from '../../../game/villageUses';
 import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
-import { availablePieces, tradeIn } from '../../furnitureOffer';
+import { availablePieces, tradeIn } from '../../../furniture/ui/furnitureOffer';
 import { tradeLocked } from '../../../loot/trade';
 import { itemIconSVG } from '../../itemIcons';
 import { odoNods, odoTrades } from '../../../entities/models/merchant';

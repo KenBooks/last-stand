@@ -1,14 +1,14 @@
 // The ground floor stays in the world. Pick a visible triangle, then drag in the plane through the grab.
 import { stageCamera } from '../../../core/renderer';
 import { LOFT } from '../../../data/houses/home';
-import { furnitureIds, STEP_TURN, type FurnitureId, type Placement } from '../../../data/furniture';
+import { furnitureIds, STEP_TURN, type FurnitureId, type Placement } from '../../../furniture/data/furniture';
 import { Mesh, type Node, Raycaster, Vec2, Vec3 } from '../../../engine/api/index.ts';
 import { AHEAD } from '../../../engine/pipelinesAside';
 import { reducedMotion } from '../../kit/motion';
-import { floor, level, loftFloor, offset, support } from '../../../game/furniture';
+import { floor, level, loftFloor, offset, support } from '../../../furniture/game/furniture';
 import { G } from '../../../state';
 import { standsAloft } from '../../../world/ground';
-import { furnitureNode, poseFurniture, unpackFurniture } from '../../../world/furniture';
+import { furnitureNode, poseFurniture, unpackFurniture } from '../../../furniture/world/furniture';
 import { homeDecor } from '../../../world/homeDecor';
 import { blendLoft } from '../../../world/homeLoftLive';
 

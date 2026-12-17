@@ -1,7 +1,7 @@
 import { canvasOf, ctx2d } from '../../../core/textures';
 import { CanvasTexture, Mesh, RepeatWrapping, UnlitMaterial } from '../../../engine/api/index.ts';
 import { plane } from '../../../engine/api/shapes/index.ts';
-import { floor, level, loftFloor } from '../../../game/furniture';
+import { floor, level, loftFloor } from '../../../furniture/game/furniture';
 import { G } from '../../../state';
 
 export const SNAP = .25;

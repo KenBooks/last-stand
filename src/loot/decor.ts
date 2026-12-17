@@ -8,10 +8,10 @@
 // (ui/screens/curios) and kept in the profile of the hero who arranged them last, the slot's newest shown. Decor
 // alone: nothing a run reads.
 import { CLASS_IDS } from '../data/classes/index';
-import { furnitureLot } from '../data/furnitureLot';
-import { CATALOGUE, CURIO_DELIVERY_MS, DELIVERY_MS, designs, type Design, type Orders } from '../data/joinery';
-import type { Layout } from '../data/furniture';
-import { position, readLayout } from '../game/furniture';
+import { furnitureLot } from '../furniture/data/furnitureLot';
+import { CATALOGUE, CURIO_DELIVERY_MS, DELIVERY_MS, designs, type Design, type Orders } from '../furniture/data/joinery';
+import type { Layout } from '../furniture/data/furniture';
+import { position, readLayout } from '../furniture/game/furniture';
 import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, SPOT_IDS, type DecorId, type SpotId,
   type SpotOn,

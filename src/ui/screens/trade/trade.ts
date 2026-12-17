@@ -7,8 +7,8 @@ import { dialog } from '../../dialogs';
 import { G } from '../../../state';
 import { RUN, TRADE } from '../../../data/balance';
 import { byValue, rarityOf } from '../../../loot/items';
-import { CATALOGUE } from '../../../data/joinery';
-import { storedFurniture, type FurnitureOffer, type Offer } from '../../../loot/furnitureTrade';
+import { CATALOGUE } from '../../../furniture/data/joinery';
+import { storedFurniture, type FurnitureOffer, type Offer } from '../../../furniture/loot/furnitureTrade';
 import { picture } from '../../curioPicture';
 import { offerProblem, stakeLocked, tradeLocked, usableBy } from '../../../loot/trade';
 import {

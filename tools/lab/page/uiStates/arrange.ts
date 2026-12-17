@@ -1,7 +1,7 @@
 // Run the owner controls from the lectern. Read the actual hourglass and both actions after a cross-room drag.
 import { HOUSE_OBJECTS } from '../../../../src/data/houses';
 import { HOURGLASS } from '../../../../src/data/houses/records';
-import { offset, problem, readLayout } from '../../../../src/game/furniture';
+import { offset, problem, readLayout } from '../../../../src/furniture/game/furniture';
 import { arrangementOf, keepArrangement, plansOf, turnsOf } from '../../../../src/loot/decor';
 import { writeHome } from '../../../../src/game/rooms';
 import { peekProfile, saveProfile } from '../../../../src/loot/profile';
@@ -12,7 +12,7 @@ import { holdShopClock } from '../../../../src/game/decorShop';
 import { loftThinned } from '../../../../src/world/homeLoftLive';
 import { Vec3 } from '../../../../src/engine/api/index.ts';
 import { AHEAD } from '../../../../src/engine/pipelinesAside';
-import { furnitureNode, placedSpot } from '../../../../src/world/furniture';
+import { furnitureNode, placedSpot } from '../../../../src/furniture/world/furniture';
 import { chessSpot, selectTable } from '../../../../src/world/chessTable';
 import { outlinedLook } from '../../../../src/ui/overlay/outline';
 import { boxOf, type Pictured } from '../lab';

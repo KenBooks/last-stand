@@ -2,13 +2,13 @@
 // Check the actual head and boots in bed coordinates, then wake and step off.
 import { Mesh, Vec3 } from '../../../../src/engine/api/index.ts';
 import { stageCamera } from '../../../../src/core/renderer';
-import { type Placement, STEP_TURN } from '../../../../src/data/furniture';
-import { level, offset, position } from '../../../../src/game/furniture';
+import { type Placement, STEP_TURN } from '../../../../src/furniture/data/furniture';
+import { level, offset, position } from '../../../../src/furniture/game/furniture';
 import { writeHome } from '../../../../src/game/rooms';
 import { G } from '../../../../src/state';
 import type { Seat } from '../../../../src/world/seats';
 import { standAt } from '../decorStand';
-import { everyFrame, furnitureState, inHome, pictures } from '../uiFurnitureKit';
+import { everyFrame, furnitureState, inHome, pictures } from '../furniture/uiFurnitureKit';
 import type { Lab } from '../lab';
 import type { Steps } from '../uiKit';
 

@@ -20,7 +20,7 @@ import { initInput, updateInputRay, endInputFrame, input, isDown, wasPressed, wa
 import { initAudio, setCombatPaused, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
-import { recitalMusic } from './game/recital';
+import { recitalMusic } from './furniture/game/recital';
 import { updateMusic, type MusicWanted } from './core/music';
 import { caveMusic } from './game/caveMusic';
 import { wakeMusic, wakeReady } from './game/ruinsWake';
@@ -67,7 +67,7 @@ import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hide
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
-import { drawingCup, stillArmWeight, updateStill } from './game/copperStill';
+import { drawingCup, stillArmWeight, updateStill } from './furniture/game/copperStill';
 import { handOverOn } from './ui/screens/artifact/handOver';
 import { chessShift } from './ui/screens/chess/chess';
 import { closeTalk, welcoming } from './ui/screens/talk/talk';
@@ -112,7 +112,7 @@ import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } f
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
 import { hallHeroes, hallOpen, hallReady, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
-import { queueFurnitureAhead } from './game/furnitureAhead';
+import { queueFurnitureAhead } from './furniture/game/furnitureAhead';
 import { behindBudget, buildBehind, noteFrameRoom } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';

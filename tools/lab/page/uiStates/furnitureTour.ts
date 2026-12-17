@@ -1,8 +1,8 @@
 // a part of the furniture's checks, chosen by its name (uiFurnitureKit.ts): the order placed, then the loft toured
 // and its bed swapped for each of four, undone and done again.
-import { furnitureState, pieceHidden } from '../uiFurnitureKit';
+import { furnitureState, pieceHidden } from '../furniture/uiFurnitureKit';
 import type { Steps } from '../uiKit';
-import { playOrder } from '../uiFurnitureOrder';
+import { playOrder } from '../furniture/uiFurnitureOrder';
 
 const STATE: Steps = furnitureState({
   order: 291,

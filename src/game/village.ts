@@ -25,7 +25,7 @@ import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
 import { altCursorAt, altCursorOn, pointOf } from '../ui/altCursor';
 import { approach, want } from './warm';
-import { furnitureNear, furnitureWhileHeld } from './furnitureAhead';
+import { furnitureNear, furnitureWhileHeld } from '../furniture/game/furnitureAhead';
 import { stands, walkLength } from '../world/walkPath';
 import { completeStep } from './training';
 import { HALL, TERRACE, inHall } from '../data/village';
@@ -709,7 +709,7 @@ function holdAt(o: VillageObject, dt: number): void {
   held += dt;
   // (its house's room built and handed to the engine as the hold goes, a few pieces a frame: game/roomsAhead.ts)
   if (o.into) roomWhileHeld(o.into);
-  // (the Homestead's furniture built by its worker as the hold goes too: game/furnitureAhead.ts)
+  // (the Homestead's furniture built by its worker as the hold goes too: furniture/game/furnitureAhead.ts)
   if (o.into) furnitureWhileHeld(o.into);
   if (held < holdToUse) return;
   heldOn = null;
