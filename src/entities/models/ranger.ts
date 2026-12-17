@@ -23,6 +23,7 @@ import { sameKitMaterial } from './kitTwin';
 import { RARITIES } from '../../data/items';
 import { finishOf, mantleLeather, needlework, bodyUV, tailUV } from './trailcoat';
 import { sprig, trailGear } from './rangerDress';
+import { buildTrousers } from './trousers';
 import { bare, buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
 import { LegIK } from './ik';
 import { moonLeapPose } from './rangerLeap';
@@ -639,21 +640,13 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     S.add(belt(0.059, 0.059, -0.1, 0.012, 0.004), brass, el);
     yield;
   }
+  // Continuous from inside the belt to the boot cuffs, including the seat
+  // exposed when the split tunic parts over bent legs.
+  buildTrousers(S, j, {
+    top: .133, waistW: .131, waistD: .098, hipW: .188, front: .098, seat: .113, crotch: -.112,
+    thigh: .093, knee: .078, calf: .068, ankle: .045, tuck: .112, folds: .004,
+  }, wool);
   for (const [th, kn, an] of [[j.thighL, j.kneeL, j.ankleL], [j.thighR, j.kneeR, j.ankleR]]) {
-    // One trouser leg across the joint. A soft kneecap in front,
-    // diagonal compression folds behind, and the cuff tucked into the boot.
-    const leg = lathe([[0.061,-0.574], [0.066,-0.542], [0.076,-0.519], [0.072,-0.502],
-      [0.077,-0.487], [0.078,-0.463], [0.08,-0.442], [0.078,-0.423], [0.083,-0.401],
-      [0.08,-0.378], [0.086,-0.33], [0.094,-0.17], [0.088,0]], 16);
-    const p = leg.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), y = p.getY(i), t = y + j.P.thighL;
-      const knee = Math.exp(-((t / 0.051) ** 2)), front = Math.max(0, z / 0.08);
-      const fold = 0.055 * Math.sin(155 * t + x * 28) * Math.exp(-((t / 0.092) ** 2)) * (1 - front);
-      p.setXYZ(i, x * (1 - 0.085 * knee + fold), y, z * (1 + fold) + 0.014 * knee * front ** 3);
-    }
-    leg.computeVertexNormals();
-    S.skin(leg, wool, th, kn, 0.378, 0.537);
     // tall riding boots to just below the knee (boot.ts)
     buildBoot(S, { leather: boot, sole: soleLeather, strap: strapLeather, metal: brass }, kn, an, th === j.thighL ? 1 : -1);
     yield;
@@ -1264,7 +1257,8 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     quiver.rotation.x = -QUIVER_TIP * floorW;
     st.look?.(aim < 0.5 ? 1 : 0);
     // (his drinking hand let go of his thigh as the mug comes out: rested, he drank sat from nothing)
-    restHands(j, st.sit, [0, 1], SIT_HANDS, 0, undefined, 1, freeHands(1, flaskOut));
+    const lap = st.sit?.recline !== undefined ? .025 : 0;
+    restHands(j, st.sit, [0, 1], SIT_HANDS, lap, undefined, 1, freeHands(1, flaskOut));
     body.legs = floorW;
     if (st.dead >= 0) { heroFall(j, st.dead); legs.reset(); }
     else {
@@ -1592,6 +1586,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (through the eyes the body isn't drawn, nor its shadow, a layer the camera and the lights don't see: the coat swings
     // undraped, a tenth of the cost)
     const tuck = st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0;
+    tunic.bedFrame = st.sit?.recline !== undefined ? hem : undefined;
     tunic.update(-j.thighL.rotation.x, -j.thighR.rotation.x, st.move, st.t, dt, fp ? undefined : legBodies.list, outer,
       satBy(st.sit), tuck);
     // (sat on the floor, the coat's hem lies on it)

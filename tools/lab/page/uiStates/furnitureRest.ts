@@ -53,9 +53,19 @@ async function sleep(lab: Lab, at: Placement, side: number, name: string, lines:
   if (film) await advance(100);
   else {
     stageCamera({ pos: point(-.58, 2.34, 2.37 * side), look: point(0, .77, 0), fov: 46 }, true);
-    await lab.step(59);
-    if (at.loft) await shot('loft-turn');
-    await lab.step(105);
+    if (name === 'briarBed') {
+      await lab.step(2);
+      await shot('bed-edge');
+      await lab.step(38);
+      await shot('bed-knees');
+      await lab.step(47);
+      await shot('bed-lowering');
+      await lab.step(77);
+    } else {
+      await lab.step(59);
+      if (at.loft) await shot('loft-turn');
+      await lab.step(105);
+    }
   }
   if (eyes.length !== 2 || eyes.some((eye, i) => eye.material === open[i])) throw new Error('Eyes still open');
   await shot(name);
@@ -65,6 +75,23 @@ async function sleep(lab: Lab, at: Placement, side: number, name: string, lines:
     await shot('eyes-shut');
   }
   const j = hero.model.joints!;
+  // The skirt's local X is across the legs. Check the free edges on both
+  // sides, away from the belt and the fabric trapped under the pelvis.
+  if (hero.cls.id === 'mage' || hero.cls.id === 'ranger') {
+    const hems = [Infinity, Infinity], v = new Vec3();
+    j.hips.traverse(m => {
+      if (!(m instanceof Mesh) || !m.visible || m.geometry.name !== 'skirt') return;
+      const p = m.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        if (Math.abs(x) < .20 || p.getY(i) > -.21) continue;
+        const edge = x < 0 ? 0 : 1;
+        hems[edge] = Math.min(hems[edge], m.localToWorld(v.set(x, p.getY(i), p.getZ(i))).y - aim.y);
+      }
+    });
+    lines.push(`${name} coat edges over quilt in mm: ${hems.map(h => Math.round(1000 * h))}`);
+    if (hems.some(h => h < -.02 || h > .024)) throw new Error(`Hanging hem: ${lines.at(-1)}`);
+  }
   const local = (joint: typeof j.head) => joint.getWorldPosition(new Vec3()).sub(aim)
     .applyAxisAngle(new Vec3(0, 1, 0), -yaw);
   const head = local(j.head), feet = [local(j.ankleL), local(j.ankleR)];
@@ -104,7 +131,7 @@ export const restState = ({ order, screen, film }: { order: number; screen: stri
   run: (lab, found) => inHome(lab, async () => {
     const bed = position({}, 'bed');
     writeHome({});
-    document.querySelector<HTMLButtonElement>('#perf-ask:not(.hidden) .pa-later')?.click();
+    const dismiss = everyFrame(lab, () => document.querySelector<HTMLButtonElement>('#perf-ask.asking .pa-later')?.click());
     const sits = G.player.sits;
     G.player.sits = true;
     try {
@@ -116,6 +143,7 @@ export const restState = ({ order, screen, film }: { order: number; screen: stri
         await sleep(lab, moved, -1, id, found.lines, film && id === 'briarBed');
       }
     } finally {
+      dismiss();
       G.player.sits = sits;
     }
   }),

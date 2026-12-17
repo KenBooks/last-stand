@@ -311,7 +311,8 @@ place, never at the end.
   `problem`; its canary refuses a failing plan whole (`READ_LAYOUT.pieceByPiece` off), as it was.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/furnitureRest.ts`: E at the original loft bed, then the pointer action at each ordered bed on the
-  other side downstairs after a quarter turn. Checks the pillow, heels, eyes and getting back up. The canary
+  other side downstairs after a quarter turn. Checks the pillow, heels, palms, both coat edges (ranger and
+  mage), eyes and getting back up. Pictures the lap at the edge, knees raised and shoulders lowering. The canary
   takes the beds for ordinary seats. `furnitureRestFilm` also captures the whole Briar bed sequence from
   standing to standing at 20 fps (`rest-<class>-NNN`), including the eyes closing and the wake-up by E.
 - `uiStates/roomsHeld.ts`: each house's opening is said by its phases where the commit times them (`its opening`,

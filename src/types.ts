@@ -748,7 +748,7 @@ export interface SitTurn {
 
 export interface SitState {
   w: number; hip: number; foot: number; before: number; after: number;
-  /** Progress from the edge of a bed to its pillow, signed by the side used. */
+  /** Undefined on ordinary seats, zero on a bed edge, signed by the side used as he reclines. */
   recline?: number;
 }
 

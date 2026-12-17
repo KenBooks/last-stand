@@ -329,7 +329,7 @@ export class Sitting {
     this.state.w = 0;
     this.state.before = 0;
     this.state.after = 0;
-    this.state.recline = 0;
+    this.state.recline = undefined;
   }
 
   /**
@@ -540,6 +540,7 @@ export class Sitting {
   /** Placed as far down as he is: his hips over the seat, his feet where he stood, his back to it. */
   private place(me: Sitter, dt: number, turn = 0, step: readonly [number, number] = NO_STEP): void {
     const s = this.spot!, w = smooth(this.u);
+    this.state.recline = s.seat.bed ? 0 : undefined;
     if (s.seat.entry) {
       const { down, back, out } = chairPose(s, this.u);
       me.pos.x = this.from.x + (s.x - this.from.x) * back - Math.sin(s.yaw) * out;

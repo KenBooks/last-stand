@@ -1809,12 +1809,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       trailR = Math.max(trailR * drop, move * trail(legBodies.list[3].b));
       leadL = Math.max(leadL * drop, move * lead(legBodies.list[0].b));
       leadR = Math.max(leadR * drop, move * lead(legBodies.list[2].b));
-      // A bed turn lifts both knees past the seated pose. Follow the shins
-      // immediately and carry a continuous fold across the raised knees.
-      const turning = !!st.sit?.recline && Math.abs(st.sit.recline) < 1;
-      const lap = turning ? smooth(ramp(Math.max(fL, fR), .85, 1.8)) : 0;
-      over.update(fL, fR, move, t + 0.4, dt, legBodies.list, handBodies.list, turning ? .42 + .53 * lap : satBy(st.sit),
-        (st.sit && onFloor(st.sit) ? satBy(st.sit) : lap) * SKIRT_TUCK,
+      over.bedFrame = st.sit?.recline !== undefined ? skirts[0] : undefined;
+      over.update(fL, fR, move, t + 0.4, dt, legBodies.list, handBodies.list, satBy(st.sit),
+        st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0,
         trailL, trailR, leadL, leadR);
       // (sat low, the robe's hem lies on the floor)
       if (st.sit && !st.sit.recline) over.keepAbove(floorUnder(skirts[0]));

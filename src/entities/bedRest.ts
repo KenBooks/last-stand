@@ -73,7 +73,9 @@ export function bedPose(model: Model, sit: SitState | null, time: number) {
   else lids.get(j.head)?.();
   if (!r || !sit) return;
   const side = Math.sign(r), k = j.root.scale.x;
-  const tuck = beat(t, 0, .29), pivot = beat(t, .14, .65), settle = beat(t, .32, .94);
+  // Let the pelvis roll back as the knees come up, leaving room for
+  // the coat between the belt and the thighs throughout the pivot.
+  const tuck = beat(t, 0, .29), pivot = beat(t, .14, .65), settle = beat(t, .1, .94);
   // Cloth needs the actual legs before it drapes. In this frame the room's
   // vertical is across the hem, so a seated floor clamp would fold it into the belt.
   const legs = () => {
@@ -96,7 +98,7 @@ export function bedPose(model: Model, sit: SitState | null, time: number) {
       const s = left ? 1 : -1;
       const lead = s === side;
       const stretch = beat(t, lead ? .48 : .56, lead ? .86 : .94);
-      const knee = (lead ? .35 : .18) + (1 - stretch) * .81;
+      const knee = (lead ? .35 : .18) + (1 - stretch) * .58;
       const leg = beat(t, lead ? 0 : .04, lead ? .23 : .29);
       // Lower each heel to the same height despite the different knee bends.
       const { thighL: thigh, shinL: shin } = j.P;
