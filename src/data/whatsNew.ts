@@ -151,6 +151,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1515 A raised shield stops the Guardian’s beam. Dodge its heavier slam',
   '2026-12-17 1517 Pip’s cage in the tavern has softer grey bars',
   '2026-12-17 1519 Wordwatch stays on the tavern table with cards face down between games',
+  '2026-12-17 1521 Play Wordwatch at home with up to seven friends',
   '2026-12-17 1523 Houses open as you finish holding E, or as you walk there by map',
   '2026-12-17 1525 Wordwatch keeps its waiting message inside the frame',
   '2026-12-17 1526 Rooms of eight: each portal group can fight on a server of its own',
