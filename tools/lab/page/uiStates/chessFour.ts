@@ -36,7 +36,7 @@ function clearLayout() {
   throw new Error('No accessible four-seat placement');
 }
 const STATE: Steps = {
-  order: 827,
+  order: 228,
   async open(lab) {
     shots.length = lines.length = problems.length = 0;
     for (const room of ['tavern', 'home'] as const) {
