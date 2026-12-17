@@ -65,6 +65,8 @@ Put collected furniture into storage before trading it. You can offer it alongsi
 Knights face straight toward the opponent on all four boards, including the glass swans in the library.
 The shop, library and Homestead have upholstered chess chairs with inset trim.
 
+Sit at a chess table to open its menu. At Bertram’s tavern or a Homestead with room for four chairs, choose **Free-for-all** or **Teams of two**. Move the set away from walls and furniture in Furnish to see the extra chairs. Invite party members in the same room and start when they’ve joined. Wisps fill the empty seats. Four-player games are unrated and carry no stakes or prizes.
+
 Bertram, Brother Hollis and Odo speak in their own rooms and react to captures, checks and the end of a game. Ask Bertram about his first shift or the Ember & Oak. His follow-up questions pick up where you left off on that save. His 44 lines include drink orders and chess banter. Adjust their voices with **Effects** and **Master**. Recordings load on demand. You can still read the dialogue and play if audio is unavailable.
 
 Talk to a villager or use their board to start a rated game. The villager takes the opposite seat and considers each move before reaching for a piece. Their hands rest clear of the board between moves. They return to work after the match. A win earns the highest-power gear your hero can roll at that rarity and progress. If you already have something stronger in that tier equipped, in your bag or in your stash, the prize matches it. You see only the rarity before the match. The opponent list and Victory popup keep their text at the correct width as they fade in. Your prize appears in the center of the screen. The item goes straight into your bag.

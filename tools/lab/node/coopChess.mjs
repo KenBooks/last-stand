@@ -1,9 +1,53 @@
 // A local party at the shop and at home. The canary keeps the guest in the library.
 export async function chessTogether(pair, callPage, lines, canary) {
+  if (pair.pages.length === 4) return playTeams(pair, callPage, lines);
   for (const venue of ['merchant', 'home']) {
     const errors = await playAt(pair, callPage, lines, canary, venue);
     if (errors.length || canary) return errors;
   }
+  return [];
+}
+
+async function playTeams(pair, callPage, lines) {
+  const [host, ...friends] = pair.pages;
+  const act = (page, action) => callPage(page, 'coopChess', { action });
+  const read = () => Promise.all(pair.pages.map(page => act(page, 'read')));
+  // The fourth link starts after the duplicate-name check and the third's rejoin.
+  await pair.resync();
+  await Promise.all(pair.pages.map(page => callPage(page, 'coopEnterHouse', { id: 'tavern' })));
+  // Players enter separately. Wait until every page has received all three room changes.
+  const waitFor = async (ready, limit) => {
+    for (let n = 0; n < limit; n += 15) {
+      await pair.run(15);
+      if ((await read()).every(ready)) return true;
+    }
+    return false;
+  };
+  if (!await waitFor(s => s.partners === 3, 180)) return ['Party did not converge in the tavern'];
+  await act(host, 'teams');
+  await pair.run(25);
+  await act(host, 'inviteAll');
+  if (!await waitFor((s, i) => s.open && s.four === (i ? 'invite' : 'lobby'), 90)) {
+    return ['Missing invitations ' + JSON.stringify((await read()).map(({ position, ...s }) => s))];
+  }
+  await Promise.all(friends.map(page => act(page, 'accept')));
+  if (!await waitFor((s, i) => i ? s.four === 'waiting' : s.joined === 4, 90)) return ['Did not accept all three invitations'];
+  await act(host, 'ready');
+  await waitFor(s => s.seated, 400);
+  const seats = await read();
+  if (new Set(seats.map(s => s.army)).size !== 4 || seats.some(s => !s.seated || s.four !== 'play')) {
+    return ['Missing or duplicate seats ' + JSON.stringify(seats)];
+  }
+  for (let i = 0; i < 4; i++) {
+    await act(pair.pages[seats.findIndex(s => s.army === i)], 'pawn');
+    if (!await waitFor((s, _, all) => s.ply === i + 1 && s.position === all[0].position, 90)) {
+      return ['Positions differ at ply ' + (i + 1)];
+    }
+  }
+  await act(friends[1], 'leave');
+  await pair.run(45);
+  if ((await read()).some(s => s.open || s.four)) return ['Four-player table still open'];
+  lines.push('Four teammates and rivals seated, four synchronized plies, guest exit closed every board.');
   return [];
 }
 

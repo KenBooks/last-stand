@@ -96,7 +96,7 @@ const PANEL: Sheet = [
     ...(UPRIGHT() ? { justify: 'end', alignItems: 'center' } : { justify: 'center', alignItems: 'end' }),
     padding: [underButtons() ? TOUCH_TOP / uiScales.ui : 0, 0, 0, 0] }) },
   { at: '.ch-box', hits: true, scrolls: false, box: () => ({ ...panelBox(), overflow: 'hidden', padding: boxPadding() }),
-    look: { fill: ['#231910', '#100e10'], border: '#997042', radius: 8, shadow: { blur: 18, y: 6, color: 'rgba(0,0,0,.6)' } },
+    look: { fill: ['#1e2027', '#101117'], border: '#96764d', radius: 7, shadow: { blur: 20, y: 6, color: 'rgba(0,0,0,.65)' } },
     text: { align: 'start' } },
   { at: '.ch-box.ch-game', box: () => ({ height: gameHeight() }) },
   {
@@ -108,7 +108,7 @@ const PANEL: Sheet = [
       return { position: 'absolute', inset: [xTop(), TOUCH() ? 4 : 8, 'auto', 'auto'], width: side,
         height: side, minWidth: 0, padding: [0, 0, 2, 0], border: 2, alignItems: 'center', justify: 'center' };
     },
-    look: { fill: '#a3241c', border: '#4a120d', radius: 6, shadow: { blur: 6, y: 2, color: 'rgba(0,0,0,.45)' } },
+    look: { fill: '#302329', border: '#573c39', radius: 5 },
     text: { size: 26, weight: 700, line: 1, color: '#fbf1d6', align: 'center' },
     hover: { look: { fill: '#c02c22' }, text: { color: '#fff' } },
   },
@@ -128,13 +128,20 @@ const PANEL: Sheet = [
     hover: { look: { fill: alpha(GOLD, 0.14), border: GOLD } },
   },
   // (beside the X and the small button, clear of them, and as tall as the X reaches down)
-  { at: '.ch-box .ch-title', box: () => ({ margin: [0, xSide() * 2 + (TOUCH() ? 10 : 16), 0, 0], minHeight: titleLeast(),
+  { at: '.ch-eye', flex: true, hits: true, box: () => ({
+    position: 'absolute', inset: [xTop(), (TOUCH() ? 4 : 8) + (xSide() + 6) * 2, 'auto', 'auto'],
+    width: xSide(), height: xSide(), minWidth: 0, border: 1, padding: 0, justify: 'center', alignItems: 'center',
+  }), look: { fill: '#25252c', border: '#615340', radius: 5 }, hover: { look: { border: GOLD } } },
+  { at: '.ch-eye[aria-expanded="true"]', look: { fill: '#50402c', border: GOLD } },
+  { at: '.ch-eye svg', picture: [22, 22], box: { width: 22, height: 22 } },
+  { at: '.ch-box .ch-title', box: () => ({ margin: [0, xSide() * 3 + (TOUCH() ? 20 : 26), 0, 0], minHeight: titleLeast(),
     shrink: 0 }),
     text: () => ({ size: small() ? 18 : 22, line: 1.1, color: PALE, align: 'start' }) },
   { at: '.ch-status', box: { margin: 0, shrink: 0 },
     text: () => ({ size: small() ? 13 : 14, line: 1.35, color: INK, align: 'start' }) },
   // (made small: its title, its two buttons and what stands, in a corner; the rest put away till it's made whole)
   { at: '.ch-box.ch-small', box: () => ({ height: 'auto', width: SMALL_WIDTH }) },
+  { at: '.ch-box.ch-small .ch-title', box: () => ({ margin: [0, xSide() * 2 + 12, 0, 0] }) },
   { at: '.ch-box.ch-small > :not(.ch-x, .ch-min, .ch-title, .ch-status)', box: { display: 'none' } },
   { at: '.ch-box.ch-small .ch-status', box: { margin: 0, shrink: 0, minHeight: 0 } },
 ];
@@ -163,6 +170,33 @@ const VIEWS: Sheet = [
     look: { fill: 'rgba(0,0,0,.45)', border: alpha(FRAME, 0.6), radius: 3 },
     text: { size: 10, weight: 600, line: 1, color: PALE, align: 'center', whole: true } },
   { at: '.ch-view.on .ch-key', look: { fill: 'rgba(0,0,0,.35)', border: GOLD, radius: 3 } },
+];
+
+const TABLE: Sheet = [
+  { at: '.ch-modes', flex: true, box: { direction: 'row', shrink: 0, gap: 3, padding: 3, margin: [4, 0, 2, 0] },
+    look: { fill: '#0d0e13', radius: 5 } },
+  { at: '.ch-mode', flex: true, hits: true, box: () => ({ minWidth: 0, grow: 1, basis: 0, height: TOUCH() ? finger(44) : 33,
+    justify: 'center', alignItems: 'center', padding: 0, border: 1 }), look: { fill: 'transparent', border: 'transparent', radius: 4 },
+    text: { color: '#c0bcc0', size: 15, weight: 600, align: 'center' }, hover: { text: { color: PALE } } },
+  { at: '.ch-mode[aria-pressed="true"]', look: { fill: ['#483925', '#31281f'], border: '#8c6d42' },
+    text: { color: GOLD } },
+  { at: '.ch-card.ch-action', box: () => ({ direction: 'row', alignItems: 'center', gap: small() ? 8 : 12,
+    padding: [12, 10], minHeight: 62 }), look: { fill: ['#272931', '#1c1e26'], border: '#3f414c', radius: 5 },
+    hover: { look: { border: '#c59857', fill: '#322e29' } } },
+  { at: '.ch-action svg', picture: [40, 40], box: { width: 40, height: 40, shrink: 0 } },
+  { at: '.ch-action .ch-arrow', picture: [12, 20], box: { width: 12, height: 20, shrink: 0 } },
+  { at: '.ch-copy', flex: true, box: { direction: 'column', grow: 1, shrink: 1, basis: 0, minWidth: 0, gap: 3 } },
+  { at: '.ch-copy .ch-name', text: { size: 17, color: '#ffe3af', align: 'start' } },
+  { at: '.ch-copy .ch-what', text: { size: 14, color: '#c6c4c9', align: 'start' } },
+  { at: '.ch-seat', flex: true, box: { direction: 'row', padding: [5, 8], gap: 9, border: [0, 0, 0, 2],
+    minHeight: 32, alignItems: 'center', shrink: 0 }, look: { fill: '#1c1e26', border: 'transparent', radius: 3 } },
+  { at: '.ch-seat svg', picture: [22, 24], box: { width: 22, height: 24, shrink: 0 } },
+  { at: '.ch-active', look: e => ({ fill: alpha(cardColour(e), .15), border: cardColour(e) }) },
+  { at: '.ch-army', box: { width: 81, shrink: 0 },
+    text: e => ({ color: cardColour(e.parentElement!), size: 15, weight: 700, align: 'start' }) },
+  { at: '.ch-person', box: { grow: 1, shrink: 1, minWidth: 0, basis: 0 }, text: { color: INK, size: 14, align: 'start' } },
+  { at: '.ch-badge', text: { color: '#adaab5', size: 12, align: 'end', upper: true, spacing: 1 } },
+  { at: '.ch-active .ch-badge', text: { color: GOLD, weight: 700 } },
 ];
 
 /** The list before a game: who to play, the stakes and what can be staked; scrolled past what the panel leaves. */
@@ -343,7 +377,7 @@ const WON: Sheet = [
 
 /** The chess panel drawn by the engine from now on, the page's out of sight. */
 export function drawChess(): void {
-  drawModal('chess', [...PANEL, ...VIEWS, ...LIST, ...SIDES, ...MOVES, ...FOOT, ...WON]);
+  drawModal('chess', [...PANEL, ...VIEWS, ...LIST, ...TABLE, ...SIDES, ...MOVES, ...FOOT, ...WON]);
 }
 
 /** The panel's box on the screen as the sheet lays it out (css px), drawn or not yet: the room it leaves the view. */

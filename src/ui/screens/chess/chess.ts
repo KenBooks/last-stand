@@ -9,6 +9,11 @@ import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
 import { input, isDown, wasPressed } from '../../../core/input';
 import { Vec3 } from '../../../engine/api/index.ts';
+import { fourMatch, joinFour, leaveFour, revision, startFour, stepFour } from '../../../net/fourChess';
+import { showFour } from '../../../world/fourBoard';
+import { menuAction } from './chessMenu';
+import { fourSeats, seatSpot } from '../../../world/chessTable';
+import { clearFour, fourCards, fourHint, fourStatus, fourOptions, listenFour, selectedFour } from './fourPanel';
 import { stageCamera, viewMode } from '../../../core/renderer';
 import { CLASSES } from '../../../data/classes';
 import { curioColour as colourOfCurio, DECOR, type DecorId } from '../../../data/decor';
@@ -209,7 +214,7 @@ function aim(cut = false): void {
   if (!chessOpen()) return;
   aimedSide = viewSide(chessMatch());
   const side = view === 'room' && chessMatch()?.visitor ? 'b' : aimedSide;
-  const shot = chessShot(view, side, G.camera.aspect, covered(), nudgeAt);
+  const shot = chessShot(view, side, G.camera.aspect, covered(), nudgeAt, fourMatch()?.mine);
   glideCamera(shot, G.camera, performance.now(), cut || reduced());
   stageCamera(cameraNow(performance.now()), cut || reduced());
   showHero();
@@ -298,7 +303,7 @@ function followNudge(dt: number): void {
   nudgeAt.zoom += (nudgeTo.zoom - nudgeAt.zoom) * k;
   if (Math.abs(nudgeAt.yaw + nudgeAt.pitch * 7 + nudgeAt.zoom * 13 - before) < 1e-6) return;
   if (!chessOpen() || view !== 'seat' || cameraGliding(performance.now())) return;
-  const shot = chessShot(view, aimedSide ?? null, G.camera.aspect, covered(), nudgeAt);
+  const shot = chessShot(view, aimedSide ?? null, G.camera.aspect, covered(), nudgeAt, fourMatch()?.mine);
   glideCamera(shot, G.camera, performance.now(), true);
   stageCamera(cameraNow(performance.now()), true);
 }
@@ -372,6 +377,9 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
   }
   from = o ?? from;
   if (!was) {
+    fourPage = false;
+    cameraMenu(false);
+    if (panelSmall()) makeSmall(false);
     view = 'seat';
     heroShown = G.player.obj.visible;
     heroIdle = G.player.idle;
@@ -385,6 +393,7 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
 
 /** Leaving a rated game requires confirming resignation. Practice can end immediately. */
 function leave(): void {
+  if (fourMatch()) { leaveFour(); showFour(); }
   const m = chessMatch();
   if (m?.phase === 'playing' && (m.practice || (!m.ghost && !m.with))) resignMatch();
   if (m?.phase === 'playing') {
@@ -501,11 +510,27 @@ function seatedSide(): Colour | undefined {
   return t && seat === t.seats.b ? 'b' : t && seat === t.seats.w ? 'w' : undefined;
 }
 
+let fourPage = false;
+function cameraMenu(open: boolean) {
+  $('#chess .ch-cam').classList.toggle('hidden', !open);
+  $('#chess .ch-eye').setAttribute('aria-expanded', String(open));
+}
+
+function setupPage(open: boolean) {
+  const available = G.arena.room === 'tavern' || G.arena.room === 'home';
+  $('#chess .ch-modes').classList.toggle('hidden', !open || !available);
+  $('#chess .ch-row').classList.toggle('hidden', open);
+  for (const b of document.querySelectorAll<HTMLElement>('#chess .ch-mode')) {
+    b.setAttribute('aria-pressed', String((b.dataset.mode === 'four') === fourPage));
+  }
+}
+
 function whoList(): HTMLElement[] {
   const guest = visiting();
   if (guest) return [line('none', `${PLAYERS[guest.id].name} is ${guest.returning ? 'returning to work' : 'on his way'}. Please wait.`)];
+  if (fourPage) return fourOptions(card);
   if (G.arena.room === 'home') {
-    return [ghostPicker(), line('none', 'Wisp practice · No rewards or rating changes'), ...friendCards()];
+    return [ghostPicker(), line('none', 'Practice only · No rewards or rating changes'), ...friendCards()];
   }
   const id = G.arena.room === 'library' ? 'hollis' : G.arena.room === 'merchant' ? 'odo' : 'bertram';
   const p = PLAYERS[id];
@@ -519,7 +544,7 @@ function whoList(): HTMLElement[] {
   prize.style.setProperty('--rc', tier.color);
   prize.textContent = `Win ${tier.name} gear`;
   opponent.append(prize);
-  return [opponent, ...friendCards()];
+  return [menuAction(opponent, 'duel'), ...friendCards()];
 }
 
 function friendCards(): HTMLElement[] {
@@ -536,7 +561,7 @@ function friendCards(): HTMLElement[] {
     out.push(card(partnerName(id), `${cls ? CLASSES[cls]?.name ?? 'Hero' : 'Hero'} · Rated ${partnerRating(id)}`,
       null, () => askMatch(id)));
   }
-  return out;
+  return out.map(b => menuAction(b, 'friends'));
 }
 
 /** The list while the stakes are put up: theirs, ours, and what of ours can be staked. */
@@ -699,17 +724,20 @@ function status(m: Match | null): string {
 function render(said?: string): void {
   if (!chessOpen()) return;
   const w = watchingNow();
+  setupPage(!w && !fourMatch() && !chessMatch() && !visiting());
   if (w) { renderWatched(w, said); return; }
   const m = chessMatch();
   const game = m && (m.phase === 'playing' || m.phase === 'over') ? m : null;
-  $('#ch-title').textContent = !m ? 'Choose opponent' : m.phase === 'over' ? 'Game over' : m.practice ? 'Practice' : 'Chess';
+  const four = fourMatch();
+  $('#ch-title').textContent = four ? four.game.teams ? 'Teams of two' : 'Free-for-all'
+    : !m ? 'Chess' : m.phase === 'over' ? 'Game over' : m.practice ? 'Practice' : 'Chess';
   $('#chess .ch-box').classList.toggle('ch-game', !!game);
-  const stands = status(m);
+  const stands = four ? fourStatus(four) : status(m);
   const st = $('#chess .ch-status');
   st.textContent = stands;
   st.classList.toggle('hidden', !stands);
   const list = $('#chess .ch-list');
-  const items = game ? [] : !m ? whoList() : m.phase === 'stakes' ? stakesList(m) : [];
+  const items = four ? fourCards(four, card) : game ? [] : !m ? whoList() : m.phase === 'stakes' ? stakesList(m) : [];
   list.replaceChildren(...items);
   list.classList.toggle('hidden', !items.length);
   const mine = mySide(game);
@@ -718,7 +746,13 @@ function render(said?: string): void {
   showSide($('#chess .ch-us'), game, mine);
   $('#chess .ch-promo').classList.toggle('hidden', !promoting);
   const b1 = $<HTMLButtonElement>('#chess .ch-b1'), b2 = $<HTMLButtonElement>('#chess .ch-b2');
-  if (!m) { button(b1, null); button(b2, null); }
+  if (four?.phase === 'lobby') {
+    button(b1, 'Back', () => { leaveFour(); fourSeen = revision; showFour(); render(); aim(); });
+    button(b2, 'Start', four.invited.size ? null : startFour, 'primary');
+  } else if (four?.phase === 'invite') {
+    button(b1, null);
+    button(b2, 'Join', joinFour, 'primary');
+  } else if (!m) { button(b1, null); button(b2, null); }
   else if (m.phase === 'asking') { button(b1, 'Call off', () => cancelMatch('they called it off')); button(b2, null); }
   else if (m.phase === 'asked') {
     button(b1, 'Decline', () => answerMatch(false));
@@ -744,7 +778,7 @@ function render(said?: string): void {
       }, 'primary');
     } else button(b2, 'New game', (m.settled === null && !!m.with) || occupied() ? null : closeMatch, 'primary');
   }
-  $('#chess .ch-said').textContent = said ?? saidOf(m);
+  $('#chess .ch-said').textContent = four ? fourHint(four) : said ?? saidOf(m);
   marks = marked(m);
   watchChosen = null;
 }
@@ -1004,6 +1038,11 @@ const KIND_NAMES: Record<Kind, string> = { p: 'Pawn', n: 'Knight', b: 'Bishop', 
  *  is up (Kenneth: "When hovering over a chest pice, should have a small label saying which piece it is"); put away off
  *  the pieces, over a panel, on touch (no hover there), and as the panel shuts. */
 function nameUnderPointer(): void {
+  if (fourMatch()) {
+    if (named >= 0) hideTooltip();
+    named = -1;
+    return;
+  }
   const board = shownBoard();
   const { x, y } = input.mouse;
   const over = chessOpen() && !holdingPiece() && !input.touchMode && !input.mouse.overUI && !document.pointerLockElement
@@ -1050,7 +1089,7 @@ onPieceLanded((l) => {
 function seatReach(player: Player, spot: SeatSpot) {
   const hands = player.model.hands;
   if (!hands) return;
-  const reach = chessReach(spot, [hands.L, hands.R], boardWorld());
+  const reach = chessReach(spot, [hands.L, hands.R], boardWorld(), false, !!fourMatch());
   // Blend into the first-person reach during camera transitions. Other players
   // and all outside views keep their full-body pose.
   let seatWeight = 0;
@@ -1096,6 +1135,44 @@ function keepSat(m: Match | null): void {
   }
 }
 const WALK_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'];
+
+let fourSeen = 0;
+let lastSeat: SeatSpot['seat'] | undefined;
+
+function stepTable() {
+  stepFour();
+  const t = chessTable(), match = fourMatch(), sitting = G.player.sitting;
+  const seat = sitting.sat ? sitting.seat : undefined;
+  const arrived = seat && seat !== lastSeat;
+  lastSeat = seat;
+  const use = () => showChess(true, villageObject(t!.venue === 'tavern' ? 'chessTable' : t!.venue + 'Chess') ?? null);
+  if (arrived && t && t.venue === G.arena.room && G.mode === 'menu' &&
+      (seat === t.seats.w || seat === t.seats.b || fourSeats().includes(seat)) &&
+      !chessOpen() && !match && !chessMatch() && !visiting() && !dialogOpen() && !document.querySelector('.modal:not(.hidden)')) use();
+  if (fourSeen !== revision) {
+    fourSeen = revision;
+    clearFour();
+    if (!match || !t) { showFour(); showChess(false); return; }
+    if (!chessOpen()) use();
+    if (match.phase === 'play' && satFor !== match.id) {
+      const spot = seatSpot(fourSeats()[match.mine]);
+      if (!spot) { leaveFour(); return; }
+      satFor = match.id;
+      G.player.walkTo = null;
+      sitting.takeSeat(G.player, spot);
+      releaseHands();
+      heroReach = seatReach(G.player, spot);
+      view = 'top';
+      aim();
+    } else if (match.phase !== 'play') setView('top', true);
+    render();
+  }
+  if (t && match) {
+    const last = match.game.last;
+    const mine = last && match.game.board[last.to]?.side === match.mine;
+    showFour(t, match.game, selectedFour, mine ? heroReach?.take : undefined);
+  }
+}
 
 /** The panel opened by itself as a game is asked of us, its stakes begin, or it begins (no other window up). */
 function openOnNews(m: Match | null): void {
@@ -1213,14 +1290,27 @@ screen({
     $('#chess .ch-x').onclick = () => $<HTMLButtonElement>('#chess .ch-close').click();
     $('#chess .ch-min').onclick = () => { sfx.click(); makeSmall(!panelSmall()); };
     $('#chess .ch-close').onclick = () => { sfx.click(); leave(); };
+    $('#chess .ch-eye').onclick = () => {
+      sfx.click();
+      cameraMenu($('#chess .ch-cam').classList.contains('hidden'));
+    };
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-mode')) {
+      b.onclick = () => {
+        fourPage = b.dataset.mode === 'four';
+        sfx.click();
+        cameraMenu(false);
+        render();
+      };
+    }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-view')) {
-      b.onclick = () => setView(b.dataset.view as ChessView);
+      b.onclick = () => { setView(b.dataset.view as ChessView); cameraMenu(false); };
     }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-pick')) {
       b.onclick = () => { sfx.click(); promote(b.dataset.kind as Kind); };
     }
     $('#chess .ch-won-ok').onclick = () => { sfx.click(); hidePrize(); };
-    stepPress = pickSquares(chessOpen, pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
+    listenFour();
+    stepPress = pickSquares(() => chessOpen() && !fourMatch(), pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
       const m = chessMatch();
       return !promoting && ours(m) && !!m.game.legal(sq).length;
     }, hold, drop);
@@ -1230,6 +1320,7 @@ screen({
   },
   frame() {
     selectTable(G.arena?.room ?? null);
+    stepTable();
     updateChessMatch();
     // Start the final carry before either player can get up after checkmate.
     keepBoard();

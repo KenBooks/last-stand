@@ -483,7 +483,7 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       controls: '#chess .ch-won-ok', least: 1, also: ['#chess .ch-won-item', '#chess .ch-won-what'],
     } : {
       named: p.name + ' playing chess', root: '#chess', box: '#chess .ch-box',
-      controls: '#chess .ch-view, #chess .btn', least: 7, also: ['#chess .ch-them', '#chess .ch-us'],
+      controls: '#chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view, #chess .btn', least: 5, also: ['#chess .ch-them', '#chess .ch-us'],
     }, canary, lab),
     canary: caught(SCREEN_CANARY),
   };
@@ -557,8 +557,8 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
     },
     check: (canary, lab) => screenShown('chess', {
       named: 'Wisp practice', root: '#chess', box: '#chess .ch-box',
-      controls: picker ? '#chess .ch-stop, #chess .ch-ghost-play, #chess .ch-view' : '#chess .ch-view, #chess .btn',
-      least: picker ? 9 : 7, also: picker ? ['#chess .ch-level'] : ['#chess .ch-them', '#chess .ch-us'],
+      controls: picker ? '#chess .ch-stop, #chess .ch-ghost-play, #chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view' : '#chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view, #chess .btn',
+      least: picker ? 8 : 5, also: picker ? ['#chess .ch-level'] : ['#chess .ch-them', '#chess .ch-us'],
     }, canary, lab),
     canary: caught(SCREEN_CANARY),
   };

@@ -151,17 +151,17 @@ export function squareNear(x: number, y: number, standing?: Standing, aim?: Vec3
 }
 
 /** Where along the ray (`from`, `dir` of length 1) it first meets a piece `high` tall standing at `foot`, or null. */
-function hitBody(from: Vec3, dir: Vec3, foot: Vec3, high: number): number | null {
+export function hitBody(from: Vec3, dir: Vec3, foot: Vec3, high: number, radius = BODY_ROUND): number | null {
   const ox = from.x - foot.x, oz = from.z - foot.z;
   const a = dir.x * dir.x + dir.z * dir.z;
   let t0: number, t1: number;
   if (a < 1e-9) {
     // (straight down: the ray in the body or not, met at its top)
-    if (ox * ox + oz * oz > BODY_ROUND * BODY_ROUND) return null;
+    if (ox * ox + oz * oz > radius * radius) return null;
     t0 = -Infinity;
     t1 = Infinity;
   } else {
-    const b = ox * dir.x + oz * dir.z, c = ox * ox + oz * oz - BODY_ROUND * BODY_ROUND;
+    const b = ox * dir.x + oz * dir.z, c = ox * ox + oz * oz - radius * radius;
     const d = b * b - a * c;
     if (d < 0) return null;
     const s = Math.sqrt(d);

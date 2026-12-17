@@ -66,7 +66,7 @@ const STATE: Steps = {
   },
   check: (canary, lab) => screenShown('chess', {
     named: 'Clearing a capture', root: '#chess', box: '#chess .ch-box',
-    controls: '#chess .ch-view, #chess .btn', least: 7,
+    controls: '#chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view, #chess .btn', least: 5,
   }, canary, lab),
   canary: caught(SCREEN_CANARY),
   async close(lab) {

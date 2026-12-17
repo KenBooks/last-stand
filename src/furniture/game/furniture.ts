@@ -100,7 +100,24 @@ function block(grid: Uint8Array, b: Box): void {
   }
 }
 
-function routes(layout: Layout, up: boolean, placing: boolean): string {
+// A pull-out chair and a hero must fit in each direction, including diagonal turns.
+// Use the saved layout of the house being visited, never the guest's private layout.
+export function fourSeatsFit(layout: Layout): boolean {
+  const p = position(layout, 'chess');
+  if (p.stored || p.loft || inChessNook(p)) return false;
+  const clear = box(p.x, p.z, 2.32, 2.32, p.turn * STEP_TURN);
+  const half = clear.w * (Math.abs(clear.s) + Math.abs(clear.c));
+  if (Math.abs(p.x) + half > floor.x1 || p.z - half < floor.z0 || p.z + half > floor.z1) return false;
+  const blocked = (other: Box) => !apart(clear, other) && !apart(other, clear);
+  if (fixed.some(blocked)) return false;
+  for (const id of furnitureIds) {
+    const other = position(layout, id);
+    if (id !== 'chess' && !other.loft && !other.stored && !furnishing(id).rug && blocked(bounds(id, other))) return false;
+  }
+  return !routes(layout, false, false, true);
+}
+
+function routes(layout: Layout, up: boolean, placing: boolean, four = false): string {
   let base = bases.get(up);
   if (!base) {
     const area = up ? loftFloor : floor;
@@ -126,6 +143,13 @@ function routes(layout: Layout, up: boolean, placing: boolean): string {
   for (let k = 0; k < end; k++) {
     const i = queue[k];
     add(i - 1); add(i + 1); add(i - cols); add(i + cols);
+  }
+  if (four) {
+    const p = position(layout, 'chess');
+    for (const x of [-1.07, 1.07]) for (const z of [-1.07, 1.07]) {
+      if (grid[index(...offset(p, x, z))] !== 2) return 'Leave space around the chess table';
+    }
+    return '';
   }
   const war = position(layout, 'war');
   const goals: [string, number, number][] = up ? [['landing', landing.x, landing.z]] : [

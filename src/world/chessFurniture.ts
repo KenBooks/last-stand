@@ -120,5 +120,7 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
     b.seats.push(seat);
     return seat;
   }
-  buildChessTable(b.g, x, z, 0.76, Math.PI / 2 - yaw, { w: chair(yaw + Math.PI), b: chair(yaw) }, room);
+  const pair = { w: chair(yaw + Math.PI), b: chair(yaw) };
+  const wings = room === 'home' ? [chair(Math.PI), chair(0)] : undefined;
+  buildChessTable(b.g, x, z, 0.76, Math.PI / 2 - yaw, pair, room, wings);
 }

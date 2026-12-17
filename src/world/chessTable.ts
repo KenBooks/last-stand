@@ -120,6 +120,8 @@ export interface ChessTable {
   board: Node;
   /** where white and black sit (the room's stools: sat facing the board, the table one of their circles) */
   seats: Record<Colour, Seat>;
+  wings?: Seat[];
+  fourReady?: boolean;
   /** the board's middle and the table top's height (room, m) */
   x: number; z: number; top: number;
   /** the angle round the table white's stool stands at (rad, from +x toward +z) */
@@ -234,13 +236,13 @@ export function sideOf(c: Colour): { x: number; z: number } {
  * theirs), `updaters` the room's (what it does each frame it's shown).
  */
 export function buildChessTable(g: Node, x: number, z: number, top: number, white: number,
-  stools: Record<Colour, Seat>, room: Venue = 'tavern'): void {
+  stools: Record<Colour, Seat>, room: Venue = 'tavern', wings?: Seat[]): void {
   const board = new Node();
   board.name = 'chess board';
   board.position.set(x, top, z);
   // (its +z toward white: the angle round the table from +x, turned to the board's yaw)
   board.rotation.y = Math.PI / 2 - white;
-  for (const seat of Object.values(stools)) {
+  for (const seat of [...Object.values(stools), ...wings ?? []]) {
     if (!seat.entry) {
       seat.sit = SAT.hips;
       seat.entry = { x: seat.ax - seat.faces!.x * 0.48, z: seat.az - seat.faces!.z * 0.48 };
@@ -251,7 +253,7 @@ export function buildChessTable(g: Node, x: number, z: number, top: number, whit
   useSet(owner(room));
   const heights = makeSet(board);
   keepApart(board);
-  table = { venue: room, board, heights, seats: stools, x, z, top, white };
+  table = { venue: room, board, heights, seats: stools, x, z, top, white, wings, fourReady: room === 'tavern' };
   sets.set(room, { table, pool, set });
   showPosition(initial);
   if (previous && previous !== room) selectTable(previous);
@@ -509,7 +511,16 @@ export function onPieceLanded(tell: (l: Landing) => void): void {
 /** Where on `c`'s chair a player sits facing the board: his hips over the stool, his feet in under the table. */
 export function chessSpot(c: Colour): SeatSpot | null {
   if (!table) return null;
-  const seat = table.seats[c], f = seat.faces!;
+  return seatSpot(table.seats[c]);
+}
+
+export function fourSeats(t = table): Seat[] {
+  if (!t?.fourReady || !t.wings) return [];
+  return [t.seats.w, t.wings[0], t.seats.b, t.wings[1]];
+}
+
+export function seatSpot(seat: Seat): SeatSpot | null {
+  const f = seat.faces!;
   const x = seat.ax + f.x * seat.sit, z = seat.az + f.z * seat.sit;
   const top = seatTopAt(seat, x, z);
   if (!Number.isFinite(top)) return null;

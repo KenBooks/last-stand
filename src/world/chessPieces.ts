@@ -165,13 +165,13 @@ const CROSS = { y: 0.0866, up: 0.0077, down: 0.009, side: 0.0072, waist: 0.0016,
 let made = 0;
 
 /** A piece of kind `k`, `white` or black, standing on its node's origin, a knight looking along +z. */
-export function chessPiece(k: Kind, white: boolean): Node {
-  const skin = chessSkin();
+export function chessPiece(k: Kind, white: boolean, enamel?: { body: LitMaterial; trim: LitMaterial }): Node {
+  const skin = enamel ? undefined : chessSkin();
   const W = skin ? { light: skin.white, dark: skin.black } : chessWoods();
-  const mat = white ? W.light : W.dark;
-  const cut = white ? W.dark : W.light;
-  const inset = skin?.jewels?.[white ? 0 : 1] ?? (white ? W.dark : skin?.trim ?? W.light);
-  const band = skin?.trim ?? chessWood(white ? 0xa66b3e : 0xa17142);
+  const mat = enamel?.body ?? (white ? W.light : W.dark);
+  const cut = enamel?.trim ?? (white ? W.dark : W.light);
+  const inset = enamel?.trim ?? skin?.jewels?.[white ? 0 : 1] ?? (white ? W.dark : skin?.trim ?? W.light);
+  const band = enamel?.trim ?? skin?.trim ?? chessWood(white ? 0xa66b3e : 0xa17142);
   const at = new Node();
   at.scale.setScalar(PIECE_SIZE);
   if (skin?.clear) {
@@ -211,7 +211,7 @@ export function chessPiece(k: Kind, white: boolean): Node {
   } else if (k === 'n') {
     // The mane dominates the near rank. Keep Odo's gold and silver distinct
     // even when just the back of a knight is visible.
-    const mane = skin?.jewels || skin?.owner === 'home' ? mat : chessWood(white ? 0xeace9d : 0x422828);
+    const mane = enamel || skin?.jewels || skin?.owner === 'home' ? mat : chessWood(white ? 0xeace9d : 0x422828);
     knightHead(at, mat, mane, inset, skin?.jewels ? skin.frame : W.dark);
   } else if (k === 'b') {
     // Carry the diagonal around to the back so the player can read both mitres.

@@ -3,7 +3,7 @@
 import { AHEAD } from '../../engine/pipelinesAside';
 import { DISPLAY_SPOTS, type SpotId } from '../../data/decor';
 import { furnishing, STEP_TURN, type FurnitureId, type Layout, type Placement } from '../data/furniture';
-import { fixtures, level, offset, position, support } from '../game/furniture';
+import { fixtures, fourSeatsFit, level, offset, position, support } from '../game/furniture';
 import type { Room } from '../../world/rooms';
 import { pieces } from './furnitureKit';
 import { homeBoard } from '../../world/chessTable';
@@ -66,21 +66,39 @@ export function showDeckPieces(visible: boolean): void {
 
 // The chair obstacles have already moved with the set. Their shared third circle
 // is the pedestal, so never centre every circle on the seat as for a single stool.
-function placeChess(p: Placement) {
+function placeChess(p: Placement, seats: Set<Room['seats'][number]>, obstacles: Set<Room['obstacles'][number]>) {
   const board = homeBoard();
   if (!board) return;
   board.x = p.x;
   board.z = p.z;
   board.white = -p.turn * STEP_TURN;
-  for (const seat of Object.values(board.seats)) {
+  board.fourReady = fourSeatsFit(current);
+  for (const seat of board.wings ?? []) {
+    seat.entry!.slide!.parent!.visible = board.fourReady;
+    if (board.fourReady) {
+      seats.add(seat);
+      obstacles.add(seat.circles[0]);
+    } else {
+      seats.delete(seat);
+      obstacles.delete(seat.circles[0]);
+    }
+  }
+  for (const seat of [...Object.values(board.seats), ...board.wings ?? []]) {
     const { x, z } = seat.circles[0];
     seat.ax = seat.bx = x;
     seat.az = seat.bz = z;
     const distance = Math.hypot(p.x - x, p.z - z);
     seat.faces!.x = (p.x - x) / distance;
     seat.faces!.z = (p.z - z) / distance;
+    if (board.fourReady) {
+      const f = seat.faces!;
+      seat.entry!.x = p.x - 1.07 * (f.x - f.z);
+      seat.entry!.z = p.z - 1.07 * (f.z + f.x);
+      seat.entry!.via = undefined;
+      continue;
+    }
     [seat.entry!.x, seat.entry!.z] = offset({ ...p, x, z }, 0, .91);
-    if (seat.entry!.via) seat.entry!.via = offset(p, -.76, .91);
+    seat.entry!.via = seat === board.seats.w ? offset(p, -.76, .91) : undefined;
   }
 }
 
@@ -110,7 +128,7 @@ export function showFurniture(room: Room, layout: Layout): void {
       if (p.stored) obstacles.delete(c.o);
       else obstacles.add(c.o);
     }
-    if (id === 'chess') placeChess(p);
+    if (id === 'chess') placeChess(p, seats, obstacles);
     if (seat) {
       const [cx, cz] = seat.piano ? offset(p, 0, .96) : [p.x, p.z];
       seat.ax = seat.bx = cx;
@@ -135,7 +153,8 @@ export function showFurniture(room: Room, layout: Layout): void {
     object.floor = level(p);
     if (id === 'kettle' || object.use === 'flight') object.away = () => !!p.stored;
     object.at = offset(p, at[0] - f.x, at[1] - f.z);
-    object.stand = offset(p, stand[0] - f.x, stand[1] - f.z);
+    object.stand = id === 'chess' && homeBoard()?.fourReady
+      ? offset(p, 1.07, 1.07) : offset(p, stand[0] - f.x, stand[1] - f.z);
   }
 }
 
