@@ -27,6 +27,7 @@ import { groundHeight } from '../../world/arena';
 import { queryFoeRadius } from '../../world/foeGrid';
 import { arrowGeometry, ARROW } from '../../entities/models/bow';
 import { clamp, rand, smooth } from '../../util';
+import { tunable } from '../../core/tuning';
 import { arrowBlow, arrowMat, arrowMesh, intoGround, intoProp, intoFoe, intoWater, inWater, fetchSound, reloadSound, FWD, streakGeo, streakMat } from './ranger';
 import { yardAimBlocked, yardBinds } from '../../game/yardBounds';
 import { yardClamp, yardClearance } from '../../data/village';
@@ -54,6 +55,9 @@ const FALL_TIME = (Math.sqrt(FALL_V0 * FALL_V0 + 2 * FALL_A * SPLIT_H) - FALL_V0
 const MAX_FALLING = 64;
 /** how fast the area follows the aim (m/s) */
 const FOLLOW = 3.5;
+/** an arrow strikes only the foe over the spot it falls on (`struck`; 0: wherever its point meets a body, as it did
+ *  before, which `lab rainboss --canary` plays) */
+export const RAIN_STRIKE = tunable('rainStrike', { underSpot: 1 });
 
 /** a volley's arrow on its way up: a curve from the bow (leaving along the shot) to where it splits over the area */
 interface Rising { mesh: Mesh; p0: Vec3; c: Vec3; p1: Vec3; t: number }
@@ -182,7 +186,6 @@ function split(s: RainState, at: Vec3): void {
   s.showers.push({ arrows });
 }
 
-/** The foe a falling arrow's point at `p` is coming down through: within STRIKE of its body and between its feet and its top. */
 /** The prop a falling arrow's point has come down into, if any (not one it has fallen past: in its circle, beside what it draws). */
 function propAt(p: Vec3, past: Set<Obstacle> | undefined): Obstacle | null {
   for (const o of G.arena.obstacles) if (p.y < o.h && !past?.has(o) && (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < o.r * o.r) return o;
@@ -192,7 +195,12 @@ function propAt(p: Vec3, past: Set<Obstacle> | undefined): Obstacle | null {
 const _rainFoes: Enemy[] = [], _inArea: Enemy[] = [];
 /** a foe its arrows strike (`struck`'s test) */
 const strikable = (e: Enemy): boolean => e.alive && !e.invulnerable;
-function struck(p: Vec3): Enemy | null {
+/** The foe a falling arrow's point at `p` is coming down through: within STRIKE of its body, between its feet and its
+ *  top, and standing over `to`, the spot the arrow falls on. A shower leaves its split together, so near the split its
+ *  arrows are bunched: struck wherever a point met a body, a big foe under the split caught a whole shower before it
+ *  spread (the Deepstone Guardian took all 24 arrows of a volley, #1520). Each arrow strikes only the foe it falls on
+ *  now, so a foe takes the share of a shower its own ground holds. */
+function struck(p: Vec3, to: Vec3): Enemy | null {
   queryFoeRadius(p.x, p.z, STRIKE, _rainFoes);
   let hit: Enemy | null = null;
   for (let i = 0; i < _rainFoes.length; i++) {
@@ -200,7 +208,9 @@ function struck(p: Vec3): Enemy | null {
     if (!e.alive || e.invulnerable) continue;
     const y0 = e.worldY;
     if (p.y > y0 + e.height || p.y < y0 - 0.2) continue;
-    if ((e.pos.x - p.x) ** 2 + (e.pos.z - p.z) ** 2 < (e.radius + STRIKE) ** 2) { hit = e; break; }
+    const reach = (e.radius + STRIKE) ** 2;
+    if (RAIN_STRIKE.underSpot && (e.pos.x - to.x) ** 2 + (e.pos.z - to.z) ** 2 >= reach) continue;
+    if ((e.pos.x - p.x) ** 2 + (e.pos.z - p.z) ** 2 < reach) { hit = e; break; }
   }
   _rainFoes.length = 0;
   return hit;
@@ -268,7 +278,7 @@ const skill: ChannelSkill<RainState> = {
             const along = Math.min(f.len, FALL_V0 * f.t + FALL_A * f.t * f.t / 2);
             _a.copy(f.from).addScaledVector(f.dir, along);
             // into the first foe its point comes down through (the arrow's in it: gone), else into the ground
-            const hit = struck(_a);
+            const hit = struck(_a, f.to);
             // (its speed as it comes down)
             const vel = _d.copy(f.dir).multiplyScalar(FALL_V0 + FALL_A * f.t);
             // (one that sees the rain coming may blink out from under it, the arrow falling on past)
