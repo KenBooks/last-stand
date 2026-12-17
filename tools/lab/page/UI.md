@@ -312,7 +312,8 @@ place, never at the end.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/furnitureRest.ts`: E at the original loft bed, then the pointer action at each ordered bed on the
   other side downstairs after a quarter turn. Checks the pillow, heels, eyes and getting back up. The canary
-  takes the beds for ordinary seats.
+  takes the beds for ordinary seats. `furnitureRestFilm` also captures the whole Briar bed sequence from
+  standing to standing at 20 fps (`rest-<class>-NNN`), including the eyes closing and the wake-up by E.
 - `uiStates/roomsHeld.ts`: each house's opening is said by its phases where the commit times them (`its opening`,
   `its build's finish`, read through `import.meta.glob` or a namespace: main has neither), and on both sides when
   its room was built against when it showed (`built at`, read each frame). what's queued behind the lobby is built before each hold (`behindBuilt`, `BuildingWait`):
