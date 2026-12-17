@@ -5,8 +5,16 @@ The music's tracks, one for each biome's lobby (and between its runs' waves) and
 The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
 - `merchants-cozy-satchel.mp3` plays for the whole visit to Odo's Wares. Use the hero's room, since talking,
-  trading and looking around are all part of the same visit. The village track stays ready to resume outside.
-  Keep the file at the usual level and the quieter shop mix in `TRACKS` so it applies to both formats.
+  trading and looking around are all part of the same visit. Keep the file at the usual level and the quieter shop
+  mix in `TRACKS` so it applies to both formats.
+- **A house's own music plays alone** (`House.music` in `data/houses.ts`, Odo's Wares' alone so far; `DOOR` in
+  `data/music.ts`): at the door the track going out fades to silence (0.8 s) before the other fades in (1 s), never
+  the two at once (from the owner: "if both are playing at the same time (overlap), it doesn't sound good"; they
+  crossfaded over 2 s, both heard for 238 frames). The village's track is paused where it was, kept decoded inside,
+  and comes back from that spot. `core/music.ts` keeps such a track in `alone` until it's silent and the track
+  coming back is up, so stepping in and straight out, a run started inside, or the hour's track changing all go one
+  track at a time. `lab music` holds it (`tools/lab/page/musicDoor.ts`): one track heard at a time, the village's
+  back within 5 ms of where it was paused.
 
 - **Never edit a track by hand.** Each is made by `npm run music -- make` from its piece, which prints where it loops; that loop goes in `TRACKS` (`data/music.ts`), to the last digit, every time a track is made again. `make` writes its chunks too: a folder of the track's name beside it (`<id>/<id>.NN.webm`, 3 s of Opus each, and `chunks.json`, where each one stands), which the game streams; the MP3 is fetched only where a browser can't decode Opus.
 - **The pieces aren't committed.** They are WAVs the owner keeps; any in the repo's root are waiting to be made into tracks: leave them untracked.

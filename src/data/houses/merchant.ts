@@ -14,6 +14,9 @@ export const HOUSE: House = {
   id: 'merchant', cottage: 3, name: "Odo's Wares", half: [4.6, 3.8], high: 3.2,
   // (a shop's door, open to all: its straps scrolled, its latch lifted by the grip)
   door: 'strapped',
+  // (Merchant's Cozy Satchel, Kenneth's: the village's tune paused while he shops, from the owner: "turn off regular
+  // village music when entering Odo's house and turn it back on (from same spot) when you exit")
+  music: 'merchants-cozy-satchel',
   objects: ([, mz]) => [
     boardObject('merchant'),
     // (the merchant behind his counter across the back of his shop: talked to, he trades gear for gear and sells his
