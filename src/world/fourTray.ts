@@ -6,13 +6,13 @@ import { BOARD, footShadow, mouldingOf, veneer } from './chessTable';
 import { chessWood, Facets } from './chessPieces';
 import { part } from './decorKit';
 import { mergeChildren } from './stillMerge';
+import { fittings } from './fourFittings';
 import { square, WIDTH, type Man } from '../chess/four';
 
 export const cell = .036, top = BOARD.thick + BOARD.inlay;
 const end = 7 * cell, half = 4 * cell;
 const band = .0032, flat = .01715;
 const inset = .012;
-const colours = ['#b95044', '#6086bf', '#54a386', '#d4d8da'];
 let lettering: LitMaterial | undefined;
 
 // A single cut-out atlas leaves real wood showing between the brass marks.
@@ -33,31 +33,15 @@ function atlas() {
       const x = 96 * i + 48;
       g.fillStyle = gold;
       g.fillText(side % 2 ? String(index + 1) : 'abcdefghijklmn'[index], x, 1);
+      // A pair of tapered leaves between letters, with a fine gilt spine.
       for (const s of [-1, 1]) {
-        g.fillRect(x + s * 33 - 7, -1, 14, 2);
-        g.beginPath();
-        g.arc(x + s * 22, 0, 2, 0, Math.PI * 2);
-        g.fill();
+        g.save();
+        g.translate(x, 0);
+        g.scale(s, 1);
+        g.fill(new Path2D('M18 0 Q25 -9 37 -6 Q30 -6 26 -2 L47 0 L26 2 Q30 6 37 6 Q25 9 18 0'));
+        g.restore();
       }
     }
-    // Eight-point compass rose with a faceted stone keyed to the army.
-    g.translate(1440, 0);
-    for (let k = 0; k < 8; k++) {
-      g.rotate(Math.PI / 4);
-      const length = k % 2 ? 56 : 40;
-      g.fillStyle = '#edc885';
-      g.fill(new Path2D('M-12 -13L0 -' + length + 'V0Z'));
-      g.fillStyle = '#936032';
-      g.fill(new Path2D('M12 -13L0 -' + length + 'V0Z'));
-    }
-    for (const [r, color] of [[25, '#301a0d'], [21, '#ffe0a3'], [16, colours[side]]] as const) {
-      g.fillStyle = color;
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = '#fff1c9';
-    g.fill(new Path2D('M-11 2L-6 -10L6 -10L0 -5Z'));
     g.restore();
   }
   const map = new CanvasTexture(c);
@@ -87,7 +71,6 @@ function engravings() {
       const shift = outside ? Math.sign(x) * inset : 0;
       stamp(x + shift, (outside ? half : end) + inset, 96*i + 48, .015, 45);
     }
-    for (const sign of [-1, 1]) stamp(sign * (half + inset), end + inset, 1440, .009, 60);
   }
   return f.geometry();
 }
@@ -122,6 +105,7 @@ export function tray(home: boolean) {
   }
   part(root, mouldingOf(end + band, half + band), frame);
   part(root, engravings(), atlas());
+  fittings(root, end, half);
   mergeChildren(root);
   root.traverse(n => { (n as Mesh).castShadow = false; });
   return root;

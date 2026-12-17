@@ -3,10 +3,11 @@ import { home } from '../../../../src/chess/four';
 import { G } from '../../../../src/state';
 import { fourSeatsFit, problem } from '../../../../src/furniture/game/furniture';
 import { writeHome } from '../../../../src/game/rooms';
-import { movingSide } from '../../../../src/world/fourBoard';
+import { Vec3 } from '../../../../src/engine/api/index.ts';
+import { stageCamera } from '../../../../src/core/renderer';
 import { fourMatch } from '../../../../src/net/fourChess';
 import { chessTable, fourSeats, seatSpot } from '../../../../src/world/chessTable';
-import { fourPoint } from '../../../../src/world/fourBoard';
+import { fourPoint, movingSide } from '../../../../src/world/fourBoard';
 import { chessOpen } from '../../../../src/ui/screens/chess/chess';
 import { selectedFour } from '../../../../src/ui/screens/chess/fourPanel';
 import { goInto, goOut, standAt } from '../decorStand';
@@ -71,6 +72,19 @@ const STATE: Steps = {
       choice.click();
       await lab.step(65);
       shots.push(await lab.screen(room + '-setup'));
+      // Look along the right-hand return to catch floating fittings and
+      // coplanar seams hidden in a straight overhead shot.
+      if (innerWidth > innerHeight) {
+        const pointAt = (x: number, y: number, z: number) => chessTable()!.board.localToWorld(new Vec3(x, y, z));
+        const camera = G.camera;
+        const previous = { pos: camera.position.clone(), look: camera.getWorldDirection(new Vec3()).add(camera.position), fov: camera.fov };
+        stageCamera({ pos: pointAt(.302, .155, .37), look: pointAt(.181, .021, .198), fov: 36, near: .03 }, true);
+        try {
+          await lab.step(2);
+          shots.push(await lab.screenNow(room + '-corner', [], { x: 0, y: 0, width: Math.round(innerWidth * .74), height: innerHeight }));
+        } finally { stageCamera(previous, true); }
+        await lab.step(3);
+      }
       click('.ch-b2');
       await lab.step(65);
       const t = fourMatch();

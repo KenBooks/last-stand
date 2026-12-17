@@ -15,7 +15,7 @@ const tones = [0xad5960, 0x57779e, 0x589881, 0xc9ced2];
 const lacquer: LitMaterial[] = [];
 function enamel(side: number) {
   if (!lacquer[side]) {
-    const surface = lustre(tones[side]);
+    const surface = lustre(tones[side], false, true);
     surface.metalness = .26;
     surface.emissiveIntensity = .18;
     surface.roughness = .82;

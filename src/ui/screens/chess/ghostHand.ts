@@ -73,7 +73,7 @@ const ease = (t: number): number => t * t * (3 - 2 * t);
 const KIND_HIGH: Record<Kind, number> = { p: 0.036, n: 0.048, b: 0.06, r: 0.042, q: 0.068, k: 0.078 };
 
 /** the wrist's light fading to nothing back from the palm (m, as made) */
-const WRIST = { full: 0.006, gone: -0.045 } as const;
+const WRIST = { full: 0.018, gone: -0.031 } as const;
 
 /** The hand made (once): the one smooth shape, lit by its own vertices; the light under the piece and the bloom round
  *  the hand (the halo's map). */

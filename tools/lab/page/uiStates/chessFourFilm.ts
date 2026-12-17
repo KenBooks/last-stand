@@ -1,4 +1,4 @@
-// A continuous 20 fps take. Keep the menu and camera on the game clock,
+// A continuous 15 fps take. Keep the menu and camera on the game clock,
 // including the walk into the chair and the three replies after the pawn.
 import { fourMatch } from '../../../../src/net/fourChess';
 import { G } from '../../../../src/state';
@@ -12,7 +12,7 @@ import { click, point } from './chessFour';
 const missing = { name: 'round', what: 'skip the opening pawn move' };
 const frames: Pictured[] = [];
 const STATE: Steps = {
-  order: 226,
+  order: 224,
   screen: '1152x720@1',
   async open(lab) {
     frames.length = 0;
@@ -22,36 +22,36 @@ const STATE: Steps = {
     await standAt(lab, spot.fx, spot.fz, spot.yaw);
     async function film(count: number) {
       for (let i = 0; i < count; i++) {
-        await lab.step(3);
+        await lab.step(4);
         frames.push(await lab.screenNow('chess-' + String(frames.length).padStart(3, '0')));
       }
     }
     G.player.sitting.takeSeat(G.player, spot);
     for (let i = 0; i < 110 && !chessOpen(); i++) await film(1);
     if (!chessOpen()) throw new Error('Sitting did not open chess');
-    await film(42);
+    await film(28);
     click('[data-mode="four"]');
-    await film(31);
+    await film(19);
     click('.ch-card.ch-action');
-    await film(38);
+    await film(24);
     click('.ch-b2');
-    await film(21);
+    await film(16);
     if (fourMatch()?.phase !== 'play') throw new Error('Four-player table did not start');
     click('.ch-eye');
-    await film(19);
+    await film(15);
     click('[data-view="seat"]');
-    await film(26);
+    await film(21);
     if (!asked.canary) {
       point('pointerdown', 1, .027);
       point('pointerup', 1, .027);
-      await film(11);
+      await film(9);
       point('pointerdown', 3);
       point('pointerup', 3);
       for (let i = 0; i < 110 && fourMatch()?.game.ply !== 4; i++) await film(1);
     }
-    await film(37);
+    await film(29);
   },
-  check: () => ({ lines: [frames.length + ' frames at 20 fps'], problems:
+  check: () => ({ lines: [frames.length + ' frames at 15 fps'], problems:
     fourMatch()?.game.ply === 4 ? [] : ['No completed opening round'] }),
   pictures: async () => frames,
   canary: caught(missing),
