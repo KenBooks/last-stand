@@ -375,6 +375,37 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
   }
   /** whether a path found reaches its end over the free cells (`routeOver` gives the end alone where none does) */
   const found = (path: Vec2[], a: Vec2) => path.length > 1 || clear(nearestFree(a), path[0]);
+  /** Whether each place can be walked to from `a`, as `found(route(a, b), a)` says, by one fill of the free cells
+   *  from `a` (eight ways, no corner cut between two blocked cells, as `routeOver` steps): an A* to each of the
+   *  library's shelf spots in turn was 23 ms of the frame he was seated in, near the door as he came to it (from
+   *  play: "fps drop below 100 as user is approaching every building"; `lab walkup --houses library`). */
+  function reachFrom(a: Vec2): (b: Vec2) => boolean {
+    const s0 = nearestFree(a);
+    const [si, sk] = cellOf(s0.x, s0.y);
+    const start = sk * nx + si;
+    const reached = new Uint8Array(nx * nz);
+    reached[start] = 1;
+    const queue = [start];
+    for (let q = 0; q < queue.length; q++) {
+      const c = queue[q], ci = c % nx, ck = Math.floor(c / nx);
+      for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dk) continue;
+        const i = ci + di, k = ck + dk;
+        if (i < 0 || k < 0 || i >= nx || k >= nz || !free[k * nx + i]) continue;
+        if (di && dk && (!free[ck * nx + i] || !free[k * nx + ci])) continue;
+        const n = k * nx + i;
+        if (reached[n]) continue;
+        reached[n] = 1;
+        queue.push(n);
+      }
+    }
+    return (b: Vec2) => {
+      const s1 = nearestFree(b);
+      const [ti, tk] = cellOf(s1.x, s1.y);
+      const goal = tk * nx + ti;
+      return (goal !== start && reached[goal] === 1) || clear(s0, b);
+    };
+  }
   function routeOver(a: Vec2, b: Vec2): Vec2[] {
     const s0 = nearestFree(a), s1 = nearestFree(b);
     const [si, sk] = cellOf(s0.x, s0.y), [ti, tk] = cellOf(s1.x, s1.y);
@@ -441,7 +472,8 @@ export function scholarRounds(s: RoundsActor, room: RoundsRoom, as: RoundsAs = {
   }
   {
     const from = new Vec2(exit.x, exit.z);
-    for (const spot of spots) spot.reachable = found(route(from, spot.stand), from);
+    const reaches = reachFrom(from);
+    for (const spot of spots) spot.reachable = reaches(spot.stand);
   }
   /** the slots whose books are off their shelves now: in his hands, or kept on a stack (their gaps) */
   const gaps: Slot[] = [];

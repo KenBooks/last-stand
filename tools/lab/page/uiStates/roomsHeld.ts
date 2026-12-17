@@ -5,9 +5,15 @@
 // player's boot); `--cold` reads a player's boot, the lab's own readies every room ahead. The numbers are the GPU's
 // alone: what's let go of a room's mesh is the engine's to destroy, or the page's collector's to find.
 import type { Mesh, Node } from '../../../../src/engine/api/index.ts';
-import { houseDoor, HOUSES, ROOM_IDS, sceneOf, type RoomId } from '../../../../src/data/houses';
+import { doorHouse, HOUSES, outsideOf, ROOM_IDS, sceneOf, type RoomId } from '../../../../src/data/houses';
+import { groundHeight } from '../../../../src/world/ground';
 import { enterRoom, leaveRoom } from '../../../../src/game/rooms';
+import * as roomsGame from '../../../../src/game/rooms';
+import { HOLD_TO_USE, objectNear, setHoldToUse, villageObject } from '../../../../src/game/village';
 import { isReadying } from '../../../../src/game/warm';
+import { dialogOpen } from '../../../../src/ui/dialogs';
+import { dayOf, holdShopClock, stockOf } from '../../../../src/game/decorShop';
+import { RESTOCK_EVERY } from '../../../../src/data/decor';
 import { PIPELINES, PIPELINES_ASKED } from '../../../../src/engine/pipelinesAside';
 import { G } from '../../../../src/state';
 import { perfClock } from '../../../../src/core/perfClock';
@@ -16,7 +22,8 @@ import type { Room } from '../../../../src/world/rooms';
 import { BuildingWait } from '../behindQueue';
 import { heldNow, largestLines, ledgerKept, megabytes, sumLine, sumOf } from '../gpuHeld';
 import { watchSlowMeshes } from '../heldMeshes';
-import { realWait, type Lab } from '../lab';
+import { type Lab } from '../lab';
+import { slowestFrames, walkLine, walkUp } from '../walkUpFrames';
 import type { Found, Steps } from '../uiKit';
 
 /** the rooms built in a worker as last timed, where the commit builds them so (`APART_TIMED` in
@@ -88,6 +95,32 @@ function apartParts(apart: ApartTime, ms: (value: number) => string): string {
     `unpacked here ${ms(apart.unpackMs)}`,
   ];
   return parts.join(', ');
+}
+
+/** a piece of a 144 Hz frame's time (ms) or more, said by its stages (`slowPieces`) */
+const PIECE_SAID_MS = 5;
+
+/** The pieces of `PIECE_SAID_MS` or more, each by its time and the stages it ran in (`PIECES_NAMED`, where the
+ *  commit keeps them), longest first. */
+function slowPieces(pieces: readonly number[], named: readonly string[]): string[] {
+  const slow = pieces.map((ms, at) => ({ ms, stage: named[at] ?? '(not named)' }))
+    .filter((piece) => piece.ms >= PIECE_SAID_MS)
+    .sort((one, other) => other.ms - one.ms);
+  return slow.map((piece) => `    a piece of ${Math.round(piece.ms)} ms: ${piece.stage}`);
+}
+
+/** the kinds of thing an unpack made said by their slowest (`UNPACK_SLOWEST`, where the commit keeps it) */
+const UNPACKED = Object.values(import.meta.glob<{ UNPACK_SLOWEST?: Map<string, number> }>(
+  '../../../../src/world/roomPack/unpack.ts', { eager: true }))[0]?.UNPACK_SLOWEST;
+/** how many kinds the slowest line names */
+const UNPACKED_SAID = 3;
+
+/** The slowest kinds of thing made in the house's unpacking, each its longest, in a line (none where none was
+ *  timed). */
+function unpackedLine(): string[] {
+  if (!UNPACKED?.size) return [];
+  const slowest = [...UNPACKED].sort((one, other) => other[1] - one[1]).slice(0, UNPACKED_SAID);
+  return [`    its slowest things unpacked: ${slowest.map(([tag, ms]) => `${tag} ${ms.toFixed(1)} ms`).join(', ')}`];
 }
 
 /** A house's opening timed, in a line (the browser's clock: it differs from run to run, as `navfield`'s times do):
@@ -169,17 +202,36 @@ async function awayInVillage(lab: Lab): Promise<void> {
   await lab.memory();
 }
 
-/** how long the last of a walk up to a door takes (ms, the browser's own time): some 12 m at his pace */
-const WALK_UP_MS = 1500;
-
-/** The hero stood at house `id`'s door, the village's frames stepped (what readies there as he nears it is asked:
- *  a worker for its room, `roomsNear` in src/game/roomsAhead.ts), and the time of the walk's last metres let pass. */
-async function walkUp(lab: Lab, id: RoomId): Promise<void> {
-  const door = houseDoor(id);
-  G.player.walkTo = null;
-  G.player.place(G.player.pos.clone().set(door.x, G.player.pos.y, door.z), door.facing);
-  await lab.step(2);
-  await realWait(WALK_UP_MS);
+/** House `id`'s door held by E as a player holds it, from the frame he reaches its E prompt: held the hold's time
+ *  by the browser's clock (the lab's frames step a fixed clock, so its own fill is held off till then), its frames
+ *  stepped meanwhile. Returns when the hold ended (ms by the browser's clock). Called with no hold, the opening read
+ *  the build's whole time, the hold's share of it unseen (from the owner, of #1523's 0.14 s: "I'm seeing each
+ *  house's progress bar for 0.5-1sec"). */
+async function holdDoor(lab: Lab, id: RoomId): Promise<number> {
+  const door = villageObject(`${doorHouse(id)}Door`);
+  if (!door) throw new Error(`lab: roomsHeld: ${id} has no door in the village`);
+  const [x, z] = door.stand;
+  G.player.place(G.player.pos.clone().set(x, groundHeight(x, z), z), outsideOf(id).facing + Math.PI);
+  await lab.step(1);
+  if (objectNear() !== door) {
+    const room = G.arena.room ?? 'the village';
+    const state = `a dialog open ${dialogOpen()}, in ${room}, mode ${G.mode}, a menu ${G.menuOpen}`;
+    throw new Error(`lab: roomsHeld: at ${door.id}'s stand E is ${objectNear()?.id ?? 'none'}'s (${state})`);
+  }
+  const heldE = () => ({ keys: ['e'] });
+  setHoldToUse(Infinity);
+  try {
+    const pressed = window.__labClock.realNow();
+    while (window.__labClock.realNow() - pressed < HOLD_TO_USE * 1000) {
+      await lab.step(1, heldE);
+      await window.__labClock.realFrame();
+    }
+    setHoldToUse(0);
+    await lab.step(1, heldE);
+    return window.__labClock.realNow();
+  } finally {
+    setHoldToUse(HOLD_TO_USE);
+  }
 }
 
 /** the most frames what's queued behind the lobby is given before a hold (with `BuildingWait`'s own time) */
@@ -207,6 +259,10 @@ function askedSince(from: number): string[] {
   return PIPELINES_ASKED.slice(from).map((asked) => `${asked.mesh || '(no mesh named)'}: ${asked.what}`);
 }
 
+/** Whether a room is opening now, its bar not up yet (`roomOpeningNow`, read through the module: main hasn't it, and a
+ *  named import would stop the page loading on an A/B's other side). */
+const openingNow = (): boolean => (roomsGame as { roomOpeningNow?: () => boolean }).roomOpeningNow?.() ?? false;
+
 /** The houses walked into from the village: one door a scene. */
 const houses = (): RoomId[] => [...new Set(ROOM_IDS.filter((id) => !HOUSES[id].later && !HOUSES[id].from)
   .filter((id) => !HOUSES[id].within).map((id) => id))];
@@ -214,20 +270,33 @@ const houses = (): RoomId[] => [...new Set(ROOM_IDS.filter((id) => !HOUSES[id].l
 /** Each house walked into, read, left and walked off from, and read again. */
 async function walkHouses(found: Found, lab: Lab): Promise<void> {
   const timed = (houseBuilds as { PIECES_TIMED?: number[] }).PIECES_TIMED ?? [];
+  const named = (houseBuilds as { PIECES_NAMED?: string[] }).PIECES_NAMED ?? [];
   for (const id of houses()) {
-    await walkUp(lab, id);
+    timed.length = 0;
+    named.length = 0;
+    const walkMeshes = watchSlowMeshes();
+    const approach = await walkUp(lab, id);
+    const walkSlow = walkMeshes();
+    // (the house's pieces built on the walk up, loaded near its door: each one's time a frame's)
+    const walkPieces = slowPieces(timed, named);
     await behindBuilt(lab);
     timed.length = 0;
+    named.length = 0;
+    UNPACKED?.clear();
     const lateBefore = PIPELINES.late;
     const askedBefore = PIPELINES_ASKED.length;
     const longestTask = watchLongTasks();
     const slowFrames = watchSlowMeshes();
     const openFrom = window.__labClock.realNow();
     const madeFrom = performance.now();
-    enterRoom(id);
+    // (a door from the village held as a player holds it; a way in from another room, or a house with no door of
+    // its own, entered as before)
+    const byDoor = !HOUSES[id].from && !HOUSES[id].within && !!villageObject(`${doorHouse(id)}Door`);
+    const heldTill = byDoor ? await holdDoor(lab, id) : openFrom;
+    if (!byDoor) enterRoom(id);
     await lab.step(SHUT_AFTER);
     // (a way in still shut, the stone chamber's till Hollis's quest begins: nothing opens, and nothing is read)
-    if (G.arena.room !== id && !isReadying()) {
+    if (G.arena.room !== id && !isReadying() && !openingNow()) {
       found.lines.push(`${HOUSES[id].name}: its way in is shut`);
       continue;
     }
@@ -240,7 +309,16 @@ async function walkHouses(found: Found, lab: Lab): Promise<void> {
     await stepUntil(lab, shownOrBuilt, `the ${id}'s room never showed`);
     const openMs = window.__labClock.realNow() - openFrom;
     found.lines.push(`  built at ${Math.round(builtMs)} ms, shown ${Math.round(openMs - builtMs)} ms after`);
+    // (the browser's own time: said in a problem alone, as a line must read the same on every run)
+    const afterHold = window.__labClock.realNow() - heldTill;
+    const held = `its E held ${HOLD_TO_USE} s by the browser's clock`;
+    if (byDoor) found.lines.push(`  ${held}; shown ${Math.round(afterHold)} ms after`);
+    found.lines.push(walkLine(approach), ...slowestFrames(approach));
+    found.lines.push(...walkPieces);
+    for (const line of walkSlow) found.lines.push(`    on the walk up: ${line}`);
     found.lines.push(timedLine(id, timed, longestTask(), openMs));
+    found.lines.push(...slowPieces(timed, named));
+    found.lines.push(...unpackedLine());
     found.lines.push(...phasesLine(id));
     for (const line of slowFrames()) found.lines.push(`    ${line}`);
     await lab.step(2);
@@ -259,11 +337,31 @@ async function walkHouses(found: Found, lab: Lab): Promise<void> {
     const longest = Math.max(0, ...timed);
     if (longest > PIECE_MOST_MS) found.problems.push(`${HOUSES[id].name}: a piece of its build held the page ${Math.round(longest)} ms`);
     leaveRoom();
+    const leftTo = G.arena.room;
     await awayInVillage(lab);
+    // (a way in waited for, taken after he'd left: game/rooms.ts `stillAsked`)
+    if (G.arena.room) {
+      const at = `${G.player.pos.x.toFixed(1)}, ${G.player.pos.z.toFixed(1)}`;
+      const left = `left ${id}, in ${leftTo ?? 'the village'}`;
+      throw new Error(`lab: roomsHeld: ${left}, then in ${G.arena.room} (${at})`);
+    }
     found.lines.push(`  ${ledgerLine('left and walked off')}`);
     found.lines.push('  its textures still held:', ...keptLines(madeFrom));
     found.lines.push(`  ${roomsLine()}`);
   }
+}
+
+/** the most days ahead looked through for one whose stock has the Marble Bust */
+const DAYS_LOOKED = 400;
+
+/** The first day from today whose stock in Odo's shop has the Marble Bust, the piece built on the page alone
+ *  (`ON_PAGE`: as his room finishes, its head and stone made ahead), or null. */
+function dayWithBust(): number | null {
+  const today = dayOf(Date.now());
+  for (let day = today; day < today + DAYS_LOOKED; day++) {
+    if (stockOf(day).includes('bust')) return day;
+  }
+  return null;
 }
 
 const STATE: Steps = {
@@ -281,10 +379,17 @@ const STATE: Steps = {
     // (the game's slices timed by the browser's clock: on the lab's, standing still within a frame, none ended)
     const clock = perfClock.now;
     perfClock.now = window.__labClock.realNow;
+    // (Odo's shop opened on a day that stocks the bust, the piece his room builds on the page: on another day his
+    // room builds nothing there, and the bust's 113 ms in his room's first frame went unread, #1522)
+    const bustDay = dayWithBust();
+    if (bustDay === null) found.problems.push(`no day in ${DAYS_LOOKED} stocks the Marble Bust in Odo's shop`);
+    else holdShopClock(bustDay * RESTOCK_EVERY + 1);
+    found.lines.push(`Odo's shop stocked for a day with the Marble Bust: ${bustDay !== null}`);
     try {
       await walkHouses(found, lab);
     } finally {
       perfClock.now = clock;
+      holdShopClock(null);
     }
     return found;
   },

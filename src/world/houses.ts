@@ -8,6 +8,7 @@ import { roomsOfScene, type RoomId } from '../data/houses';
 import type { Room } from './rooms';
 import { beginAhead, finishSteps, type Unfinished } from './roomFinish';
 import { joinHouses } from './houseScene';
+import { PIECE } from './pieceNamed';
 import { perfClock } from '../core/perfClock';
 import { apartSteps, beginApart, BUILT_APART } from './roomWorker';
 
@@ -74,6 +75,9 @@ export const FINISH_TIMED = { waitedMs: 0, waits: 0, builtMs: 0, pausedMs: 0, pa
 /** each piece of a room's build timed (ms by `perfClock`), for a harness (`lab ui --states roomsAhead`): the
  *  pieces built since it was last emptied, in order */
 export const PIECES_TIMED: number[] = [];
+/** each piece's stages as `PIECES_TIMED` keeps its time, in order: where it began and, if another, where it
+ *  ended (`pieceIn`, pieceNamed.ts) */
+export const PIECES_NAMED: string[] = [];
 /** the most pieces' times kept */
 const PIECES_KEPT = 4096;
 
@@ -102,9 +106,14 @@ export function stepsOf<T>(steps: BuildSteps<T>, ended: () => void): RoomBuild {
       if (done || waiting) return false;
       midway = own;
       const from = perfClock.now();
+      const began = PIECE.now;
       const next = steps.next();
       PIECES_TIMED.push(perfClock.now() - from);
-      if (PIECES_TIMED.length > PIECES_KEPT) PIECES_TIMED.shift();
+      PIECES_NAMED.push(PIECE.now === began ? began : `${began} to ${PIECE.now}`);
+      if (PIECES_TIMED.length > PIECES_KEPT) {
+        PIECES_TIMED.shift();
+        PIECES_NAMED.shift();
+      }
       pieces++;
       if (next.done) {
         done = true;

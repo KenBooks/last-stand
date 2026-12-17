@@ -8,7 +8,7 @@
 // is the heroes' own, made by the head workers.
 import { Box3, Node, Vec3, boundsOf, type Mesh } from '../engine/api/index.ts';
 import { DECOR_IDS, type DecorId } from '../data/decor';
-import { buildPiece, ON_PAGE } from './decorPieces';
+import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
 import { keepApart, type Mats } from './rooms';
 
 /** the holder of the curios built with the room, in its group */
@@ -77,6 +77,38 @@ export function* buildCurios(group: Node, M: Mats, ids: readonly DecorId[] = DEC
     asKept(piece, false);
     holder.add(piece);
   }
+}
+
+/** Each part of `piece` on a copy of its geometry of its own, let go with the room: a part a step. */
+export function* ownStone(piece: Node): Generator<void, void, undefined> {
+  const meshes: Mesh[] = [];
+  piece.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
+  for (const mesh of meshes) {
+    yield;
+    const own = mesh.geometry.clone();
+    // (a clone shares its source's `userData`, and with it the mark that keeps it on a dispose)
+    own.userData = {};
+    mesh.geometry = own;
+  }
+}
+
+/** Curio `id`, one built on the page alone (`ON_PAGE`, the Marble Bust), built into `group`'s holder a step at a
+ *  time as the room finishes, hidden with its own box as the curios built with the room are, for `takeCurio`: left
+ *  unmerged, each part on a copy of its stone of its own (as the Homestead's, homeDecor.ts `firstPieceOf`). Odo's,
+ *  built whole by the shop as he came in, held the room's first frame some 113 ms (#1522). */
+export function* curioOnPageSteps(group: Node, M: Mats, id: DecorId): Generator<void, void, undefined> {
+  let holder = group.getObjectByName(CURIOS_BUILT);
+  if (!holder) {
+    holder = new Node();
+    holder.name = CURIOS_BUILT;
+    group.add(holder);
+  }
+  const piece = yield* buildPieceSteps(id, M, false);
+  yield* ownStone(piece);
+  const box = yield* ownBoxSteps(piece);
+  piece.userData.ownBox = [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z];
+  asKept(piece, false);
+  holder.add(piece);
 }
 
 /** Curio `id` as the room's build left it in `group`, taken out of its holder with its box, merged within itself

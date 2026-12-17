@@ -268,7 +268,12 @@ place, never at the end.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/roomsHeld.ts`: each house's opening is said by its phases where the commit times them (`its opening`,
   `its build's finish`, read through `import.meta.glob` or a namespace: main has neither), and on both sides when
-  its room was built against when it showed (`built at`, read each frame). what's queued behind the lobby is built before each hold (`behindBuilt`, `BuildingWait`):
+  its room was built against when it showed (`built at`, read each frame), and each piece of 5 ms or more by the
+  stages it ran in (`PIECES_NAMED`, #1522). Odo's shop is opened on a day that stocks the Marble Bust
+  (`dayWithBust`), the piece his room builds on the page. A door is held by E (`holdDoor`), and read as opening, not
+  shut, while its room is made ready before its bar comes (`roomOpeningNow`, through the module: main hasn't it); its
+  `built at` is read only from the hold's end, so a room built in the hold reads as built then. What's queued
+  behind the lobby is built before each hold (`behindBuilt`, `BuildingWait`):
   the other heroes, queued as he nears the hall, build in what a frame leaves. A room built on the page left them no
   time, and one built in a worker leaves most of each frame: built in the Homestead's hold, their pieces (a 230 ms
   frame) and the mage's three pipelines were read as the room's, the hold 4.5 s (#1506). Each hold names the

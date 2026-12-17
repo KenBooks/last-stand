@@ -95,7 +95,7 @@ function layLogs(b: Build): void {
 /** A room's still casters baked and its still parts merged (`roomSteps` in arena.ts does it on the page for a room
  *  built there), marked done. */
 export function settleStill(group: Node): void {
-  bakeStaticShadows(group);
+  bakeStaticShadows(group, true);
   mergeRoom(group);
   group.userData.stillDone = true;
 }

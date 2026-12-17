@@ -14,7 +14,7 @@ import { RUN } from '../data/balance';
 import { CAMPFIRE, VILLAGE_OBJECTS, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
-import { roomsNear, roomWhileHeld } from './roomsAhead';
+import { roomAtDoor, roomsNear, roomWhileGoing, roomWhileHeld } from './roomsAhead';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, spendPress, wasPressed, cylinder } from '../core/input';
 import { cameraStaged, setLens, viewMode, viewShare } from '../core/renderer';
@@ -606,6 +606,7 @@ export function updateVillage(dt = 0): void {
     held = 0;
     clickedDoor = null;
     if (going) { going = null; p.walkTo = null; }
+    roomWhileGoing(null);
     if (G.mode !== 'menu') opened = null;
     syncLabels();
     return;
@@ -618,6 +619,10 @@ export function updateVillage(dt = 0): void {
     steering = false;
   } else steerByClick();
   if (!p.walkTo) going = null;
+  // (a house he walks to go into built on the way, as a held door builds it: the map's way in, or its door clicked
+  // from afar, #1522)
+  const doorFar = clickedDoor && distanceTo(clickedDoor) >= clickedDoor.reach ? clickedDoor : null;
+  roomWhileGoing(going?.into ?? doorFar?.into ?? null);
   // (none named or used while E is the sit's: sat on the campfire's logs, it offered Play together over him)
   // (nor while E is another's, the tavern's mug the pointer is on: `keyTaken`)
   // (and the one in use kept while a staged shot has the camera, a display spot's: the close views pick by the camera's
@@ -632,6 +637,8 @@ export function updateVillage(dt = 0): void {
   // E may still dismiss the object that opened this dialog (including
   // while seated at the campfire), but never use another one behind it.
   if (dialog && near !== opened) near = null;
+  // (its room's build begun in its worker as he stands at a door, nothing of it on the page till the hold: #1522)
+  roomAtDoor(near && usedByHolding(near) ? near.into ?? null : null);
   if (going && distanceTo(going) < going.reach) useNow(going);
   else if (near && usedByHolding(near)) holdAt(near, dt);
   else if (near && wasPressed('e')) {

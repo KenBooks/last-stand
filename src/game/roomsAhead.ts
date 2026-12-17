@@ -15,7 +15,7 @@ import { partnersInHouses } from '../net/session';
 import { lettered } from '../core/lettered';
 import { perfClock } from '../core/perfClock';
 import { seeThrough } from '../core/seeThrough';
-import { readyRoomWorker } from '../world/roomWorker';
+import { beginApart, letGoApart, readyRoomWorker } from '../world/roomWorker';
 import { beginAhead } from '../world/roomFinish';
 
 /**
@@ -48,13 +48,16 @@ export const WHILE_HELD = { ms: 4, most: Infinity };
 /** what's built a frame of a room a partner stands in, behind the lobby (its keeper serves him: the host's game
  *  simulates him) */
 const FOR_PARTNER = { ms: 0, most: 1 };
-/** how long a frame of the hold hands a room's meshes to the engine (ms by `perfClock`) */
+/** how long a frame hands a room's meshes to the engine, and seats its folk (ms by `perfClock`, each), at the least:
+ *  a hold gives each its own budget's (`WHILE_HELD`), as he stands still, its ring filling, once the room is built.
+ *  At 2 ms each, the library's Hollis was seated 0.19 s and the Homestead handed over 0.27 s past the hold (#1522) */
 const HANDING_MS = 2;
 /** how far from each of its doors he walks (m) before a house's room is let go */
 export const LET_GO_FAR = 10;
 
-/** each scene's meshes (by its scene's room, `sceneOf`) and how many of them were handed over since it was held */
-const handing = new Map<RoomId, { meshes: Mesh[]; handed: number }>();
+/** each scene's meshes (by its scene's room, `sceneOf`) and how many of them were handed over since it was held;
+ *  `stale` once its folk have seated something, listed again (`listed`) at the next hand-over */
+const handing = new Map<RoomId, { meshes: Mesh[]; handed: number; listed: Set<Mesh>; stale: boolean }>();
 /** the scenes made ready since they were last held: built, handed over, their folk seated and pipelines compiled
  *  (game/rooms.ts `roomComing`) */
 const ready = new Set<RoomId>();
@@ -62,20 +65,89 @@ const ready = new Set<RoomId>();
 let pinned = false;
 /** the scenes opening under their bar now, never let go meanwhile */
 const opening = new Set<RoomId>();
+/** the scene of the house he walks to now to go in (`roomWhileGoing`), never let go meanwhile */
+let goingInto: RoomId | null = null;
+
+/** a generator seating a room's folk (`Room.seatFolk`) */
+type FolkSteps = Generator<void | PromiseLike<unknown>, void, undefined>;
+/** a room's folk being seated: one seating a room, stepped as a walk or a hold goes (`seatSome`) and finished under
+ *  its bar (`folkOf`, game/rooms.ts `seatFolk`): two of them would seat two of him */
+interface Seating { steps: FolkSteps; waiting: PromiseLike<unknown> | null; done: boolean }
+const seatings = new Map<RoomId, Seating>();
+
+/** Room `id`'s seating, begun as it's first asked for; none where its room isn't built or has no folk. */
+function seatingOf(id: RoomId): Seating | null {
+  const had = seatings.get(id);
+  if (had) return had;
+  const room = G.arena.rooms[id];
+  if (!room?.seatFolk) return null;
+  const seating: Seating = { steps: room.seatFolk(), waiting: null, done: false };
+  seatings.set(id, seating);
+  return seating;
+}
+
+/** Room `id`'s folk seated for `ms` more, never past a step that waits on a promise till it's kept: whether a step
+ *  was taken (what it seated may be meshes the hand-over hasn't listed). */
+function seatSome(id: RoomId, ms: number): boolean {
+  const seating = seatingOf(id);
+  if (!seating || seating.done || seating.waiting) return false;
+  const from = perfClock.now();
+  while (perfClock.now() - from < ms) {
+    const step = seating.steps.next();
+    if (step.done) {
+      seating.done = true;
+      return true;
+    }
+    if (step.value) {
+      const wait = step.value;
+      seating.waiting = wait;
+      void Promise.resolve(wait).then(() => { if (seating.waiting === wait) seating.waiting = null; });
+      return true;
+    }
+  }
+  return true;
+}
+
+/** What's left of room `id`'s folk's seating, as steps (under its bar, game/rooms.ts): the one a walk or a hold
+ *  began, taken up where it stood. */
+export function* folkOf(id: RoomId): FolkSteps {
+  const seating = seatingOf(id);
+  if (!seating) return;
+  while (!seating.done) {
+    if (seating.waiting) {
+      yield seating.waiting;
+      seating.waiting = null;
+      continue;
+    }
+    const step = seating.steps.next();
+    if (step.done) seating.done = true;
+    else yield step.value;
+  }
+}
 
 /** each frame of a door's hold and what it built (ms by `perfClock`, pieces built, meshes handed): a harness's read */
 export const HELD_FRAMES: { into: RoomId; built: number; handed: number }[] = [];
-
 /** House `id`'s scene's meshes handed to the engine for `ms` more: whether all of them are. */
 function handSome(at: RoomId, ms: number): boolean {
   const room = G.arena.rooms[at];
   if (!room) return false;
   let state = handing.get(at);
   if (!state) {
-    const meshes: Mesh[] = [];
-    room.group.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
-    state = { meshes, handed: 0 };
+    state = { meshes: [], handed: 0, listed: new Set(), stale: true };
     handing.set(at, state);
+  }
+  // (and what was seated since it was listed: the Homestead's bust, seated after its room was listed, was 16 meshes,
+  // 5 materials and a map met by the engine in one frame, 26 to 28 ms of its records on the 4080, `lab walkup`)
+  if (state.stale) {
+    const listed = state.listed;
+    const meshes = state.meshes;
+    room.group.traverse((part) => {
+      if ((part as Mesh).isMesh && !listed.has(part as Mesh)) {
+        listed.add(part as Mesh);
+        meshes.push(part as Mesh);
+      }
+    });
+    state.stale = false;
   }
   const from = perfClock.now();
   while (state.handed < state.meshes.length && perfClock.now() - from < ms) {
@@ -86,19 +158,41 @@ function handSome(at: RoomId, ms: number): boolean {
 }
 
 /** House `id`'s scene's next pieces built within `budget`, then, once it's built, held and a lot of its meshes handed
- *  over: the pieces built and meshes handed this call. */
-function stepRoom(id: RoomId, budget: { ms: number; most: number }): { built: number; handed: number } {
+ *  over and its folk seated, each its own `budget` (a hold's, to be done within it), or the three sharing it
+ *  (`shared`: a house loaded near its door, in what a frame leaves): the pieces built and meshes handed this call. */
+function stepRoom(id: RoomId, budget: { ms: number; most: number }): StepDone {
   const at = sceneOf(id);
   const build = G.arena.roomBuild(at);
+  const from = perfClock.now();
   if (build) {
     const before = build.pieces;
     build.step(budget);
-    return { built: build.pieces - before, handed: 0 };
+    const parts = { build: perfClock.now() - from, hold: 0, hand: 0, seat: 0 };
+    return { built: build.pieces - before, handed: 0, parts };
   }
   G.arena.holdRoom(at);
+  const held = perfClock.now();
   const before = handing.get(at)?.handed ?? 0;
-  handSome(at, HANDING_MS);
-  return { built: 0, handed: (handing.get(at)?.handed ?? 0) - before };
+  // (its folk seated beside the hand-over, each its share of the frame: seated once all was handed over, the
+  // library's Hollis was 0.23 to 0.38 s and the Homestead's hand-over 0.15 s past a door's hold, under its bar: #1522)
+  const ms = Math.max(HANDING_MS, budget.ms);
+  handSome(at, ms);
+  const handed = perfClock.now();
+  let seated = false;
+  for (const room of roomsOfScene(at)) seated = seatSome(room, ms) || seated;
+  const state = handing.get(at);
+  if (seated && state) state.stale = true;
+  const parts = { build: 0, hold: held - from, hand: handed - held, seat: perfClock.now() - handed };
+  return { built: 0, handed: (handing.get(at)?.handed ?? 0) - before, parts };
+}
+
+/** What a step of a room's opening did: the pieces it built, the meshes it handed over, and its time by its part
+ *  (ms): its build's pieces (its worker's answer unpacked among them), its scene put in the world's, the hand-over,
+ *  its folk seated. */
+interface StepDone {
+  built: number;
+  handed: number;
+  parts: { build: number; hold: number; hand: number; seat: number };
 }
 
 /** how near a house's door (m) a worker is readied for its room, its builder loaded (`roomsNear`) */
@@ -129,6 +223,43 @@ export function roomsNear(at: { x: number; z: number }): void {
     for (const room of roomsOfScene(id)) readyRoomWorker(room);
     aheadNear(sceneOf(id));
   }
+}
+
+/** the scene whose rooms' builds were begun in their workers at its door (`roomAtDoor`), till he walks off it */
+let atDoor: RoomId | null = null;
+
+/** A frame of him at the door into `into`, its E prompt shown (game/village.ts), or at none (null): its rooms'
+ *  builds begun in their workers there, nothing of them on the page till its hold takes them up, and let go as he
+ *  walks off past `LET_GO_FAR` before it does. Begun at the press, a worker's 0.35 to 0.95 s and the rest of the
+ *  build ran past the 0.9 s hold, and the bar showed 0.5 to 1 s after it (from the owner, of #1523: "it should be
+ *  instant after I finish holding"; their choice, of where to begin: at the door's E prompt). */
+export function roomAtDoor(into: RoomId | null): void {
+  if (!ROOMS_AHEAD.on) return;
+  const scene = into && !HOUSES[into].from && !HOUSES[into].within ? sceneOf(into) : null;
+  if (scene && scene !== atDoor) {
+    letGoAtDoor();
+    atDoor = scene;
+    // (asked whether it is built, never for its build: `roomBuild` begins one on the page, which waits on its worker
+    // only once a hold steps it)
+    if (!G.arena.roomIsBuilt(scene)) for (const room of roomsOfScene(scene)) beginApart(room);
+    aheadNear(scene);
+  }
+  if (!scene && atDoor && !nearDoors(atDoor) && goingInto !== atDoor) letGoAtDoor();
+}
+
+/** The builds begun at a door and not yet taken up by its hold let go (`letGoApart`). */
+function letGoAtDoor(): void {
+  if (atDoor) for (const room of roomsOfScene(atDoor)) letGoApart(room);
+  atDoor = null;
+}
+
+/** A frame of his walk to go into `into` (a click on its name on the village's map, or on its door from afar: he's
+ *  going in), its house's scene built on the way as a held door builds it and kept held meanwhile; none: he isn't.
+ *  Begun only as he reached the door, a map's way in built from there: 0.75 s on the tavern's first visit in Chrome
+ *  that his walk could have covered (#1522). */
+export function roomWhileGoing(into: RoomId | null): void {
+  goingInto = into ? sceneOf(into) : null;
+  if (into) roomWhileHeld(into);
 }
 
 /** A frame of a hold on the door into `into`: its house's scene's next pieces built, or its meshes handed over. */
@@ -182,7 +313,7 @@ function nearDoors(at: RoomId): boolean {
  *  stone chamber while he's in the Guardian's Deep), he near one of its doors, or a harness keeps it. */
 function keptHeld(at: RoomId, partners: readonly RoomId[]): boolean {
   const here = G.arena.room;
-  if (pinned || opening.has(at) || sameScene(here, at) || nearDoors(at)) return true;
+  if (pinned || opening.has(at) || goingInto === at || sameScene(here, at) || nearDoors(at)) return true;
   if (here && HOUSES[here].from && sameScene(HOUSES[here].from!, at)) return true;
   return partners.some((room) => sameScene(room, at));
 }
