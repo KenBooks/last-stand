@@ -70,7 +70,16 @@ function posture(misses: string[]): void {
     }
   }
   if (G.player.model.carried?.some((node) => node.visible)) throw new Error('Gear at the keyboard');
-  const thumbs = [hands!.L, hands!.R].map((hand) => hand.thumb.j[2].localToWorld(new Vec3(0, -.017, 0)));
+  const thumbs = [hands!.L, hands!.R].map((hand) => {
+    const pad = hand.thumb.j[2].localToWorld(new Vec3(0, -hand.thumb.len[2] * .66, 0));
+    // Two thumbs tucked under their own index fingers can still be far apart.
+    const local = hand.vis.worldToLocal(pad.clone());
+    const spread = hand.s * (hand.f[0].j[0].position.x - local.x);
+    if (spread < .02 && misses.length < 8) {
+      misses.push(`${hand.s > 0 ? 'L' : 'R'} thumb spread at ${t.toFixed(2)} = ${Math.round(1000 * spread)} mm`);
+    }
+    return pad;
+  });
   const apart = thumbs[0].distanceTo(thumbs[1]);
   if (apart < .027 && misses.length < 8) {
     misses.push(`Thumb clearance at ${t.toFixed(2)} = ${Math.round(1000 * apart)} mm`);

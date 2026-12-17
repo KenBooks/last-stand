@@ -90,7 +90,7 @@ const rise = new Vec3(), focus = new Vec3(), facing = new Quat();
 const handDown = new Quat().setFromAxisAngle(new Vec3(1, 0, 0), Math.PI / 2)
   .multiply(new Quat().setFromAxisAngle(new Vec3(0, 1, 0), Math.PI));
 
-function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, weight: number) {
+function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, weight: number, close: number) {
   const j = p.model.joints!, hands = p.model.hands!, h = left ? hands.L : hands.R;
   const sign = left ? -1 : 1;
   const { previous, note, travel, current, press, touch } = part;
@@ -104,7 +104,6 @@ function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, wei
   old[1].copy(elbow.quaternion);
   old[2].copy(hand.quaternion);
   poseHand(h, .19, .23);
-  h.thumb.j[0].rotation.z += h.s * (.395 + .034 * press + 1.34 * (h.build.reach - 1));
   const hinge = keys.get(current[1])!.position;
   // Roll in towards the fallboard for the shorter little finger. With a
   // fixed wrist depth its pad missed the front lip even at full extension.
@@ -112,6 +111,14 @@ function playHand(p: Player, left: boolean, part: ReturnType<typeof phrase>, wei
   const pinky = short(previous) + (short(note) - short(previous)) * travel;
   const sharp = (n: Note) => Number(!Number.isInteger(n[1]));
   const black = sharp(previous) + (sharp(note) - sharp(previous)) * travel;
+  // Open the thumb beside the index before rolling its pad inwards. As the
+  // hands meet, narrow the span and float the treble thumb above the bass.
+  const [thumb, knuckle, tip] = h.thumb.j;
+  const spread = (.61 + .045 * black - .026 * press - .16 * close) / h.build.reach;
+  thumb.rotation.set(.24 + .035 * press - (left ? 0 : .49 * close), 0, -h.s * spread);
+  thumb.rotateY(-1.3 * h.s);
+  knuckle.rotation.x = .14 + .03 * press;
+  tip.rotation.x = .09;
   const top = .041 + .0265 * black;
   const y = hinge.y + top + (.061 - pinky * .007) * scale + lift - .009 * press;
   const z = .326 - .08 * black + (.164 - pinky * .022) * scale;
@@ -226,7 +233,8 @@ export function recitalPose(p: Player, dt: number): (() => void) | undefined {
     j.chest.rotation.z += w * .18 * x;
     j.root.updateMatrixWorld(true);
     watchKeys(p, x, w);
-    playHand(p, true, left, w);
-    playHand(p, false, right, w);
+    const close = smooth((5 - (right.centre - left.centre)) / 3);
+    playHand(p, true, left, w, close);
+    playHand(p, false, right, w, close);
   };
 }
