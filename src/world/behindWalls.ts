@@ -106,6 +106,37 @@ function wholeBehind(box: Box3, eye: Vec3, walls: Box3): boolean {
 const isGroup = (part: Node): boolean => !(part as Mesh).isMesh && part.children.length > 0;
 
 /**
+ * Collects into `out` each of `village`'s parts (down to its groups' groups) lying wholly behind `behind`'s walls
+ * from `eye`, unless `seen` says an opening's cone reaches its box or `kept` says it must always be drawn. Does not
+ * filter by `part.visible`, so callers can cache the occluded set for a stationary camera and hide only currently
+ * visible nodes.
+ */
+export function collectBehind(
+  behind: Behind, eye: Vec3, village: Node,
+  out: Node[], seen: (box: Box3) => boolean, kept: (part: Node) => boolean,
+): void {
+  out.length = 0;
+  const walls = behind.walls;
+  const visit = (group: Node, deep: number): void => {
+    const children = group.children;
+    for (let i = 0; i < children.length; i++) {
+      const part = children[i];
+      const box = boundsOfPart(part);
+      if (!box) continue;
+      // (a part meeting the building is never hidden, but what it holds may be: the ruins reach round the hall's
+      // back corners, their cells behind it)
+      const apart = !box.intersectsBox(walls) && box.max.y < walls.max.y;
+      if (apart && !kept(part) && wholeBehind(aboveGround(box), eye, walls)) {
+        if (!seen(box)) out.push(part);
+      } else if (deep < BEHIND_DEPTH && isGroup(part)) {
+        visit(part, deep + 1);
+      }
+    }
+  };
+  visit(village, 0);
+}
+
+/**
  * Hides with `hide` each of `village`'s parts (down to its groups' groups) lying wholly behind `behind`'s walls from
  * `eye`, unless `seen` says an opening's cone reaches its box or `kept` says it must always be drawn. The eye must
  * stand before the doorway, outside, the walls whole: the doorway's cull asks it only then.

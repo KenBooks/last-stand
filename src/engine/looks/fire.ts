@@ -73,6 +73,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 export function flameLook(uniforms: FlameUniforms, shape: FlameShape): RustLook {
   return movedByNumbers({
     shader: flameShader(shape),
+    numbersUsed: (LOGS_AT + LOG_ENDS) * 4,
     volume: () => uniforms.uFlames.value as VolumeTexture,
     own(out, at) {
       out[at] = uniforms.uFrame.value;
@@ -81,7 +82,8 @@ export function flameLook(uniforms: FlameUniforms, shape: FlameShape): RustLook 
       out.fill(0, at + 3, at + 8);
     },
     numbers(out) {
-      uniforms.uCentre.value.toArray(out, 0);
+      const centre = uniforms.uCentre.value;
+      out[0] = centre.x; out[1] = centre.y; out[2] = centre.z;
       out[3] = uniforms.uHeight.value;
       out[4] = uniforms.uBox.value.x;
       out[6] = uniforms.uTurn.value.x; out[7] = uniforms.uTurn.value.y;
@@ -89,7 +91,12 @@ export function flameLook(uniforms: FlameUniforms, shape: FlameShape): RustLook 
       const [foot, belly, rim] = uniforms.uBowl.value;
       out[12] = foot.x; out[13] = foot.y; out[14] = belly.x; out[15] = belly.y;
       out[16] = rim.x; out[17] = rim.y;
-      uniforms.uLogs.value.slice(0, LOG_ENDS).forEach((end, index) => end.toArray(out, (LOGS_AT + index) * 4));
+      const logs = uniforms.uLogs.value;
+      const count = logs.length < LOG_ENDS ? logs.length : LOG_ENDS;
+      for (let index = 0; index < count; index++) {
+        const end = logs[index], off = (LOGS_AT + index) * 4;
+        out[off] = end.x; out[off + 1] = end.y; out[off + 2] = end.z; out[off + 3] = end.w;
+      }
     },
   });
 }
@@ -126,12 +133,14 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 export const emberLook = (looks: EmberLooks): RustLook => movedByNumbers({
   shader: emberShader(),
   casts: true,
+  numbersUsed: 5,
   own(out, at) {
     out[at] = looks.time.value;
     out.fill(0, at + 1, at + 8);
   },
   numbers(out) {
-    looks.centre.value.toArray(out, 0);
+    const centre = looks.centre.value;
+    out[0] = centre.x; out[1] = centre.y; out[2] = centre.z;
     out[3] = looks.radius.value; out[4] = looks.heat.value;
   },
 });

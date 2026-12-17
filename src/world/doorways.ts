@@ -19,7 +19,7 @@ import {
 import { blendedSolid } from '../core/seeThrough';
 import { hideCellsWhere, isDrawingStill } from './culling';
 import { registerCull } from './culls';
-import { hideBehind } from './behindWalls';
+import { collectBehind } from './behindWalls';
 import { G } from '../state';
 import type { Doorway, Opening } from './doorwayShape';
 
@@ -337,6 +337,19 @@ function showHidden(on: boolean): void {
   for (const part of hidden) part.visible = on;
 }
 
+/** Cached occluded parts from `collectBehind` for a stationary camera: walking the village tree every frame to
+ *  re-test static building boxes burned ~12 ms/s in `behindWalls.ts`. */
+const behindCache: {
+  door: Doorway | null;
+  village: Node | null;
+  count: number;
+  mode: DoorCull;
+  x: number;
+  y: number;
+  z: number;
+  parts: Node[];
+} = { door: null, village: null, count: -1, mode: 'door', x: NaN, y: NaN, z: NaN, parts: [] };
+
 /** The frame about to be drawn by `camera` culled by the first doorway it looks out of, else by the first it looks
  *  into. */
 function cullFrame(camera: Camera, scene: World, village: Node): void {
@@ -359,8 +372,23 @@ function cullFrame(camera: Camera, scene: World, village: Node): void {
   // doorway's own cull above doesn't run)
   const behind = doorways.find((kept) => beforeBehind(kept.door, eye));
   if (!behind?.door.behind) return;
-  conesOut(behind.door, eye);
-  hideBehind(behind.door.behind, eye, village, hide, boxThroughDoor, holdsKept);
+  if (behindCache.door !== behind.door || behindCache.village !== village
+    || behindCache.count !== village.children.length || behindCache.mode !== mode
+    || behindCache.x !== eye.x || behindCache.y !== eye.y || behindCache.z !== eye.z) {
+    conesOut(behind.door, eye);
+    collectBehind(behind.door.behind, eye, village, behindCache.parts, boxThroughDoor, holdsKept);
+    behindCache.door = behind.door;
+    behindCache.village = village;
+    behindCache.count = village.children.length;
+    behindCache.mode = mode;
+    behindCache.x = eye.x;
+    behindCache.y = eye.y;
+    behindCache.z = eye.z;
+  }
+  for (let i = 0; i < behindCache.parts.length; i++) {
+    const part = behindCache.parts[i];
+    if (part.visible) hide(part);
+  }
 }
 
 /** the scene and the village the doorways cull (`cullByDoorways`) */

@@ -100,32 +100,63 @@ function crossesObstacle(camera: Vec3, point: Vec3): boolean {
   return false;
 }
 
+let lastWall: unknown = null;
+let lastObstacles: unknown = null;
+let lastObstaclesLen = -1;
+let lastPropsRev = -1;
+let lastFenceAsBuilt = false;
+let lastCamX = NaN, lastCamY = NaN, lastCamZ = NaN;
+let lastX = NaN, lastFloor = NaN, lastZ = NaN, lastHeight = NaN;
+/** how many of the `POINTS` lines have been sampled for the current stationary state */
+let settled = 0;
+
 /** The hole's opening this frame (0: his own size, 1: wide), the camera at `camera`, him at (x, z) over `floor`. */
 export function holeOpening(camera: Vec3, x: number, floor: number, z: number, height: number, props: number,
   dt: number): number {
   if (!G.arena?.wall || props <= 0) {
+    settled = 0;
     wallOpening = 0;
     fenceOpening = 0;
     propOpening = 0;
     propsOver = 0;
     return (opening = 0);
   }
-  const toX = x - camera.x;
-  const toZ = z - camera.z;
-  const long = Math.hypot(toX, toZ) || 1;
-  for (let line = 0; line < LINES_A_FRAME; line++) {
-    next = (next + 1) % POINTS;
-    const side = SIDES[next % SIDES.length];
-    const up = HEIGHTS[Math.floor(next / SIDES.length)];
-    _point.set(x - (toZ / long) * side, floor + height * up, z + (toX / long) * side);
-    // (a line under his waist counts for nothing: what hides his legs alone stays whole)
-    const counts = up >= WAIST;
-    const met = counts && G.arena.wall.cast(camera, _point, _hit);
-    const free = met && _hit.name === STANDS_FREE;
-    fenced[next] = met && _hit.name === FENCE && !fenceAsBuilt ? 1 : 0;
-    walled[next] = met && !fenced[next] && !free ? 1 : 0;
-    propped[next] = free || (counts && crossesObstacle(camera, _point)) ? 1 : 0;
-    hidden[next] = met || propped[next] ? 1 : 0;
+  const wall = G.arena.wall;
+  const obstacles = G.arena.obstacles;
+  const propsRev = G.arena.propsRev;
+  if (wall !== lastWall || obstacles !== lastObstacles || obstacles.length !== lastObstaclesLen
+    || propsRev !== lastPropsRev || fenceAsBuilt !== lastFenceAsBuilt
+    || camera.x !== lastCamX || camera.y !== lastCamY || camera.z !== lastCamZ
+    || x !== lastX || floor !== lastFloor || z !== lastZ || height !== lastHeight) {
+    lastWall = wall;
+    lastObstacles = obstacles;
+    lastObstaclesLen = obstacles.length;
+    lastPropsRev = propsRev;
+    lastFenceAsBuilt = fenceAsBuilt;
+    lastCamX = camera.x; lastCamY = camera.y; lastCamZ = camera.z;
+    lastX = x; lastFloor = floor; lastZ = z; lastHeight = height;
+    settled = 0;
+  }
+  if (settled < POINTS) {
+    const toX = x - camera.x;
+    const toZ = z - camera.z;
+    const long = Math.hypot(toX, toZ) || 1;
+    const rays = Math.min(LINES_A_FRAME, POINTS - settled);
+    for (let line = 0; line < rays; line++) {
+      next = (next + 1) % POINTS;
+      const side = SIDES[next % SIDES.length];
+      const up = HEIGHTS[Math.floor(next / SIDES.length)];
+      _point.set(x - (toZ / long) * side, floor + height * up, z + (toX / long) * side);
+      // (a line under his waist counts for nothing: what hides his legs alone stays whole)
+      const counts = up >= WAIST;
+      const met = counts && wall.cast(camera, _point, _hit);
+      const free = met && _hit.name === STANDS_FREE;
+      fenced[next] = met && _hit.name === FENCE && !fenceAsBuilt ? 1 : 0;
+      walled[next] = met && !fenced[next] && !free ? 1 : 0;
+      propped[next] = free || (counts && crossesObstacle(camera, _point)) ? 1 : 0;
+      hidden[next] = met || propped[next] ? 1 : 0;
+      settled++;
+    }
   }
   propOpening = towards(propOpening, wantedBy(propped), dt);
   propsOver = towards(propsOver, propped.includes(1) ? 1 : 0, dt);

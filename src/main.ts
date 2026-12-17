@@ -1212,10 +1212,24 @@ function switchSaveSlot(n: number) {
  * the cloud's change was lost on this device and then in the cloud (#556). Another class to play (the class last
  * played came down) still waits for its programs.
  */
+function reloadHeroInPlace(id: string): void {
+  const next = loadProfile(id);
+  const want = profileLook(next);
+  if (G.player.cls.id !== id || G.player.heroLook.preset !== want.preset) {
+    swapHero(id);
+    return;
+  }
+  // Same class and head preset: refresh profile, hair, equipped gear visuals, and stats without
+  // synchronously disposing and rebuilding the 3D hero (~170 ms stall right after boot in P0XN-9J38).
+  G.profile = next;
+  if (G.player.heroLook.hair !== want.hair) G.player.setHair(want.hair);
+  profileChanged();
+}
+
 function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
   const playing = G.player.cls.id;
   if (classes.includes(playing)) {
-    swapHero(playing);
+    reloadHeroInPlace(playing);
     heroSelectSlotSwitched(playing);
     renderMenu();
     sendLobbyChoice();
@@ -1226,11 +1240,11 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
   if (savedClass(playing) !== playing) useSlot(1);
 }
 
-/** The hero played here saved by another tab of the game: built again from that save, as a cloud download of him is
+/** The hero played here saved by another tab of the game: refreshed from that save, as a cloud download of him is
  *  (`cloudCameDown`), and the house's curios dressed again where he stands in it. */
 function heroWrittenElsewhere(): void {
   const playing = G.player.cls.id;
-  swapHero(playing);
+  reloadHeroInPlace(playing);
   heroSelectSlotSwitched(playing);
   renderMenu();
   sendLobbyChoice();

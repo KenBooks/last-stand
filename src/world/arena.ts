@@ -448,6 +448,8 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     seatsOf(id: PlaceId): readonly Seat[] { return places[id]?.b.seats ?? []; },
     /** the breakable ones (`world/destructible.ts`) */
     get props() { return active.props; },
+    /** revision incremented whenever breakable props break, restore, or roll */
+    get propsRev() { return propState.rev; },
     /** every biome's props whole again (a new run, the lobby) */
     restoreProps() { for (const id of builtBiomes()) restoreProps(placeOf(id).b.props); },
     /** One more piece of every biome's run-shaped props for `seed` built ahead (`Biome.rollAhead`): true once all
