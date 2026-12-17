@@ -18,6 +18,10 @@ function wire(node: Node, metal: LitMaterial, r: number, path: XYZ[]): void {
 
 export function birdhouse(east: Node, M: Mats, along: number): Node {
   const brass = M.brass;
+  // The uprights sit in the roof's shadow against a dark corner post. Keep a
+  // little warm reflected colour even on the side facing away from the hearth.
+  const rods = new LitMaterial({ color: 0xe5b870, metalness: 0.48, roughness: 0.46, emissive: 0x593717 });
+  const hazel = new LitMaterial({ color: 0xc49256, roughness: 0.85, emissive: 0x41200c });
   const copper = new LitMaterial({ color: 0xb85a34, metalness: 0.65, roughness: 0.48 });
   const enamel = new LitMaterial({ color: 0x167979, metalness: 0.32, roughness: 0.35 });
   const mount = new Node();
@@ -68,7 +72,7 @@ export function birdhouse(east: Node, M: Mats, along: number): Node {
     const a = step / 2, bevel = R * Math.cos(a);
     const polar = (angle: number, y: number, r = R): XYZ => [Math.sin(angle) * r, y, Math.cos(angle) * r];
     wire(bay, brass, 0.0045, dome.map(([r, y]) => [0, y + 0.002, r]));
-    line(bay, [0, 0.114, R], [0, 0.691, R], i % 3 || i === 0 ? 0.0033 : 0.0046, M.iron, 8);
+    line(bay, [0, 0.114, R], [0, 0.691, R], i % 3 === 0 ? 0.006 : 0.0048, rods, 8);
     for (const y of [0.128, 0.593, 0.635]) {
       part(bay, shapes.sphere(0.009, 8, 5), brass, [0, y, R]).scale.y = 1.55;
     }
@@ -93,13 +97,13 @@ export function birdhouse(east: Node, M: Mats, along: number): Node {
   cage.add(door);
   for (const side of [-1, 1]) {
     const x = side * R * Math.sin(step), z = R * Math.cos(step);
-    wire(door, brass, 0.004, [[0, 0.154, R], [side * 0.09, 0.154, 0.303], [x, 0.159, z], [x, 0.184, z],
+    wire(door, rods, 0.004, [[0, 0.154, R], [side * 0.09, 0.154, 0.303], [x, 0.159, z], [x, 0.184, z],
       [x, 0.36, z], [x, 0.492, z], [side * 0.105, 0.567, 0.297], [0, 0.606, R]]);
   }
   for (const y of [0.222, 0.458]) part(door, shapes.cylinder(0.011, 0.011, 0.047, 8), copper, [0.157, y, 0.272]);
   box(door, 0.06, 0.023, 0.012, -0.155, 0.275, 0.281, copper).rotation.y = -step;
   part(door, shapes.torus(0.017, 0.0036, 5, 16), brass, [-0.15, 0.268, 0.297], [0, -step, 0]);
-  line(cage, [-R, PERCH, 0], [R, PERCH, 0], 0.013, M.oak, 14);
+  line(cage, [-R, PERCH, 0], [R, PERCH, 0], 0.013, hazel, 14);
   const seed = mulberry(12);
   for (const s of [-1, 1]) {
     const x = s * 0.176;
