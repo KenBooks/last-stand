@@ -174,9 +174,9 @@ See [Trials and skill notes](../../docs/agents/trials-modules.md#interface) befo
   middle a 628 px window's bag lay over its Continue button. Touch keeps its own place (`touchPlace`). `lab ui
   --states gearBetween` reads it clear of the panel, on the room's middle, and its glide with motion let run (the
   lab's pages ask for reduced motion); `--canary` leaves it in the window's middle and places it with no glide.
-- `decisionPanel.ts`: the laurels shrink before the title. The stakes take 2 px from button padding to keep the
-  panel's height. On touch `touchPlace` centres it between the bars and top right buttons or below the bars if too
-  narrow. Always test its bottom edge as if at the top so it doesn't jump between the two positions.
+- `decisionPanel.ts`: level the fern’s 7 px rise over 48 px before shrinking the laurels. Stakes use 2 px of
+  button padding. On touch `touchPlace` centres the panel between the bars and top right buttons or below
+  the bars if narrow. Test the bottom edge as if at the top to prevent jumping.
   Between waves the Bag (and Use) stand in a column under pause and full screen,
   its right edge pause's (`#touch-village.between-waves`, `_touch.scss`, by the run's `--mm-room`, set on `#touch`
   too): in the village's row beside full screen, on a phone held sideways (the owner's S25 Edge, 832x384@3.75) the

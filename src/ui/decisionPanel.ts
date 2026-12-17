@@ -150,12 +150,14 @@ function laurel(title: Panel, side: -1 | 1): void {
   new Panel(title, { width: 72, minWidth: 0, height: 22, shrink: 1 })
     .picture('wave laurel ' + side, 72, 22, (c) => {
       c.save();
-      c.translate(side < 0 ? 70 : 2, 15);
+      // Level the fern's rising stem with the middle of the small caps, then mirror the whole sprig.
+      c.translate(side < 0 ? 70 : 2, 10);
       c.scale(side, 1);
+      c.rotate(Math.atan2(7, 48));
       c.strokeStyle = metal(c, 66, 0);
       c.beginPath();
-      c.moveTo(0, 0);
-      c.quadraticCurveTo(36, 0, 66, -11);
+      c.moveTo(48, -7);
+      c.lineTo(66, -10);
       c.stroke();
       fern(c, 48);
       c.restore();
