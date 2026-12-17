@@ -231,6 +231,8 @@ async function punchKind(lab: Lab, kind: EnemyId, canary: boolean): Promise<Pair
   const { foe, spot } = await standFoe(lab, kind);
   const punched: Punched = { struck: false, crit: false };
   catchHits(foe, punched);
+  // (the canary's chest punch must be taken for a headshot, so a boss is taken for a common foe under it)
+  if (canary) Object.assign(foe, { boss: false });
   let undo: (() => void) | null = null;
   const headless = HEADLESS[kind];
   try {
@@ -278,7 +280,8 @@ function faultsOf(pair: Pair, eyes: boolean): string[] {
   } else if (head.outOfReach !== undefined) {
     if (!pair.boss) faults.push('its head was out of a fist\'s reach');
   } else if (!head.struck) faults.push('the head punch missed it');
-  else if (!head.crit) faults.push('the head punch struck it but was no headshot');
+  else if (pair.boss && head.crit) faults.push('the boss took its head punch as a headshot');
+  else if (!pair.boss && !head.crit) faults.push('the head punch struck it but was no headshot');
   // (a boss towering over him is let off a miss: the slab Twin's middle, a cage of bones, a gap where its chest is)
   if (pair.boss && (chest.outOfReach !== undefined || !chest.struck)) return faults;
   if (chest.outOfReach !== undefined) faults.push('its chest was out of a fist\'s reach');
