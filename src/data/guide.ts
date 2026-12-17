@@ -39,7 +39,7 @@ export const AI_NOTES: Record<string, string> = {
   seedpod: 'Lies where it lands and hatches into Thornlings unless popped.',
   bigpod: 'Lies where it lands and hatches into a Mossback unless popped: it takes several hits.',
   sentinel: 'Sleeps as a statue till its turn, then walks at you: up close it slams or sweeps an arc burnt onto the floor first; further off it throws a stone at where you stand, its landing ringed.',
-  deepstone: 'Shards in lanes, a beam from its eyes that follows you, lights struck where you run and a stamp of runes; up close a sweep, and now and then a smite of both fists before it, warned by gold runes, that throws you back.',
+  deepstone: 'Its lantern fires a tracking beam. Take cover behind a pillar or face it with a raised shield. Dodge the shard lanes, falling lights and rolling runes. Up close it alternates a sweep with a heavy slam. Leave the gold ring before its fists land.',
 };
 
 /** A weapon way of holding the warrior's gear (or any class whose skills follow its gear): its name, how it plays,

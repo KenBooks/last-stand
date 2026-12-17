@@ -42,10 +42,12 @@ Paths in each section are relative to the directory named there. See [the scene 
   its lantern's lights far off (`lights`, past `lights.far`: three bolts struck down 0.7 s apart where he's running
   to, his pace led by `lead` and at most `most` m, each warned by runes `mark` s before; a stop or a turn slips them,
   "something longer range");
-  the stamp rings throwing up stone; up close every third blow its smite (`smite`, `DEEPSTONE.smite`, round 18: both
+  the stamp rings throwing up stone. The burning beam checks the chest against its path after cover, then clips
+  its drawn length at a raised frontal shield. Keep the full hit test for the next tick or the shield loses its
+  block feedback. Up close every other blow is its smite (`smite`, `DEEPSTONE.smite`, round 18: both
   fists locked over its helm through a 1.35 s warning of gold runes and rising motes, its carvings and lantern
   blazing, then hammered down 3.1 m before it, the floor cracked in gold, crystals up round the crater, a hero within
-  3.4 m struck for 1.5 of its damage and thrown off it, `p.knock`). The Sentinels besides their slam sweep an arc
+  3.4 m struck for `smite.hurt` times its damage and thrown off it, `p.knock`). The Sentinels besides their slam sweep an arc
   every other blow up close (`slash`: warned by the arc burning onto the floor, `slashWarnAt`, and struck along the
   way it was warned, not its facing as it strikes, which follows the hero) and throw a stone from 6.5 to 18 m at most
   every 5 s (`hurl`, `stoneAt`: the stone in its fist, `userData.stone`, drawn from as it flies on the Brute's arc
