@@ -37,8 +37,18 @@ interface StandGrid {
   open: Uint8Array;
 }
 
-/** the grids made, the place's lower floor's (or its one) and its upper's */
-const grids: { down: StandGrid | null; up: StandGrid | null } = { down: null, up: null };
+/** the grids made for each place's obstacle array (lower floor and upper floor), kept across room transitions so
+ *  entering a house never evicts the village's ~62k-cell walk grid (69-475 ms spikes in AT6X-8WER, HDCG-Q0M7, 1VD1-R4ZA) */
+type PlaceGrids = { down: StandGrid | null; up: StandGrid | null };
+const gridsByPlace = new WeakMap<Obstacle[], PlaceGrids>();
+function placeGrids(obstacles: Obstacle[]): PlaceGrids {
+  let slot = gridsByPlace.get(obstacles);
+  if (!slot) {
+    slot = { down: null, up: null };
+    gridsByPlace.set(obstacles, slot);
+  }
+  return slot;
+}
 
 /** Whether a walk finds its way (off: straight at the spot, as before it did; the lab's canary). */
 export const routing = { on: true };
@@ -87,11 +97,35 @@ function current(g: StandGrid | undefined | null, radius: number, up: boolean): 
   return !!g && g.obstacles === obstacles && g.standing === standingOf(obstacles) && g.radius === radius && g.up === up;
 }
 
-/** A grid for the place shown now, a body of `radius` and its floor `up`, its rows still to make. */
+/** A grid for the place shown now, a body of `radius` and its floor `up`, its rows still to make.
+ *  Static obstacle discs are stamped once into `open` as `2` via each obstacle's cell bounding box (~2k cell checks
+ *  instead of scanning every obstacle at every cell of the ~62k-cell grid). */
 function newGrid(radius: number, up: boolean): StandGrid {
   const obstacles = G.arena.obstacles;
   const most = G.arena.wall.most, cell = G.arena.room || most < SMALL.most ? SMALL.cell : CELL, n = Math.ceil((2 * most) / cell) + 2;
-  return { obstacles, standing: standingOf(obstacles), radius, cell, up, n, half: (n * cell) / 2, open: new Uint8Array(n * n) };
+  const half = (n * cell) / 2;
+  const open = new Uint8Array(n * n);
+  const pad = radius + (G.arena.room ? ROOM_MARGIN : MARGIN);
+  for (let o = 0; o < obstacles.length; o++) {
+    const ob = obstacles[o];
+    if (ob.h < 0.3 || ob.moves || (ob.aloft !== undefined && ob.aloft !== up)) continue;
+    const rr = ob.r + pad, rr2 = rr * rr;
+    const i0 = Math.max(1, Math.floor((ob.x - rr + half) / cell));
+    const i1 = Math.min(n - 2, Math.ceil((ob.x + rr + half) / cell));
+    const j0 = Math.max(1, Math.floor((ob.z - rr + half) / cell));
+    const j1 = Math.min(n - 2, Math.ceil((ob.z + rr + half) / cell));
+    for (let j = j0; j <= j1; j++) {
+      const dz = (j + 0.5) * cell - half - ob.z;
+      const dz2 = dz * dz;
+      if (dz2 >= rr2) continue;
+      const row = j * n;
+      for (let i = i0; i <= i1; i++) {
+        const dx = (i + 0.5) * cell - half - ob.x;
+        if (dx * dx + dz2 < rr2) open[row + i] = 2;
+      }
+    }
+  }
+  return { obstacles, standing: standingOf(obstacles), radius, cell, up, n, half, open };
 }
 
 /** Remaining cells of `making`'s grid made (up to `budgetMs` if finite; all if Infinity); whether it's done. */
@@ -101,19 +135,6 @@ function makeRows(m: GridMaking, budgetMs = Infinity): boolean {
   const began = unlimited ? 0 : perfClock.now();
   const margin = G.arena.room ? ROOM_MARGIN : MARGIN;
   const pad = radius + margin;
-  // Pre-filter static obstacles for this floor once into flat [x, z, r2] triples so the inner loop avoids per-cell
-  // property/flag checks and `Math.hypot`.
-  const obsRaw = G.arena.obstacles;
-  const obsX: number[] = [], obsZ: number[] = [], obsR2: number[] = [];
-  for (let o = 0; o < obsRaw.length; o++) {
-    const ob = obsRaw[o];
-    if (ob.h < 0.3 || ob.moves || (ob.aloft !== undefined && ob.aloft !== up)) continue;
-    obsX.push(ob.x);
-    obsZ.push(ob.z);
-    const rr = ob.r + pad;
-    obsR2.push(rr * rr);
-  }
-  const obsCount = obsX.length;
   const wall = G.arena.wall;
   let done = false;
   onStorey(up, () => {
@@ -121,14 +142,14 @@ function makeRows(m: GridMaking, budgetMs = Infinity): boolean {
     let i = Math.max(1, m.col);
     let checked = 0;
     while (j < n - 1) {
-      const cx = (i + 0.5) * cell - half;
-      const cz = (j + 0.5) * cell - half;
-      let clear = true;
-      for (let o = 0; o < obsCount; o++) {
-        const dx = cx - obsX[o], dz = cz - obsZ[o];
-        if (dx * dx + dz * dz < obsR2[o]) { clear = false; break; }
+      const idx = j * n + i;
+      if (open[idx] === 2) {
+        open[idx] = 0;
+      } else {
+        const cx = (i + 0.5) * cell - half;
+        const cz = (j + 0.5) * cell - half;
+        open[idx] = wall.standsIn(cx, cz, pad, STANDS) ? 1 : 0;
       }
-      open[j * n + i] = clear && wall.standsIn(cx, cz, pad, STANDS) ? 1 : 0;
       i++;
       if (i >= n - 1) { i = 1; j++; }
       if (!unlimited && (++checked & 7) === 0 && perfClock.now() - began >= budgetMs) {
@@ -147,12 +168,12 @@ function makeRows(m: GridMaking, budgetMs = Infinity): boolean {
 /** The grid for the place shown now, a body of `radius` and its floor `up`, made again when what stands in it changes
  *  (what's left of one being made behind the lobby made now). */
 function gridFor(radius: number, up = false): StandGrid {
-  const key = up ? 'up' : 'down', made = grids[key];
+  const key = up ? 'up' : 'down', slot = placeGrids(G.arena.obstacles), made = slot[key];
   if (current(made, radius, up)) return made;
   const m = making && current(making.grid, radius, up) ? making : { grid: newGrid(radius, up), row: 1, col: 1 };
   makeRows(m);
   if (making === m) making = null;
-  grids[key] = m.grid;
+  slot[key] = m.grid;
   return m.grid;
 }
 
@@ -245,45 +266,102 @@ function seesAlong(g: StandGrid, a: number, b: number): boolean {
   return true;
 }
 
+const ACROSS = [1, -1, 0, 0, 1, -1, 1, -1];
+const ALONG = [0, 0, 1, -1, 1, 1, -1, -1];
+/** Reusable scratch buffers for `shortest` A* so clicks/drags allocate no 500 KB typed arrays and avoid O(V^2) scans. */
+let astarCost = new Float32Array(0);
+let astarCame = new Int32Array(0);
+let astarStamp = new Uint32Array(0);
+let astarRun = 0;
+let heapCell = new Int32Array(256);
+let heapF = new Float32Array(256);
+
 /** The cells of the shortest way from cell `from` to cell `to` over the open cells (8 ways, no corner cut), or none;
  *  with none, every cell it reached is marked in `reached` (given). */
 function shortest(g: StandGrid, from: number, to: number, reached?: Uint8Array): number[] | null {
-  const cost = new Float32Array(g.open.length).fill(Infinity);
-  const came = new Int32Array(g.open.length).fill(-1);
-  const queue: number[] = [from];
-  cost[from] = 0;
-  // (each step's cells across and along: a diagonal steps by both, and both must be open)
-  const across = [1, -1, 0, 0, 1, -1, 1, -1];
-  const along = [0, 0, 1, -1, 1, 1, -1, -1];
-  const tx = to % g.n, tz = Math.floor(to / g.n);
-  const guess = (c: number): number => Math.hypot((c % g.n) - tx, Math.floor(c / g.n) - tz);
-  while (queue.length) {
-    // (the queue's best by cost and guess: a few thousand cells at most, a linear pick is quick enough)
-    let at = 0;
-    for (let k = 1; k < queue.length; k++) {
-      if (cost[queue[k]] + guess(queue[k]) < cost[queue[at]] + guess(queue[at])) at = k;
+  const len = g.open.length, n = g.n;
+  if (astarCost.length < len) {
+    astarCost = new Float32Array(len);
+    astarCame = new Int32Array(len);
+    astarStamp = new Uint32Array(len);
+    astarRun = 0;
+  }
+  if (++astarRun === 0) {
+    astarStamp.fill(0);
+    astarRun = 1;
+  }
+  const stamp = astarRun;
+  const tx = to % n, tz = (to / n) | 0;
+  let heapSize = 0;
+  const push = (cell: number, f: number): void => {
+    if (heapSize >= heapCell.length) {
+      const nextCell = new Int32Array(heapCell.length * 2);
+      const nextF = new Float32Array(heapF.length * 2);
+      nextCell.set(heapCell);
+      nextF.set(heapF);
+      heapCell = nextCell;
+      heapF = nextF;
     }
-    const c = queue[at];
-    queue[at] = queue[queue.length - 1];
-    queue.pop();
+    let idx = heapSize++;
+    while (idx > 0) {
+      const parent = (idx - 1) >> 1;
+      if (heapF[parent] <= f) break;
+      heapCell[idx] = heapCell[parent];
+      heapF[idx] = heapF[parent];
+      idx = parent;
+    }
+    heapCell[idx] = cell;
+    heapF[idx] = f;
+  };
+  astarStamp[from] = stamp;
+  astarCost[from] = 0;
+  astarCame[from] = -1;
+  push(from, Math.hypot((from % n) - tx, ((from / n) | 0) - tz));
+  const open = g.open;
+  while (heapSize > 0) {
+    const c = heapCell[0];
+    const f = heapF[0];
+    heapSize--;
+    if (heapSize > 0) {
+      const lastC = heapCell[heapSize];
+      const lastF = heapF[heapSize];
+      let idx = 0;
+      const half = heapSize >> 1;
+      while (idx < half) {
+        let child = (idx << 1) + 1;
+        const right = child + 1;
+        if (right < heapSize && heapF[right] < heapF[child]) child = right;
+        if (lastF <= heapF[child]) break;
+        heapCell[idx] = heapCell[child];
+        heapF[idx] = heapF[child];
+        idx = child;
+      }
+      heapCell[idx] = lastC;
+      heapF[idx] = lastF;
+    }
+    const gCur = astarCost[c];
+    const cx = c % n, cz = (c / n) | 0;
+    if (f > gCur + Math.hypot(cx - tx, cz - tz) + 1e-4) continue;
     if (c === to) break;
     for (let k = 0; k < 8; k++) {
-      const next = c + across[k] + along[k] * g.n;
-      if (!g.open[next]) continue;
-      if (k >= 4 && (!g.open[c + across[k]] || !g.open[c + along[k] * g.n])) continue;
-      const v = cost[c] + (k < 4 ? 1 : Math.SQRT2);
-      if (v >= cost[next]) continue;
-      if (cost[next] === Infinity) queue.push(next);
-      cost[next] = v;
-      came[next] = c;
+      const ax = ACROSS[k], az = ALONG[k];
+      const next = c + ax + az * n;
+      if (!open[next]) continue;
+      if (k >= 4 && (!open[c + ax] || !open[c + az * n])) continue;
+      const v = gCur + (k < 4 ? 1 : Math.SQRT2);
+      if (astarStamp[next] === stamp && v >= astarCost[next]) continue;
+      astarStamp[next] = stamp;
+      astarCost[next] = v;
+      astarCame[next] = c;
+      push(next, v + Math.hypot(cx + ax - tx, cz + az - tz));
     }
   }
-  if (cost[to] === Infinity) {
-    if (reached) for (let c = 0; c < cost.length; c++) if (cost[c] !== Infinity) reached[c] = 1;
+  if (astarStamp[to] !== stamp) {
+    if (reached) for (let c = 0; c < len; c++) if (astarStamp[c] === stamp) reached[c] = 1;
     return null;
   }
   const cells = [to];
-  while (cells[cells.length - 1] !== from) cells.push(came[cells[cells.length - 1]]);
+  while (cells[cells.length - 1] !== from) cells.push(astarCame[cells[cells.length - 1]]);
   return cells.reverse();
 }
 
@@ -302,8 +380,9 @@ const nextWalkFrame = (fn: () => void): void => {
 export function prepareWalks(radius: number): void {
   // (asked every frame the village shows: once its grid's made or being made, nothing to do)
   const obstacles = G.arena.obstacles, up = standsAloft(), key = up ? 'up' : 'down';
-  if (grids[key]?.obstacles === obstacles || making?.grid.obstacles === obstacles) return;
-  if (current(grids[key], radius, up)) return;
+  const slot = placeGrids(obstacles);
+  if (slot[key]?.obstacles === obstacles || making?.grid.obstacles === obstacles) return;
+  if (current(slot[key], radius, up)) return;
   const m: GridMaking = { grid: newGrid(radius, up), row: 1, col: 1 };
   making = m;
   const step = (): void => {
@@ -314,7 +393,7 @@ export function prepareWalks(radius: number): void {
       return;
     }
     if (makeRows(m, SLICE_MS)) {
-      grids[key] = m.grid;
+      placeGrids(m.grid.obstacles)[key] = m.grid;
       making = null;
       return;
     }
