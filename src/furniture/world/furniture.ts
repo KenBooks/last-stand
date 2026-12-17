@@ -133,7 +133,7 @@ export function showFurniture(room: Room, layout: Layout): void {
   for (const { object, id, at, stand } of actions) {
     const f = furnishing(id), p = position(layout, id);
     object.floor = level(p);
-    if (id === 'kettle') object.away = () => !!p.stored;
+    if (id === 'kettle' || object.use === 'flight') object.away = () => !!p.stored;
     object.at = offset(p, at[0] - f.x, at[1] - f.z);
     object.stand = offset(p, stand[0] - f.x, stand[1] - f.z);
   }

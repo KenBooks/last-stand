@@ -97,6 +97,24 @@ export const TAG: Sheet = [
   { at: '.db-gem', box: { width: 12, height: 12, margin: [0, -1.5], shrink: 0 }, paint: gem },
 ];
 
+/** Pointing hand in a brass mount. Keep the touch target larger than the engraving. */
+function hand(_: Element, w: number, h: number): Painted {
+  return { key: `joinery-hand-${w}-${h}`, paint: c => {
+    c.save();
+    c.scale(w / 28, h / 28);
+    c.fillStyle = '#211508';
+    c.strokeStyle = '#d9a658';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.arc(14, 14, 12, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#ffe2a2';
+    c.fill(new Path2D('M11 21L6 14Q6 11 9 13L11 15V7Q12.4 4 14 7V13H15V10Q17 9 17 12V14H18V11Q20 11 20 13V15H21V13Q23 14 21 18L19 21Z'));
+    c.restore();
+  } };
+}
+
 /** The list: a card a piece, four to a row (two on an upright phone), its area their height whatever's left. */
 const LIST: Sheet = [
   { at: '.db-sub', box: () => ({ margin: 0, display: SHORT() ? 'none' : 'flex' }),
@@ -116,6 +134,11 @@ const LIST: Sheet = [
   },
   { at: '.db-furniture .db-card', look: { fill: ['#30241c', '#161110'], border: '#8e6841', radius: 6 } },
   { at: '.db-furniture .db-card.db-paid', look: { fill: ['#162d2c', '#101919'], border: '#60867a' } },
+  { at: '.db-action', hits: true, box: element => {
+    const size = TOUCH() ? 36 : 27;
+    return { position: 'absolute', inset: [element.parentElement?.querySelector('.db-kind') ? 32 : 8, 6, 'auto', 'auto'],
+      width: size, height: size };
+  }, paint: hand, hover: { look: { fill: '#73411e', radius: 16 } } },
   { at: '.db-paid .db-cpic', look: { opacity: .72 } },
   { at: '.db-paid .db-gem', box: { display: 'none' } },
   { at: '.db-paid .db-tag b', text: { size: 13, color: '#a7ecd7', weight: 700 } },

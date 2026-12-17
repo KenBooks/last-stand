@@ -7,6 +7,7 @@
 // file in this folder.
 import { boardObject } from '../../chess/villagers';
 import type { House } from '../houses';
+import { birds, CATALOGUE } from '../../furniture/data/joinery';
 import { arrangeObject, displaySpotObjects, HOME_LOFT } from '../decor';
 
 declare module '../houses' {
@@ -58,6 +59,11 @@ export const HOUSE: House = {
   ],
   objects: () => [
     boardObject('home'),
+    ...[...birds, 'lantern' as const].map(id => ({
+      id, use: 'flight' as const, at: [0, 0] as [number, number], stand: [0, 1.6] as [number, number],
+      reach: 2.1, floor: 0, label: 1.74, tall: 1.7, name: CATALOGUE[id].name,
+      verb: id === 'lantern' ? 'Release fireflies' : 'Call bird', away: () => true,
+    })),
     { id: 'homeStill', use: 'still', at: [0, 0], reach: 1.45, stand: [-.13, .91], floor: 0, label: 1.47,
       tall: 1.42, name: 'Copper still', verb: 'Draw a cup', away: () => true },
     // (the stash's chest, moved in from the hall's porch: from the review, "the stash moves into the house")

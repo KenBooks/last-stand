@@ -32,7 +32,7 @@ OffscreenCanvas.prototype.getContext = function getContext(
 } as typeof context;
 
 /** the version of a design's pack: kept under it (a change to the pack's form makes every design again) */
-const KEY = (id: Design) => `furniture3:${id}`;
+const KEY = (id: Design) => `furniture${id === 'barnOwl' || id === 'lantern' ? 4 : 3}:${id}`;
 /** the ages tried to find what a design's animation moves (s): its longest cycle and more, a twentieth of a second
  *  apart (a blink is a tenth of a second) */
 const TRIED = { until: 60, step: 0.05 };

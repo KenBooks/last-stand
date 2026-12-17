@@ -21,7 +21,7 @@ export function shelfCard(button: HTMLButtonElement, id: FurnitureId, placed: bo
   const cost = button.querySelector<HTMLElement>('.ar-cost')!;
   if (bought) {
     const [count, tier] = CATALOGUE[id].cost;
-    cost.textContent = 'Cost  ·  ' + count + ' ' + tier + (count === 1 ? ' item' : ' items');
+    cost.textContent = 'Value  ·  ' + count + ' ' + tier + (count === 1 ? ' item' : ' items');
     cost.style.color = tier === 'epic' ? '#80c8ff' : rarityOf(tier).color;
   } else cost.textContent = 'Homestead';
   picture(button.querySelector<HTMLElement>('.ar-art')!, furnitureKey(id));

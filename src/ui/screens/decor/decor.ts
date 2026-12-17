@@ -129,7 +129,16 @@ function card(spot: number, id: Ware): HTMLElement {
     b.classList.add('db-paid');
     $('.db-tag b', b).textContent = state;
   }
-  b.setAttribute('aria-label', goods(id).name + ', ' + $('.db-tag b', b).textContent);
+  const action = isDesign(id) && CATALOGUE[id].interaction;
+  if (action) {
+    const mark = document.createElement('span');
+    mark.className = 'db-action';
+    mark.setAttribute('aria-label', action);
+    mark.onclick = e => e.stopPropagation();
+    bindTooltip(mark, () => ({ color: '#ffd27a', html: '<b>This furniture is interactive</b><br>' + action }));
+    b.append(mark);
+  }
+  b.setAttribute('aria-label', [goods(id).name, $('.db-tag b', b).textContent, action].filter(Boolean).join(', '));
   b.addEventListener('click', () => {
     sfx.click();
     showOne(spot);
@@ -182,7 +191,8 @@ function render(): void {
   $('#decor-buy .db-tracking').classList.toggle('hidden', !receipt);
   picture(pic, open.id);
   $('#db-name').textContent = def.name;
-  $('#decor-buy .db-line').textContent = def.line;
+  const action = isDesign(open.id) && CATALOGUE[open.id].interaction;
+  $('#decor-buy .db-line').textContent = action ? action + '. ' + def.line : def.line;
   $('#decor-buy .db-value').textContent = shown(def.price);
   priceTag($('#decor-buy .db-one .db-tag'), open.id);
   const stash = bought ? [] : payableFor(G.profile);

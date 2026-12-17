@@ -1,0 +1,114 @@
+// Each tenant has to leave its own perch, travel with a moving shoulder and get back to that same perch.
+// The film state follows a different tenant per class. All four are checked either way.
+import { stageCamera } from '../../../../src/core/renderer';
+import { birds, type Pavilion } from '../../../../src/furniture/data/joinery';
+import { Vec3 } from '../../../../src/engine/api/index.ts';
+import { writeHome } from '../../../../src/game/rooms';
+import { goUse, villageObject } from '../../../../src/game/village';
+import { G } from '../../../../src/state';
+import { furnitureNode } from '../../../../src/furniture/world/furniture';
+import { standAt } from '../decorStand';
+import { everyFrame, furnitureState, inHome, pictures, pieceHidden, waitCards } from '../furniture/uiFurnitureKit';
+import { middleOf, type Lab } from '../lab';
+import type { Steps } from '../uiKit';
+
+const spot = { x: .05, z: 6.75, turn: 0 };
+const at = (x: number, y: number, z: number) => new Vec3(spot.x + x, y, spot.z + z);
+const shot = async (lab: Lab, name: string) => {
+  pictures.push(await lab.screenNow(name, [], { x: 0, y: 0, width: innerWidth, height: innerHeight }));
+};
+
+async function visit(lab: Lab, id: Pavilion, film: boolean, lines: string[]) {
+  stageCamera(null, true);
+  writeHome({ [id]: spot });
+  const cage = furnitureNode(id), hero = G.player;
+  const feet = cage.getObjectByName(id === 'aviary' ? 'Dove feet' : 'Perched feet')!;
+  const perch = feet.parent, object = villageObject(id)!;
+  await standAt(lab, ...object.stand, Math.PI, 'top');
+  const start = feet.getWorldPosition(new Vec3());
+  const aim = at(0, 1.21, 0);
+  await lab.step(5, () => ({ aim }));
+  const joint = hero.model.joints!.shoulderL;
+  let high = 0, far = 0, travel = 0;
+  const first = hero.pos.clone();
+  for (let frame = 0; frame < 126; frame++) {
+    if (frame === 6) await lab.step(1, () => ({ aim, keys: ['e'] }));
+    if (frame === 50) hero.walkTo = at(.58, 0, 1.35);
+    if (frame === 79) goUse(object);
+    const zoom = Math.sin(Math.PI * Math.max(0, Math.min(1, (frame - 25) / 70))) ** 2;
+    stageCamera({ pos: at(-1.98 + .67 * zoom, 2.24 - zoom * .38, 1.84 - 1.34 * zoom),
+      look: at(0, 1.36 + .19 * zoom, .8 + .52 * zoom), fov: 41 - zoom * 9 }, true);
+    await lab.step(3, () => ({ aim }));
+    const pos = feet.getWorldPosition(new Vec3());
+    high = Math.max(high, pos.y);
+    if (frame >= 46 && frame < 77) {
+      far = Math.max(far, pos.distanceTo(joint.getWorldPosition(new Vec3())));
+      travel = Math.max(travel, first.distanceTo(hero.pos));
+    }
+    if (film || [23, 46, 65, 96, 125].includes(frame)) {
+      await shot(lab, `flight-${G.profile.classId}-${id}-${String(frame).padStart(3, '0')}`);
+    }
+  }
+  lines.push(`${id}: high ${high.toFixed(2)}, shoulder gap ${far.toFixed(3)}, walked ${travel.toFixed(2)}`);
+  if (high < 1.49 || far > .159 || travel < .3 || feet.parent !== perch ||
+    feet.getWorldPosition(new Vec3()).distanceTo(start) > .16) throw new Error('Missed flight: ' + lines.at(-1));
+}
+
+export async function lantern(lab: Lab, film: boolean) {
+  stageCamera(null, true);
+  writeHome({ lantern: spot });
+  await standAt(lab, spot.x, spot.z + 1.78, Math.PI);
+  const lamp = furnitureNode('lantern'), hinge = lamp.getObjectByName('Lantern hinge')!;
+  // The batcher can leave the joint alive while absorbing its light into the base.
+  const insect = lamp.getObjectByName('Firefly')!.children[0];
+  if (!insect) throw new Error('Firefly geometry left behind in lantern');
+  const centre = at(0, 1, 0);
+  let range = 0, open = 0;
+  for (let i = 0; i < 178; i++) {
+    if (i === 5 || i === 98) goUse(villageObject('lantern')!);
+    const wide = Math.sin(i / 178 * Math.PI) ** 2;
+    stageCamera({ pos: at(-1.63 - wide * 2, 1.57 + wide, .9 + wide * 1.36),
+      look: at(0, 1.13, .14 + wide * .4), fov: 46 }, true);
+    await lab.step(3);
+    range = Math.max(range, insect.getWorldPosition(new Vec3()).distanceTo(centre));
+    open = Math.min(open, hinge.rotation.x);
+    if (film || [27, 89, 177].includes(i)) await shot(lab, 'flight-lantern-' + String(i).padStart(3, '0'));
+  }
+  if (open > -1 || range < .68 || hinge.rotation.x || insect.getWorldPosition(new Vec3()).distanceTo(centre) > .4) {
+    throw new Error(`Lantern missed its release or return: ${open}, ${range}`);
+  }
+}
+
+export function flights({ film, order }: { film: boolean; order: number }): Steps {
+  return furnitureState({
+    order, screen: '800x450@1',
+    async run(lab, found) {
+      const next = document.querySelector<HTMLElement>('#decor-buy .db-next')!;
+      for (let i = 0; i < 4 && !document.querySelector('.db-card .db-action') && !next.classList.contains('hidden'); i++) {
+        await lab.clickOn(next);
+        await waitCards(lab);
+      }
+      const mark = document.querySelector('.db-card .db-action');
+      if (mark) {
+        await lab.mouseTo(middleOf(mark));
+        await lab.step(8);
+      }
+      await shot(lab, 'flight-shop');
+      const dismiss = everyFrame(lab, () => document.querySelector<HTMLButtonElement>('#perf-ask.asking .pa-later')?.click());
+      try {
+        await inHome(lab, async () => {
+          for (const id of birds) {
+            const lead = id === 'barnOwl' ? 'warrior' : id === 'blueTit' ? 'mage' : 'ranger';
+            await visit(lab, id, film && G.profile.classId === lead, found.lines);
+          }
+          if (!film) await lantern(lab, false);
+        });
+      } finally { dismiss(); }
+    },
+    canary: pieceHidden('missing tenant', 'aviary'),
+  });
+}
+export default flights({
+  order: 223,
+  film: false,
+});

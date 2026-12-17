@@ -150,7 +150,7 @@ function web(kind: number) {
 
 export function owlWing(body: Node, side: number) {
   const wing = group(body, side * .053, .057, -.012), rand = noise(308);
-  if (side === 1) wing.name = 'Near wing';
+  wing.name = side === 1 ? 'Near wing' : 'Far wing';
   wing.scale.x = side;
   part(wing, sphere(1, 24, 18), plumage(0xb48357, 'mantle'), .009, -.047, -.019)
     .scale.set(.032, .076, .054);
