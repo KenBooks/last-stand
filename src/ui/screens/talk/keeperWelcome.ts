@@ -104,11 +104,16 @@ export function welcomeKeeper(caption: HTMLElement) {
       }
       if (first || cut) stageCamera(shot, true);
 
-      // His eyes come up from the bar, drop to the drinks, then find the guest again after “bad business”.
+      // Meet the viewer on the greeting and the last line. Return to the guest between
+      // phrases so his eyes don't track the camera throughout the push in.
+      const contact = ease(t, 0.22, 0.57) - ease(t, 1.72, 2.13)
+        + ease(t, 2.35, 2.78) - ease(t, 3.95, 4.46)
+        + ease(t, 17.94, 18.45) - ease(t, 20.46, 21.05);
       const down = 1 - ease(t, 0.03, 0.54) + ease(t, 7.27, 8.2) - ease(t, 15.22, 15.87)
         + 0.6 * (ease(t, 16.45, 17.27) - ease(t, 17.46, 18.03));
-      gaze.at.lerpVectors(guest, counter, down);
-      gaze.nod = 0.11 * (ease(t, 1.02, 1.34) - ease(t, 1.34, 1.85))
+      gaze.at.lerpVectors(guest, G.camera.position, contact).lerp(counter, down);
+      // Lift his chin out of the working posture as he meets the viewer.
+      gaze.nod = -0.13 * contact + 0.11 * (ease(t, 1.02, 1.34) - ease(t, 1.34, 1.85))
         + 0.09 * (ease(t, 19.38, 19.72) - ease(t, 19.72, 20.39));
       return false;
     },

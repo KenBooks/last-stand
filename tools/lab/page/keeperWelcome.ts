@@ -34,7 +34,7 @@ function keeperEyes() {
   return eyes;
 }
 
-function checkGaze(guest: Vec3, when: string, problems: string[], lines: string[]): void {
+function checkGaze(guest: Vec3, when: string, problems: string[], lines: string[], contact = false): void {
   const errors = keeperEyes().map(eye => {
     const from = eye.getWorldPosition(new Vec3());
     const aim = eye.getWorldDirection(new Vec3());
@@ -42,10 +42,10 @@ function checkGaze(guest: Vec3, when: string, problems: string[], lines: string[
     return { guest: degrees(guest), lens: degrees(G.camera.position) };
   });
   const miss = Math.max(...errors.map(error => error.guest));
-  const lens = Math.min(...errors.map(error => error.lens));
+  const lens = Math.max(...errors.map(error => error.lens));
   const report = `${when}: gaze ${miss.toFixed(1)}° off guest, ${lens.toFixed(1)}° from lens`;
   lines.push(report);
-  if (!(miss < 3 && lens > 8)) problems.push(report);
+  if (!errors.every(e => contact ? e.lens < 3 && e.guest > 8 : e.guest < 3 && e.lens > 8)) problems.push(report);
 }
 
 function checkCard(when: string, problems: string[]): void {
@@ -113,7 +113,7 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     if (cue && G.time - start >= cue.at + 0.65) {
       if (caption() !== cue.words || !cameraStaged() || talkAnswerable()) problems.push(`Bad cue ${seen}`);
       checkCaption(problems);
-      if (seen === 1 || seen === 2 || seen === 8) checkGaze(guest, `cue ${seen}`, problems, lines);
+      if ([0, 1, 2, 8].includes(seen)) checkGaze(guest, `cue ${seen}`, problems, lines, seen !== 2);
       if (options.canary && seen === 2) {
         const eyes = keeperEyes();
         const turns = eyes.map(eye => eye.quaternion.clone());
@@ -188,7 +188,9 @@ export async function meetKeeper(lab: Lab, options: { canary: boolean; film: boo
     if (!skip() || !cameraStaged()) throw new Error(`No greeting for ${by}`);
     const startEye = G.camera.position.clone();
     await lab.step(80);
-    checkGaze(visitor, `side ${offset} m`, problems, lines);
+    checkGaze(visitor, `greeting from ${offset} m`, problems, lines, true);
+    await lab.step(250);
+    checkGaze(visitor, `drink offer from ${offset} m`, problems, lines);
     if (!send) moments.push(await lab.screen(offset < 0 ? 'left' : 'right'));
     if (G.camera.position.distanceTo(startEye) > 0.001) problems.push('Reduced motion moved the opening shot');
     if (by === 'touch') await touchMode(lab);
