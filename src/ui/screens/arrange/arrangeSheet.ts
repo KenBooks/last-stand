@@ -1,4 +1,5 @@
 // Keep the floor draggable between controls. Only Furnish opens a panel over the room.
+import { homeArt } from '../../homeArt';
 import { SHORT, TOUCH, framed } from '../../controlsSheet';
 import { shelfArt } from './shelf';
 import { curioPicture } from '../../curioPictureSheet';
@@ -150,5 +151,6 @@ export function drawArrange(): void {
       look: { fill: 'rgba(12,9,6,.9)', radius: 3 },
       text: { size: 17, align: 'center', color: ACCENT } },
     { at: '[data-blocked]', text: { color: DANGER } },
+    ...homeArt,
   ]);
 }

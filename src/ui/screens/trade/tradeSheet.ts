@@ -4,6 +4,7 @@
 // at the top's middle of the screen, over the modals (Play together's list, where a trade is asked from). Each is
 // `trade.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: a
 // long name's ellipsis (cut at its box), a dimmed item's grey.
+import { homeArt } from '../../homeArt';
 import { CONTROLS, SHORT, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { HELP_TEXT } from '../../helpTextSheet';
@@ -133,7 +134,7 @@ const asks: SheetTree[] = [];
 /** The trade's window, ask and last word drawn by the engine from now on, the page's own out of sight. */
 export function drawTrade(): void {
   if (asks.length) return;
-  drawModal('trade', WINDOW);
+  drawModal('trade', [...WINDOW, ...homeArt]);
   for (const id of ['trade-ask', 'trade-note']) {
     const page = document.getElementById(id);
     if (!page) continue;

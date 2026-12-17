@@ -24,7 +24,11 @@ function home(id: keyof typeof tenants) {
   return (g: Node, m: Paint) => {
     const moon = id === 'barnOwl', small = id === 'blueTit';
     const enamel = moon ? m.blue : small ? m.porcelain : m.jade;
-    const frame = moon ? m.polish : small ? m.brass : m.bronze;
+    const frame = moon ? m.polish.clone() : small ? m.brass : m.bronze;
+    if (moon) {
+      frame.roughness = .72;
+      frame.envMapIntensity = .45;
+    }
     const r = small ? .263 : moon ? .351 : .361;
     const top = small ? 1.265 : 1.507, apex = top + (moon ? .32 : small ? .18 : .235);
     const height = small ? .982 : 1.087;

@@ -6,6 +6,7 @@
 // over one panel. A curio's picture by a card or a marker (`.cu-peek`) and a dragged card's (`.cu-ghost`) are placed by
 // `curios.ts` in window px. The page's `#curios` is its markup, written and listened to there as before. Sizes are px of
 // the lobby's scale. Not drawn: the picked card's and marker's glow, Auto-place's shadow.
+import { homeArt } from '../../homeArt';
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { welcomeArt } from './curiosWelcome';
 import { HELP_TEXT } from '../../helpTextSheet';
@@ -408,5 +409,5 @@ const FLOATING: Sheet = [
 
 /** The curios' placement menu drawn by the engine from now on, the page's out of sight. */
 export function drawCurios(): void {
-  drawModal('curios', [...FRAMEWORK, ...CARDS, ...ROOM, ...FOOT, ...FLOATING]);
+  drawModal('curios', [...FRAMEWORK, ...CARDS, ...ROOM, ...FOOT, ...FLOATING, ...homeArt]);
 }

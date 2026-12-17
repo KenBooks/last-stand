@@ -277,13 +277,13 @@ function contourBill(g: Node, material: LitMaterial) {
 export function barnOwl(perch: Node) {
   // (white feathers reflect some 0.7 of the light: near 1, times a map near white, the face and breast passed the
   // bloom's threshold under the candles and glowed; from play, "Owl has too much bloom")
-  const cream = plumage(0xd9cbb0), tawny = plumage(0xc49267, 'mantle');
+  const cream = plumage(0xbdb49f), tawny = plumage(0xc49267, 'mantle');
   const feet = group(perch, 0, .02, 0);
   const legs = group(feet, 0, 0, 0);
   legs.rotation.y = tau / 4;
   toes(legs, plumage(0xbc9779), .032, .019, true);
   const body = group(feet, 0, .126, 0);
-  contour(body, plumage(0xd9cbb4, 'flecks'), [[-.099, 0, 0, 0], [-.09, 0, .046, .051], [-.052, 0, .069, .075],
+  contour(body, plumage(0xbeb4a1, 'flecks'), [[-.099, 0, 0, 0], [-.09, 0, .046, .051], [-.052, 0, .069, .075],
     [.004, 0, .076, .084], [.048, 0, .076, .077], [.079, 0, .061, .066], [.102, 0, .052, .057], [.117, 0, 0, 0]]);
   oval(body, tawny, 0, .014, -.044, .078, .103, .054);
   for (const s of sides) {

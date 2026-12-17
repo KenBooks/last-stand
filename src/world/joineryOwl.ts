@@ -74,7 +74,7 @@ function face() {
     c.beginPath(); c.moveTo(x * 1.045, y * 1.045); c.lineTo(x * length + 4 * rand(), y * length); c.stroke();
   }
   // (its disc painted near white, tinted down to a white feather's 0.7 or so, as the breast is: joineryBirds.ts)
-  return mask = new LitMaterial({ map: textureFromCanvas(canvas, true), color: 0xd9d0c2, roughness: .99 });
+  return mask = new LitMaterial({ map: textureFromCanvas(canvas, true), color: 0xa9abb1, roughness: .99, envMapIntensity: .32 });
 }
 
 export function owlHead(head: Node) {
@@ -99,7 +99,7 @@ export function owlHead(head: Node) {
   const eyes = sides.map(s => eye(head, s * .0246, -.0016, .0807, .0134, s * .18, plumage(0x6a4b37), 'owl'));
 
   // The upper bill hooks down through the soft feathers between the eyes.
-  const horn = new LitMaterial({ color: 0xf1d8aa, roughness: .63 });
+  const horn = new LitMaterial({ color: 0xad906a, roughness: .84, envMapIntensity: .4 });
   const beak = sphere(1, 20, 18), b = beak.attributes.position;
   for (let i = 0; i < b.count; i++) {
     const t = (1 - b.getY(i)) * .5;

@@ -6,6 +6,7 @@
 // and ticked; the deal's card (the tooltip's), the bar of its value against his price. The modal is `merchant.ts`'s
 // markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: a name's clamp to two
 // lines, the steps' fade, the bar's gradient (a flat fill of its middle).
+import { homeArt } from '../../homeArt';
 import { curioPicture } from '../../curioPictureSheet';
 import { SHORT, TOUCH } from '../../controlsSheet';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
@@ -197,5 +198,5 @@ const DEAL: Sheet = [
 
 /** Odo's trade drawn by the engine from now on, the page's out of sight. */
 export function drawMerchant(): void {
-  drawModal('merchant', [...FRAMEWORK, ...PAGES, ...STEPS, ...PIECES, ...DEAL, ...CURIOS]);
+  drawModal('merchant', [...FRAMEWORK, ...PAGES, ...STEPS, ...PIECES, ...DEAL, ...CURIOS, ...homeArt]);
 }

@@ -249,7 +249,7 @@ function brassKey(c: Brush, w: number, h: number, active: boolean, hot: boolean)
 }
 
 export function switchKey(element: Element, w: number, h: number): Painted | null {
-  const active = element.classList.contains('active');
+  const active = element.matches('.active, [aria-pressed=true]');
   const hot = pointerOn(element);
   if (element.hasAttribute('data-g') || element.parentElement?.hasAttribute('data-slide')) return null;
   const divided = !active && !!element.previousElementSibling;

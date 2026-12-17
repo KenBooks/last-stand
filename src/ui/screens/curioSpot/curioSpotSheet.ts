@@ -5,6 +5,7 @@
 // gold, a special one ringed in its own), what's said and the buttons. The page's `#curio-spot` is `curioSpot.ts`'s
 // markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: the special panel's
 // glow, a key cap's thicker foot.
+import { homeArt } from '../../homeArt';
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { HELP_TEXT } from '../../helpTextSheet';
 import { drawModal, finger } from '../../modalSheet';
@@ -199,7 +200,7 @@ const OWNED: Sheet = [
 
 /** The display spot's panel drawn by the engine from now on, the page's out of sight. */
 export function drawCurioSpot(): void {
-  drawModal('curio-spot', [...PANEL, ...SPOT, ...CARD_ON_SPOT, ...OWNED]);
+  drawModal('curio-spot', [...PANEL, ...SPOT, ...CARD_ON_SPOT, ...OWNED, ...homeArt]);
 }
 
 /** The panel's box on the screen as the sheet lays it out (css px), drawn or not yet: the room it leaves the view. */
