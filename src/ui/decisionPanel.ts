@@ -1,6 +1,6 @@
 // The choice after a wave (bank or continue), drawn by the engine (ui/kit; #973). It was `#decision`, styled by
-// `_hud.scss` (with `_touch.scss`'s and `_responsive.scss`'s rules for touch and short screens); its sizes, colours
-// and fonts are those, in px of the HUD's reference layout. The page's `#decision` stays, out of sight
+// `_hud.scss` (with `_touch.scss`'s and `_responsive.scss`'s rules for touch and short screens). Sizes are in
+// px of the HUD's reference layout. The page's `#decision` stays, out of sight
 // (`.kit-mirror`): `hud.ts` writes it as before, and the panel follows it each frame while it shows (its words, its
 // chips, its classes: `opening`, `compact`, `closing`, `staked`), so its writers, its buttons' handlers and the
 // lab's presses are as they were. A press on a drawn button clicks the page's (`kit/press.ts`).
@@ -12,17 +12,19 @@
 import { Panel, onFrame } from './kit/panel';
 import { pressable, standIn, type PressState } from './kit/press';
 import { along, bezier, ease, easeInOut, easeOut, keyframed, now, reducedMotion, spinTurn } from './kit/motion';
+import { fern, metal } from './bookArt';
+import { engraving } from './gearTrim';
 import { uiScales } from './scale';
 import { choiceAside } from './decisionAside';
 import type { PanelLook } from '../engine/ui';
 import { measure, type TextStyle } from './overlay/paint';
 
 const INK = '#e6dcc8';
-const INK_DIM = '#9a8f7c';
+const INK_DIM = '#d4c5ae';
 const ACCENT = '#e2c07e';
 const FRAME = '#a07c46';
 const FRAME_DARK = '#4a3620';
-const DANGER = '#ff5a4a';
+const DANGER = '#ff8977';
 const ALLY_TEXT = '#9ccfff';
 /** the chips' borders for the two highest rarities (`_modals.scss`) */
 const CHIP_BORDERS: Record<string, string> = { ascendant: 'rgba(255,116,23,.6)', ultimate: 'rgba(255,43,69,.7)' };
@@ -47,6 +49,9 @@ const SPINNER = { side: 13, width: 2, turn: 0.9, still: 3 };
 /** a button's padding either side and its key cap's gap (px: `_controls.scss`, `_hud.scss`) */
 const BUTTON_PAD = 18;
 const KEY_GAP = 6;
+/** Keep the original line (10.5 px at 1.15) plus one pixel from the padding on either side. */
+const STAKE_HEIGHT = 10.5 * 1.15 + 2;
+const STAKE_SIZE = 13;
 
 /** A text style of the page's: its face, size, weight, colour, spacing, line height. */
 function text(face: TextStyle['face'], size: number, color: string, more: Partial<TextStyle> = {}): TextStyle {
@@ -106,10 +111,10 @@ function button(parent: Panel, primary: boolean): Button {
   const root = new Panel(parent, { alignItems: 'center', justify: 'center', padding: [10, BUTTON_PAD], border: 1,
     grow: 1, basis: 0, minWidth: 0 });
   const ring = new Panel(root, { position: 'absolute', inset: 0, border: 1 },
-    { border: primary ? ACCENT : FRAME, radius: 2 });
+    { border: primary ? '#ffc465' : '#85c6be', radius: 4 });
   const key = new Panel(root, { padding: [0, 4], minWidth: 20, margin: [0, KEY_GAP, 0, 0], border: 1, justify: 'center',
     shrink: 0 },
-    { border: FRAME, radius: 2 });
+    { fill: '#100d0b', border: primary ? ACCENT : '#85c6be', radius: 3 });
   // (its letter centred in it: a cap is at least 20 px wide, and a panel's words are drawn across its box)
   const keyText = new Panel(key, {});
   const spin = new Panel(key, { position: 'absolute', inset: 0, justify: 'center', alignItems: 'center' });
@@ -122,12 +127,12 @@ function button(parent: Panel, primary: boolean): Button {
 
 /** A button's look as it shows the pointer, pressable or not: CSS's `filter: brightness()` on its fills. */
 function buttonLook(b: Button, disabled: boolean): PanelLook {
-  const fills = b.primary ? ['#6a4a1c', '#2e1e0a'] : ['#2a2420', '#141110'];
+  const fills = b.primary ? ['#814314', '#351707'] : ['#21504e', '#0a201f'];
   const lit = b.state === 'none' || disabled ? (disabled ? 0.85 : 1) : 1.35;
   const greyed = disabled ? 0.5 : 0;
   const [top, foot] = fills.map((fill) => shaded(fill, lit, greyed));
   return {
-    fill: [top, foot], border: '#000', radius: 3,
+    fill: [top, foot], border: '#000', radius: 5,
     shadow: b.primary ? { blur: 14, color: 'rgba(240,190,90,.25)' } : { blur: 6, y: 2, color: 'rgba(0,0,0,.6)' },
   };
 }
@@ -140,21 +145,57 @@ function shaded(hex: string, by: number, grey: number): string {
   return `rgb(${out.join(',')})`;
 }
 
+/** The two laurels give up their room first as the wave number grows or the inventory opens. */
+function laurel(title: Panel, side: -1 | 1): void {
+  new Panel(title, { width: 72, minWidth: 0, height: 22, shrink: 1 })
+    .picture('wave laurel ' + side, 72, 22, (c) => {
+      c.save();
+      // Level the fern's rising stem with the middle of the small caps, then mirror the whole sprig.
+      c.translate(side < 0 ? 70 : 2, 10);
+      c.scale(side, 1);
+      c.rotate(Math.atan2(7, 48));
+      c.strokeStyle = metal(c, 66, 0);
+      c.beginPath();
+      c.moveTo(48, -7);
+      c.lineTo(66, -10);
+      c.stroke();
+      fern(c, 48);
+      c.restore();
+    });
+}
+
+/** Two narrow strips so the glints stay the same height while the panel folds down to its buttons. */
+function trim(box: Panel, bottom: boolean): void {
+  const edge = new Panel(box, { position: 'absolute', inset: bottom ? ['auto', 0, 0, 0] : [0, 0, 'auto', 0],
+    height: 10, width: '100%' });
+  edge.picture('wave trim ' + bottom, WIDTH, 10, (c) => {
+    c.save();
+    if (bottom) c.transform(1, 0, 0, -1, 0, 10);
+    // The ring draws all four corners. These strips stretch horizontally as the panel narrows.
+    engraving(c, WIDTH, 3);
+    c.restore();
+  });
+}
+
 function make(): Choice {
   const wrap = new Panel(null, { position: 'absolute', inset: [TOP, 0, 'auto', 0], justify: 'center',
     alignItems: 'start' });
   const clip = new Panel(wrap, { overflow: 'hidden', justify: 'center', alignItems: 'start', shrink: 0 });
   const box = new Panel(clip, { direction: 'column', alignItems: 'center', shrink: 0, border: 2 },
-    { fill: ['rgba(20,17,16,.96)', 'rgba(8,7,8,.96)'], border: FRAME_DARK });
+    { fill: ['#392410', '#0c0a0a'], radial: { y: 0, stop: 0.74 }, border: FRAME_DARK });
   const ring = new Panel(box, { position: 'absolute', inset: 0, border: 1 }, { border: FRAME });
+  trim(box, false);
+  trim(box, true);
   const sweep = new Panel(box, { position: 'absolute', inset: [0, 'auto', 0, 0] }, { opacity: 0 });
   const details = new Panel(box, { direction: 'column', alignItems: 'center', overflow: 'hidden', alignSelf: 'stretch' });
   // (as wide as the box, as the page's block is: the bag's chips wrap at its width)
   const inner = new Panel(details, { direction: 'column', alignItems: 'center', shrink: 0, alignSelf: 'stretch' });
   // (a line's words a panel of their own in it: a panel's words are drawn across its box, so a line as wide as its
   // row centres them, as the page's block does)
-  const title = new Panel(inner, { margin: [0, 0, 10, 0], justify: 'center' });
-  const titleText = new Panel(title, {});
+  const title = new Panel(inner, { alignSelf: 'stretch', alignItems: 'center', justify: 'center', gap: 10 });
+  laurel(title, -1);
+  const titleText = new Panel(title, { shrink: 0 });
+  laurel(title, 1);
   const bag = new Panel(inner, { wrap: true, gap: 4, justify: 'center', margin: [0, 0, 10, 0], maxHeight: 120,
     overflow: 'hidden' });
   const party = new Panel(inner, { margin: [-4, 0, 10, 0], justify: 'center' });
@@ -216,8 +257,8 @@ function followChips(c: Choice, mirror: HTMLElement, f: Fit): void {
   chips.forEach((chip, i) => {
     const panel = c.chips[i] ?? new Panel(c.bag, { padding: [2, 7], border: 1 });
     c.chips[i] = panel;
-    panel.look({ fill: 'rgba(0,0,0,.6)', border: CHIP_BORDERS[chip.rarity] ?? 'rgba(255,255,255,.1)' });
-    panel.say(chip.text, text('body', 13, chip.sealed ? INK_DIM : chip.color));
+    panel.look({ fill: '#0b0908', radius: 4, border: CHIP_BORDERS[chip.rarity] ?? '#635037' });
+    panel.say(chip.text, text('body', 13, chip.sealed || !chip.rarity ? INK_DIM : chip.color));
   });
 }
 
@@ -231,7 +272,7 @@ function followRisk(c: Choice, mirror: HTMLElement, f: Fit): void {
   const [before, after] = (risk.textContent ?? '').split(bold);
   const size = f.short ? 14 : 15;
   c.riskParts[0].say(before ?? '', text('body', size, DANGER));
-  c.riskParts[1].say(bold, text('body', size, DANGER, { weight: 700 }));
+  c.riskParts[1].say(bold, text('body', size, '#ffb09d', { weight: 700 }));
   c.riskParts[2].say(after ?? '', text('body', size, DANGER));
   c.risk.style({ margin: [0, 0, f.short ? 0 : 12, 0] });
 }
@@ -264,7 +305,7 @@ function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, stake
   const keyShown = !f.touch || sending;
   b.key.show(keyShown);
   const room = roomOf(b, keyShown);
-  const keyStyle = text('display', 12, ACCENT, { weight: 700, spacing: 1 });
+  const keyStyle = text('display', 12, b.primary ? ACCENT : '#bdf5ed', { weight: 700, spacing: 1 });
   // (sent, the cap keeps its letter's box, unseen, and the spinner turns over it)
   const letter = mirror.querySelector('.k')?.textContent ?? '';
   b.keyText.say(letter, sending ? { ...keyStyle, color: 'rgba(0,0,0,0)' } : keyStyle);
@@ -274,16 +315,17 @@ function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, stake
     b.spinArt.picture(`decision spinner ${turn.toFixed(2)}`, SPINNER.side, SPINNER.side, (c) => spinner(c, turn));
   }
   const label = mirror.querySelector('.bank-label, .cont-label')?.textContent ?? '';
-  const color = b.primary ? '#ffe7b0' : INK;
+  const color = b.primary ? '#fff1c6' : '#dbfffa';
   const labelStyle = fitted(label, text('display', 15, color, { weight: 700, spacing: 1, line: staked ? 1.1 : undefined }),
     room);
   b.label.say(label, labelStyle);
   b.labelSize = labelStyle.size;
   const stake = mirror.querySelector('.stake')?.textContent ?? '';
   b.stake.show(stake !== '');
-  b.stake.say(stake, fitted(stake, text('body', 10.5, INK_DIM, { spacing: 0.3, line: 1.15 }), room));
+  const stakeStyle = text('body', STAKE_SIZE, b.primary ? '#ffe0af' : '#bbe5dd', { line: STAKE_HEIGHT / STAKE_SIZE });
+  b.stake.say(stake, fitted(stake, stakeStyle, room));
   const tall = f.touch ? 32 / uiScales.hud : 0;
-  b.root.style({ padding: [staked ? 6 : 10, BUTTON_PAD], minHeight: tall || 'auto' });
+  b.root.style({ padding: [staked ? 5 : 10, BUTTON_PAD], minHeight: tall || 'auto' });
   b.root.look(buttonLook(b, mirror.disabled));
 }
 
@@ -446,7 +488,7 @@ function follow(): void {
   followFit(c, mirror, f, compact);
   const short = f.short;
   c.titleText.say(shownText(mirror.querySelector('.dc-title')),
-    text('display', short ? 20 : 26, ACCENT, { line: short ? 1.15 : undefined }));
+    text('display', short ? 20 : 26, '#ffe4a1', { weight: 700, spacing: 1, line: short ? 1.15 : undefined }));
   followChips(c, mirror, f);
   const party = shownText(mirror.querySelector('.dc-party'));
   c.party.show(party !== '');
