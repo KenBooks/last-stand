@@ -79,6 +79,30 @@ test("the longest busy stretches, longest first, each naming the game's function
   assert.ok(said.every((line) => line.includes('between frames: warm')));
 });
 
+/** root → (idle, the garbage collector, warm) */
+const COLLECTED = {
+  nodes: [
+    { id: 1, callFrame: frame('(root)', '', -1), children: [2, 3, 4] },
+    { id: 2, callFrame: frame('(idle)', '', -1), children: [] },
+    { id: 3, callFrame: frame('(garbage collector)', '', -1), children: [] },
+    { id: 4, callFrame: frame('warm', 'http://localhost:5190/src/game/warmup.ts', 40), children: [] },
+  ],
+  // (warm 15 ms, collected 10 within it, warm 5 more; idle; a collection of 24 ms on its own)
+  samples: [4, 3, 4, 2, 3],
+  timeDeltas: [15000, 10000, 5000, 1000, 24000],
+};
+
+test("the collector's samples count in the stretch they fall in, said apart, and one alone is a stretch", () => {
+  const lines = longestStretches(COLLECTED);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^\s+30 ms at 0\.01 s, between frames: warm warmup\.ts:41 20, the garbage collector 10 ms$/);
+  assert.match(lines[1], /^\s+24 ms at 0\.06 s, between frames: none of the page's own, the garbage collector 24 ms$/);
+  // (within a function the collector's samples open no stretch of their own)
+  const within = summarize(COLLECTED, () => null, 'warm').split('\n');
+  const said = within.slice(within.indexOf('the longest busy stretches (20 ms or more)') + 1);
+  assert.equal(said.length, 1);
+});
+
 test("two sides' profiles compared by function, lines left out, the largest difference first", () => {
   const mine = totalsByFunction(PROFILE);
   // (bake by its name and file alone: two commits' lines differ)

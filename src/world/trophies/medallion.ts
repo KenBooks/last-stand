@@ -14,6 +14,7 @@ import type { TrophyDef } from '../../data/houses';
 import type { Mats } from '../rooms';
 import type { TrophyModel } from '../trophyKit';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { keptPicture } from '../../core/keptPictures';
 import { fineMats, gemCut, turned } from '../decorKit';
 import { mulberry } from '../../util';
 import { CHALLENGE_IDS } from '../../data/challenges';
@@ -123,6 +124,13 @@ function joined(parts: Geometry[]): Geometry {
  *  light, a band of engraved lettering round its edge between two cut lines (under the wreath's outer leaves and over
  *  the rim's step), its cuts dark and their lower edges lit as engraved gold catches light. */
 function fieldPicture(): ReturnType<typeof textureFromCanvas> {
+  const map = textureFromCanvas(keptPicture('medallion field', paintField));
+  map.wrapS = RepeatWrapping;
+  return map;
+}
+
+/** The field painted. */
+function paintField(): HTMLCanvasElement {
   const s = 512, c = canvasOf(s), cx = ctx2d(c), mid = s / 2, rng = mulberry(5113);
   const base = cx.createRadialGradient(mid * 0.8, mid * 0.7, 0, mid, mid, mid);
   base.addColorStop(0, '#f6dc8e'); base.addColorStop(0.6, '#dcae55'); base.addColorStop(1, '#b8873a');
@@ -179,9 +187,7 @@ function fieldPicture(): ReturnType<typeof textureFromCanvas> {
     cx.beginPath(); cx.arc(mid + Math.cos(dot) * band, mid + Math.sin(dot) * band, 1.8, 0, Math.PI * 2); cx.fill();
     a += 0.07;
   }
-  const map = textureFromCanvas(c);
-  map.wrapS = RepeatWrapping;
-  return map;
+  return c;
 }
 
 // --- made once, shared ---
@@ -202,6 +208,10 @@ const stone = (colour: number, glow: number): LitMaterial => new LitMaterial({
   color: colour, roughness: 0.12, metalness: 0.25, flatShading: true,
   emissive: new Color(colour).multiplyScalar(glow), envMapIntensity: 2.4,
 });
+/** the glowing stones' materials' names, found again on a medallion built in a worker (`adoptMedallion`) */
+const STONE_NAMES = { ruby: 'medallion ruby', sapphire: 'medallion sapphire' };
+/** `material` named `name` */
+const named = <M extends Material>(material: M, name: string): M => Object.assign(material, { name });
 /** the stones' own glow at rest */
 const GLOW = { ruby: 0.32, sapphire: 0.3 };
 
@@ -237,8 +247,8 @@ function kit(): Kit {
     silver: new LitMaterial({ color: 0xe4e8ee, metalness: 0.68, roughness: 0.34, flatShading: true, envMapIntensity: 1.25 }),
     steel: new LitMaterial({ color: 0xc4c9d2, metalness: 0.75, roughness: 0.35, flatShading: true, envMapIntensity: 1.35 }),
     enamel: new LitMaterial({ color: 0xa8141e, roughness: 0.2, metalness: 0.05, envMapIntensity: 1.4 }),
-    rubyMat: stone(0xd0202c, GLOW.ruby),
-    sapphireMat: stone(0x2050e0, GLOW.sapphire),
+    rubyMat: named(stone(0xd0202c, GLOW.ruby), STONE_NAMES.ruby),
+    sapphireMat: named(stone(0x2050e0, GLOW.sapphire), STONE_NAMES.sapphire),
     pearlMat: F.pearl,
   };
   return made;
@@ -524,6 +534,21 @@ export function placeMedallion(frame: Node, x: number, y: number, z: number, sca
   placed.scale.setScalar(scale);
   frame.add(placed);
   placed.visible = false;
+}
+
+/** The medallion on its easel as `placeMedallion` placed it, taken up as the game's to refresh (the room built in a
+ *  worker, its life on the page: world/roomLives/records.ts): its glowing stones' materials made the page's own, which
+ *  its glow is set on (`glowMedallion`). Merged within itself, as on main, its parts are its easel's meshes now. */
+export function adoptMedallion(display: Node): void {
+  placed = display;
+  const { rubyMat, sapphireMat } = kit();
+  display.traverse((part) => {
+    const mesh = part as Mesh;
+    if (!mesh.isMesh) return;
+    const name = (mesh.material as Material).name;
+    if (name === STONE_NAMES.ruby) mesh.material = rubyMat;
+    else if (name === STONE_NAMES.sapphire) mesh.material = sapphireMat;
+  });
 }
 
 /** The medallion as the slot's arrangement has it: out on a display spot or not (world/homeDecor.ts, game/rooms.ts). */

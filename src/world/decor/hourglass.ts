@@ -1,5 +1,5 @@
 // The Brass Hourglass, shared by the War Table and Odo's curios.
-import { Attribute, DynamicDrawUsage, Node } from '../../engine/api/index.ts';
+import { Attribute, DynamicDrawUsage, type Mesh, Node } from '../../engine/api/index.ts';
 import { fineMats, line, part, ring, turned } from '../decorKit';
 import { keepApart, type Mats } from '../rooms';
 
@@ -76,18 +76,34 @@ function innerRadius(y: number): number {
   return 0.032;
 }
 
-// One small, reusable mesh per bulb. Sweep the cross sections towards the low
-// wall as the frame tips. In the horizontal hold both heaps rest on the same side.
-function sandHeap(parent: Node) {
-  const steps = 16, sides = 20;
-  const profile: [number, number][] = WALL.map(([y, r]) => [r, y]);
-  while (profile.length < steps + 3) profile.push([0, 0.094]);
-  const geo = turned(profile, sides), mesh = part(parent, geo, fineMats().sand);
+/** a heap's cross sections: as many as its sweep has steps, and round it */
+const HEAP = { steps: 16, sides: 20 };
+/** a heap's profile before it's shaped: the glass's wall, then its throat */
+const HEAP_PROFILE: [number, number][] = WALL.map(([y, r]) => [r, y]);
+while (HEAP_PROFILE.length < HEAP.steps + 3) HEAP_PROFILE.push([0, 0.094]);
+/** the parts of a glass found by name as it's made to run (`liveGlass`): its heaps, its stream, its grains and grip */
+const PART = {
+  upper: 'hourglass upper sand', lower: 'hourglass lower sand', stream: 'hourglass stream',
+  grain: 'hourglass grain', grip: 'hourglass grip',
+};
+const GRAINS = 4;
+
+// One small, reusable mesh per bulb.
+function heapMesh(parent: Node, name: string): Mesh {
+  const geo = turned(HEAP_PROFILE, HEAP.sides), mesh = part(parent, geo, fineMats().sand);
+  mesh.name = name;
   keepApart(mesh);
   geo.computeBoundingSphere();
   geo.boundingSphere!.radius = 0.11;
+  (geo.attributes.position as Attribute).setUsage(DynamicDrawUsage);
+  return mesh;
+}
+
+// Sweep the cross sections towards the low wall as the frame tips. In the horizontal hold both heaps rest on the
+// same side.
+function heapShaper(mesh: Mesh) {
+  const { steps, sides } = HEAP, profile = HEAP_PROFILE, geo = mesh.geometry;
   const pos = geo.attributes.position as Attribute;
-  pos.setUsage(DynamicDrawUsage);
   const points = pos.array as Float32Array;
   const circle = Array.from({ length: sides + 1 }, (_, i) => {
     const a = Math.PI * 2 * i / sides;
@@ -131,24 +147,52 @@ function sandHeap(parent: Node) {
 
 /** One charge takes a minute in the room. Keep the sand in its own bulb even through a partial turn. */
 const GLASS_SECONDS = 60;
-export function runningGlass(base: Node) {
-  const F = fineMats(), waist = FOOT + 0.014 + GAP / 2;
+/** where the glass's turning axis stands over its base */
+const WAIST = FOOT + 0.014 + GAP / 2;
+
+/** The hourglass built on `base`, its sand as it stands before it's made to run (`liveGlass`): its pivot. */
+export function buildGlass(base: Node): Node {
+  const F = fineMats();
   const pivot = new Node(), casework = new Node(), grip = new Node();
   pivot.name = 'turning hourglass';
+  grip.name = PART.grip;
   base.add(pivot);
   pivot.add(casework, grip);
-  casework.position.y = -waist;
+  casework.position.y = -WAIST;
   // The post facing the living room lies on the turn axis, between thumb and fingers.
   grip.position.z = -0.069;
   casework.rotation.y = 0.4;
   frame(casework, true);
   keepApart(casework, true);
-
-  const upper = sandHeap(pivot), lower = sandHeap(pivot);
+  heapMesh(pivot, PART.upper);
+  heapMesh(pivot, PART.lower);
   const stream = line(pivot, [0, 0, 0], [0, 1, 0], 0.0014, F.sand, 8);
-  const grains = [0, 1, 2, 3].map(() => part(pivot, turned([[0, -0.002], [0.0019, 0], [0, 0.002]], 5), F.sand));
+  stream.name = PART.stream;
+  const grain = (): Mesh => part(pivot, turned([[0, -0.002], [0.0019, 0], [0, 0.002]], 5), F.sand);
+  const grains = Array.from({ length: GRAINS }, grain);
+  grains.forEach((grain, i) => { grain.name = `${PART.grain} ${i}`; });
   for (const mesh of [stream, ...grains]) keepApart(mesh);
   pivot.traverse(o => { o.userData.noBake = true; });
+  return pivot;
+}
+
+/** The hourglass built on `base`, running (in a room built on the page, or a curio). */
+export function runningGlass(base: Node) {
+  return liveGlass(buildGlass(base));
+}
+
+/** The hourglass `buildGlass` built, by its pivot, made to run: its sand poured a frame (`advance`) and turned over
+ *  (`turn`), its sand laid as it stands at the start. */
+export function liveGlass(pivot: Node) {
+  const named = (name: string): Mesh => {
+    const found = pivot.getObjectByName(name);
+    if (!found) throw new Error(`the hourglass has no ${name}`);
+    return found as Mesh;
+  };
+  const upper = heapShaper(named(PART.upper)), lower = heapShaper(named(PART.lower));
+  const stream = named(PART.stream), grip = named(PART.grip) as Node;
+  const grains = Array.from({ length: GRAINS }, (_, i) => named(`${PART.grain} ${i}`));
+  const waist = WAIST;
   let left = 0.65, inverted = false, phase = 0, moving = false;
   let lastFill = -1, length = 0;
   function pour(force = false) {

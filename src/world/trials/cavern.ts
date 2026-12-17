@@ -12,11 +12,12 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { valueNoise3 } from '../../core/patterns';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry, TAU } from '../../util';
 import { dripstone } from './boulders';
-import { boxUVs, boulderGeo, type Updater } from '../props';
+import { boxUVs, boulderGeo } from '../rockGeo';
+import type { Updater } from '../propKit';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import {
   bandReach, CAVERN, cavernReach, DROP, ease, frontOf, islandReach, MOUTH, OPENING, ROOF, WALLS_TO, wrap,
@@ -588,8 +589,8 @@ function addCrystals(node: Node, parts: CrystalParts, glass: LitMaterial, name: 
 
 /** What the cavern gives the room. */
 export interface Cavern {
-  /** the walls' slices, each with whether the eye at `e` stands out past it */
-  slices: { group: Node; name: string; outside: (e: Vec3) => boolean }[];
+  /** the walls' slices, each with where it's cut away (`sliceOutside`) */
+  slices: { group: Node; name: string; cut: SliceCut }[];
   /** the roof and what hangs from it */
   ceiling: Node;
   /** how far the way up's face stands (m along +z): its steps start just past it */
@@ -628,9 +629,25 @@ function lightCrack(rng: () => number): Geometry {
   return g;
 }
 
-/** The cavern, built into `group` (its moving glints into `updaters`). */
-export function buildCavern(group: Node, updaters: Updater[],
-  M: { rock: LitMaterial; loose: LitMaterial; stones: LitMaterial }): Cavern {
+/** Where a slice of the walls is cut away: its middle's way round (rad) and its nearest rock (m from the middle). */
+export interface SliceCut { mid: number; inner: number }
+
+/** Whether the eye at `e` stands out past a slice cut as `cut` says: within its own way round and out past its
+ *  nearest rock. */
+export function sliceOutside(cut: SliceCut, e: { x: number; z: number }): boolean {
+  const d = Math.abs(wrap(Math.atan2(e.x, e.z) - cut.mid));
+  return d < Math.PI / SLICES + SLICE_SLACK && Math.hypot(e.x, e.z) > cut.inner - 0.3;
+}
+
+/** the name of the crystals' glass rooted in the cavern's rock, which glows slowly (`liveCavern`) */
+const GLASS = 'cavern crystal glass';
+/** the name of each set of glints on the water (`n` its set) */
+const glintsName = (n: number): string => `water glints ${n}`;
+/** the sets of glints on the water */
+const GLINT_SETS = 3;
+
+/** The cavern, built into `group` (what moves of it moved by the page: `liveCavern`). */
+export function buildCavern(group: Node, M: { rock: LitMaterial; loose: LitMaterial; stones: LitMaterial }): Cavern {
   const rng = mulberry(9157);
   if (import.meta.env.DEV) CRYSTALS_GROWN.length = 0;
   crystalsAfresh();
@@ -648,7 +665,6 @@ export function buildCavern(group: Node, updaters: Updater[],
   group.add(cliffs);
   // --- the cavern's walls: its slices round the middle ---
   const slices: Cavern['slices'] = [], sliceRock: Geometry[] = [], at: RockPoint = { p: new Vec3(), pushed: 0 };
-  const turnOf = (e: Vec3): number => Math.atan2(e.x, e.z);
   const wallShare = 0.72;
   for (let s = 0; s < SLICES; s++) {
     const a0 = (s / SLICES) * TAU - Math.PI / SLICES, mid = a0 + Math.PI / SLICES;
@@ -670,17 +686,12 @@ export function buildCavern(group: Node, updaters: Updater[],
     // cut whenever the eye stood past the rock at the eye's own way, within 60° of it, every slice near the front went
     // as he stood by it, the far walls 30 m off among them, and the screen beside him went black: Kenneth's round 5)
     const inner = nearestRock(g);
-    slices.push({
-      group: slice, name: slice.name, outside: (e) => {
-        const d = Math.abs(wrap(turnOf(e) - mid));
-        return d < Math.PI / SLICES + SLICE_SLACK && Math.hypot(e.x, e.z) > inner - 0.3;
-      },
-    });
+    slices.push({ group: slice, name: slice.name, cut: { mid, inner } });
   }
   // --- what makes each wall its own: the Wardens in their niches, the fall, the columns, the seam (`walls.ts`) ---
   const wallFace = (a: number, y: number): Vec3 =>
     cavernAt(a, ((y + FOOT) / (WALLS_TO + FOOT)) * wallShare, { p: new Vec3(), pushed: 0 }).p;
-  buildWalls(slices.map((slice) => slice.group), wallFace, { stones: M.stones, rock: M.rock, updaters });
+  buildWalls(slices.map((slice) => slice.group), wallFace, { stones: M.stones, rock: M.rock });
   const front = cavernReach(0);
   // --- the roof: rough rock in layers and recesses, hung with stalactites, rock masses and crystals ---
   const ceiling = new Node();
@@ -710,7 +721,7 @@ export function buildCavern(group: Node, updaters: Updater[],
   };
   // Rooted clusters share a single pulsing atlas across all the rock faces.
   const glass = crystalMaterial(1.45);
-  updaters.push((_dt, t) => { glass.emissiveIntensity = 1.45 + 0.19 * Math.sin(t * 0.83); });
+  glass.name = GLASS;
   const roofCrystals: CrystalParts = { shafts: [], rock: [] };
   const cliffCrystals: CrystalParts = { shafts: [], rock: [] };
   const wallCrystals: CrystalParts[] = slices.map(() => ({ shafts: [], rock: [] }));
@@ -962,7 +973,7 @@ export function buildCavern(group: Node, updaters: Updater[],
   water.name = 'water';
   group.add(water);
   const soft = softSliver();
-  const glints = [0, 1, 2].map((n) => {
+  for (let n = 0; n < GLINT_SETS; n++) {
     const m = nearGlow(new UnlitMaterial({
       map: soft, color: new Color(0x8fd8ff), transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
     }));
@@ -984,13 +995,9 @@ export function buildCavern(group: Node, updaters: Updater[],
     const mesh = new Mesh(g, m);
     mesh.position.y = -DROP + 0.05;
     mesh.userData.noBake = true;
+    mesh.name = glintsName(n);
     group.add(mesh);
-    return { m, phase: n * 2.1 };
-  });
-  // (each set of glints comes and goes over 4 to 6 s: nothing flickers)
-  updaters.push((_dt, t) => {
-    for (const [n, g] of glints.entries()) g.m.opacity = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * TAU * (0.17 + n * 0.04) + g.phase));
-  });
+  }
   // --- a cold haze hanging far down the drop, so what's under the rim reads deep ---
   const haze = nearGlow(new UnlitMaterial({
     map: hazePicture(), color: new Color(0x5f9ccc), transparent: true, opacity: HAZE.opacity,
@@ -1024,4 +1031,26 @@ export function buildCavern(group: Node, updaters: Updater[],
   }, (_p, _pushed, out, i) => out.set([0, 0, 0], i * 3), (u, p) => [u, p.y]), new LitMaterial({ color: 0x000000 }));
   guard.add(band);
   return { slices, ceiling, front, guard };
+}
+
+/** The cavern built into its room `group` (`buildCavern`) made to move, its updaters into `updaters`: its crystals'
+ *  glass glowing slowly, and the glints on the water. */
+export function liveCavern(group: Node, updaters: Updater[]): void {
+  let glass: LitMaterial | null = null;
+  group.traverse((part) => {
+    const material = (part as Mesh).material as LitMaterial | undefined;
+    if ((part as Mesh).isMesh && material?.name === GLASS) glass = material;
+  });
+  const glowing = glass as LitMaterial | null;
+  if (!glowing) throw new Error('the cavern has no crystals\' glass');
+  updaters.push((_dt, t) => { glowing.emissiveIntensity = 1.45 + 0.19 * Math.sin(t * 0.83); });
+  const glints = Array.from({ length: GLINT_SETS }, (_, n) => {
+    const mesh = group.getObjectByName(glintsName(n)) as Mesh | undefined;
+    if (!mesh) throw new Error(`the cavern has no glints ${n}`);
+    return { m: mesh.material as UnlitMaterial, phase: n * 2.1 };
+  });
+  // (each set of glints comes and goes over 4 to 6 s: nothing flickers)
+  updaters.push((_dt, t) => {
+    for (const [n, g] of glints.entries()) g.m.opacity = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * TAU * (0.17 + n * 0.04) + g.phase));
+  });
 }

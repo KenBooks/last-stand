@@ -12,32 +12,25 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import type { Obstacle } from '../../types';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
-import { mulberry, rand } from '../../util';
-import { particles, col } from '../../fx/particles';
-import { G } from '../../state';
-import { scholarSteps, type Scholar } from '../../entities/models/scholar';
-import { COVER, openBook } from '../openBook';
+import { mulberry } from '../../util';
+import type { ScholarBook } from '../../entities/models/scholar';
+import { COVER, openAsOf, openBook } from '../openBook';
 import { BOOK_COLOURS, SPINES, bookModel, lieBook, shelfOfBooks, shelve, shelvingOf, spineMaterial, type Shelving } from '../books';
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
-import { addressing } from '../../audio/speech';
-import { offDuty } from '../../chess/villagers';
-import { HOUSE_OBJECTS } from '../../data/houses';
-import type { VillageObject } from '../../data/village';
 import { buildRoomParchment } from '../parchments';
 import { buildCirclet } from '../trophies/circlet';
 import { hearthKey, type HearthKey } from '../trials/hearthKey';
-import { buildVault } from '../hollisVault';
+import { placeLedger } from '../hollisVault';
+import { buildLedger, type Ledger } from '../vaultLedger';
 import { buildHeldMedallion } from '../trophies/medallion';
-import { scholarRounds, type Rounds, type RoundsRoom } from '../scholarRounds';
-import { buildStudy, study, studyHidden } from '../studyBooks';
+import { buildStudy } from '../studyBooks';
 import { buildScrollShelf } from '../scrollShelf';
-import { hangKnownLands, letChartGo } from '../knownLands';
-import { letPlateGo } from '../plateShown';
-import { chairSeat } from '../seats';
+import { hangKnownLands } from '../knownLands';
+import { chairSeat } from '../seatKit';
 import { joinParts, seatWoods } from '../stool';
 import {
-  BODY, CANDLE, CROSS_UNDER, DISPLAY, LANTERN, ROOM_LOOK, againstWall, begin, box, candle, chandelier, drum, finish, framed, hearth, inkedPage, lantern, onWall, pageVariant, showPage,
-  parchment, rug, stool, table, writing, keepApart, type Build, type Furniture, type Mats, type Room,
+  BODY, CANDLE, CROSS_UNDER, DISPLAY, LANTERN, ROOM_LOOK, againstWall, begin, box, candle, chandelier, drum, framed, hearth, inkedPage, lantern, onWall,
+  parchment, rug, stool, table, writing, keepApart, built, type Build, type Built, type Furniture, type Mats,
 } from '../rooms';
 
 /** the library's light: as every room's, its sky's share fuller, for the books down every wall to read
@@ -161,7 +154,7 @@ function globe(g: Node, M: Mats, x: number, z: number): Mesh {
 }
 
 /** the open book he reads standing as it's built (m across): it's scaled to the book he took (`openAs`) */
-const OPEN_HELD = 0.26;
+export const OPEN_HELD = 0.26;
 /** A reading desk at (x, z), turned `turn`: its top, legs and a drawer front; an open book, a stack, a quill in its
  *  inkwell, scrolls, and a candle (its light one of the room's ten); a stool at it. */
 function readingDesk(g: Node, M: Mats, b: Build, loose: Shelving, x: number, z: number, turn: number, seed: number): void {
@@ -313,7 +306,6 @@ function codex(g: Node, M: Mats, b: Build, x: number, z: number): void {
  *  and holds the hero's eye; how many of his lines have shown (each a nod as he says it); whether he holds his gift
  *  out to the hero (the circlet only, the medallion has its own scene). */
 export const scholarTalk = { talking: false, lines: 0, offer: false, atFire: false };
-export let hollisVault: ReturnType<typeof buildVault> | undefined;
 /** the Marshal's Medallion in his hand over a curio's size: a hand's width across, so it reads held up */
 const HELD_MEDALLION_SCALE = 1.5;
 export const libraryHearths = new WeakMap<Node, HearthKey>();
@@ -323,7 +315,7 @@ export const libraryHearths = new WeakMap<Node, HearthKey>();
  *  reading desk's he took the place of), a stack of books, his inkwell and quill, a scroll. He himself is seated later
  *  (`seat`): his head and hands are the heroes', made in workers as the game loads, after the rooms are built. */
 function scholarDesk(g: Node, M: Mats, b: Build): {
-  seat: () => Generator<void, Scholar, undefined>; desk: Node; sat: Vec3; stack: Mesh[]; chair: Node; book: Node;
+  scholarAt: ScholarBook; desk: Node; sat: Vec3; stack: Mesh[]; chair: Node; book: Node;
 } {
   const { x, z, turn } = SCHOLAR_DESK;
   const d = new Node();
@@ -404,18 +396,14 @@ function scholarDesk(g: Node, M: Mats, b: Build): {
     const at = new Vec3(o.x, 0, o.z).applyMatrix4(d.matrix);
     b.obstacles.push({ x: at.x, z: at.z, r: o.r, h: o.h });
   }
-  const seat = function* (): Generator<void, Scholar, undefined> {
-    const table = { x0: -TABLE.w / 2, x1: TABLE.w / 2, z0: TABLE.z - TABLE.d / 2 - SAT, z1: TABLE.z + TABLE.d / 2 - SAT, top: TABLE.top };
-    // (the page he turns turns about the spine's foot in the gutter, the top page of the half on his right: its blocks
-    // in their frames, the book's shape)
-    const shape = book.shape, spine = new Vec3(0, BOOK.y + COVER + shape.gutter, BOOK.z - SAT);
-    const s = yield* scholarSteps({ spine, shape, table, blocks: book.blocks, prints: book.prints,
-      printTop: BOOK.y + COVER + shape.edge + shape.printed });
-    s.root.position.set(0, 0, SAT);
-    d.add(s.root);
-    return s;
-  };
-  return { seat, desk: d, book: book.blocks[0].parent!, sat: new Vec3(0, 0, SAT), stack, chair };
+  // (where he's seated, by his life on the page, world/roomLives/library.ts)
+  const deskTop = { x0: -TABLE.w / 2, x1: TABLE.w / 2, z0: TABLE.z - TABLE.d / 2 - SAT, z1: TABLE.z + TABLE.d / 2 - SAT, top: TABLE.top };
+  // (the page he turns turns about the spine's foot in the gutter, the top page of the half on his right: its blocks
+  // in their frames, the book's shape)
+  const shape = book.shape, spine = new Vec3(0, BOOK.y + COVER + shape.gutter, BOOK.z - SAT);
+  const scholarAt: ScholarBook = { spine, shape, table: deskTop, blocks: book.blocks, prints: book.prints,
+    printTop: BOOK.y + COVER + shape.edge + shape.printed };
+  return { scholarAt, desk: d, book: book.blocks[0].parent!, sat: new Vec3(0, 0, SAT), stack, chair };
 }
 
 /** his dusting cloth: a rag in the paper's material, crumpled */
@@ -429,7 +417,15 @@ function dustingCloth(M: Mats): Mesh {
 }
 
 /** The library: built into `group`. */
-export function* build(group: Node): Generator<void, Room, undefined> {
+/** What the library's life is made from (world/roomLives/library.ts): Hollis's desk and what he handles, the study's
+ *  shelves, the vault's ledger, the mantel's key, and where its updaters stood among the room's. */
+export interface LibraryBuilt {
+  scholarAt: ScholarBook; desk: Node; sat: Vec3; stack: Mesh[]; chair: Node; book: Node;
+  shelfMeshes: ReturnType<typeof shelve>; held: Mesh; openHeld: Node; cloth: Node; gift: Node; giftMedallion: Node;
+  globe: Node; ladder: Vec3; ledger: Ledger; mantel: HearthKey; updatersAt: number;
+}
+
+export function* build(group: Node): Generator<void, Built<LibraryBuilt>, undefined> {
   const id: RoomId = 'library', b = begin(id, group, 2718), { g, M, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // (its windows lit warm from outside, as an evening's sun)
@@ -439,7 +435,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // (a wall's books shelved apart from the others', so they go with their wall as the camera cuts it away)
   const shelves = { back: shelvingOf(), west: shelvingOf(), east: shelvingOf() };
   const caseHigh = high - 0.35;
-  yield;
   // --- the back wall: cases either side of an alcove with the Codex before it, its name over it, sconces ---
   const back = onWall(g, id, 'back');
   for (const [x, w] of [[-4.5, 1.6], [-2.55, 2.0], [2.55, 2.0], [4.5, 1.6]] as const) bookcase(g, M, shelves.back, back, x, w, caseHigh, rng, b.obstacles);
@@ -471,7 +466,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   });
   framed(boards, M, banner, 0, 2.02, 1.1, 1.6);
   for (const sx of [-1, 1]) lantern(back, M, sx * 1.15, 2.55, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 7 });
-  yield;
   // --- the west wall: two cases, the ladder on the first, a scroll rack by the front, a lantern ---
   const west = onWall(g, id, 'west');
   bookcase(g, M, shelves.west, west, -1.4, 2.2, caseHigh, rng, b.obstacles);
@@ -483,11 +477,10 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   buildScrollShelf(west, M, -3.1, mulberry(964), b.obstacles, (along, out) => [-hx + out, -along],
     (top) => { openBook(top, M, 0, 0, 0, 0, 0.36, 7); });
   lantern(west, M, -(hz - 0.45), 2.4, 0, 0, 1, { ...LANTERN, intensity: 8, reach: 8 });
-  yield;
   // --- the east wall: the hearth between two cases, an armchair before it, a lantern by the front ---
   const fireAt = new Vec3(hx, 0, -0.6);
   hearth(g, M, fireAt, -Math.PI / 2, high, b.updaters, b.obstacles);
-  libraryHearths.set(g, hearthKey(g, fireAt, M));
+  const mantel = hearthKey(g, fireAt, M);
   const east = onWall(g, id, 'east');
   bookcase(g, M, shelves.east, east, 2.25, 1.7, caseHigh, rng, b.obstacles);
   bookcase(g, M, shelves.east, east, -2.95, 1.6, caseHigh, rng, b.obstacles);
@@ -498,14 +491,11 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   const chair = armchair(g, M, hx - 1.9, 0.9, CHAIR_TURN), chairAt = { x: hx - 1.9, z: 0.9, r: 0.58, h: 1.1 };
   b.obstacles.push(chairAt);
   b.seats.push(chairSeat(chairAt, CHAIR_TURN, CHAIR.sit, CHAIR.near, [chair.top], [{ root: chair.group }], CHAIR.reach));
-  yield;
   // --- the floor: rugs, the Codex, two reading desks, the globe, stacks of books, the chandelier ---
   rug(g, M, 0, -2.4, 3.2, 2.0, ['#4a1414', '#c09a50', '#1e2a40'], 41);
   rug(g, M, 0, 1.2, 3.6, 2.4, ['#1e2a3a', '#b08a40', '#5a1a14'], 43);
   codex(g, M, b, 0, -hz + 1.6);
-  yield;
   gamesTable(b, 'library');
-  yield;
   const seat = scholarDesk(g, M, b);
   // (the books lying about the room: the reading desk's stack, those on the floor; the shelves' model and spines, from
   // play "These models are not same as books on shelves fix": they were plain leather boxes)
@@ -536,36 +526,8 @@ export function* build(group: Node): Generator<void, Room, undefined> {
     g.add(books);
     return shelve(books, shelves[side], M.paper);
   });
-  let due = 0;
-  b.updaters.push((dt) => {
-    due += dt * 6;
-    for (; due >= 1; due--) {
-      const sx = Math.random() < 0.5 ? -1 : 1, wx = sx * hx * 0.55;
-      particles.glow.spawn({
-        x: wx * 0.85 + rand(-0.4, 0.4), y: rand(0.4, 1.8), z: hz - rand(0.6, 2.2),
-        vx: rand(-0.02, 0.02), vy: rand(-0.01, 0.03), vz: rand(-0.02, 0.02),
-        life: rand(4, 7), size: rand(0.008, 0.014), sizeEnd: 0.005,
-        color: col(0xffe0b0, 0.6), colorEnd: col(0xffc080, 0.1), gravity: 0, drag: 0.2,
-      });
-    }
-  });
-  // (Brother Hollis, seated once the heroes' heads and hands are made: he reads, glances up at a hero come near, and
-  // looks up from his book while he's talked to)
-  let scholar: Scholar | undefined, rounds: Rounds | undefined, roundsRoom: RoundsRoom | undefined;
-  const hero = new Vec3();
-  b.updaters.push((dt) => {
-    // (his circlet shown by his rounds alone: shown for a warm-up's draw before he's seated, hidden again here)
-    if (!scholar || !rounds || !roundsRoom || offDuty('hollis')) { gift.visible = giftMedallion.visible = false; return; }
-    if (vault.play) { vault.play(dt, scholarTalk.lines); return; }
-    giftMedallion.visible = false;
-    const me = G.player;
-    // The key scene poses Hollis itself while he stands by the hearth.
-    if (scholarTalk.atFire) {
-      gift.visible = giftMedallion.visible = held.visible = openHeld.visible = cloth.visible = false;
-      return;
-    }
-    rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer, addressing('scholar'));
-  });
+  // (the dust by the windows and Brother Hollis: the life's, world/roomLives/library.ts, its updaters here)
+  const updatersAt = b.updaters.length;
   // (a book for his hands, its look a shelf's (its map and colour set to the book he takes), and an open one to read
   // standing: both shown in the room's warm-up, so their programs are made with the room's)
   const heldMat = (shelfMeshes[0].mesh.material as LitMaterial).clone();
@@ -588,15 +550,9 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   ribbon.position.set(0.006, -0.02 + COVER + opened.shape.gutter + 0.002, -0.025);
   ribbon.name = 'library open held book ribbon';
   openHeld.add(ribbon);
-  // (the book he took, opened: as wide across as twice its depth, as deep as it's tall, its cover its colour)
+  // (the book he took, opened: its cover a material of its own, its colour the book's: `openAsOf`)
   const openCover = (openHeld.children[0] as Node).children.find((m): m is Mesh => (m as Mesh).isMesh)!;
   (openCover.material as LitMaterial) = (openCover.material as LitMaterial).clone();
-  const openAs = (size: Vec3, colour: Color, n: number) => {
-    openHeld.scale.set((size.z * 2) / OPEN_HELD, 1, size.y / opened.shape.depth);
-    (openCover.material as LitMaterial).color.copy(colour);
-    // (its pages the very book's: its chapter mark and lines by the book, as every time it's opened)
-    for (const print of opened.prints) showPage((print.material as LitMaterial).map!, print.userData.initial, pageVariant(n));
-  };
   openHeld.visible = false;
   g.add(openHeld);
   // (both moved by his rounds, and shown and hidden: out of the room's merge)
@@ -609,18 +565,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   cloth.visible = false;
   g.add(cloth);
   keepApart(cloth);
-  /** a puff of dust off what he wipes: a few grey motes drifting down and out */
-  const puff = (at: Vec3) => {
-    const w = g.localToWorld(at.clone());
-    for (let k = 0; k < 3; k++) {
-      particles.glow.spawn({
-        x: w.x + rand(-0.05, 0.05), y: w.y + rand(-0.03, 0.03), z: w.z + rand(-0.05, 0.05),
-        vx: rand(-0.06, 0.06), vy: rand(-0.04, 0.02), vz: rand(-0.06, 0.06),
-        life: rand(1.2, 2.2), size: rand(0.01, 0.018), sizeEnd: 0.03,
-        color: col(0xc8b8a0, 0.35), colorEnd: col(0xa89880, 0), gravity: -0.01, drag: 1.5,
-      });
-    }
-  };
   // (one lost page among the shelves while the hunt shows it: world/parchments.ts)
   buildRoomParchment(g, 'library', 3.4, -2.2);
   // (his circlet, held out in his hand as he gives it, the hunt's hand-in: shown only then, by his rounds)
@@ -634,13 +578,11 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   giftMedallion.scale.setScalar(HELD_MEDALLION_SCALE);
   giftMedallion.visible = false;
   seat.desk.add(giftMedallion);
-  yield;
-  const vault = buildVault(seat.desk, seat.book, giftMedallion, [gift, held, openHeld, cloth]);
-  yield;
-  hollisVault = vault;
+  const ledger = buildLedger(seat.desk, giftMedallion);
+  placeLedger(ledger);
   // (the library's study, #964: its reading tables and the books a hero studies a foe from, lit one at a time, and
   // the open ones in his hands: world/studyBooks.ts, game/study.ts; the room's own book models, so the shelves' programs)
-  const studyShown = buildStudy(g, M, b.obstacles, shelfMeshes, {
+  buildStudy(g, M, b.obstacles, {
     // (a shelf's book as a hero takes it: the shelves' own model, its spine's map and its colour set to the book's)
     closed: () => {
       const book = new Mesh(bookModel().whole, [heldMat.clone(), M.paper]);
@@ -649,65 +591,20 @@ export function* build(group: Node): Generator<void, Room, undefined> {
       return book;
     },
     open: (seed) => {
-      const group = new Node(), made = openBook(group, M, 0, -0.02, 0, 0, OPEN_HELD, seed);
+      const group = new Node();
+      openBook(group, M, 0, -0.02, 0, 0, OPEN_HELD, seed);
       const cover = (group.children[0] as Node).children.find((m): m is Mesh => (m as Mesh).isMesh)!;
       (cover.material as LitMaterial) = (cover.material as LitMaterial).clone();
       keepApart(group);
       // (opened as Hollis's opens: as wide across as twice its depth, as deep as it's tall, its cover its colour, its
       // pages the very book's)
-      const openAs = (size: Vec3, colour: Color, n: number) => {
-        group.scale.set((size.z * 2) / OPEN_HELD, 1, size.y / made.shape.depth);
-        (cover.material as LitMaterial).color.copy(colour);
-        for (const print of made.prints) showPage((print.material as LitMaterial).map!, print.userData.initial, pageVariant(n));
-      };
-      openAs(new Vec3(0.05, 0.24, 0.17), new Color(0x5a1814), seed);
-      return { group, openAs };
+      openAsOf(group, OPEN_HELD)(new Vec3(0.05, 0.24, 0.17), new Color(0x5a1814), seed);
+      return group;
     },
+    openWidth: OPEN_HELD,
   });
-  // (a hero's studies take, read and put back their books on Brother Hollis's own beats, his rounds run on the hero:
-  // from Kenneth's play, "I want EXACT animation from Hollis, not similar". The room as his, without his table's things,
-  // and its obstacles without his body)
-  study.cases = b.obstacles.filter((o) => o.r === CASE_R);
-  study.reader = (actor, k, as) => scholarRounds(actor, {
-    g, desk: seat.desk, sat: seat.sat, half: [hx, hz], obstacles: b.obstacles.filter((o) => o !== rounds?.body),
-    cases: study.cases, shelves: shelfMeshes, stack: [], chair: new Node(),
-    held: study.closed[k], openHeld: study.open[k], talk: { at: [0, 0], stand: [0, 0] } as unknown as VillageObject,
-    cloth: new Node(), puff: () => undefined, globe: new Node(), openAs: study.openAs[k], ladder: ladderFoot,
-  }, as);
-  yield;
-  const room = finish(id, b, {
-    look: libraryLook(),
-    *seatFolk() {
-      if (scholar) return;
-      scholar = yield* seat.seat();
-      const talk = HOUSE_OBJECTS.find((o) => o.id === 'scholar')!;
-      roundsRoom = { g, desk: seat.desk, sat: seat.sat, half: [hx, hz], obstacles: b.obstacles, cases: b.obstacles.filter((o) => o.r === CASE_R), shelves: shelfMeshes, stack: seat.stack, chair: seat.chair, held, openHeld, talk, cloth, puff, globe: theGlobe, openAs, ladder: ladderFoot, gift };
-      rounds = scholarRounds(scholar, roundsRoom);
-      // (posed once now: its first frame drawn, a warm-up's, is as he reads)
-      scholar.update(0, null, false);
-    },
-    folk: () => scholar,
-    rounds: () => rounds,
+  return built(id, b, { look: libraryLook() }, {
+    ...seat, shelfMeshes, held, openHeld, cloth, gift, giftMedallion, globe: theGlobe, ladder: ladderFoot, ledger, mantel,
+    updatersAt,
   });
-  // (the warm-up's draw shows the page he turns too, hidden but while he turns it: a hidden mesh compiles nothing, and
-  // its back's program would have been compiled at his first turn; his next pose hides it again)
-  const shell = room.showAll;
-  room.showAll = () => {
-    shell();
-    if (scholar) scholar.page.visible = true;
-    gift.visible = giftMedallion.visible = vault.root.visible = true;
-    // (and what he holds and wears only while he's up: shown for the warm-up's draw, hidden again by his rounds)
-    held.visible = openHeld.visible = cloth.visible = true;
-    studyShown();
-    for (const m of scholar?.parts ?? []) if (/ standing$|^scholar robe/.test(m.name)) m.visible = true;
-  };
-  // (after that draw: the study's books hidden again, a closed one stood at the room's middle as a white block till a
-  // study used its slot; the chart's and the plate's maps let go till the room is shown)
-  room.warmed = () => {
-    vault.root.visible = giftMedallion.visible = false;
-    studyHidden();
-    letChartGo();
-    letPlateGo();
-  };
-  return room;
 }

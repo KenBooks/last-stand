@@ -1,8 +1,8 @@
 // Building blocks shared by the biome arenas: the biome contract, UV-scaled boxes, instancing
 // and geometry helpers, the spawn-portal membrane, the environment map and the static shadow bake.
 import {
-  Attribute, Camera, CanvasTexture, Color, Curve, Euler, floats, Geometry, InstancedMesh,
-  LightShadow, Mat4, Material, Mesh, Node, PointLight, Quat, Texture,
+  Camera, CanvasTexture, Color, Curve, floats, Geometry, InstancedMesh,
+  LightShadow, Material, Mesh, Node, PointLight, Texture,
   UnlitMaterial, Vec3, World,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
@@ -10,10 +10,9 @@ import { HERO_SHADOW_LAYER } from '../core/layers';
 import { seeThroughFade } from '../core/seeThrough';
 import { membraneMaterial, spillMaterial } from './portalNodes';
 import { daySkyMaterial, nightSkyMaterial } from './skyNodes';
-import { ALL_STILL, inShadowsOnly, type StillDrawn } from './culling';
-import { bySide, casterMaterial, piecesOf, type Piece } from './breakableShadows';
+import { ALL_STILL, type StillDrawn } from './culling';
+export { bakeStaticShadows } from './shadowBake';
 import { rand, TAU } from '../util';
-import { valueNoise3 } from '../core/patterns';
 import { particles } from '../fx/particles';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import type { Obstacle } from '../types';
@@ -21,11 +20,13 @@ import type { Prop } from './destructible';
 import type { Relief } from './ground';
 import type { Wall } from './wall';
 import { runPhase } from './runPhase';
-import type { Seat } from './seats';
+import { boulderGeo, boxUVs } from './rockGeo';
 
-export type Updater = (dt: number, t: number) => void;
-/** Linear RGB, used as-is in shaders. */
-export type RGB = [number, number, number];
+export { boulderGeo, boxUVs };
+import type { Seat } from './seats';
+import { boxWithUV, GATE_W, setInstance, staticShadow, STILL_SHADOW, WALL_R, type EnvColours, type RGB, type Updater } from './propKit';
+// (the props' kit a room's builder loads, which names nothing of the page: world/propKit.ts)
+export { boxWithUV, GATE_W, setInstance, staticShadow, WALL_R, type EnvColours, type RGB, type Updater };
 
 /** A spawn gate: where enemies enter and the direction into the arena. */
 export interface Portal { pos: Vec3; dir: Vec3; pulse(): void }
@@ -72,35 +73,6 @@ export interface Biome {
 }
 
 export type BiomeBuilder = (group: Node) => Biome;
-
-export const WALL_R = 28.5;   // radius of the arena's boundary (inner face)
-export const GATE_W = 4.2;    // spawn gate width
-
-const _m = new Mat4(), _q = new Quat(), _e = new Euler(), _s = new Vec3(), _p = new Vec3();
-
-/** the point lights casting the shadows of what stands still (`staticShadow`) */
-const stillShadows = new Set<PointLight>();
-/** their shadow maps' size (px a face of the cube), their nearest (m), their bias and their edges' softness */
-const STILL_SHADOW = { size: 512, near: 0.3, bias: -0.004, radius: 3 };
-
-/**
- * `light` casting the shadows of what stands in its biome (the props, the wall, the trees), drawn only when they change
- * (`drawStillShadows`): a point light lit everything round it through the props, its reflection on the crypt's marble
- * walks through a column ("shadows on ground for reflected lights still dont work"). Each biome's two warmest (the
- * braziers, the bonfires): a biome casting another count would compile every lit program again as it's shown, and
- * each light that casts is a lit shader's point light written out again (`loopPointLights` in `core/renderer.ts`).
- */
-export function staticShadow(light: PointLight): void {
-  light.castShadow = true;
-  light.shadow.mapSize.set(STILL_SHADOW.size, STILL_SHADOW.size);
-  light.shadow.camera.near = STILL_SHADOW.near;
-  light.shadow.bias = STILL_SHADOW.bias;
-  light.shadow.radius = STILL_SHADOW.radius;
-  light.shadow.autoUpdate = false;
-  // (drawn by three's own pass as it's first lit, so a lit shader finds its map; drawn again of what stands still)
-  light.shadow.needsUpdate = true;
-  stillShadows.add(light);
-}
 
 /** whether the sun's shadow is of what stands still alone, drawn with the still shadows (`setSunShadowStill`) */
 let sunStill = false;
@@ -311,10 +283,6 @@ export function treeSpots(rng: () => number, { n, near, far, apart }: TreeSpots,
   }
   return spots;
 }
-export function setInstance(mesh: InstancedMesh, i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy = sx, sz = sx): void {
-  _e.set(rx, ry, rz); _q.setFromEuler(_e);
-  mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)));
-}
 
 /** Nudge every vertex along its direction from the origin by a hash of its position, so
  * duplicated (non-indexed) corners move together and the surface stays closed. */
@@ -327,46 +295,6 @@ export function lumpy(g: Geometry, amount: number, seed: number): Geometry {
     v.multiplyScalar(1 + n * amount);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Each face's UVs laid from the side it faces most (box mapping), in its geometry's units: a map's tile a unit across
- *  whichever way a face turns (`g` unindexed). */
-export function boxUVs(g: Geometry): void {
-  const p = g.attributes.position, uv = g.attributes.uv;
-  const a = new Vec3(), b = new Vec3(), c = new Vec3(), q = new Vec3();
-  for (let i = 0; i + 2 < p.count; i += 3) {
-    a.fromBufferAttribute(p, i);
-    b.fromBufferAttribute(p, i + 1);
-    c.fromBufferAttribute(p, i + 2);
-    const n = b.sub(a).cross(c.sub(a)), x = Math.abs(n.x), y = Math.abs(n.y), z = Math.abs(n.z);
-    for (let k = 0; k < 3; k++) {
-      q.fromBufferAttribute(p, i + k);
-      if (y >= x && y >= z) uv.setXY(i + k, q.x, q.z);
-      else if (x >= z) uv.setXY(i + k, q.z, q.y);
-      else uv.setXY(i + k, q.x, q.y);
-    }
-  }
-}
-
-/**
- * A rock about `radius` round: an icosphere pushed in and out by sdf's solid noise in two sizes (lumps, then chips),
- * its foot flattened to sit on the ground, each face its own normal (facets, as split stone has), and box-mapped UVs in
- * metres (a polyhedron's own wrap a sphere's map round it: stretched 2 to 1 and pinched at its poles, `lab tiles`).
- */
-export function boulderGeo(seed: number, radius = 1, detail = 2): Geometry {
-  const g = shapes.icosahedron(1, detail);
-  const p = g.attributes.position, v = new Vec3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const lump = valueNoise3(v.x * 1.6, v.y * 1.6, v.z * 1.6, seed) - 0.5;
-    const chip = valueNoise3(v.x * 4, v.y * 4, v.z * 4, seed + 1) - 0.5;
-    v.multiplyScalar(radius * (1 + 0.5 * lump + 0.14 * chip));
-    if (v.y < -0.3 * radius) v.y = -0.3 * radius + (v.y + 0.3 * radius) * 0.25;
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  boxUVs(g);
   g.computeVertexNormals();
   return g;
 }
@@ -439,21 +367,6 @@ export function buildGrassTuft(rng: () => number, blades: number, c: TuftColours
   g.setAttribute('position', floats(pos, 3));
   g.setAttribute('normal', floats(nor, 3));
   g.setAttribute('color', floats(col, 3));
-  return g;
-}
-
-// Box whose UVs are scaled by world size so textures don't stretch.
-// `grained`: a map's v laid along each face's longer side, as a beam's grain runs along it.
-export function boxWithUV(w: number, h: number, d: number, texel = 0.5, grained = false): Geometry {
-  const g = shapes.box(w, h, d);
-  const uv = g.attributes.uv, n = g.attributes.normal;
-  for (let i = 0; i < uv.count; i++) {
-    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
-    const sw = ax > 0.5 ? d : w, sh = ay > 0.5 ? d : h;
-    const a = uv.getX(i) * sw * texel, b = uv.getY(i) * sh * texel;
-    if (grained && sw > sh) uv.setXY(i, b, a);
-    else uv.setXY(i, a, b);
-  }
   return g;
 }
 
@@ -581,9 +494,6 @@ export function placeGate(g: Node, angle: number, place?: GatePlace): void {
 /** A gate stood anywhere (the village's): its middle, and the way its front faces (rad about y: 0 faces +z). */
 export interface GatePlace { x: number; z: number; facing: number }
 
-/** A biome's environment's colours: its sky's, and its one soft panel's. */
-export interface EnvColours { sky: RGB; panel: RGB }
-
 /** what stands for a biome's environment in `scene.environment`: the engine reads only that one is set (its sky's
  *  fill, `engine/globals.ts`), never a map, as it lights by the sky's two halves alone */
 const ENVIRONMENT_SET = new Texture();
@@ -598,37 +508,6 @@ export function envMap(_renderer: unknown, _colours: EnvColours): Texture {
   return ENVIRONMENT_SET;
 }
 
-/**
- * A biome's shadow casters never move, but each one cost a draw call in the shadow pass
- * every frame. Merge them (positions only) into one caster for each way their faces cast (a material's side: in one
- * front-sided caster a double-sided mesh cast from its back faces alone), drawn by the shadow map alone
- * (`inShadowsOnly`), and stop the originals casting. Instanced props are already one call, and a mesh that can
- * still go (`userData.noBake`: a breakable prop) is cast by its biome's breakables' casters (`breakableShadows.ts`).
- */
-export function bakeStaticShadows(group: Node): void {
-  group.updateMatrixWorld(true);
-  const pieces: Piece[] = [];
-  group.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh || !m.castShadow || (m as InstancedMesh).isInstancedMesh || m.userData.noBake) return;
-    pieces.push(...piecesOf(m));
-    m.castShadow = false;
-  });
-  for (const { side, shadowSide, pieces: ofSide } of bySide(pieces)) {
-    const positions = new Float32Array(ofSide.reduce((sum, piece) => sum + piece.positions.length, 0));
-    let at = 0;
-    for (const piece of ofSide) {
-      positions.set(piece.positions, at);
-      at += piece.positions.length;
-    }
-    const geometry = new Geometry().setAttribute('position', new Attribute(positions, 3));
-    const caster = new Mesh(geometry, casterMaterial(side, shadowSide));
-    caster.castShadow = true;
-    inShadowsOnly(caster);
-    caster.name = `${group.name} static shadow caster`;
-    group.add(caster);
-  }
-}
 
 /** Tube along `curve` whose radius tapers linearly from r0 to r1. */
 export function taperedTube(curve: Curve<Vec3>, r0: number, r1: number): Geometry {

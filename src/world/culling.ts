@@ -33,6 +33,13 @@ export function inShadowsOnly(mesh: Mesh): void {
   shadowOnly.add(mesh);
 }
 
+/** The meshes the shadow map alone draws (a room's build's, carried to the page: world/roomPack/carriers.ts). */
+export const shadowsOnlyKept = (): Mesh[] => [...shadowOnly];
+/** Meshes made shadow-only elsewhere (a worker's build) kept as made here. */
+export function keepShadowsOnly(kept: readonly Mesh[]): void {
+  for (const mesh of kept) shadowOnly.add(mesh);
+}
+
 /** Whether the shadow map alone draws `mesh` (`inShadowsOnly`). */
 export const drawnInShadowsOnly = (mesh: Mesh): boolean => shadowOnly.has(mesh);
 

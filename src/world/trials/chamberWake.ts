@@ -8,9 +8,9 @@
 // in time with the song; outside it the chamber is as its hero's save says. What moves is found by name in the built
 // room, kept out of its merge (`moving`) and its matrix made as it's placed (the room freezes what it builds:
 // `mergeRoom` in world/rooms.ts).
-import type { Material, Mesh, Node, UnlitMaterial } from '../../engine/api/index.ts';
+import type { Mesh, Node, UnlitMaterial } from '../../engine/api/index.ts';
 import { STONE_WAKE } from './stone';
-import { DROP } from './shape';
+import { wakeParts, type WakeParts } from './chamberParts';
 
 /** How far each part of the chamber is woken (0 asleep, 1 awake): the Wardens risen, the towers risen out of the
  *  water, the crystals among the rocks lit (their glow and lights, houses/trials.ts), the rim's lantern lit, the fall
@@ -33,63 +33,16 @@ export const chamberAll = (awake: boolean): ChamberLook => {
   };
 };
 
-/** how far under the water the Wardens' heads and the towers' tops are sunk asleep (m: the water is opaque, and
- *  sunk under the floor alone a Warden 34 m tall still stood across the drop) */
-const SUNK = { statues: 2, towers: 2 };
-
-/** What the room's waking moves, as found in it once it's built. */
-interface WakeParts {
-  /** each part raised from asleep to its place: its node and how far it's sunk asleep (m) */
-  risers: { node: Node; sunk: number; kind: 'statues' | 'towers' }[];
-  /** each part faded in: its material and its opacity awake, and which share fades it */
-  faders: { material: Material; full: number; kind: 'fall' | 'seam' }[];
-  /** the roof's cleft (opened by its scale) */
-  crack: Node | null;
-}
-
 /** The chamber's waking: what it moves (none till its room's built), the look a cutscene asks for (null: as the save
  *  says), and whether this hero's chamber is awake (game/chamberWake.ts sets it). */
 export const CHAMBER_WAKE: {
   parts: WakeParts | null; look: ChamberLook | null; isAwake: () => boolean; tick: ((dt: number) => void) | null;
 } = { parts: null, look: null, isAwake: () => true, tick: null };
 
-/** The meshes under `group` whose names start with one of `names`. */
-function named(group: Node, names: readonly string[]): Mesh[] {
-  const found: Mesh[] = [];
-  group.traverse((o) => { if ((o as Mesh).isMesh && names.some((n) => o.name.startsWith(n))) found.push(o as Mesh); });
-  return found;
-}
-
-/** How far `mesh`'s top stands over `y` (m), as built. */
-function topOver(mesh: Mesh, y: number): number {
-  mesh.geometry.computeBoundingBox();
-  return mesh.geometry.boundingBox!.max.y + mesh.position.y - y;
-}
-
-/** The chamber's waking parts found in its built room `group`, each kept out of its merge; call before the merge. */
+/** The chamber's waking parts found in its built room `group` (marked as it was built, `markWake` in
+ *  chamberParts.ts), for the chamber's look to move. */
 export function readyWake(group: Node): void {
-  const risers: WakeParts['risers'] = [];
-  // Every inlay and both eyes must travel exactly as far as their statue.
-  for (const side of [0, 1]) {
-    const pieces = named(group, [`warden ${side}`]);
-    const sunk = Math.max(0, ...pieces.map((mesh) => topOver(mesh, -DROP))) + SUNK.statues;
-    for (const node of pieces) risers.push({ node, sunk, kind: 'statues' });
-  }
-  // Their tops differ by metres. Move both batches by the same distance to keep every shaft rooted.
-  const towers = named(group, ['towers', 'tower crystals']);
-  const sunk = Math.max(0, ...towers.map((mesh) => topOver(mesh, -DROP))) + SUNK.towers;
-  for (const mesh of towers) risers.push({ node: mesh, sunk, kind: 'towers' });
-  const faders: WakeParts['faders'] = [];
-  for (const mesh of [...named(group, ['fall ']), ...named(group, ['crystal seam'])]) {
-    const material = mesh.material as UnlitMaterial;
-    faders.push({ material, full: material.opacity, kind: mesh.name.startsWith('fall') ? 'fall' : 'seam' });
-  }
-  const crack = group.getObjectByName('light crack') ?? null;
-  for (const part of [...risers.map((r) => r.node), ...named(group, ['fall ', 'crystal seam']), crack]) {
-    if (part) part.userData.moving = part.userData.noMerge = true;
-  }
-  for (const riser of risers) riser.node.userData.restY = riser.node.position.y;
-  CHAMBER_WAKE.parts = { risers, faders, crack };
+  CHAMBER_WAKE.parts = wakeParts(group);
 }
 
 /** Eased in and out (0 to 1). */

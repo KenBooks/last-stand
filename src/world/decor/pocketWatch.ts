@@ -7,12 +7,18 @@ import { CatmullRom3, LitMaterial, Node, Vec3 } from '../../engine/api/index.ts'
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { lettered } from '../../core/lettered';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { keptPicture } from '../../core/keptPictures';
 import { fineMats, line, part, ring, turned } from '../decorKit';
 import type { Mats } from '../rooms';
 
 /** Enamel under the hands. The minute track and the small seconds are fine enough to paint in one pass. */
 function enamel(): LitMaterial {
   if (dial) return dial;
+  return dial = lettered(new LitMaterial({ map: textureFromCanvas(keptPicture('watch dial', paintDial)), roughness: 0.48 }));
+}
+
+/** The dial's enamel painted. */
+function paintDial(): HTMLCanvasElement {
   const canvas = canvasOf(512), cx = ctx2d(canvas);
   cx.translate(256, 256);
   const face = cx.createRadialGradient(-30, -40, 0, 0, 0, 256);
@@ -68,7 +74,7 @@ function enamel(): LitMaterial {
   cx.fillStyle = '#8a2114';
   cx.fillRect(-2, -42, 4, 54);
   circle(4, ink, 4);
-  return dial = lettered(new LitMaterial({ map: textureFromCanvas(canvas), roughness: 0.48 }));
+  return canvas;
 }
 let dial: LitMaterial | undefined;
 

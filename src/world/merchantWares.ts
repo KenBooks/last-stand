@@ -18,7 +18,7 @@ import type { WeaponMaterials } from '../entities/models/weapons';
 import { lathe } from '../entities/models/shapes';
 import { potionLabel } from './shopShelves';
 import type { Obstacle } from '../types';
-import { coinGeometry } from '../entities/models/merchant';
+import { coinGeometry } from '../entities/models/coin';
 import { mail, pbrMaterialMaps } from '../core/textures';
 import { mulberry } from '../util';
 

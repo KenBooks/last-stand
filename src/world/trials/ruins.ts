@@ -11,7 +11,7 @@ import { STONE } from '../../data/houses/trials';
 import type { KeptOff } from './flags';
 import { TRIAL_ARENA } from '../../data/sunkenTrials';
 import { mulberry, TAU } from '../../util';
-import { additive } from '../../core/materials';
+import { additive } from '../../core/effectGlow';
 import { weatheredBoulder } from './boulders';
 import { trialColumn } from './columns';
 import { dressedBlock } from './dressed';

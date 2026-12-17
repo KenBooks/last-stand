@@ -7,7 +7,20 @@ import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { groundHeight } from '../../../src/world/ground';
 import { routing } from '../../../src/world/walkPath';
-import { LOFT_FADE, LOFT_FADE_HELD, loftThinned } from '../../../src/world/homeLoft';
+import { LOFT_FADE } from '../../../src/world/homeLoft';
+import type { SeeThrough } from '../../../src/core/seeThrough';
+
+/** The loft's fade as the game keeps it: on the page since #1506 (world/homeLoftLive.ts), with its builder before. */
+interface LoftFade {
+  LOFT_FADE_HELD: { atOnce: boolean };
+  loftThinned: () => { share: number; kind: SeeThrough | null };
+}
+
+/** the module that keeps the loft's fade, whichever of the two has it on this commit (an A/B's other side) */
+const FADE_MODULES = import.meta.glob<Partial<LoftFade>>(
+  ['../../../src/world/homeLoftLive.ts', '../../../src/world/homeLoft.ts'], { eager: true });
+const fadeKept = Object.values(FADE_MODULES).find((module) => module.loftThinned) as LoftFade;
+const { LOFT_FADE_HELD, loftThinned } = fadeKept;
 
 /** the shortest a fade may take, as a share of `LOFT_FADE` (the lab's frames are whole steps of its clock) */
 const FADE_LEAST = 0.75;

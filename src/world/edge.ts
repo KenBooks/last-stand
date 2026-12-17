@@ -1,7 +1,7 @@
 // The arena's wall as a shape (the crypt's octagon, the Thornwood's ring of thicket) with its four gates, for what flies
 // into it.
 import { Vec3 } from '../engine/api/index.ts';
-import { WALL_R, GATE_W } from './props';
+import { WALL_R, GATE_W } from './propKit';
 import { wallShape, type PlaceId } from '../data/biomes';
 
 const TAU = Math.PI * 2;

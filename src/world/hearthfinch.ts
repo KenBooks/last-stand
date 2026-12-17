@@ -1,21 +1,20 @@
 // Pip's movement and positional sound. The cage goes with the wall, the joints
-// move within it, and only the active room advances this clock.
-import { type Node, Vec3 } from '../engine/api/index.ts';
+// move within it, and only the active room advances this clock. His cage and body
+// are built with the room (finchPerch.ts, in its worker); this is the page's.
+import { Vec3 } from '../engine/api/index.ts';
 import { hearthfinch } from '../core/sounds/hearthfinch';
 import { G } from '../state';
 import { mulberry } from '../util';
-import { birdhouse, PERCH } from './finchCage';
-import { plumage } from './finchPlumage';
+import { PERCH } from './finchCage';
+import type { FinchParts } from './finchPerch';
 import type { Updater } from './props';
-import type { Mats } from './rooms';
 
 const PI = Math.PI;
 
 /** A phrase is two or three short whistles. The bill and sound share one clock,
  * so a momentary stall can't leave a loop singing after the hero walks away. */
-export function perchFinch(east: Node, M: Mats, along: number, quiet: () => boolean): Updater {
-  const cage = birdhouse(east, M, along);
-  const { feet, body, head, eyes, bill, tail, crest, wings } = plumage(cage, PERCH);
+export function finchFlight(parts: FinchParts, quiet: () => boolean): Updater {
+  const { feet, body, head, eyes, bill, tail, crest, wings } = parts;
   const rng = mulberry(6924);
   const source = new Vec3();
   let t = 0, lookAt = 0, yaw = 0, tilt = 0, blink = 2.3, hop = 4.5, side = -1;

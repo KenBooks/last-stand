@@ -12,8 +12,8 @@ import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { STAIR } from '../../data/sunkenTrials';
 import { mulberry } from '../../util';
 import {
-  boxSides, laidStone, MASONRY_CANARY, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall,
-  type Sides,
+  boxSides, coverShape, laidStone, MASONRY_CANARY, mortarSheet, outlineOf, type FacePoint, type LaidBlock,
+  type LaidWall, type Sides,
 } from './masonry';
 
 /** the door into the hill: its half width, how high its jambs stand over the landing, and its arch's ring (m) */
@@ -80,6 +80,9 @@ function covered(x: number, y: number, foot: number): boolean {
   return Math.abs(x) >= reachAt(y, foot) + JOINT;
 }
 
+/** the door wall's face as a wall's covers, from its foot (`covered`) */
+const doorFace = coverShape('stair door wall', ([foot], x, y) => covered(x, y, foot));
+
 /** The door wall's stones and mortar in one mesh of `stone`, laid at `at` in the stair's frame, its layout kept on it
  *  (`userData.masonry`) for `lab masonry`. */
 export function buildDoorWall(stone: Material, at: DoorWallAt): Mesh {
@@ -126,7 +129,7 @@ export function buildDoorWall(stone: Material, at: DoorWallAt): Mesh {
   mesh.userData.noMerge = true;
   const wall: LaidWall = {
     name: 'sunken stair door', origin: [0, 0, at.face], across: [1, 0, 0], up: [0, 1, 0], out: [0, 0, 1],
-    joint: JOINT, mortarBack: MORTAR.back, blocks, covers: (x, y) => covered(x, y, at.foot),
+    joint: JOINT, mortarBack: MORTAR.back, blocks, covers: doorFace(at.foot),
   };
   mesh.userData.masonry = [wall];
   return mesh;

@@ -7,14 +7,16 @@
 // never past 1.5 a second): the heart is one mesh kept out of the room's merge (`moving`), its glow its own material's
 // strength, no light of its own. A tree's stump with doors on a shield read as no one's (from Kenneth: "make it more
 // obviously hers"). Nothing of her own chunk is loaded for it (entities/bosses/, the fight's alone).
-import { Color, DoubleSide, LitMaterial, Material, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
+import { Color, DoubleSide, LitMaterial, Material, type Mesh, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import { frond, leaf, organic, taperTube } from '../../entities/models/shapes';
 import type { TrophyDef } from '../../data/houses';
-import { glowOf, moving, part, type TrophyModel } from '../trophyKit';
+import { glowOf, moving, part, type TrophyLife, type TrophyModel } from '../trophyKit';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+/** her heart's mesh's name, found by its life */
+const HEART_NAME = 'trophy rootmother heart';
 /** her heart: its middle (m, from the shield's middle and out from it) and its half sizes */
 const HEART = { at: V(0, -0.03, 0.17), size: V(0.122, 0.145, 0.097) };
 /** its beat: how often (a second: under once, the flash rule's 1.5 far off), how much it swells, and its light at
@@ -69,7 +71,7 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   seed.computeVertexNormals();
   const heart = moving(part(g, seed, flesh, [HEART.at.x, HEART.at.y, HEART.at.z], [0, 0, 0],
     [HEART.size.x, HEART.size.y, HEART.size.z]));
-  heart.name = 'trophy rootmother heart';
+  heart.name = HEART_NAME;
   heart.castShadow = false;
 
   // Two pale boughs bend inward over the heart. Darker roots wrap around its sides, leaving the pulse visible.
@@ -111,12 +113,19 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
       [0, 0.17, 0.118], [0.2, 0, i * 0.4]).castShadow = false;
   }
 
-  // (its beat: the heart swelling and its veins brightening, then easing, under once a second)
-  return (dt, t) => {
+  // (it beats by its life on the page: world/trophies/lives/rootmother.ts)
+};
+
+/** Her heart on the trophy `g` built, beating: swelling and its veins brightening, then easing, under once a second. */
+export function heartBeat(g: Node): TrophyLife {
+  const heart = g.getObjectByName(HEART_NAME) as Mesh | null;
+  if (!heart) throw new Error('the Rootmother\'s trophy has no heart');
+  const flesh = heart.material as LitMaterial;
+  return (_dt, t) => {
     const beat = Math.max(0, Math.sin(t * Math.PI * 2 * BEAT.rate)) ** 3;
     const swell = 1 + BEAT.swell * beat;
     heart.scale.set(HEART.size.x * swell, HEART.size.y * swell, HEART.size.z * swell);
     heart.updateMatrix();
     flesh.emissiveIntensity = BEAT.glow[0] + (BEAT.glow[1] - BEAT.glow[0]) * beat;
   };
-};
+}

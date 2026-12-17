@@ -6,11 +6,11 @@ import {
 import { makeFbm, mulberry, clamp } from '../util';
 import { RECIPES, PRELOAD, recipeKey, makeVoronoi, photosFor, type PBRData, type RecipeName, type RecipeArgs } from './pbr';
 import type { FaceId } from '../entities/models/face';
+import { newCanvas } from './canvasMaker';
 
+/** A canvas `size` by `height`: the page's, or an `OffscreenCanvas` where there's no page (core/canvasMaker.ts). */
 export function canvasOf(size: number, height = size): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = size; c.height = height;
-  return c;
+  return newCanvas(size, height);
 }
 
 /** On WebGL2, wgpu's `copy_external_image_to_texture` reads 2D canvases through `getImageData`; CPU-backed canvases
@@ -142,8 +142,11 @@ function pbrCanvases<N extends RecipeName>(name: N, ...args: RecipeArgs<N>): PBR
   let maps = cache.get(key);
   if (maps) return maps;
   cache.set(key, maps = { albedo: canvasOf(1), normal: canvasOf(1), rough: canvasOf(1) });
-  for (const canvas of [maps.albedo, maps.normal, maps.rough]) keyOfCanvas.set(canvas, key);
-  if (coming.has(key)) return maps;
+  for (const map of MAP_NAMES) {
+    keyOfCanvas.set(maps[map], key);
+    recipeOfCanvas.set(maps[map], { recipe: name, args, map });
+  }
+  if (coming.has(key) || mapsByRecipe) return maps;
   const d = made.get(key) ?? make([name, args] as Job);
   if (d.grid) grids.set(key, d.grid);
   paint(maps, d, key);
@@ -352,6 +355,24 @@ export function readyFace(who: FaceId): Promise<void> {
 }
 
 /** How often a map's tile repeats across a surface's UVs: as often both ways, or `[along u, along v]`. */
+/** A map's canvas named by what makes it: its recipe, what it's made with, and which of the three it is. */
+export interface MapRecipe { recipe: string; args: readonly unknown[]; map: keyof PBRCanvases }
+const MAP_NAMES = ['albedo', 'normal', 'rough'] as const;
+/** each map's canvas handed out, named */
+const recipeOfCanvas = new WeakMap<object, MapRecipe>();
+/** whether the maps are left unmade, each canvas standing for its map by recipe (a room's worker's: the page has
+ *  them, `world/roomPack`) */
+let mapsByRecipe = false;
+/** The maps left unmade from now on: each map's canvas stands for it, named by `mapRecipeOf` (a room's worker). */
+export function mapsAsRecipes(): void { mapsByRecipe = true; }
+/** What makes the map `canvas` is, or null for a canvas that isn't a map's. */
+export const mapRecipeOf = (canvas: object): MapRecipe | null => recipeOfCanvas.get(canvas) ?? null;
+/** The page's own canvas of the map `named`. */
+export function mapOfRecipe(named: MapRecipe): HTMLCanvasElement {
+  const make = pbrCanvases as (name: string, ...args: readonly unknown[]) => PBRCanvases;
+  return make(named.recipe, ...named.args)[named.map];
+}
+
 export type Repeat = number | readonly [number, number];
 
 interface MapTextures { map: Texture; normalMap: Texture; roughnessMap: Texture }

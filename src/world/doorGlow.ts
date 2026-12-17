@@ -19,6 +19,13 @@ export function glowingDoor(id: string, leaf: LitMaterial, iron: LitMaterial): v
   doors.set(id, { leaf, iron });
 }
 
+/** The doors glowing, by id (a room's build's, carried to the page: roomPack/carriers.ts). */
+export const glowsKept = (): [string, { leaf: LitMaterial; iron: LitMaterial }][] => [...doors];
+/** Doors registered elsewhere (a worker's build) kept as registered here. */
+export function keepGlows(kept: readonly [string, { leaf: LitMaterial; iron: LitMaterial }][]): void {
+  for (const [id, door] of kept) doors.set(id, door);
+}
+
 /** Door `id` glowing at `share` of its full glow (0: none). Doors sharing materials (the rooms') glow together. */
 export function glowDoor(id: string, share: number): void {
   const door = doors.get(id);

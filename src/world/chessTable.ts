@@ -27,7 +27,7 @@ import type { Venue } from '../chess/villagers';
 import { polishPiece } from './chessFinish';
 import { keepApart } from './rooms';
 import { mergeChildren } from './stillMerge';
-import { SEAT, seatTopAt, type Seat, type SeatSpot } from './seats';
+import { SEAT, seatTopAt, type Seat, type SeatSpot } from './seatKit';
 import { fromFen, START_FEN, other, type Colour, type Kind, type Piece } from '../chess/rules';
 import { takenBy } from '../chess/taken';
 import { smooth } from '../util';
@@ -158,6 +158,23 @@ export const chessTable = (): ChessTable | null => table;
 const sets = new Map<Venue, { table: ChessTable; pool: Map<string, Node[]>; set: Mesh[] }>();
 const initial = fromFen(START_FEN).board;
 const owner = (id: Venue) => id === 'library' ? 'hollis' : id === 'merchant' ? 'odo' : id === 'home' ? 'home' : null;
+
+/** Every room's board, pieces and set built (a room's build's, carried to the page: roomPack/carriers.ts). */
+export const tablesKept = (): [Venue, { table: ChessTable; pool: Map<string, Node[]>; set: Mesh[] }][] => [...sets];
+/** Boards built elsewhere (a worker's build) taken as `buildChessTable` leaves its own: the last one built the
+ *  board in use, unless another was in use before it. */
+export function keepTables(kept: readonly [Venue, { table: ChessTable; pool: Map<string, Node[]>; set: Mesh[] }][]): void {
+  for (const [room, kit] of kept) {
+    sets.set(room, kit);
+    // (with another board in use it stays so, the new one's set left as built, at its start: `buildChessTable` puts
+    // it there again as it hands the board back, `selectTable`, a redraw of 16 ms on the page for nothing)
+    if (table && table.venue !== room) continue;
+    useSet(owner(room));
+    ({ table, pool, set } = kit);
+    setOut = false;
+    apart = -1;
+  }
+}
 
 export function selectTable(room: string | null): void {
   const id = room === 'library' || room === 'merchant' || room === 'home' ? room : 'tavern';

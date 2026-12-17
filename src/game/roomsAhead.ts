@@ -15,6 +15,8 @@ import { partnersInHouses } from '../net/session';
 import { lettered } from '../core/lettered';
 import { perfClock } from '../core/perfClock';
 import { seeThrough } from '../core/seeThrough';
+import { readyRoomWorker } from '../world/roomWorker';
+import { beginAhead } from '../world/roomFinish';
 
 /**
  * What a room draws with that the village never does, as samples the lobby's warm-up hands over (game/warmup.ts): the
@@ -38,11 +40,11 @@ export function roomSamples(): Node[] {
  *  hold left built whole in one task under the bar (`whole`). */
 export const ROOMS_AHEAD = { on: true, anywhere: false, letsGo: true, whole: false };
 
-/** what a held door builds a frame (ms by `perfClock`, pieces): one piece, a section of a house (its bar, its
- *  hearth...: `yield` between them in world/houses/), the longest some 390 ms on the owner's 4070 Ti (the Homestead's
- *  war table). Smooth at 144 frames a second wants the builds off the main thread: a worker builds the rooms, the page
- *  puts them together a slice a frame (#1506) */
-export const WHILE_HELD = { ms: 0, most: 1 };
+/** what a held door builds a frame (ms by `perfClock`, pieces): pieces till 4 ms have gone, of a 144 Hz frame's 6.9.
+ *  A room built in its worker comes to the page in slices of 3 ms or so (#1506, roomPack/unpack.ts), a frame each
+ *  made it wait 30 frames for nothing; one still built on the page builds a section of its house a piece (its bar,
+ *  its hearth...: `yield` between them in world/houses/), one a frame as ever, as any piece ends the frame past 4 ms */
+export const WHILE_HELD = { ms: 4, most: Infinity };
 /** what's built a frame of a room a partner stands in, behind the lobby (its keeper serves him: the host's game
  *  simulates him) */
 const FOR_PARTNER = { ms: 0, most: 1 };
@@ -97,6 +99,36 @@ function stepRoom(id: RoomId, budget: { ms: number; most: number }): { built: nu
   const before = handing.get(at)?.handed ?? 0;
   handSome(at, HANDING_MS);
   return { built: 0, handed: (handing.get(at)?.handed ?? 0) - before };
+}
+
+/** how near a house's door (m) a worker is readied for its room, its builder loaded (`roomsNear`) */
+const WORKER_NEAR = 12;
+
+/** the scenes whose rooms' lives have begun what they wait on (`aheadNear`) */
+const AHEAD_BEGUN = new Set<RoomId>();
+
+/** What the lives of scene `id`'s rooms wait on begun, once (`beginAhead`, world/roomFinish.ts): the Homestead's
+ *  bust's stone parts, made by a worker of its own in some 1.3 s, which a hold begun at the door waited out (its
+ *  door shown 3.4 s after it was held, main's 1.4; #1506). Off the page: nothing of the room is built here. */
+function aheadNear(id: RoomId): void {
+  if (AHEAD_BEGUN.has(id)) return;
+  AHEAD_BEGUN.add(id);
+  for (const room of roomsOfScene(id)) beginAhead(room);
+}
+
+/** A worker readied for the room of each house whose door he's near (`readyRoomWorker`, world/roomWorker.ts), so a
+ *  hold builds at once: its modules are loaded ahead, never its room (from the owner, of #1502: a room is built as its
+ *  door is held), and what its life waits on begun in workers of their own (`aheadNear`). From the village's
+ *  update. */
+export function roomsNear(at: { x: number; z: number }): void {
+  if (!ROOMS_AHEAD.on) return;
+  for (const id of ROOM_IDS) {
+    if (HOUSES[id].from || HOUSES[id].within) continue;
+    const door = houseDoor(id);
+    if (Math.hypot(at.x - door.x, at.z - door.z) >= WORKER_NEAR) continue;
+    for (const room of roomsOfScene(id)) readyRoomWorker(room);
+    aheadNear(sceneOf(id));
+  }
 }
 
 /** A frame of a hold on the door into `into`: its house's scene's next pieces built, or its meshes handed over. */

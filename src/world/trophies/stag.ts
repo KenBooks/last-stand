@@ -7,14 +7,19 @@
 // room's merge (`moving`); the smoke, the embers and the ash are the particle pools' (fx/particles.ts), no light of its
 // own. A pale skull with antlers read as any deer's (from Kenneth: "not obvious from which boss it came from, where are
 // the ash/fire effects"). Nothing of the Stag's own chunk is loaded for it (entities/bosses/, the fight's alone).
-import { Attribute, Color, DynamicDrawUsage, Euler, Geometry, LitMaterial, Mat4, Material, Node, Quat, RepeatWrapping, Vec2, Vec3, mergeGeometries } from '../../engine/api/index.ts';
+import {
+  Attribute, Color, DynamicDrawUsage, Euler, Geometry, LitMaterial, Mat4, Material, type Mesh, Node, Quat, RepeatWrapping, Vec2,
+  Vec3, mergeGeometries,
+} from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { bark, pbrMaterialMaps, veins } from '../../core/textures';
 import { organic, taperTube } from '../../entities/models/shapes';
-import { col, particles } from '../../fx/particles';
 import { mulberry } from '../../util';
 import type { TrophyDef } from '../../data/houses';
 import { glowOf, moving, part, type TrophyLife, type TrophyModel } from '../trophyKit';
+
+/** the flames' mesh's name, found by its life on the page (world/trophies/lives/stag.ts) */
+export const STAG_FLAMES = 'trophy stag flames';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 /** where the antlers' roots stand on its crown (m, from the shield's middle) */
@@ -29,32 +34,42 @@ const FLAME = { tongues: 3, width: 0.017, tall: [0.05, 0.085] as const, stretch:
 /** how far a tongue leans off upright as it stands (rad): a flame rises, and leant further they read as spikes */
 const FLAME_TILT = 0.14;
 /** what comes off the antlers (s between, at a random tine): smoke, an ember, a flake of ash */
-const SHED = { smoke: 0.22, ember: 0.3, ash: 0.45 };
+export const SHED = { smoke: 0.22, ember: 0.3, ash: 0.45 };
 
-/** Swept beams with a forward brow tine and three upright points. Each flame starts on its own tip. */
-function growPair(): { pieces: Geometry[]; tips: Vec3[] } {
-  const pieces: Geometry[] = [], tips: Vec3[] = [];
+/** One tine of an antler: the points it's swept along and its radius at its foot. */
+interface Tine { points: Vec3[]; r: number }
+
+/** Swept beams with a forward brow tine and three upright points, each a tine's points. */
+function tines(): Tine[] {
+  const all: Tine[] = [];
   for (const s of [-1, 1]) {
     const p = (x: number, y: number, z: number) => V(s * x, y + s * x * 0.039, z);
     const beam = [p(APART, 0, 0), p(0.126, 0.077, 0.023), p(0.222, 0.116, 0.006),
       p(0.315, 0.174, -0.038), p(0.379, 0.261, -0.044), p(0.39, 0.368, -0.016)];
-    const tine = (points: Vec3[], r: number) => {
-      pieces.push(taperTube(points, t => r * (1 - 0.91 * t) * (1 + 0.06 * Math.cos(36 * t)), points.length * 4, 7));
-      tips.push(points[points.length - 1]);
-    };
-    tine(beam, 0.036);
-    tine([beam[1], p(0.12, 0.138, 0.094), p(0.085, 0.212, 0.136)], 0.019);
-    tine([beam[2], p(0.185, 0.211, 0.005), p(0.193, 0.344, 0.034)], 0.023);
-    tine([beam[3], p(0.297, 0.263, -0.008), p(0.271, 0.384, 0.042)], 0.018);
-    tine([beam[3], p(0.414, 0.183, -0.016), p(0.469, 0.244, 0.026)], 0.015);
+    all.push({ points: beam, r: 0.036 });
+    all.push({ points: [beam[1], p(0.12, 0.138, 0.094), p(0.085, 0.212, 0.136)], r: 0.019 });
+    all.push({ points: [beam[2], p(0.185, 0.211, 0.005), p(0.193, 0.344, 0.034)], r: 0.023 });
+    all.push({ points: [beam[3], p(0.297, 0.263, -0.008), p(0.271, 0.384, 0.042)], r: 0.018 });
+    all.push({ points: [beam[3], p(0.414, 0.183, -0.016), p(0.469, 0.244, 0.026)], r: 0.015 });
   }
-  return { pieces, tips };
+  return all;
+}
+
+/** Each tine swept as a tube. Each flame starts on its own tip (`stagTips`). */
+function growPair(): Geometry[] {
+  const radius = (r: number) => (t: number) => r * (1 - 0.91 * t) * (1 + 0.06 * Math.cos(36 * t));
+  return tines().map(({ points, r }) => taperTube(points, radius(r), points.length * 4, 7));
+}
+
+/** Every tine's tip as it stands on the trophy (m, from the shield's middle): where its flames stand. */
+export function stagTips(): Vec3[] {
+  return tines().map(({ points }) => points[points.length - 1].clone().add(V(...ROOT)));
 }
 
 /** One tongue of flame: where its foot stands on its tine and its lean (no size: its height is scaled with its
  *  sway, after it's leant; scaled before, a cone a metre tall leant and squashed to its height lay near flat), its
  *  height (m) and its own phase. */
-interface Tongue { at: Mat4; tall: number; phase: number }
+export interface Tongue { at: Mat4; tall: number; phase: number }
 
 /** A wavering from -1 to 1 at time `t`, a tongue's own by `phase`. */
 function waver(t: number, phase: number, by: number): number {
@@ -62,11 +77,13 @@ function waver(t: number, phase: number, by: number): number {
   return 0.5 * Math.sin(t * a + phase * by) + 0.3 * Math.sin(t * b + phase * 2.3 * by) + 0.2 * Math.sin(t * c + phase);
 }
 
-/** The tongues at every tine drawn as one mesh, and the life that sways and stretches them a frame. */
-function flamesAt(g: Node, tips: Vec3[], material: Material, rng: () => number): TrophyLife {
-  const tongue = shapes.cone(FLAME.width, 1, 6, 1).translate(0, 0.5, 0).toNonIndexed();
-  const shape = (tongue.attributes.position.array as Float32Array).slice();
-  const points = tongue.attributes.position.count;
+/** a tongue as it's modelled, a metre tall, its foot at its origin */
+const tongueShape = (): Geometry => shapes.cone(FLAME.width, 1, 6, 1).translate(0, 0.5, 0).toNonIndexed();
+
+/** The tongues at every tine (`stagTips`), each its own lean, height and phase: the same wherever they're drawn up
+ *  (the flames' mesh as built, its life on the page). */
+export function stagTongues(tips: Vec3[]): Tongue[] {
+  const rng = mulberry(61);
   const tongues: Tongue[] = [];
   for (const tip of tips) {
     for (let f = 0; f < FLAME.tongues; f++) {
@@ -76,13 +93,27 @@ function flamesAt(g: Node, tips: Vec3[], material: Material, rng: () => number):
       tongues.push({ at, tall, phase: rng() * 10 });
     }
   }
+  return tongues;
+}
+
+/** The tongues drawn as one mesh, named for their life (`STAG_FLAMES`). */
+function flamesAt(g: Node, tongues: Tongue[], material: Material): void {
+  const tongue = tongueShape();
   const geometry = mergeGeometries(tongues.map(({ at, tall }) => tongue.clone().scale(1, tall, 1).applyMatrix4(at)));
   (geometry.attributes.position as Attribute).setUsage(DynamicDrawUsage);
   geometry.computeBoundingSphere();
   geometry.boundingSphere!.radius += FLAME.tall[1] * FLAME.stretch;
   const mesh = moving(part(g, geometry, material));
-  mesh.name = 'trophy stag flames';
+  mesh.name = STAG_FLAMES;
   mesh.castShadow = false;
+}
+
+/** The life that sways and stretches the flames' mesh's `tongues` a frame. */
+export function flamesLife(mesh: Mesh, tongues: Tongue[]): TrophyLife {
+  const tongue = tongueShape();
+  const shape = (tongue.attributes.position.array as Float32Array).slice();
+  const points = tongue.attributes.position.count;
+  const geometry = mesh.geometry;
   const sway = new Mat4(), turn = new Euler(), size = new Vec3(), placed = new Mat4();
   const point = new Vec3(), foot = new Vec3(), turned = new Quat();
   return (dt, t) => {
@@ -96,38 +127,6 @@ function flamesAt(g: Node, tips: Vec3[], material: Material, rng: () => number):
       for (let i = 0; i < points; i++) point.fromArray(shape, i * 3).applyMatrix4(placed).toArray(out, (k * points + i) * 3);
     });
     position.needsUpdate = true;
-  };
-}
-
-/** What its antlers shed, a little at a time at a random tine: smoke trailing up, an ember floating up and out as
- *  the boss's do (entities/stag.ts, its frame's), and a flake of grey ash drifting down. */
-function shedding(g: Node, tips: Vec3[], rng: () => number): TrophyLife {
-  const due = { smoke: 0, ember: SHED.ember / 2, ash: SHED.ash / 3 };
-  const at = new Vec3();
-  const tipNow = (): Vec3 => g.localToWorld(at.copy(tips[Math.floor(rng() * tips.length)]));
-  const smoke = col(0x231c18), ember = col(0xffa040, 3), emberEnd = col(0xff3010, 1.2), ash = col(0x9a9088);
-  return (dt) => {
-    due.smoke -= dt;
-    due.ember -= dt;
-    due.ash -= dt;
-    if (due.smoke <= 0) {
-      due.smoke += SHED.smoke;
-      const p = tipNow();
-      particles.smoke.spawn({ x: p.x, y: p.y + 0.04, z: p.z, vx: (rng() - 0.5) * 0.05, vy: 0.2, vz: (rng() - 0.5) * 0.05,
-        life: 1.6, size: 0.1, sizeEnd: 0.32, color: smoke, alpha: 0.3, gravity: -0.05, drag: 0.4 });
-    }
-    if (due.ember <= 0) {
-      due.ember += SHED.ember * (0.6 + rng() * 0.8);
-      const p = tipNow();
-      particles.glow.spawn({ x: p.x, y: p.y + 0.03, z: p.z, vx: (rng() - 0.5) * 0.12, vy: 0.25 + rng() * 0.15,
-        vz: rng() * 0.08, life: 1.1, size: 0.035, sizeEnd: 0.01, color: ember, colorEnd: emberEnd, gravity: -0.15, drag: 0.6 });
-    }
-    if (due.ash <= 0) {
-      due.ash += SHED.ash * (0.6 + rng() * 0.8);
-      const p = tipNow();
-      particles.smoke.spawn({ x: p.x, y: p.y - 0.02, z: p.z + 0.02, vx: (rng() - 0.5) * 0.08, vy: -0.02,
-        vz: 0.03 + rng() * 0.05, life: 2.4, size: 0.022, sizeEnd: 0.015, color: ash, alpha: 0.8, gravity: 0.1, drag: 1.5 });
-    }
   };
 }
 
@@ -182,7 +181,6 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   const eye = glowOf(0xffc070, 3);
   const flame = glowOf(def.trim, 1.5);
   const core = glowOf(0xffd890, 2);
-  const rng = mulberry(61);
 
   // (the head and neck in a node of their own, grown to the shield's size about its face)
   const head = new Node();
@@ -215,20 +213,15 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
     }
   }
 
-  const { pieces, tips } = growPair();
-  for (const geo of pieces) part(g, geo.translate(...ROOT), antlerChar);
+  for (const geo of growPair()) part(g, geo.translate(...ROOT), antlerChar);
   // (a burr ring at each root, where antler meets skull)
   for (const s of [-1, 1]) {
     part(g, organic(shapes.torus(0.024, 0.011, 6, 14), 0.003, 90, 40 + s), antlerChar,
       [ROOT[0] + s * APART, ROOT[1] + 0.006, ROOT[2]], [Math.PI / 2 - 0.2, 0, s * -0.4]);
   }
   // (at every tine its white-hot heart, and its tongues of flame over it, alive)
-  const placed = tips.map(tip => tip.add(V(...ROOT)));
+  const placed = stagTips();
   for (const tip of placed) part(g, shapes.sphere(0.012, 6, 5), core, [tip.x, tip.y + 0.006, tip.z]).castShadow = false;
-  const flames = flamesAt(g, placed, flame, rng);
-  const shed = shedding(g, placed, mulberry(67));
-  return (dt, t) => {
-    flames(dt, t);
-    shed(dt, t);
-  };
+  // (they sway, and the antlers shed, by its life on the page: world/trophies/lives/stag.ts)
+  flamesAt(g, stagTongues(placed), flame);
 };

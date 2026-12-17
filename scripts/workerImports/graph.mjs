@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { domNamesIn, importsOf } from './source.mjs';
+import { domNamesIn, globsOf, importsOf } from './source.mjs';
 
 /**
  * The page's own modules, by their path under `src` (posix): each a test and the name it's reported by.
@@ -27,6 +27,7 @@ const RESOLVED = ['', '.ts', '.tsx', '.mjs', '.js', '/index.ts'];
  * @typedef {object} Disk the files as the walk reads them: a test plants its own
  * @property {(file: string) => string} read a file's text
  * @property {(file: string) => boolean} isFile whether a file is there
+ * @property {string[]} files every file there, absolute
  */
 
 /**
@@ -38,7 +39,53 @@ const RESOLVED = ['', '.ts', '.tsx', '.mjs', '.js', '/index.ts'];
  */
 export function diskOf(root, files) {
   const present = new Set(files.map((file) => resolve(root, file)));
-  return { read: (file) => readFileSync(file, 'utf8'), isFile: (file) => present.has(file) };
+  return { read: (file) => readFileSync(file, 'utf8'), isFile: (file) => present.has(file), files: [...present] };
+}
+
+/** A path with its separators made `/`. */
+const posix = (path) => path.split('\\').join('/');
+
+/**
+ * A glob's pattern as a test of a whole path (posix): `**` any folders, `*` any name's part, `{a,b}` either.
+ * @param {string} pattern absolute, posix
+ * @returns {RegExp}
+ */
+function globTest(pattern) {
+  let source = '';
+  for (let at = 0; at < pattern.length; at += 1) {
+    const char = pattern[at];
+    if (pattern.startsWith('**/', at)) {
+      source += '(?:.*/)?';
+      at += 2;
+    } else if (pattern.startsWith('**', at)) {
+      source += '.*';
+      at += 1;
+    } else if (char === '*') source += '[^/]*';
+    else if (char === '{') source += '(?:';
+    else if (char === '}') source += ')';
+    else if (char === ',') source += '|';
+    else source += char.replace(/[.+?^$()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${source}$`);
+}
+
+/**
+ * The files one `import.meta.glob` call in `from` loads: those its relative patterns match, less those a `!`
+ * pattern does (an alias's or a bare pattern is the bundler's, never followed).
+ * @param {string} from the calling file
+ * @param {string[]} patterns as written
+ * @param {Disk} disk
+ * @returns {string[]}
+ */
+export function globbed(from, patterns, disk) {
+  const tests = (negated) => patterns
+    .filter((pattern) => pattern.startsWith('!') === negated)
+    .map((pattern) => (negated ? pattern.slice(1) : pattern))
+    .filter((pattern) => pattern.startsWith('.'))
+    .map((pattern) => globTest(posix(resolve(dirname(from), pattern))));
+  const kept = tests(false), left = tests(true);
+  const matches = (file, all) => all.some((test) => test.test(posix(file)));
+  return disk.files.filter((file) => matches(file, kept) && !matches(file, left) && file !== from);
 }
 
 /**
@@ -101,7 +148,8 @@ export function moduleReader(srcRoot, disk) {
     if (found) return found;
     const text = disk.read(file);
     const path = relative(srcRoot, file).split('\\').join('/');
-    const imports = importsOf(text).map((spec) => resolveImport(file, spec, disk)).filter((to) => to !== null);
+    const imported = importsOf(text).map((spec) => resolveImport(file, spec, disk)).filter((to) => to !== null);
+    const imports = [...imported, ...globsOf(text).flatMap((patterns) => globbed(file, patterns, disk))];
     found = { path, imports, reasons: pageReasons(path, text) };
     scanned.set(file, found);
     return found;

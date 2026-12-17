@@ -6,8 +6,7 @@
 // maul was a stick, an axe a haft with a plate on it and a mace a block.
 import { floats, Geometry, Material, Node, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { lathe, mirrorX, skipping, type Sculpt } from './shapes';
-import { taperTube, twist, scaleUV } from './armor';
+import { lathe, mirrorX, scaleUV, skipping, taperTube, twist, type Sculpt } from './shapes';
 import { clamp, lerp } from '../../util';
 
 /** The materials a weapon is made of. */

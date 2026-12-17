@@ -20,7 +20,7 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { CHAMBER } from '../../data/sunkenTrials';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { mulberry, TAU } from '../../util';
 import type { Stair } from './stair';

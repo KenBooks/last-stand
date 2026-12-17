@@ -120,16 +120,18 @@ very tall, its edge guarded but the drop plain).
   `lab trialcrystals` checked 941 rooted shafts, `lab trialrocks` 167 and 458 pieces on the two islands.
 - `chamberWake.ts`: the chamber asleep and waking (round 21): one `ChamberLook` (0 asleep to 1 awake: the
   Wardens, the towers, the kerb and flagstones settled, the fall, the seam, the roof's cleft, and the stone's
-  `STONE_WAKE` in `stone.ts`) sets every part, found by name in the built room before its merge (`readyWake`, each
-  kept out of it, `moving`). **Nothing asleep is hidden**: a hidden mesh compiles nothing, and its pipeline was
+  `STONE_WAKE` in `stone.ts`) sets every part, kept out of the room's merge by its builder (`markWake`,
+  `chamberParts.ts`, `moving`) and found by name on the page (`readyWake`). **Nothing asleep is hidden**: a hidden mesh compiles nothing, and its pipeline was
   first asked for mid-cutscene. The Wardens and the towers are sunk 2 m under the water (opaque), not under the floor
   alone (a Warden 34 m tall still stood across the drop), the fall and the seam faded to none, the cleft scaled to
   a thousandth, the shockwave held at a hundredth. Each part's matrix is made as it's placed (the room freezes
   what it builds). The room steps the waking and draws its look in an updater pushed before the stone's
-  (`houses/trials.ts`): after it, the stone read the frame before's look and the beam struck a frame late
+  (`islandLive.ts`): after it, the stone read the frame before's look and the beam struck a frame late
   (`lab chamberwake`'s sync read 16.7 ms off the hit, 8.3 now). The Deep's stone is awake as built (`WOKEN`).
-  Awake, the stone plays tricks (`askTrick`, `TRICK`): its shards toward him as he comes near, a spiral when
-  touched, a slow ring every 22 to 36 s, each eased in and out over 4.2 s.
+  Awake, the stone plays tricks (`askTrick`, `TRICK`; its first idle one timed as it first wakes: drawn as it was made,
+  in a room built in a worker, it fell on the frame the room came, and `lab chamberwake` read differently each
+  run): its shards toward him as he comes near, a spiral when touched, a slow ring every 22 to 36 s, each eased in
+  and out over 4.2 s.
 - `columns.ts`: The Deep's cover, the shrine posts and the colonnade by the Sunken Stair share a fluted profile.
   The foot of each upright is at y = 0. Centre a drum on its length before tipping it on its side. The stone
   shares the local material (`M.dressed` below, `M.fireStones` above). Keep the two random draws for the break
@@ -175,7 +177,7 @@ very tall, its edge guarded but the drop plain).
   it, a disc of arcs spun round it and a rim of light turned to the eye, its veins let go; Kenneth's round 16): all
   built tiny inside the stone, so their pipelines are the room's from the start. The disc in `stoneVortex.ts` banks once at opening, independent of how long the stone was idle.
   Its streams and sparks turn in 3D at different rates behind and in front of the dark core. Only the halo
-  follows the eye. `lab trialshots --film` records the entry through to black at 30 fps. The Guardian's Deep builds the altar alone (`buildStone`'s `afloat` false, `IslandOpts.stone`):
+  follows the eye. `lab trialshots --film` records the entry through to black at 30 fps. The Guardian's Deep builds the altar alone (`layStone`'s `afloat` false, `IslandOpts.stone`):
   "for the battleground where the fight happens, there should not be a rock there".
 - `stone.ts`, round 24 (Kenneth: "When you interact with the stones, they spin way too much... a lot less please"): a shard's spin past its orbit's, in a trick (`SHARD_SPIN.trick`), circling him as he rises (`roundHim`) and in the dance (`DANCE.spin`), is added a frame at a time and kept (`turned`), at a quarter of round 23's rates, the dance's about its upright alone with a slight tilt; the stone's twist as it's touched 0.2 of a half turn (0.75). The tricks' and the circling's were the game's clock times their weight: a trick coming in a minute into a game spun them at some 130 rad a second, faster the longer it ran. A shard rising off its heap is turned the short way from how it lay to its orbit's turn as it began to rise, its orbit's turn since laid on top (`roseFrom`): its three angles eased one by one, an orbit's angle of tens of radians spun it round many times in its 1.7 s rise (39 rad a second), and eased the short way to the orbit's moving turn, the way flipped sides as the two came half a turn apart (0.8 rad in a frame). `lab chamberwake` reads every trick and the dance (`page/shardSpin.ts`).
 - `stone.ts`, round 25 (Kenneth: "When you get in and out of the magical rock, the rocks around it start spinning wayy too quickly"): one cap on how fast the stone's parts go round, `STONE_TURN` (`core/tuning.ts`'s `stoneTurn`: a turn in 3 s at most, 2.09 rad a second, its speed eased by 5 rad a second each second). A shard is drawn round the shards' middle no faster than it (`capRounds`, `roundAtMost`): its reach and height as its moves put them, its angle following where it's sent, exactly while that goes within the cap, else behind it at the cap's pace (m a second at its reach), eased up and down, the short way, till it has caught up. Way over the cap were the circling round him as he rises (lerped from its orbit to the circle round him, 6.6 rad a second), the spiral on come-out and the black hole's whirl (7, now three quarters of the cap, eased); the dance's gyro and vortex were 2.6 and 3.25 (now 1.9), and its flight home swept them round at 3 to 4 rad a second, its angle the clock times a falling speed (now that speed summed). Inside 1 m of the middle the cap lets go as the reach falls (`ROUND_NEAR`): a shard flying past the middle swings its angle half a turn in centimetres, and held there it curved round the middle and fell behind its flight; let go at once, it caught up in a kick (`lab chamberwake`'s shards coming home, 77% then 36% of a step). A frame with no time moves none (the dance holds its clock: read as new, every shard snapped, 26 rad a second), and a leap of the way it's sent (a seek, a skip: over 1.5 m round in a frame) is followed at once. `STONE_TURN_OLD` turns it all as before, the canary of `lab trialshots --turns --canary` and `lab chamberwake --canary turns`; the sounds' marks are untouched, as no scene was retimed.
@@ -210,7 +212,7 @@ very tall, its edge guarded but the drop plain).
   except at the lantern bracket (`LAMP`), scree at their foot (`wallFoot`), their sheets an indexed grid creased at
   `WALL_CREASE` (flat-shaded, the finer walls read as a checker of light and dark triangles). **Seen from above**
   (331: "Should not be able to zoom out of tunnel and see all around it"): in the tunnel (`inTunnel`) the room holds
-  the top view's zoom close (`TUNNEL_ZOOM` in houses/trials.ts, `holdZoom`), giving the chamber's own back past
+  the top view's zoom close (`TUNNEL_ZOOM` in `islandLive.ts`, `holdZoom`), giving the chamber's own back past
   its mouth. From there it runs round a bend lit by a lantern on its bracket, down stairs (`STEP_GREY`, worn in their
   middles) into the chamber. Its floor is walked as a ramp through the treads' middles (`tunnelWalk` in
   `shape.ts`, the room's relief): read as steps, his feet stood 0.25 m off them, the body's height trailing the

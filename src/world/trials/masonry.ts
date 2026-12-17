@@ -29,7 +29,30 @@ export interface LaidWall {
   joint: number;
   mortarBack: number;
   blocks: LaidBlock[];
-  covers: (x: number, y: number) => boolean;
+  /** the face it covers: a shape registered by name (`coverShape`) and its numbers, so it crosses from a room's
+   *  worker to the page as data (#1506) */
+  covers: Covers;
+}
+
+/** A wall's face as covered: the shape's name (`coverShape`) and the numbers its test is given. */
+export interface Covers { shape: string; at: number[] }
+
+/** each shape a wall's face may cover, by name: registered by the module that lays it, as it loads */
+const COVER_SHAPES = new Map<string, (at: readonly number[], x: number, y: number) => boolean>();
+
+/** Shape `name` registered (whether (x, y) on a face lies in it, given a wall's numbers), and a wall's covers made of
+ *  it. */
+export function coverShape(name: string, test: (at: readonly number[], x: number, y: number) => boolean):
+  (...at: number[]) => Covers {
+  COVER_SHAPES.set(name, test);
+  return (...at) => ({ shape: name, at });
+}
+
+/** Whether (x, y) on `wall`'s face lies in the face it must cover. */
+export function coversAt(wall: LaidWall, x: number, y: number): boolean {
+  const test = COVER_SHAPES.get(wall.covers.shape);
+  if (!test) throw new Error(`no shape "${wall.covers.shape}" is registered: its module isn't loaded`);
+  return test(wall.covers.at, x, y);
 }
 
 /** A stone's two long sides as chains of points on the face, side by side along it (each the same count, `a` the
@@ -207,7 +230,7 @@ export function readLayout(wall: LaidWall, cell = 0.01): LayoutRead {
   // (a hole: a cell of the face it covers that no stone covers, its open run across and up both wider than a joint)
   const most = Math.ceil((wall.joint * 1.75) / cell);
   const open = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < nx && j < ny && !count[j * nx + i] && wall.covers(minX + i * cell, minY + j * cell);
+    i >= 0 && j >= 0 && i < nx && j < ny && !count[j * nx + i] && coversAt(wall, minX + i * cell, minY + j * cell);
   const run = (i: number, j: number, di: number, dj: number): number => {
     let n = 1;
     for (let s = 1; s <= most && open(i + di * s, j + dj * s); s++) n++;

@@ -8,21 +8,18 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKind, type TrophyPlace } from '../../data/houses';
 import { LEDGER, TROPHY_PLACES, WAR_TABLE_AT } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
-import { trophyCardOf, watchTrophies } from '../../ui/trophyCard';
-import { artifactCardOf, medallionCardOf } from '../../ui/artifactCard';
 import { buildRoomParchment } from '../parchments';
 import { buildWarTable } from '../warTable';
 import { recordsDesk } from '../recordsDesk';
-import { circletPlaced, placeCirclet, showCircletForWarmUp } from '../trophies/circlet';
-import { medallionPlaced, placeMedallion, showMedallionForWarmUp } from '../trophies/medallion';
+import { placeCirclet } from '../trophies/circlet';
+import { placeMedallion } from '../trophies/medallion';
 import { COVER, openBook } from '../openBook';
 import { lieBook, shelveAsOne, shelvingOf } from '../books';
 import type { EnemyId } from '../../data/enemies';
-import type { Updater } from '../props';
 import {
-  banner, begin, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
-  framed, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, type Room, rug,
-  shelveOnWall, stool, stoolSeatOf, table, type TrophyPlaceShown, writing,
+  banner, begin, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum,
+  framed, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, rug,
+  shelveOnWall, stool, stoolSeatOf, table, writing, built, type Built, type Writing,
 } from '../rooms';
 
 /** The Chronicle's lectern, in its frame (its reader at +z): a stepped octagonal base, a turned column with a brass
@@ -129,7 +126,7 @@ function chronicleStand(g: Node, M: Mats): void {
 
 /** A board's rows written on parchment: its title, a rule, each row's words left and figure right over a dotted
  *  leader, shrunk to fit. */
-function writeBoard(cx: CanvasRenderingContext2D, w: number, h: number, b: Board, seed: number, edge = true): void {
+export function writeBoard(cx: CanvasRenderingContext2D, w: number, h: number, b: Board, seed: number, edge = true): void {
   parchment(cx, w, h, seed);
   if (edge) { cx.strokeStyle = '#5a3a1a'; cx.lineWidth = 6; cx.strokeRect(10, 10, w - 20, h - 20); }
   const pad = w * 0.08;
@@ -227,7 +224,7 @@ const STAND = { apart: 0.42, high: 0.035, out: 0.24 };
 const MEDALLION_SCALE = 1.4;
 
 /** A place where a trophy is shown, and what's there: its boss's trophy (hidden until it's slain), or none. */
-interface Place {
+export interface Place {
   id: TrophyPlace; kind: TrophyKind; frame: Node; at: Vec3;
   boss?: EnemyId; def?: TrophyDef; trophy?: Node; slain: number;
   /** its brass plaque, shown under its trophy once its boss is beaten, and the words written on it then */
@@ -242,7 +239,15 @@ const PLAQUE_FINISH = { metalness: 0.3, roughness: 0.5 };
  *  place, a mesh of its own kept out of the room's merge, as it's shown and hidden with its trophy, and the row written
  *  again all at once. */
 interface Plates { add(frame: Node, x: number, y: number, z: number): Mesh; write(cells: Plate[]): void }
-type Plate = { title: string; line: string } | null;
+export type Plate = { title: string; line: string } | null;
+
+/** A row of plates (`plates`) written all at once on `w`, its picture `cells` plates tall. */
+export function writePlates(w: Writing, cells: number, rows: Plate[]): void {
+  w.write((cx, cw, ch) => {
+    const h = ch / cells;
+    rows.forEach((row, i) => writePlate(cx, 0, i * h, cw, h, row));
+  });
+}
 function plates(M: Mats, cells: number, cellW: number, cellH: number, pw: number, ph: number): Plates {
   const w = writing(M, cellW, cellH * cells, pw, ph);
   const brass = w.mesh.material as LitMaterial;
@@ -266,10 +271,7 @@ function plates(M: Mats, cells: number, cellW: number, cellH: number, pw: number
       return mesh;
     },
     write(rows) {
-      w.write((cx, cw, ch) => {
-        const h = ch / cells;
-        rows.forEach((row, i) => writePlate(cx, 0, i * h, cw, h, row));
-      });
+      writePlates(w, cells, rows);
     },
   };
 }
@@ -364,11 +366,8 @@ function trophyCabinet(wall: Node, M: Mats): void {
 
 /** Every trophy place built in the room, each place's mount or stand whether a trophy takes it or not, and the boss's
  *  trophy (`TROPHY_AT`) set on it, hidden until its boss is slain. The plates of each kind are a row of their own. */
-function trophyPlaces(west: Node, east: Node, M: Mats): {
-  places: Place[]; wall: Plates; cabinet: Plates; lives: Updater[];
-} {
+function trophyPlaces(west: Node, east: Node, M: Mats): { places: Place[]; wall: Plates; cabinet: Plates } {
   const places: Place[] = [];
-  const lives: Updater[] = [];
   const shield = shapes.extrude(mountShape(1), { depth: 0.05, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.02, bevelSegments: 2 });
   const field = shapes.extrude(mountShape(0.84), { depth: 0.012, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.008, bevelSegments: 1 });
   const studs = mountShape(0.93).getSpacedPoints(18).slice(0, 18);
@@ -400,20 +399,19 @@ function trophyPlaces(west: Node, east: Node, M: Mats): {
     const trophy = new Node();
     trophy.name = `trophy ${boss}`;
     trophy.position.copy(place.at);
-    const life = (MODELS[`../trophies/${boss}.ts`] ?? PLAIN[def.kind])(trophy, def, M);
-    // (what moves on it lives only while it's shown: its boss beaten, the room shown)
-    if (life) lives.push((dt, t) => { if (trophy.visible) life(dt, t); });
+    // (what moves on it lives on the page: world/trophies/lives/, world/roomLives/records.ts)
+    (MODELS[`../trophies/${boss}.ts`] ?? PLAIN[def.kind])(trophy, def, M);
     place.frame.add(trophy);
     keepApart(trophy, true);
     Object.assign(place, { boss, def, trophy });
   }
-  return { places, wall, cabinet, lives };
+  return { places, wall, cabinet };
 }
 
 /** A place's plaque: its boss's short name (`TrophyDef.plaque`) and how often it fell, once beaten; else none, its
  *  plate hidden with its trophy (from Kenneth: "a label for each beaten boss's trophy... an unbeaten place keeps its
  *  empty mount and has no label"). */
-function plateOf(place: Place): Plate {
+export function plateOf(place: Place): Plate {
   if (!place.def || place.slain <= 0) return null;
   return { title: place.def.plaque, line: `Defeated ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
@@ -428,18 +426,24 @@ const CREST = { wide: 0.76, high: 0.52, foot: 2.45 };
  *  wall; the great ledger open on its lectern on a rug; bookcases down the west wall round the board of bests, the
  *  Chronicle's lectern by the door; the board of feats on the east wall, a reading desk; over the front door inside,
  *  the village's crest between the house's banners. */
-export function* build(group: Node): Generator<void, Room, undefined> {
+/** What the Hall of Records' life is made from (world/roomLives/records.ts): its trophy places, the boards, open
+ *  book's pages and plates it writes on, and where its updaters stood among the room's (its trophies' lives, its
+ *  hourglass's, its trophies' cards'). */
+export interface RecordsBuilt {
+  places: Place[];
+  writings: { bests: Mesh; feats: Mesh; left: Mesh; right: Mesh; wallPlates: Mesh; cabinetPlates: Mesh };
+  livesAt: number; glassAt: number; cardsAt: number;
+}
+
+export function* build(group: Node): Generator<void, Built<RecordsBuilt>, undefined> {
   const id: RoomId = 'records', b = begin(id, group, 917), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
-  yield;
   // --- the side walls' back halves: trophies, a light between each side's two; the trophy cabinet on the east wall ---
   const west = onWall(g, id, 'west');
   const east = onWall(g, id, 'east');
   const front = onWall(g, id, 'front');
-  yield;
-  const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(west, east, M);
-  yield;
-  b.updaters.push(...lives);
+  const { places } = trophyPlaces(west, east, M);
+  const livesAt = b.updaters.length;
   // (Hollis's circlet, issue #929: lying on its cushion on a stand of its own on the cabinet's middle shelf, between
   // the trophies' stands, a brass ring round its top as theirs; its cushion's tassels hang clear of the stand's edge;
   // hidden until the hunt is done, refreshed from the game)
@@ -468,15 +472,12 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   rod.position.set(0, CREST.foot + CREST.high + 0.03, 0.06);
   front.add(rod);
   tapestry.write((cx, w, h) => drawCrest(cx, w, h));
-  yield;
   // --- the war table's rug across the opening into the living room; the great ledger on its lectern against the west wall, under the board of bests ---
   rug(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, 3.2, 2.2, ['#5a1a16', '#c09a50', '#1e2a40'], 31);
-  yield;
   // (the war table on it, half in each room: where the trials are begun and battles set up, #995; from Kenneth's
   // review, "place war table at house -- Homestead, in middle somwhere")
-  const glass = buildWarTable(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles);
-  yield;
-  b.updaters.push(glass.advance);
+  buildWarTable(g, M, WAR_TABLE_AT.x, WAR_TABLE_AT.z, obstacles);
+  const glassAt = b.updaters.length;
   // (its reader at +x, facing the wall: on the rug in the middle it stood in the way, from Kenneth's review of the one
   // room, "this should be stowed to the side, does not make sense to have in the middle")
   const lectern = new Node();
@@ -512,7 +513,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // back wall and read as cut through the trophy shield beyond, from Kenneth's review of #1076; arrows meet it too,
   // bodies are kept off by its circle)
   b.wall.add(lectern, false, 'beyond');
-  yield;
   // --- the west wall: a bookcase and the board of bests; the Chronicle's lectern by the door ---
   const shelving = shelvingOf();
   bookcase(west, M, -1.9, 1.5, 2.6, rng, shelving);
@@ -529,7 +529,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   g.add(chron);
   chronicleStand(chron, M);
   obstacles.push({ x: -hx + 0.9, z: hz - 1.6, r: 0.32, h: 1.2 });
-  yield;
   // --- the east wall: the board of feats, a reading desk with scrolls (no hearth: the living room's, in the one room) ---
   for (const dz of [-0.6, 0, 0.6]) obstacles.push({ x: hx - 0.35, z: CABINET.x + dz, r: 0.33, h: CABINET.high });
   const DESK = 0;
@@ -560,64 +559,12 @@ export function* build(group: Node): Generator<void, Room, undefined> {
     }
   }
   shelveAsOne(g, ledgers);
-  const shown = (s: RecordsShown): void => {
-    bests.write((cx, w, h) => writeBoard(cx, w, h, s.bests, 3));
-    feats.write((cx, w, h) => writeBoard(cx, w, h, s.feats, 5));
-    left.write((cx, w, h) => writeBoard(cx, w, h, s.left, 7, false));
-    right.write((cx, w, h) => writeBoard(cx, w, h, s.right, 9, false));
-    let changed = false;
-    for (const place of places) {
-      if (!place.trophy || !place.boss) continue;
-      const slain = s.slain[place.boss] ?? 0;
-      place.trophy.visible = slain > 0;
-      if (slain !== place.slain) { place.slain = slain; changed = true; }
-    }
-    // (every time, as the trophies' own: a warm-up's `showAll` showed every plate)
-    for (const place of places) {
-      place.label = plateOf(place)?.title;
-      place.plate.visible = place.label !== undefined;
-    }
-    if (!changed && written) return;
-    written = true;
-    wallPlates.write(places.filter((p) => p.kind === 'wall').map(plateOf));
-    cabinetPlates.write(places.filter((p) => p.kind === 'cabinet').map(plateOf));
+  // (the boards, the pages and the plates written from the game, the trophies' cards and the hourglass on the page)
+  const writings = {
+    bests: bests.mesh, feats: feats.mesh, left: left.mesh, right: right.mesh,
+    wallPlates: places.find((p) => p.kind === 'wall')!.plate, cabinetPlates: places.find((p) => p.kind === 'cabinet')!.plate,
   };
-  // (a beaten boss's trophy or Hollis's circlet pointed at, or tapped: a card of what it was, ui/trophyCard.ts)
-  b.updaters.push(watchTrophies(() => {
-    const circlet = circletPlaced(), medallion = medallionPlaced();
-    return [
-      ...places.flatMap((p) => {
-        if (!p.boss || !p.trophy?.visible) return [];
-        const boss = p.boss, trophy = p.trophy, slain = p.slain;
-        return [{ id: boss, trophy, card: () => trophyCardOf(boss, slain) }];
-      }),
-      // (Hollis's circlet, issue #1188: pointed at, its card as a trophy's)
-      ...(circlet ? [{ id: 'circlet', trophy: circlet, card: () => artifactCardOf() }] : []),
-      // (the Marshal's Medallion, the same way)
-      ...(medallion ? [{ id: 'medallion', trophy: medallion, card: () => medallionCardOf() }] : []),
-    ];
-  }));
-  let written = false;
-  const trophyPlacesShown = (): TrophyPlaceShown[] => places.map((p) => ({
-    place: p.id, kind: p.kind, boss: p.boss, shown: p.trophy?.visible ?? false,
-    at: p.frame.localToWorld(p.at.clone()), out: new Vec3(0, 0, 1).transformDirection(p.frame.matrixWorld),
-    trophy: p.trophy, plate: p.plate, label: p.plate.visible ? p.label : undefined,
-  }));
-  yield;
-  const room = finish(id, b, { showRecords: shown, trophyPlaces: trophyPlacesShown });
-  yield;
-  room.hourglass = glass;
-  const showAll = room.showAll;
-  room.showAll = () => {
-    showAll();
-    for (const p of places) {
-      if (p.trophy) p.trophy.visible = true;
-      p.plate.visible = true;
-    }
-    showCircletForWarmUp();
-    showMedallionForWarmUp();
-  };
-  return room;
+  return built(id, b, {}, { places, writings, livesAt, glassAt, cardsAt: b.updaters.length });
 }
 
 /** The house of records' tapestry: the village's crest woven on deep red, a tree over two crossed blades in a shield,

@@ -15,10 +15,11 @@ import { createKit } from '../../core/materials';
 import { EYE, type FaceId } from '../../entities/models/face';
 import { heroDetail } from '../../entities/models/detail';
 import {
-  HERO_HEADS, buildNeck, headFor, headMade, headShapes, preloadHead, toGroup, type HeadSpec,
+  HERO_HEADS, buildNeck, headFor, headMade, headShapes, specKey, toGroup, type HeadSpec,
 } from '../../entities/models/head';
 import { blend, painted, shade } from '../decorCarve';
 import { fineMats, part, turned } from '../decorKit';
+import { modelOnPage } from '../decorPieces';
 import type { Mats } from '../rooms';
 
 /** the bust's scale against a life-size man (the head kit's metres): the whole within `PIECE_ROOM`'s height */
@@ -36,12 +37,9 @@ const HEAD_DOWN = 0.05;
  *  fade out there, as a sculptor picks a block whose veins miss the face (one ran across his eye and cheek, a scar) */
 const FACE = { front: [0.02, 0.05], chin: [-0.015, 0.015], brow: [0.15, 0.175] } as const;
 
-/** The room is built before the heroes' preload. Start its sculpt while the furniture is built. */
-export const preloadBust = (): Promise<void> => preloadHead(HERO_HEADS.mage, heroDetail());
-
 /** The head whose geometry is there already (made by the head workers as the game loads): the mage's own first look,
  *  else the look he's played in (every hero's chosen head is made ahead), so the bust sculpts nothing as it's built. */
-function bustHead(): HeadSpec {
+export function bustHead(): HeadSpec {
   const own = HERO_HEADS.mage;
   if (headMade(own)) return own;
   const played = headFor('mage');
@@ -281,10 +279,33 @@ function chestGeometry(): Geometry {
  *  as a display spot's card asked for its curios' pictures (the owner's review of #1321; `lab decor --frames`). */
 const madeParts = new Map<string, Geometry[]>();
 
+/** What a build's stone parts are kept under: its head and the detail it was built at. */
+export const bustKey = (spec: HeadSpec, detail: number): string => `${specKey(spec)} ${detail}`;
+
+/** The bust's stone parts for head `spec` at the detail set, made by building it once: a worker's
+ *  (world/bustStone.worker.ts), handed to the page (`keepBustStones`). */
+export function bustStones(spec: HeadSpec): Geometry[] {
+  buildBust(new Node(), spec);
+  return madeParts.get(bustKey(spec, heroDetail()))!;
+}
+
+/** Stone parts a worker made for `key` (`bustStones`), kept as if made here, where none are made here yet: painted
+ *  on the page, the bust's veins were a piece of 113 ms as the Homestead's door was held (#1506). */
+export function keepBustStones(key: string, stones: Geometry[]): void {
+  if (madeParts.get(key)?.length) return;
+  for (const stone of stones) stone.userData.shared = true;
+  madeParts.set(key, stones);
+}
+
 export function model(root: Node, M: Mats): void {
   void M;
+  buildBust(root, bustHead());
+}
+
+/** The bust built into `root` with head `spec`, its stone parts as first made for that head and detail. */
+function buildBust(root: Node, spec: HeadSpec): void {
   const F = fineMats();
-  const key = `${JSON.stringify(bustHead())} ${heroDetail()}`;
+  const key = bustKey(spec, heroDetail());
   const made = madeParts.get(key) ?? [];
   madeParts.set(key, made);
   let next = 0;
@@ -328,7 +349,6 @@ export function model(root: Node, M: Mats): void {
 
   // (the head and its neck: the game's own sculpted head, its hair the cap's short crop, the eyes blank in their
   // sockets as a marble portrait's are)
-  const spec = bustHead();
   const who: FaceId = spec.who;
   const head = new Node();
   head.position.set(0, -HEAD_DOWN, 0);
@@ -362,3 +382,6 @@ export function model(root: Node, M: Mats): void {
     mesh.geometry.dispose();
   }
 }
+
+// (the curio builder's on the page alone: a room's worker can't load the heroes' head, decorPieces.ts `ON_PAGE`)
+modelOnPage('bust', model);

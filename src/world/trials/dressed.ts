@@ -6,7 +6,7 @@
 import { floats, Geometry, mergeVertices, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { valueNoise3 } from '../../core/patterns';
-import { boxUVs } from '../props';
+import { boxUVs } from '../rockGeo';
 import { creased } from './boulders';
 
 /** the dressed stone's grey (linear): a little paler than the fallen rock's 0.24, as cut stone is against weathered

@@ -4,7 +4,10 @@
 /** The page's globals a worker has none of: the DOM and the page's storage. */
 export const DOM_NAMES = ['document', 'window', 'localStorage', 'sessionStorage'];
 
+// a name as code reads it: never a property (`options.window`) nor an object's key (`{ window: 0.16 }`, a foe's
+// attack's: before a colon, where a ternary's `? window :` stands after its `?`)
 const DOM_PATTERN = new RegExp(`(?<![.\\w$])(${DOM_NAMES.join('|')})(?![\\w$])`, 'g');
+const AS_KEY = /^\s*:/;
 
 // where code may change what it is: a comment, a string, a template literal, a brace
 const IN_CODE = /[/'"`{}]/g;
@@ -153,6 +156,30 @@ export function importsOf(text) {
   return found.sort((a, b) => a.at - b.at).map((entry) => entry.spec);
 }
 
+// `import.meta.glob` up to the `(` its patterns open (a type argument before it may hold brackets of its own)
+const GLOB = /(?<![\w$])import\s*\.\s*meta\s*\.\s*glob\b[^;]*?\(\s*(?=['"[])/g;
+// a quoted pattern
+const QUOTED = /(['"])([^'"\n]+)\1/g;
+
+/**
+ * The patterns of every `import.meta.glob` a module calls, in the order written: each loads what it matches (a lazy
+ * glob when it runs, as a dynamic import does), `!` before one leaving out what it matches.
+ * @param {string} text the module's source
+ * @returns {string[][]} each call's patterns
+ */
+export function globsOf(text) {
+  const code = blanked(text);
+  const bare = blanked(text, { strings: true });
+  const calls = [];
+  for (const match of bare.matchAll(GLOB)) {
+    const open = match.index + match[0].length;
+    const close = code[open] === '[' ? code.indexOf(']', open) + 1 : bare.indexOf(code[open], open + 1) + 1;
+    const argument = code.slice(open, close);
+    calls.push([...argument.matchAll(QUOTED)].map((quoted) => quoted[2]));
+  }
+  return calls;
+}
+
 /**
  * The page's globals a module's code names (`DOM_NAMES`), each once, never a property of the same name
  * (`options.window`) nor a word in a comment or a string.
@@ -161,5 +188,12 @@ export function importsOf(text) {
  */
 export function domNamesIn(text) {
   const code = blanked(text, { strings: true });
-  return [...new Set([...code.matchAll(DOM_PATTERN)].map((match) => match[1]))];
+  const named = [...code.matchAll(DOM_PATTERN)];
+  const used = named.filter((match) => !AS_KEY.test(code.slice(match.index + match[0].length)) || keyless(code, match));
+  return [...new Set(used.map((match) => match[1]))];
+}
+
+/** Whether a name followed by a colon is still code's use of it (`cond ? window : other`), never an object's key. */
+function keyless(code, match) {
+  return /\?\s*$/.test(code.slice(0, match.index));
 }

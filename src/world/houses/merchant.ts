@@ -14,34 +14,26 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import {
-  BODY, CANDLE, CROSS_UNDER, DISPLAY, LANTERN, barrel, begin, box, candle, chandelier, drum, finish, framed, hearth, lantern, onWall, rug,
-  writing, keepApart, type Build, type Mats, type Room,
+  BODY, CANDLE, CROSS_UNDER, DISPLAY, LANTERN, barrel, begin, box, candle, chandelier, drum, framed, hearth, lantern, onWall, rug,
+  writing, keepApart, built, type Build, type Built, type Mats,
 } from '../rooms';
-import { G } from '../../state';
-import { on } from '../../events';
 import { blockGeometry, bookShape, pageHeight, printGeometry } from '../../entities/models/book';
-import { odoSteps, coinGeometry, odoTrading, ODO_FAR, type Odo } from '../../entities/models/merchant';
+import { coinGeometry } from '../../entities/models/coin';
 import { gripOf, handTurn, type Ledger, type OdoShop, type ScaleParts, type Thing } from '../../entities/models/odoLife';
-import { particles, col } from '../../fx/particles';
-import { mulberry, rand } from '../../util';
+import { mulberry } from '../../util';
 import { lathe } from '../../entities/models/shapes';
 import { pbrMaterialMaps, wood } from '../../core/textures';
 import { GemMaterials, gemGeometry, type GemCut } from '../cutGems';
 import { gemTray, TRAY_FLOOR, TRAY_R } from '../gemTray';
 import { dressWares } from '../merchantWares';
-import { addressing } from '../../audio/speech';
-import { offDuty } from '../../chess/villagers';
 import { dressJar, jarGeo, waresShelf } from '../shopShelves';
 import {
   armour, armsMats, armsRack, bracketLantern, hangRecord, restRecord, settle, shieldOnPegs, strongbox,
   type ArmsMats, type ShieldLook,
 } from '../shopArms';
-import { dressShopDecor } from '../shopDecor';
+import { dressShopDecor } from '../shopSpots';
+import { buildCurios, curiosTold } from '../curiosBuilt';
 import { SHOP_TABLE } from '../../data/decor';
-
-on('roomShown', (room) => {
-  if (room === 'merchant') G.arena.rooms?.merchant?.odo?.()?.openShop();
-});
 
 /** how much of the lowest left shelf is left bare for Odo to stock (m) */
 const STOCK_GAP = 0.4;
@@ -592,13 +584,15 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
 }
 
 /** The shop: built into `group`. */
-export function* build(group: Node): Generator<void, Room, undefined> {
+/** What Odo's shop's life is made from (world/roomLives/merchant.ts): where he works, as the room laid it out. */
+export interface MerchantBuilt { plan: OdoShop; odoUpdaterAt: number }
+
+export function* build(group: Node): Generator<void, Built<MerchantBuilt>, undefined> {
   const id: RoomId = 'merchant', b: Build = begin(id, group, 1618), { g, M } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   const steel = steelMat(), A = armsMats(M, steel), gemMats = new GemMaterials();
   // (what the room's walls are drawn in: lab shop reads a hung thing against the first of them behind it)
   g.userData.shell = [M.plaster, M.panel, M.timber];
-  yield;
   // --- the back wall: his shelves of wares under his sign, lanterns over them ---
   const back = onWall(g, id, 'back');
   // (each shelf's board and brackets as Odo's duster must keep clear of them, in the shop's frame: the back wall's
@@ -620,7 +614,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // (each wall lantern on a scrolled bracket, its roof and ring: shopArms.ts)
   const onBracket = bracketLantern(M);
   for (const sx of [-1, 1]) lantern(back, M, sx * 2.6, 2.6, 0, 0, 1, { ...LANTERN, intensity: 6 }, onBracket);
-  yield;
   // --- the counter across the back, Odo behind it: his scale, his ledger, a candle, a tray of stones ---
   const cz = -hz + 1.55, cw = 4.2;
   box(g, cw, 1.0, 0.6, 0, 0, cz, M.panel);
@@ -660,7 +653,6 @@ export function* build(group: Node): Generator<void, Room, undefined> {
     g.add(gem);
     return gem;
   });
-  yield;
   // --- what Odo handles behind his counter (entities/models/odoLife.ts): jars on a crate to stock the shelf with, a
   // feather duster in a pot at the counter's end, a dagger on the counter to look over ---
   const top = 1.06, near = cz - 0.35;
@@ -717,41 +709,14 @@ export function* build(group: Node): Generator<void, Room, undefined> {
     },
     blade: { dagger: theDagger, stand: { x: 0.92, z: oz, yaw: 0 } },
   };
-  // (Odo, stood once the heroes' heads and hands are made; told who is in his shop, each a customer: the hero, and any
-  // partner shown in it)
-  let odo: Odo | undefined;
-  const customers: Vec3[] = [], spots = [V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0)];
-  const odoAt = new Vec3(), dust = new Vec3();
-  b.updaters.push((dt, t) => {
-    if (!odo || offDuty('odo')) return;
-    customers.length = 0;
-    for (const p of new Set([G.player, ...G.players])) {
-      if (!p || (p !== G.player && p.away) || customers.length >= spots.length) continue;
-      customers.push(g.worldToLocal(spots[customers.length].copy(p.pos)));
-    }
-    const far = !!G.camera && G.camera.position.distanceTo(odo.root.getWorldPosition(odoAt)) > ODO_FAR;
-    const listener = addressing('odo') ? customers[0] : undefined;
-    odo.update(dt, { customers, trading: odoTrading(), listener }, far);
-    // (the dust his duster raises off the shelves)
-    const brushed = odo.life.doing.dusting;
-    if (brushed && !listener && Math.random() < dt * 9) {
-      g.localToWorld(dust.copy(brushed));
-      particles.glow.spawn({
-        x: dust.x + rand(-0.06, 0.06), y: dust.y + rand(-0.03, 0.05), z: dust.z + rand(-0.06, 0.06),
-        vx: rand(-0.08, 0.08), vy: rand(0, 0.06), vz: rand(-0.02, 0.1),
-        life: rand(1.5, 3), size: rand(0.008, 0.016), sizeEnd: 0.004,
-        color: col(0xe8d0b0, 0.5), colorEnd: col(0xc0a080, 0.05), gravity: -0.01, drag: 0.8,
-      });
-    }
-  });
-  yield;
+  // (Odo himself, his work and his customers: his life's, world/roomLives/merchant.ts, its updater where his stood)
+  const odoUpdaterAt = b.updaters.length;
   // --- the west wall: the weapon rack, a lantern over it; crates by the front ---
   const west = onWall(g, id, 'west');
   armsRack(g, west, M, A, 0.2);
   lantern(west, M, 0.2, 2.45, 0, 0, 1, { ...LANTERN, intensity: 5.5 }, onBracket);
   for (const z of [-0.9, 0, 0.9]) b.obstacles.push({ x: -hx + 0.3, z, r: 0.35, h: 1.4 });
   lantern(west, M, -(hz - 0.5), 2.3, 0, 0, 1, LANTERN, onBracket);
-  yield;
   // --- the east wall: the hearth, shields over by the back, the armour stand ---
   hearth(g, M, new Vec3(hx, 0, 1.1), -Math.PI / 2, high, b.updaters, b.obstacles);
   const east = onWall(g, id, 'east');
@@ -760,15 +725,12 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   lantern(east, M, hz - 0.5, 2.3, 0, 0, 1, LANTERN, onBracket);
   armourStand(g, M, A, hx - 0.9, -0.75, -Math.PI / 2 - 0.4);
   b.obstacles.push({ x: hx - 0.9, z: -0.75, r: 0.35, h: 1.6 });
-  yield;
   // --- the floor: a rug, the display table, a strongbox, crates and barrels by the door ---
   rug(g, M, 0, 0.9, 3.0, 2.0, ['#3a1a2a', '#c09a50', '#1e3a2a'], 59);
   const { x: tx, z: tz } = SHOP_TABLE;
   displayTable(g, M, tx, tz);
   // (the shop's goods round its walls and corners, and its two showpieces: merchantWares.ts)
-  yield;
   dressWares(g, M, A, steel, V3(-1.75, top, cz), b.obstacles, b.sides[1].group);
-  yield;
   b.obstacles.push({ x: tx, z: tz, r: 0.52, h: 0.8 });
   // (a strongbox of oak boards bound in iron, a padlock on its hasp: shopArms.ts)
   const chest = strongbox(M, A, 0.8, 0.5, 0.5);
@@ -788,18 +750,9 @@ export function* build(group: Node): Generator<void, Room, undefined> {
   // from it, as the library's is: between two beams, 0.2 over the ceiling's height, its wheel and candles ran into
   // the one at -0.5, `lab houses`)
   chandelier(g, M, -0.5, high, 1.5, high - CROSS_UNDER);
-  yield;
   gamesTable(b, 'merchant');
-  yield;
   dressShopDecor(b); // (his curios for sale, each in its place: world/shopDecor.ts)
-  yield;
-  return finish(id, b, {
-    *seatFolk() {
-      if (odo) return;
-      odo = yield* odoSteps(plan);
-      g.add(odo.root);
-      if (G.arena?.room === 'merchant') odo.openShop();
-    },
-    odo: () => odo,
-  });
+  // (the day's stock of them built with it, hidden, as the page told it: taken up as the shop is stocked)
+  yield* buildCurios(g, M, curiosTold());
+  return built(id, b, {}, { plan, odoUpdaterAt });
 }

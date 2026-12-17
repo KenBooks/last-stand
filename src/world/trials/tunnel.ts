@@ -17,12 +17,14 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { valueNoise3 } from '../../core/patterns';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { mulberry, TAU } from '../../util';
-import { boxUVs } from '../props';
+import { boxUVs } from '../rockGeo';
 import { creased, rockPiece } from './boulders';
 import { dressedBlock } from './dressed';
-import { laidStone, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall, type Sides } from './masonry';
+import {
+  coverShape, laidStone, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall, type Sides,
+} from './masonry';
 import { ease, MOUTH, TUNNEL, TUNNEL_BOUNDS, tunnelFloor, UP_STAIR } from './shape';
 import { bracket, lantern } from './lantern';
 
@@ -303,6 +305,31 @@ function rockFloor(way: WayPoint[]): Geometry {
 /** The steps down to the chamber: each laid of two or three blocks of the builders' dressed stone across, the joints
  *  wandering step to step, each block solid down into the rock and worn at its nose where feet came down (Kenneth's
  *  round 16, "need better stairs": they were one smooth sheet with grooves); grit gathered in the corners. */
+/** a step down's tread as a wall's covers, from where it starts and how deep it is: between the walls, its nose and
+ *  back left out (worn round as feet wore them) */
+const treadDownFace = coverShape('tunnel step down', ([z0, tread], x, y) =>
+  Math.abs(x) < ARCH.half - 0.25 && y > z0 + TREAD_EDGE.back && y < z0 + tread - TREAD_EDGE.nose);
+
+/** a step up's tread as a wall's covers, from its middle along the stair: across the stair its z, along it its x */
+const treadUpFace = coverShape('tunnel step up', ([x], z, along) =>
+  Math.abs(z - WEST_Z) < UP.half - 0.06
+  && along > x - UP.tread / 2 + TREAD_EDGE.back && along < x + UP.tread / 2 - TREAD_EDGE.nose);
+
+/** The stair up's step under a point x along it, from the floor at its foot (m). */
+const upTreadAt = (floor: number, x: number): number => x > UP.from ? floor
+  : floor + UP.rise * Math.min(UP.steps, Math.floor((UP.from - x) / UP.tread) + 1);
+
+/** The stair up's walls' top along its slope, over the steps' noses by the wall's height (m). */
+const upWallTop = (floor: number, x: number): number => floor + UP.cheek + UP.rise * (1 + (UP.from - x) / UP.tread);
+
+/** a stair up's side wall as a wall's covers, from the floor at its foot: its face between the treads and the
+ *  coping's overhang, over the stair's run */
+const stairWallFace = coverShape('tunnel stair wall', ([floor], x, y) => {
+  const head = UP.from - UP_RUN, foot = UP.from + 0.02;
+  return x > head + 0.05 && x < Math.min(foot, UP.from) - 0.02 && y > upTreadAt(floor, x) + 0.03
+    && y < upWallTop(floor, x) - 0.04;
+});
+
 function steps(rng: () => number): { geometry: Geometry; walls: LaidWall[] } {
   const [from, to] = TUNNEL.stairs, n = TUNNEL.steps, tread = (to - from) / n, rise = TUNNEL.rise / n;
   const wide = ARCH.half + 0.35, parts: Geometry[] = [], walls: LaidWall[] = [], half = STEP_LAID.joint / 2;
@@ -325,7 +352,7 @@ function steps(rng: () => number): { geometry: Geometry; walls: LaidWall[] } {
       name: `tunnel steps down, step ${k}`, origin: [0, top, 0], across: [1, 0, 0], up: [0, 0, 1], out: [0, 1, 0],
       joint: STEP_LAID.joint, mortarBack: TREAD_MORTAR.back, blocks,
       // (its tread between the walls, its nose and its back left out: worn round as feet wore them)
-      covers: (x, y) => Math.abs(x) < ARCH.half - 0.25 && y > z0 + TREAD_EDGE.back && y < z0 + tread - TREAD_EDGE.nose,
+      covers: treadDownFace(z0, tread),
     });
   }
   // (grit and chips gathered in the steps' back corners and at the walls)
@@ -482,17 +509,13 @@ function upStair(rng: () => number): { geometry: Geometry; walls: LaidWall[] } {
     treads.push({
       name: `tunnel stair up, step ${k}`, origin: [0, top, 0], across: [0, 0, 1], up: [1, 0, 0], out: [0, 1, 0],
       joint: TREAD.joint + TREAD.gap, mortarBack: TREAD_MORTAR.back, blocks,
-      covers: (z, along) => Math.abs(z - WEST_Z) < UP.half - 0.06
-        && along > x - UP.tread / 2 + TREAD_EDGE.back && along < x + UP.tread / 2 - TREAD_EDGE.nose,
+      covers: treadUpFace(x),
     });
   }
   // (the walls' top along the slope: over the stair's noses by the wall's height)
-  const line = (x: number): number => floor + UP.cheek + UP.rise * (1 + (UP.from - x) / UP.tread);
+  const line = (x: number): number => upWallTop(floor, x);
   const head = UP.from - UP_RUN, foot = UP.from + 0.02, slope = UP.rise / UP.tread;
   const walls: LaidWall[] = [...treads];
-  // (the step's tread under a point of the wall: the wall shows above it)
-  const treadAt = (x: number): number => x > UP.from ? floor
-    : floor + UP.rise * Math.min(UP.steps, Math.floor((UP.from - x) / UP.tread) + 1);
   for (const side of [-1, 1]) {
     const z = WEST_Z + side * (UP.half + UP.thick / 2);
     // (each block laid as masonry, `masonry.ts`: its cell drawn in by half a joint, its top cut to the slope where
@@ -528,8 +551,7 @@ function upStair(rng: () => number): { geometry: Geometry; walls: LaidWall[] } {
       name: `tunnel stair, ${side < 0 ? 'south' : 'north'} wall`, origin: [0, 0, face], across: [1, 0, 0], up: [0, 1, 0],
       out: [0, 0, -side], joint: UP_LAID.joint, mortarBack: UP_MORTAR.back, blocks,
       // (its face between the treads and the coping's overhang, over the stair's run)
-      covers: (x, y) => x > head + 0.05 && x < Math.min(foot, UP.from) - 0.02 && y > treadAt(x) + 0.03
-        && y < line(x) - 0.04,
+      covers: stairWallFace(floor),
     });
     // (the coping, in long stones laid up the slope, each a hair over the wall's cut top)
     const pieces = 3, along = (foot - head) / pieces, tilt = Math.atan(slope);

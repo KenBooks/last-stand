@@ -17,11 +17,12 @@ import {
 } from '../../engine/api/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { CHAMBER } from '../../data/sunkenTrials';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { mulberry } from '../../util';
 import { rockPiece } from './boulders';
 import {
-  boxSides, laidStone, MASONRY_CANARY, mortarSheet, outlineOf, type FacePoint, type LaidBlock, type LaidWall, type Sides,
+  boxSides, coverShape, laidStone, MASONRY_CANARY, mortarSheet, outlineOf, type FacePoint, type LaidBlock,
+  type LaidWall, type Sides,
 } from './masonry';
 import { carvedRune } from './runes';
 
@@ -112,6 +113,9 @@ function covered(x: number, y: number): boolean {
   return x * x + (y - RISE) * (y - RISE) >= INNER * INNER;
 }
 
+/** the portal's face as a wall's covers (`covered`) */
+const portalFace = coverShape('tunnel portal', (_at, x, y) => covered(x, y));
+
 /** The portal's stones and glyphs, built into `room`, its stones in `stone`. */
 export function buildPortal(room: Node, stone: LitMaterial): Portal {
   const rng = mulberry(4417), parts: Geometry[] = [], marks: Geometry[] = [], blocks: LaidBlock[] = [];
@@ -193,7 +197,7 @@ export function buildPortal(room: Node, stone: LitMaterial): Portal {
   stones.castShadow = stones.receiveShadow = true;
   const wall: LaidWall = {
     name: 'tunnel portal', origin: [0, 0, FACE.z], across: [1, 0, 0], up: [0, 1, 0], out: [0, 0, -1],
-    joint: JOINT, mortarBack: MORTAR.back, blocks, covers: covered,
+    joint: JOINT, mortarBack: MORTAR.back, blocks, covers: portalFace(),
   };
   stones.userData.masonry = [wall];
   room.add(stones);

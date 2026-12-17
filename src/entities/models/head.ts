@@ -331,7 +331,7 @@ export function chooseHead(model: string, spec: HeadSpec): void { chosen.set(mod
 export const headFor = (model: string): HeadSpec => chosen.get(model) ?? HERO_HEADS[model as keyof typeof HERO_HEADS] ?? HERO_HEADS.warrior;
 
 /** what a head's geometry is made of but the detail, as a worker's name holds it */
-const specKey = (spec: HeadSpec): string => `${spec.who}~${spec.hair ?? ''}~${spec.crop ? 1 : 0}`;
+export const specKey = (spec: HeadSpec): string => `${spec.who}~${spec.hair ?? ''}~${spec.crop ? 1 : 0}`;
 
 /** The head a worker's name (`specKey`) says. */
 export function specOfKey(key: string): HeadSpec {

@@ -6,7 +6,7 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { freshLocal, freshPass, freshWorld } from './freshWorld';
-import { taperTube, twist } from './shapes';
+import { scaleUV, taperTube, twist, vertexNormals } from './shapes';
 import { part, joint } from './rig';
 import { built } from './steps';
 import { clamp, lerp } from '../../util';
@@ -67,13 +67,8 @@ export function merge(parts: Geometry[]): Geometry {
 
 // (the tubes face out at the source now: they were turned round here, #289)
 export { taperTube, twist };
+export { scaleUV, vertexNormals };
 
-/** scale a geometry's uvs */
-export function scaleUV<G extends Geometry>(g: G, su: number, sv: number): G {
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-  return g;
-}
 
 /** A surface point for u, v in 0..1 (u across, v up). */
 export type SurfaceFn = (u: number, v: number, out: Vec3) => Vec3;
@@ -811,31 +806,6 @@ export class Skirt {
   }
 }
 
-/** A geometry's vertex normals as three's `computeVertexNormals` makes them, to the bit (each triangle's area-weighted
- *  normal added to its corners', then each normalized), but over the flat arrays: three's goes through vectors read and
- *  written a vertex at a time, 0.1 ms a frame for the ranger's coat. Indexed geometry; anything else goes to three's. */
-export function vertexNormals(geo: Geometry): void {
-  const position = geo.attributes.position as Attribute, index = geo.index;
-  let normal = geo.attributes.normal as Attribute | undefined;
-  if (!index || !normal || normal.count !== position.count || normal.normalized || !(normal.array instanceof Float32Array) || position.normalized) { geo.computeVertexNormals(); return; }
-  const P = position.array, N = normal.array, I = index.array;
-  N.fill(0);
-  for (let t = 0; t < I.length; t += 3) {
-    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
-    const bx = P[b], by = P[b + 1], bz = P[b + 2];
-    const cbx = P[c] - bx, cby = P[c + 1] - by, cbz = P[c + 2] - bz, abx = P[a] - bx, aby = P[a + 1] - by, abz = P[a + 2] - bz;
-    const nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
-    // (each corner's sum read before any is written, as three's does: a triangle with a corner twice adds once)
-    const ax0 = N[a] + nx, ay0 = N[a + 1] + ny, az0 = N[a + 2] + nz, bx0 = N[b] + nx, by0 = N[b + 1] + ny, bz0 = N[b + 2] + nz;
-    const cx0 = N[c] + nx, cy0 = N[c + 1] + ny, cz0 = N[c + 2] + nz;
-    N[a] = ax0; N[a + 1] = ay0; N[a + 2] = az0; N[b] = bx0; N[b + 1] = by0; N[b + 2] = bz0; N[c] = cx0; N[c + 1] = cy0; N[c + 2] = cz0;
-  }
-  for (let i = 0; i < N.length; i += 3) {
-    const x = N[i], y = N[i + 1], z = N[i + 2], s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-    N[i] = x * s; N[i + 1] = y * s; N[i + 2] = z * s;
-  }
-  normal.needsUpdate = true;
-}
 
 const _sp = new Vec3(), _sq = new Vec3(), _sab = new Vec3(), _sn = new Vec3();
 /** the drape's passes a frame (and one more ending off the limbs): each puts the cloth out of the limbs and holds its

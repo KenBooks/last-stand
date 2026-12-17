@@ -15,7 +15,7 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mergeGeometries } from '../../engine/api/geometry/index.ts';
 import { CHAMBER, STAIR } from '../../data/sunkenTrials';
-import { nearGlow } from '../../core/materials';
+import { nearGlow } from '../../core/effectGlow';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
 import { valueNoise3 } from '../../core/patterns';
 import { boxWithUV } from '../props';

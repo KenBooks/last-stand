@@ -4,7 +4,7 @@
 // its height so the two faces match.
 import { Geometry, Outline } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
-import { boxWithUV } from './props';
+import { boxWithUV } from './propKit';
 
 /** the leaf: its boards' count and thickness, how much narrower each board's face is than its body and how proud,
  *  how far one board may stand proud or sunk of the next (hand-split boards are never in one plane), and its ledges'

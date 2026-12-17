@@ -17,7 +17,7 @@ import { mulberry } from '../util';
 import { back, front } from './doorFaces';
 import { DOOR_LOOK } from './doorLook';
 import { LEAF, type LeafPlan, part } from './doorKit';
-import { boxWithUV } from './props';
+import { boxWithUV } from './propKit';
 import { paintBoard, paintedFace } from './signPaint';
 
 /** what a door is made of: its frame's timber, its leaf's planks, its iron */

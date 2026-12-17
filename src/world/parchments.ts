@@ -368,6 +368,13 @@ export function buildRoomParchment(group: Node, id: string, x: number, z: number
   dropOnto([g], group);
 }
 
+/** The pages made, by spot id (a room's build's, carried to the page: roomPack/carriers.ts). */
+export const pagesKept = (): [string, Node][] => [...pages];
+/** Pages made elsewhere (a worker's build) kept as made here. */
+export function keepPages(kept: readonly [string, Node][]): void {
+  for (const [id, page] of kept) pages.set(id, page);
+}
+
 /** show only what `shows` names (the game passes its hunt's own: unstarted or taken pages stay hidden) */
 export function refreshParchments(shows: (id: string) => boolean): void {
   for (const [id, g] of pages) g.visible = shows(id);

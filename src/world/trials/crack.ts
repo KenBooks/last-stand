@@ -4,7 +4,7 @@
 // is named for the crack the way down was before round 14's sunken stair: a split boulder, `git log` has it.)
 import { floats, type Geometry } from '../../engine/api/index.ts';
 import { valueNoise3 } from '../../core/patterns';
-import { boulderGeo } from '../props';
+import { boulderGeo } from '../rockGeo';
 
 /** a field stone's greys (as the campfire's stones: linear RGB, over the granite's map) */
 const GREYS = [[0.62, 0.62, 0.64], [0.55, 0.56, 0.6], [0.68, 0.65, 0.6]] as const;

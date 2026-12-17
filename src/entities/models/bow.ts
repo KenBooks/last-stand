@@ -10,7 +10,7 @@ import {
   Outline, Vec2, Vec3,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
-import { vertexNormals } from './armor';
+import { vertexNormals } from './shapes';
 import { clamp } from '../../util';
 import { capGeometry, fittingsOf, gripOf, merged, POCKET_Z, REST_Y, riserOf, SHAFT, sinewOf } from './bowFrame';
 import { RECURVE, type BowRole, type BowStyle, type BowTint } from './bowStyles';

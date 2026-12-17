@@ -4,6 +4,7 @@
 // warmed with the room), kept in `study` for the game's module, which moves and lights them.
 import { Color, LitMaterial, Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import { table, type Mats } from './rooms';
+import { openAsOf } from './openBook';
 import type { Shelving } from './shelfSlots';
 import type { Obstacle } from '../types';
 import { HERO_RADIUS } from '../data/balance';
@@ -61,35 +62,55 @@ export const STUDY_HEROES = 4;
 export interface StudyParts {
   /** a shelf's book standing as the shelves' are (a unit box: its thickness x, height y, depth z, spine +z) */
   closed(): Mesh;
-  /** an open book, and its sizing and colouring to the book it is */
-  open(seed: number): { group: Node; openAs(size: Vec3, colour: Color, n: number): void };
+  /** an open book laid alone in its group (`openBook`), opened as another by `openAsOf` */
+  open(seed: number): Node;
+  /** how wide across the open book is laid (`openAsOf`) */
+  openWidth: number;
 }
+
+/** a hero's closed and open book's names, found again by the page (`liveStudy`) */
+const closedName = (k: number): string => `study closed book ${k}`;
+const openName = (k: number): string => `study open book ${k}`;
 
 /** The study built into the library's group `g`: its tables (their circles into `obstacles`), the shelves' books
  *  (`shelves`), and for each hero who may study at once a closed book and an open one. Returns what a
  *  warm-up's draw must show (a hidden mesh compiles nothing). */
-export function buildStudy(g: Node, M: Mats, obstacles: Obstacle[], shelves: Shelving[], parts: StudyParts): () => void {
+export function buildStudy(g: Node, M: Mats, obstacles: Obstacle[], parts: StudyParts): void {
+  for (const [x, z] of TABLES) table(g, M, x, z, TABLE.wide, TABLE.wide, obstacles, TABLE.high, true);
+  for (let k = 0; k < STUDY_HEROES; k++) {
+    const closed = parts.closed();
+    closed.name = closedName(k);
+    closed.visible = false;
+    g.add(closed);
+    const group = parts.open(11 + k);
+    group.name = openName(k);
+    group.userData.openWidth = parts.openWidth;
+    group.visible = false;
+    g.add(group);
+  }
+}
+
+/** The study as built in the library's group `g` (`buildStudy`: here, or in a worker, #1506) set up for the game's
+ *  module (`study`), the shelves' books `shelves`. Returns what a warm-up's draw must show (a hidden mesh compiles
+ *  nothing). */
+export function liveStudy(g: Node, shelves: Shelving[]): () => void {
   study.group = g;
   study.shelves = shelves;
   study.spots = TABLES.map(([x, z, out]) => {
-    table(g, M, x, z, TABLE.wide, TABLE.wide, obstacles, TABLE.high, true);
     const sx = x + Math.sin(out) * STAND_OFF, sz = z + Math.cos(out) * STAND_OFF;
     return { x, z, top: TABLE.high, stand: [sx, sz], facing: out + Math.PI };
   });
-  study.closed = []; study.open = []; study.openAs = []; study.closedGlow = [];
+  study.closed = [];
+  study.open = [];
+  study.openAs = [];
+  study.closedGlow = [];
   for (let k = 0; k < STUDY_HEROES; k++) {
-    const closed = parts.closed();
-    closed.name = 'study closed book';
-    closed.visible = false;
-    g.add(closed);
+    const closed = g.getObjectByName(closedName(k)) as Mesh;
     study.closed.push(closed);
     study.closedGlow.push((closed.material as LitMaterial[])[0]);
-    const { group, openAs } = parts.open(11 + k);
-    group.name = 'study open book';
-    group.visible = false;
-    g.add(group);
+    const group = g.getObjectByName(openName(k))!;
     study.open.push(group);
-    study.openAs.push(openAs);
+    study.openAs.push(openAsOf(group, group.userData.openWidth as number));
   }
   return () => { for (const o of [...study.closed, ...study.open]) o.visible = true; };
 }

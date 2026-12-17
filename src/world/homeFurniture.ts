@@ -23,6 +23,12 @@ import type { Obstacle } from '../types';
 const books = new Map<SpotId, Node>();
 /** The books on shelf spot `spot` (none: not a shelf spot, or not built yet). */
 export const shelfBooks = (spot: SpotId): Node | undefined => books.get(spot);
+/** The shelf spots' books as a build registered them (a worker's, to carry to the page). */
+export const shelfBooksKept = (): [SpotId, Node][] => [...books];
+/** Shelf spots' books registered elsewhere (a worker's build) kept as registered here. */
+export function keepShelfBooks(kept: readonly [SpotId, Node][]): void {
+  for (const [spot, group] of kept) books.set(spot, group);
+}
 
 /** An empty shelving: a list of books for each spine. */
 const shelvingOf = (): Shelving => Array.from({ length: SPINES }, () => ({ matrices: [], colours: [] }));
