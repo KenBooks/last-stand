@@ -91,9 +91,6 @@ export class Node implements LayersOwner {
   private worldDirty = true;
   /** how many times its world matrix has been made (`worldMade`) */
   private worldMakes = 0;
-  /** which of its two turns was written last and the other not made again since */
-  private quaternionStale = false;
-  private rotationStale = false;
   private listeners: Listeners | null = null;
 
   constructor() {
@@ -106,16 +103,16 @@ export class Node implements LayersOwner {
     // maths' getters, and a whole write leaves nothing of before)
     const turned: Mover = {
       touched(): void {
-        self.quaternionStale = false;
-        self.rotationStale = true;
+        self.quaternion.stale = false;
+        self.rotation.stale = true;
         self.moved();
       },
       fresh(): void { self.freshQuaternion(); },
     };
     const angled: Mover = {
       touched(): void {
-        self.rotationStale = false;
-        self.quaternionStale = true;
+        self.rotation.stale = false;
+        self.quaternion.stale = true;
         self.moved();
       },
       fresh(): void { self.freshRotation(); },
@@ -129,8 +126,8 @@ export class Node implements LayersOwner {
 
   /** The quaternion made again from the angles, where those were written since. */
   private freshQuaternion(): void {
-    if (!this.quaternionStale) return;
-    this.quaternionStale = false;
+    if (!this.quaternion.stale) return;
+    this.quaternion.stale = false;
     const r = this.rotation;
     scratchEuler.set(r.x, r.y, r.z, r.order);
     scratchQuat.setFromEuler(scratchEuler);
@@ -139,8 +136,8 @@ export class Node implements LayersOwner {
 
   /** The angles made again from the quaternion, where it was written since. */
   private freshRotation(): void {
-    if (!this.rotationStale) return;
-    this.rotationStale = false;
+    if (!this.rotation.stale) return;
+    this.rotation.stale = false;
     const q = this.quaternion;
     scratchQuat.set(q.x, q.y, q.z, q.w);
     scratchEuler.setFromQuaternion(scratchQuat, this.rotation.order);
@@ -156,8 +153,8 @@ export class Node implements LayersOwner {
     this.position.store(numbers[at], numbers[at + 1], numbers[at + 2]);
     this.quaternion.store(numbers[at + 3], numbers[at + 4], numbers[at + 5], numbers[at + 6]);
     this.scale.store(numbers[at + 7], numbers[at + 8], numbers[at + 9]);
-    this.quaternionStale = false;
-    this.rotationStale = true;
+    this.quaternion.stale = false;
+    this.rotation.stale = true;
     this.dirtyWorld();
   }
 

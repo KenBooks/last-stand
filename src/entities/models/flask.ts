@@ -170,6 +170,8 @@ function mugShape(name: string, make: () => Geometry): Geometry {
   return shape;
 }
 
+interface MugBrewParts { trim: Node; surface: Mesh; head: Mesh }
+
 export function buildMug(kit: MaterialKit): Node {
   const { wood, hoops, crown, bubbles } = mugParts();
   const g = new Node();
@@ -181,7 +183,9 @@ export function buildMug(kit: MaterialKit): Node {
     parent.add(o);
     return o;
   };
-  // All three finishes warm together. Swap the entire shell so the hoops never overlap.
+  const parts = {} as Record<BrewId, MugBrewParts>;
+  // All three finishes share the same lit pipeline variants (with/without map); swap visibility instead of shrinking
+  // unused shells and empty ale/foam to 0.0001 so idle mugs don't submit ~100 hidden meshes (~70k tris) every frame.
   for (const brew of BREW_IDS) {
     const look = BREW_LOOKS[brew];
     const trim = new Node();
@@ -190,11 +194,14 @@ export function buildMug(kit: MaterialKit): Node {
     put(wood, kit.std({ color: 0xffffff, map: mugWood(brew), roughness: 0.79 }), trim);
     put(hoops, kit.std({ color: look.hoops, metalness: 0.78, roughness: 0.38 }), trim);
     const liquid = kit.std({ color: look.liquid, roughness: 0.25 });
-    put(mugShape('surface', () => shapes.circle(1, 24).rotateX(-Math.PI / 2)), liquid).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
+    const surface = put(mugShape('surface', () => shapes.circle(1, 24).rotateX(-Math.PI / 2)), liquid);
+    surface.name = brew === 'ale' ? 'ale' : `ale-${brew}`;
     const froth = put(crown, kit.std({ color: look.froth, map: bubbles, roughness: 0.86 }));
     froth.name = brew === 'ale' ? 'foam' : `foam-${brew}`;
     froth.position.y = MUG.up - 0.008;
+    parts[brew] = { trim, surface, head: froth };
   }
+  g.userData.mugParts = parts;
   setMugBrew(g, 'ale');
   setMugFill(g, 1);
   return g;
@@ -209,33 +216,52 @@ export const BREW_LOOKS = {
 
 /** which brew's mug `mug` is: its beer's colour and its trim, from the next `setMugFill` */
 export function setMugBrew(mug: Node, brew: BrewId): void {
+  if (mug.userData.brew === brew) return;
   mug.userData.brew = brew;
-  for (const other of BREW_IDS) mug.getObjectByName(`trim-${other}`)?.scale.setScalar(other === brew ? 1 : 0.0001);
+  mug.userData.fillBrew = undefined;
+  const parts = mug.userData.mugParts as Record<BrewId, MugBrewParts> | undefined;
+  for (const other of BREW_IDS) {
+    const trim = parts ? parts[other].trim : mug.getObjectByName(`trim-${other}`);
+    if (trim) trim.visible = other === brew;
+  }
 }
 
 /** how much ale `mug` (`buildMug`'s) holds, 0 empty to 1 full: its surface up its staves, its foam over the rim only
- *  near full, both at no size when there's none (drawn so, never hidden: a warm-up draws them) */
+ *  near full, both hidden when empty or for inactive brews */
 export function setMugFill(mug: Node, full: number): void {
   const poured = (mug.userData.brew as BrewId | undefined) ?? 'ale';
-  for (const brew of BREW_IDS) fillOf(mug, brew, brew === poured ? full : null);
+  const k = Math.max(0, Math.min(1, full));
+  if (mug.userData.fill === k && mug.userData.fillBrew === poured) return;
+  mug.userData.fill = k;
+  mug.userData.fillBrew = poured;
+  for (const brew of BREW_IDS) fillOf(mug, brew, brew === poured ? k : null);
 }
 
-/** one brew's surface and head at `full`, or both at no size (`null`: not the mug's brew) */
+/** one brew's surface and head at `full`, or both hidden (`null`: not the mug's brew) */
 function fillOf(mug: Node, brew: BrewId, full: number | null): void {
+  const parts = mug.userData.mugParts as Record<BrewId, MugBrewParts> | undefined;
   const suffix = brew === 'ale' ? '' : `-${brew}`;
-  const surface = mug.getObjectByName(`ale${suffix}`), head = mug.getObjectByName(`foam${suffix}`);
+  const surface = parts ? parts[brew].surface : mug.getObjectByName(`ale${suffix}`);
+  const head = parts ? parts[brew].head : mug.getObjectByName(`foam${suffix}`);
   if (!surface || !head) return;
   if (full === null) {
-    surface.scale.setScalar(0.0001);
-    head.scale.setScalar(0.0001);
+    surface.visible = false;
+    head.visible = false;
     return;
   }
-  const k = Math.max(0, Math.min(1, full)), floor = -MUG.foot + 0.008, top = MUG.up - 0.008;
-  surface.position.y = floor + (top - floor) * k;
-  // (the staves widen from the foot to the rim: the surface as wide as they are where it stands)
-  const r = (MUG.gripR - 0.003) + (MUG.rimR - MUG.gripR) * ((surface.position.y + MUG.foot) / (MUG.up + MUG.foot));
-  surface.scale.setScalar(k > 0.02 ? r : 0.0001);
-  head.scale.setScalar(Math.max(0.0001, Math.min(1, (k - 0.85) / 0.15)));
+  const floor = -MUG.foot + 0.008, top = MUG.up - 0.008;
+  const hasAle = full > 0.02;
+  surface.visible = hasAle;
+  if (hasAle) {
+    surface.position.y = floor + (top - floor) * full;
+    // (the staves widen from the foot to the rim: the surface as wide as they are where it stands)
+    const r = (MUG.gripR - 0.003) + (MUG.rimR - MUG.gripR) * ((surface.position.y + MUG.foot) / (MUG.up + MUG.foot));
+    surface.scale.setScalar(r);
+  }
+  const foamScale = Math.min(1, (full - 0.85) / 0.15);
+  const hasFoam = foamScale > 0.001;
+  head.visible = hasFoam;
+  if (hasFoam) head.scale.setScalar(foamScale);
 }
 
 /** how full the hero's mug is at `k` of the drink: full till the first swallow, emptied over the three, dregs after */

@@ -74,6 +74,8 @@ export class WatchedQuat extends Quat {
   declare private _qz: number;
   declare private _qw: number;
   declare owner: Mover | undefined;
+  /** whether the angles were written more recently, so a read must sync from them first */
+  stale = false;
 
   /** A quaternion telling `owner` of every write, the identity. */
   constructor(owner: Mover) {
@@ -103,41 +105,41 @@ export class WatchedQuat extends Quat {
 
   /** its x */
   override get x(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._qx;
   }
   override set x(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._qx = value;
     this.owner?.touched();
   }
   /** its y */
   override get y(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._qy;
   }
   override set y(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._qy = value;
     this.owner?.touched();
   }
   /** its z */
   override get z(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._qz;
   }
   override set z(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._qz = value;
     this.owner?.touched();
   }
   /** its w */
   override get w(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._qw;
   }
   override set w(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._qw = value;
     this.owner?.touched();
   }
@@ -150,6 +152,8 @@ export class WatchedEuler extends Euler {
   declare private _ez: number;
   declare private _order: Euler['order'];
   declare owner: Mover | undefined;
+  /** whether the quaternion was written more recently, so a read must sync from it first */
+  stale = false;
 
   /** Angles telling `owner` of every write, all nought. */
   constructor(owner: Mover) {
@@ -177,31 +181,31 @@ export class WatchedEuler extends Euler {
 
   /** its x */
   override get x(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._ex;
   }
   override set x(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._ex = value;
     this.owner?.touched();
   }
   /** its y */
   override get y(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._ey;
   }
   override set y(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._ey = value;
     this.owner?.touched();
   }
   /** its z */
   override get z(): number {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     return this._ez;
   }
   override set z(value: number) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._ez = value;
     this.owner?.touched();
   }
@@ -210,7 +214,7 @@ export class WatchedEuler extends Euler {
     return this._order;
   }
   override set order(value: Euler['order']) {
-    this.owner?.fresh();
+    if (this.stale) this.owner?.fresh();
     this._order = value;
     this.owner?.touched();
   }

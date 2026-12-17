@@ -60,3 +60,11 @@ test('outside a step the moment is the page\'s clock', () => {
   const now = stepNow();
   assert.ok(now >= before && now <= performance.now());
 });
+
+test('stepTo marks only the final catch-up step as last and reports whether any step ran', () => {
+  caughtUp(1000);
+  const flags = [];
+  assert.equal(stepTo(1150, (_dt, last) => flags.push(last)), true);
+  assert.deepEqual(flags, [false, false, true]);
+  assert.equal(stepTo(1150.2, () => { throw new Error('should not run'); }), false);
+});

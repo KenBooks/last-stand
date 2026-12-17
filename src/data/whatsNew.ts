@@ -150,4 +150,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-17 1517 Pip’s cage in the tavern has softer grey bars',
   '2026-12-17 1519 Wordwatch stays on the tavern table with cards face down between games',
   '2026-12-17 1527 Odo\'s shop music plays alone: the village tune resumes as you leave',
+  '2026-12-17 1529 Smoother frame rates in the tavern and during slow co-op frames',
 ];

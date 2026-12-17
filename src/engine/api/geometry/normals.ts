@@ -44,7 +44,8 @@ function addToFace(normal: Attribute, first: number, second: number, third: numb
 function zeroedNormals(geometry: Geometry, position: Attribute): Attribute {
   const old = geometry.getAttribute('normal');
   if (old && old.count === position.count) {
-    for (let i = 0; i < old.count; i++) old.setXYZ(i, 0, 0, 0);
+    if (!old.normalized && old.itemSize === 3) old.array.fill(0);
+    else for (let i = 0; i < old.count; i++) old.setXYZ(i, 0, 0, 0);
     return old;
   }
   const normal = new Attribute(new Float32Array(position.count * 3), 3);
@@ -61,7 +62,68 @@ export function normals(geometry: Geometry): void {
   if (!position) return;
   const normal = zeroedNormals(geometry, position);
   const index = geometry.index;
-  if (index) {
+  const direct = !position.normalized && position.itemSize === 3
+    && !normal.normalized && normal.itemSize === 3
+    && (!index || (!index.normalized && index.itemSize === 1));
+  if (direct) {
+    const posArray = position.array;
+    const normArray = normal.array;
+    if (index) {
+      const idxArray = index.array;
+      const count = index.count;
+      for (let i = 0; i < count; i += 3) {
+        const ai = idxArray[i] * 3;
+        const bi = idxArray[i + 1] * 3;
+        const ci = idxArray[i + 2] * 3;
+        const bx = posArray[bi];
+        const by = posArray[bi + 1];
+        const bz = posArray[bi + 2];
+        const cbX = posArray[ci] - bx;
+        const cbY = posArray[ci + 1] - by;
+        const cbZ = posArray[ci + 2] - bz;
+        const abX = posArray[ai] - bx;
+        const abY = posArray[ai + 1] - by;
+        const abZ = posArray[ai + 2] - bz;
+        const nx = cbY * abZ - cbZ * abY;
+        const ny = cbZ * abX - cbX * abZ;
+        const nz = cbX * abY - cbY * abX;
+        normArray[ai] += nx;
+        normArray[ai + 1] += ny;
+        normArray[ai + 2] += nz;
+        normArray[bi] += nx;
+        normArray[bi + 1] += ny;
+        normArray[bi + 2] += nz;
+        normArray[ci] += nx;
+        normArray[ci + 1] += ny;
+        normArray[ci + 2] += nz;
+      }
+    } else {
+      const length = position.count * 3;
+      for (let i = 0; i < length; i += 9) {
+        const bx = posArray[i + 3];
+        const by = posArray[i + 4];
+        const bz = posArray[i + 5];
+        const cbX = posArray[i + 6] - bx;
+        const cbY = posArray[i + 7] - by;
+        const cbZ = posArray[i + 8] - bz;
+        const abX = posArray[i] - bx;
+        const abY = posArray[i + 1] - by;
+        const abZ = posArray[i + 2] - bz;
+        const nx = cbY * abZ - cbZ * abY;
+        const ny = cbZ * abX - cbX * abZ;
+        const nz = cbX * abY - cbY * abX;
+        normArray[i] = nx;
+        normArray[i + 1] = ny;
+        normArray[i + 2] = nz;
+        normArray[i + 3] = nx;
+        normArray[i + 4] = ny;
+        normArray[i + 5] = nz;
+        normArray[i + 6] = nx;
+        normArray[i + 7] = ny;
+        normArray[i + 8] = nz;
+      }
+    }
+  } else if (index) {
     for (let i = 0; i < index.count; i += 3) {
       const first = index.getX(i);
       const second = index.getX(i + 1);
@@ -85,6 +147,23 @@ export function normals(geometry: Geometry): void {
 export function unitNormals(geometry: Geometry): void {
   const normal = geometry.getAttribute('normal');
   if (!normal) return;
+  if (!normal.normalized && normal.itemSize === 3) {
+    const array = normal.array;
+    const length = normal.count * 3;
+    for (let i = 0; i < length; i += 3) {
+      const x = array[i];
+      const y = array[i + 1];
+      const z = array[i + 2];
+      const size = Math.sqrt(x * x + y * y + z * z);
+      if (size > 0) {
+        const inv = 1 / size;
+        array[i] = x * inv;
+        array[i + 1] = y * inv;
+        array[i + 2] = z * inv;
+      }
+    }
+    return;
+  }
   for (let i = 0; i < normal.count; i++) {
     scratchNormal.set(normal.getX(i), normal.getY(i), normal.getZ(i)).normalize();
     normal.setXYZ(i, scratchNormal.x, scratchNormal.y, scratchNormal.z);

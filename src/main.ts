@@ -1511,8 +1511,10 @@ function checkRunOver() {
   schedule(BACK_AFTER, () => { if (G.mode === 'run' && runOver && G.run === r) leaveBattle(keep); });
 }
 
-// perfLap() marks the end of each stage for the performance report's breakdown
-function update(dt: number): void {
+// perfLap() marks the end of each stage for the performance report's breakdown.
+// `draw` is false during non-rendered co-op catch-up ticks (`stepBetweenFrames`, `backgroundStep`, intermediate
+// `stepTo` steps) so simulation, input and network keep up without running expensive 3D posing or DOM updates.
+function update(dt: number, draw = true): void {
   perfLap();
   updateInputRay();
   if (input.wheel && !input.mouse.overUI) {
@@ -1542,21 +1544,23 @@ function update(dt: number): void {
   stepPr1286Go(dt); // PR 1286's test shortcut
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
   // goTo; in the boot's task it was 120 to 176 ms of a return's loading)
-  if (revealed && villageActive()) prepareWalks(HERO_RADIUS);
-  updateVillageMap(dt);
-  const villageOut = villageActive() && !panelsOpen() && !villageCardOf() && !G.arena.room;
-  // (a tutorial's station shows with the bag or the stash open too: its steps about items are taken there; and in the
-  // player's house, both its rooms: the stash's chest stands in the living room, through the records room)
-  updateTrainingTracker(dt, villageOut, villageActive() && !villageCardOf() && (!G.arena.room || inOwnHouseRoom(G.arena.room)), !!panelsOpen(), panelsOpen() === 'chest');
-  updateQuestTracker(villageOut);
-  // (inside a house the minimap's column stands with its quest card alone: Hollis's hunt shows indoors too, #929)
-  // (with the bag or the stash open on a desktop it stands beside their panel where it has room, ui/minimapAside.ts:
-  // out of doors and in the Homestead, whose rooms it maps)
-  const besideBag = villageActive() && !!panelsOpen() && !villageCardOf() && minimapBesideBag()
-    && (!G.arena.room || roomMapped(G.arena.room));
-  const indoors = villageActive() && !villageCardOf() && !!G.arena.room && (!panelsOpen() || besideBag);
-  updateVillageMinimap(dt, villageOut || (besideBag && !G.arena.room), indoors);
-  updateCrestBlow(dt, revealed && G.mode === 'menu' && G.arena.place === 'village' && !heroSelectOpen(), villageMapOpen());
+  if (draw) {
+    if (revealed && villageActive()) prepareWalks(HERO_RADIUS);
+    updateVillageMap(dt);
+    const villageOut = villageActive() && !panelsOpen() && !villageCardOf() && !G.arena.room;
+    // (a tutorial's station shows with the bag or the stash open too: its steps about items are taken there; and in the
+    // player's house, both its rooms: the stash's chest stands in the living room, through the records room)
+    updateTrainingTracker(dt, villageOut, villageActive() && !villageCardOf() && (!G.arena.room || inOwnHouseRoom(G.arena.room)), !!panelsOpen(), panelsOpen() === 'chest');
+    updateQuestTracker(villageOut);
+    // (inside a house the minimap's column stands with its quest card alone: Hollis's hunt shows indoors too, #929)
+    // (with the bag or the stash open on a desktop it stands beside their panel where it has room, ui/minimapAside.ts:
+    // out of doors and in the Homestead, whose rooms it maps)
+    const besideBag = villageActive() && !!panelsOpen() && !villageCardOf() && minimapBesideBag()
+      && (!G.arena.room || roomMapped(G.arena.room));
+    const indoors = villageActive() && !villageCardOf() && !!G.arena.room && (!panelsOpen() || besideBag);
+    updateVillageMinimap(dt, villageOut || (besideBag && !G.arena.room), indoors);
+    updateCrestBlow(dt, revealed && G.mode === 'menu' && G.arena.place === 'village' && !heroSelectOpen(), villageMapOpen());
+  }
   // (its own stage: in the player's, a report from the hall of heroes couldn't tell the lamps and the dais's heroes
   // from the hero's own pose)
   perfLap('village');
@@ -1565,17 +1569,19 @@ function update(dt: number): void {
   // Both the player's pose and the villager's pose need the piece at this
   // frame's position. The room update runs after both hands have been posed.
   if (G.arena.room) stepGlides(dt);
-  for (const p of G.players) p.update(dt);
+  for (const p of G.players) p.update(dt, draw);
   perfLap('player');
-  updateHall(dt);
-  stepFaces(dt);
-  // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
-  // once the lobby's warm-ups behind it are done, not on top of them. Let the lobby settle first, then build in the
-  // room its frames leave, `behindBudget`, so background slices don't push 144 Hz frames past 6.9 ms)
-  if (G.mode === 'menu' && !hallOpen() && !isWarming() && G.time >= (RUST.backend !== 'webgl2' ? 2.5 : 5)) {
-    queueHeroesBehind();
-    queueHallBehind();
-    buildBehind(behindBudget());
+  if (draw) {
+    updateHall(dt);
+    stepFaces(dt);
+    // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
+    // once the lobby's warm-ups behind it are done, not on top of them. Let the lobby settle first, then build in the
+    // room its frames leave, `behindBudget`, so background slices don't push 144 Hz frames past 6.9 ms)
+    if (G.mode === 'menu' && !hallOpen() && !isWarming() && G.time >= (RUST.backend !== 'webgl2' ? 2.5 : 5)) {
+      queueHeroesBehind();
+      queueHallBehind();
+      buildBehind(behindBudget());
+    }
   }
   perfLap('hall');
   updateGround(dt);
@@ -1589,60 +1595,62 @@ function update(dt: number): void {
   }
   updateEnemies(dt);
   separateEnemies(!simulates());
-  G.player.showAim(dt);
+  if (draw) G.player.showAim(dt);
   // co-op pings: Left Shift held and let go, a long press on the minimap (in a run, or the lobby's practice)
   updatePingInput(dt, G.mode === 'run' ? !G.menuOpen : menuStowed() && !savesOpen() && !hallOpen() && !G.menuOpen);
   perfLap('enemies');
   updateSession(dt, G.player.raising);
   frameScreens();
   syncPractice();
-  updateNameTags();
-  updateHouseMarks();
-  updateSitHint();
-  updateAttributes();
-  if (G.mode === 'run') {
-    updateHud();
-    updateDuelHud();
-    updateCoopHud();
-    perfLap('hud');
-  } else if (practising || bagBar) {
-    updateHud();
+  if (draw) {
+    updateNameTags();
+    updateHouseMarks();
+    updateSitHint();
+    updateAttributes();
+    if (G.mode === 'run') {
+      updateHud();
+      updateDuelHud();
+      updateCoopHud();
+      perfLap('hud');
+    } else if (practising || bagBar) {
+      updateHud();
+    }
+    updateScoreboard(dt);
+    // (top-down only: a close view shifted off its middle would leave the crosshair off the aim)
+    const vs = chessShift() ?? (heroSelectOpen() ? heroSelectShift() : view === 'top' ? lobbyViewShift() : { x: 0, y: 0 });
+    setViewShift(vs.x, vs.y, heroSelectOpen());
+    const focus = cameraFocus(dt);
+    // (talking to one of the village's folk: the camera looks round with him while the card is up, game/talkCam.ts)
+    if (!photoOn()) talkCamera(dt);
+    // (on the floor he stands on: the village's terrace, a stair; a free camera on the ground under it)
+    updateCamera(dt, focus.pos, focus.player ? focus.player.framedHeight() : focus.height, focusFloor(focus));
+    // Project the loading silhouettes and the choice with the camera that draws this frame.
+    placeChoice();
+    placeMist();
+    updateLowLife(dt);
+    // through the eyes the body would fill the view (it still casts, animates and blocks): only the
+    // arms and what they hold show
+    const eyes = !introPlaying() && !welcoming() && focus.player === G.player && viewMode() === 'first' && viewSettled();
+    // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
+    if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
+    // (the village's map as it unfolds before the camera, placed for the frame)
+    showVillageMapSheet();
+    // (the weapons' trails in each hero's own space, the arms placed in the view first)
+    updateSwingTrails();
+    G.arena.setHour(hourNow());
   }
-  updateScoreboard(dt);
-  // (top-down only: a close view shifted off its middle would leave the crosshair off the aim)
-  const vs = chessShift() ?? (heroSelectOpen() ? heroSelectShift() : view === 'top' ? lobbyViewShift() : { x: 0, y: 0 });
-  setViewShift(vs.x, vs.y, heroSelectOpen());
-  const focus = cameraFocus(dt);
-  // (talking to one of the village's folk: the camera looks round with him while the card is up, game/talkCam.ts)
-  if (!photoOn()) talkCamera(dt);
-  // (on the floor he stands on: the village's terrace, a stair; a free camera on the ground under it)
-  updateCamera(dt, focus.pos, focus.player ? focus.player.framedHeight() : focus.height, focusFloor(focus));
-  // Project the loading silhouettes and the choice with the camera that draws this frame.
-  placeChoice();
-  placeMist();
-  updateLowLife(dt);
-  // through the eyes the body would fill the view (it still casts, animates and blocks): only the
-  // arms and what they hold show
-  const eyes = !introPlaying() && !welcoming() && focus.player === G.player && viewMode() === 'first' && viewSettled();
-  // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
-  if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
-  // (the village's map as it unfolds before the camera, placed for the frame)
-  showVillageMapSheet();
-  // (the weapons' trails in each hero's own space, the arms placed in the view first)
-  updateSwingTrails();
 
-
-
-  G.arena.setHour(hourNow());
-  G.arena.update(dt, G.time); perfLap('arena');
+  G.arena.update(dt, G.time, draw); perfLap('arena');
   updateEffects(dt); perfLap('effects');
   updateLights(dt); perfLap('lights');
   particles.update(dt); perfLap('particles');
   updateTimers(dt); perfLap('timers');
-  updateFloaters(dt, !handOverOn() && !welcoming()); perfLap('floaters');
-  // the crosshair bold while a drawn shot is held at full draw, swelling into it once (its arrowhead glints then too)
-  crosshair.classList.toggle('full', G.player.drawnFull);
-  updateChargeMark();
+  if (draw) {
+    updateFloaters(dt, !handOverOn() && !welcoming()); perfLap('floaters');
+    // the crosshair bold while a drawn shot is held at full draw, swelling into it once (its arrowhead glints then too)
+    crosshair.classList.toggle('full', G.player.drawnFull);
+    updateChargeMark();
+  }
 }
 
 /**
@@ -1659,18 +1667,18 @@ function backgroundStep(): void {
   lastStep = now;
   while (left > 1e-3) {
     const dt = Math.min(left, 1 / 20);
-    stepGame(dt);
+    stepGame(dt, false);
     left -= dt;
   }
   caughtUp(now);
 }
 everyTickEvenHidden(backgroundStep);
 
-/** One step of the game, `dt` s long. */
-function stepGame(dt: number): void {
+/** One step of the game, `dt` s long (`draw` false on non-rendered co-op catch-up ticks). */
+function stepGame(dt: number, draw = true): void {
   G.dt = dt;
   G.time += dt;
-  update(dt);
+  update(dt, draw);
 }
 
 /**
@@ -1685,7 +1693,7 @@ function stepBetweenFrames(now = performance.now()): void {
     updateTouch(dt);
     handleGlobalKeys();
     syncView();
-    stepGame(dt);
+    stepGame(dt, false);
     endInputFrame();
   });
 }
@@ -1766,8 +1774,9 @@ function frame(timestamp: number): void {
     if (stepped) recorder.mark(`quality auto: ${stepped}`);
     // (in a room, a slow frame steps the real time since the last step: core/steadySteps.ts)
     const now = performance.now();
-    if (simDt === dt && frameCatchesUp(now, isCoop())) stepTo(now, stepGame);
-    else stepGame(simDt);
+    if (simDt === dt && frameCatchesUp(now, isCoop())) {
+      if (!stepTo(now, (sDt, last) => stepGame(sDt, last))) stepGame(0, true);
+    } else stepGame(simDt, true);
   }
   caughtUp(performance.now());
   framePart('update');
