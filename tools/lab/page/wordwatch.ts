@@ -1,7 +1,8 @@
 // Compare the actual per-recipient payloads. Play practice through the tavern's buttons on the lab clock.
 import { emotePlaying } from '../../../src/game/emotes';
 import { frameRect } from '../../../src/core/renderer';
-import { Vec3 } from '../../../src/engine/api/index.ts';
+import { type Mesh, Vec3 } from './sceneApi.ts';
+import { shot } from './decorShots';
 import { G } from '../../../src/state';
 import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consent';
 import { FAMILIES } from '../../../src/data/wordwatch';
@@ -95,6 +96,27 @@ function checkDeals(canary: boolean, problems: string[]): void {
   }
 }
 
+// Count the visible quads in the merged print, independently of the live
+// deal. A forgotten set of backs under the deal must fail this check too.
+function checkTable(playing: boolean, problems: string[], canary = false): void {
+  const room = builtRoom('tavern').group;
+  const visible = () => {
+    let backs = 0, faces = 0;
+    room.traverseVisible(node => {
+      if (node.name === 'Wordwatch backs') backs += (node as Mesh).geometry.index!.count / 6;
+      if (node.name.startsWith('Wordwatch card ')) faces++;
+    });
+    return playing ? faces === 25 && !backs : backs === 25 && !faces;
+  };
+  if (!visible()) problems.push(playing ? 'Wrong live Wordwatch cards' : 'Expected 25 face-down cards only');
+  if (canary) {
+    const mesh = room.getObjectByName('Wordwatch backs')!;
+    mesh.visible = false;
+    if (visible()) problems.push('Missed the empty table canary');
+    mesh.visible = true;
+  }
+}
+
 export async function watch(lab: Lab, options: { film: boolean; canary: boolean }): Promise<Report> {
   const problems: string[] = [], moments: Pictured[] = [];
   checkDeals(options.canary, problems);
@@ -132,8 +154,14 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     setTraceConsent('off');
     putAway();
     await take(16);
+    checkTable(false, problems, options.canary);
+    if (!options.film) moments.push(shot(lab, 'wordwatch-idle', [], {
+      room: { at: new Vec3(-3.2, .67, -1.6), from: new Vec3(1, .82, .58), distance: 1.94, fov: 48 },
+      overhead: { at: new Vec3(-3.2, .76, -1.6), from: new Vec3(0, 1, .01), distance: 1.35, fov: 46 },
+    }));
     sitDown();
     await take(55, 'deal');
+    checkTable(true, problems);
     const clue = part('turn').textContent!.split('·')[1]?.split('×')[0].trim().toLowerCase();
     const words = FAMILIES.find(f => f[0].toLowerCase() === clue);
     if (!words) throw Error('No Wisp clue at the table');
@@ -216,5 +244,6 @@ export async function watch(lab: Lab, options: { film: boolean; canary: boolean 
     await lab.reduceMotion(true);
     part('leave').click();
   }
+  checkTable(false, problems);
   return { text: 'Checked 2, 3 and 4 seats, private views, turns, two Wisp picks and all six reactions.\n' + reaches.join('\n'), problems, moments };
 }

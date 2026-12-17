@@ -5,6 +5,52 @@ import { box, plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { rim } from './layout';
 
+/** One reversible star print for the whole deck. It never sees a word or seal. */
+export function cardBack(): UnlitMaterial {
+  const canvas = canvasOf(216, 96), c = ctx2d(canvas);
+  const paper = c.createLinearGradient(0, 0, 0, 96);
+  paper.addColorStop(0, '#c49252');
+  paper.addColorStop(.4, '#f5db9e');
+  paper.addColorStop(1, '#bf8947');
+  c.fillStyle = paper;
+  c.fillRect(0, 0, 216, 96);
+  c.translate(108, 48);
+  c.strokeStyle = '#71401e';
+  c.lineWidth = 3;
+  c.strokeRect(-104, -44, 208, 88);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.roundRect(-99, -39, 198, 78, 17);
+  c.stroke();
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.fillStyle = '#925322';
+    c.beginPath();
+    c.moveTo(34, 0); c.lineTo(68, -3); c.lineTo(89, 0); c.lineTo(68, 3); c.fill();
+    c.translate(69, 0);
+    c.rotate(Math.PI / 4);
+    c.fillRect(-5, -5, 10, 10);
+    c.restore();
+  }
+  c.fillStyle = '#133c37';
+  c.beginPath();
+  c.arc(0, 0, 32, 0, 2 * Math.PI);
+  c.fill();
+  c.strokeStyle = '#efbf66';
+  c.beginPath();
+  c.arc(0, 0, 28, 0, 2 * Math.PI);
+  c.stroke();
+  c.fillStyle = '#ffdf90';
+  c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    c.lineTo(26, 0); c.lineTo(8, 8);
+    c.rotate(Math.PI / 2);
+  }
+  c.fill();
+  return new UnlitMaterial({ map: textureFromCanvas(canvas), color: 0xc8bda9 });
+}
+
 export function frame(w: number, h: number): Node {
   const width = w + 2 * rim, height = h + 2 * rim;
   const W = Math.round(width * 2000), H = Math.round(height * 2000);

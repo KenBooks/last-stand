@@ -167,6 +167,8 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   }
   heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4, true);
   TOP_THINGS.length = 0;
+  // The idle Wordwatch board stays out. Reserve its diagonal plus a mug's radius.
+  TOP_THINGS.push({ x: px, z: pz, room: 0.52 });
   TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM });
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];

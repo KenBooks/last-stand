@@ -6,7 +6,9 @@ import { lettered } from '../../../core/lettered';
 import { holdAdaptation, stageCamera } from '../../../core/renderer';
 import { watchSounds } from '../../../core/sounds/wordwatch';
 import { tap, TAP_MS } from './tap';
-import { frame } from './frame';
+import { cardBack, frame } from './frame';
+import { on } from '../../../events';
+import { mergeChildren } from '../../../world/stillMerge';
 import { tableSeat } from '../../../world/wordwatchSeats';
 import { myPlace } from './table';
 import { TABLES } from '../../../data/tavern';
@@ -20,6 +22,7 @@ const high = 1.34;
 // the physical print so the overhead layout and all 25 hit cells stay put.
 const printScale = .82;
 const pitch = W / SIDE, depth = H / SIDE;
+const width = pitch * .957, height = depth * .909;
 const x = (i: number) => (i % SIDE - 2) * pitch, z = (i: number) => (Math.floor(i / SIDE) - 2) * depth;
 const tones = { sun: '#a53c13', moon: '#0c527e', fog: '#484039', crow: '#50205e' };
 
@@ -159,7 +162,6 @@ function ink(c: CanvasRenderingContext2D, card: Card, ratio: number) {
 function makeCard(i: number) {
   const c = canvasOf(printWidth, printHeight), texture = textureFromCanvas(c);
   const face = new UnlitMaterial({ map: texture, color: new Color(0xffffff).multiplyScalar(.80) });
-  const width = pitch * .957, height = depth * .909;
   const paper = new Mesh(plane(width, height), lettered(face));
   paper.rotation.x = -Math.PI / 2;
   const body = new Node();
@@ -189,10 +191,27 @@ function makeCard(i: number) {
   };
 }
 
+// All backs share one print. Batch the 25 sheets and their edges into two
+// meshes so walking into the tavern costs no private card canvases.
+function faceDown() {
+  const pile = new Node(), back = cardBack(), edge = new LitMaterial({ color: 0x734322 });
+  const top = plane(width, height), stock = box(width + .001, .003, height + .001);
+  for (let i = 0; i < SIDE ** 2; i++) {
+    const paper = new Mesh(top, back), base = new Mesh(stock, edge);
+    paper.name = 'Wordwatch backs';
+    paper.rotation.x = -Math.PI / 2;
+    paper.position.set(x(i), .004, z(i));
+    base.position.set(x(i), .0024, z(i));
+    pile.add(base, paper);
+  }
+  mergeChildren(pile);
+  return pile;
+}
+
 function makeBoard() {
-  const group = new Node();
-  const cards = Array.from({ length: SIDE ** 2 }, (_, i) => makeCard(i));
-  group.add(frame(W, H), ...cards.map(c => c.paper));
+  const group = frame(W, H), backs = faceDown(), deal = new Node();
+  const cards: ReturnType<typeof makeCard>[] = [];
+  group.add(backs);
   group.scale.setScalar(printScale);
   const t = TABLES.partyTable;
   group.position.set(t.x, t.top + 0.019, t.z);
@@ -200,11 +219,37 @@ function makeBoard() {
     group.scale.z = printScale * scale;
     for (const card of cards) card.fit(scale);
   };
-  fit(grid().depthScale);
-  return { group, cards, fit };
+  return {
+    group, cards, fit,
+    rest() {
+      deal.removeFromParent();
+      group.scale.z = printScale;
+      backs.visible = true;
+    },
+    play() {
+      if (deal.parent) return;
+      for (let i = cards.length; i < SIDE ** 2; i++) {
+        const card = makeCard(i);
+        cards.push(card);
+        deal.add(card.paper);
+      }
+      backs.visible = false;
+      group.add(deal);
+      fit(grid().depthScale);
+    },
+  };
 }
 
 let board: ReturnType<typeof makeBoard> | undefined, reach: ReturnType<typeof tap>;
+// A visit can rebuild the tavern. Detach before the room releases its geometry.
+on('roomShown', room => {
+  if (room !== 'tavern') {
+    board?.group.removeFromParent();
+    return;
+  }
+  board ??= makeBoard();
+  G.arena.roomOf('tavern').group.add(board.group);
+});
 let landed = 0, struck = false;
 let dealtAt = -Infinity, orbit = false, yaw = 0, tilt = 0.78, distance = 2.7;
 export const looking = () => orbit;
@@ -247,12 +292,11 @@ export function showCards(v?: View): void {
     current = undefined;
     dealtAt = -Infinity;
     tapping = over = -1;
-    board?.group.removeFromParent();
+    board?.rest();
     return;
   }
   board ??= makeBoard();
-  const room = G.arena.roomOf('tavern').group;
-  if (!board.group.parent) room.add(board.group);
+  board.play();
   const fresh = v.round !== current?.round;
   began = performance.now();
   tapping = still() || fresh || !v.cards[v.last]?.shown ? -1 : v.last;
