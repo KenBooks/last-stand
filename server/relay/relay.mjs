@@ -2,7 +2,7 @@
 // peer-to-peer link, TURN server or public Nostr relays: a socket on 443 gets through any NAT a web page does.
 //   ws(s)://host/room/<app>/<code>?id=<peer id>   a game joins a room (the app id keeps protocol versions apart);
 //                                                 a host opens it with &host=1 and its flags (rooms.mjs)
-//   game -> relay  { ch, d, to? }                 a message for every other peer, or one
+//   game -> relay  { ch, d, to? }                 a message for every other peer, one, or a list of them (v5)
 //   relay -> game  { t: 'hi', self, peers, v } on joining (v: what this relay can do, 2 with rooms.mjs), { t: 'join', p },
 //                  { t: 'leave', p, host? }, { ch, d, from }: a room's host gone, `host` the peer that holds it now
 //   game <-> relay { t: 'ping', n } / { t: 'pong', n } the game's round trip
@@ -26,8 +26,11 @@ import {
 } from './rooms.mjs';
 
 /** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs), 3 a fight server
- *  (fights.mjs), 4 a room handed on as its host leaves (heirs.mjs) */
-export const RELAY_VERSION = 4;
+ *  (fights.mjs), 4 a room handed on as its host leaves (heirs.mjs), 5 a message sent to a list of peers (`to`: a
+ *  group's fight, one send of its leader's in place of one a member) and more than one fight server a room */
+export const RELAY_VERSION = 5;
+/** the most peers one message may name: a room's most */
+const TO_MOST = 8;
 
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
  *  each PR's preview, at a host of its own), as something with `has(origin)` and the list as `names`. */
@@ -137,6 +140,14 @@ export function startRelay({
 
   function send(peer, msg) { if (peer.ws?.readyState === 1) peer.ws.send(msg); }
   function others(room, id, msg) { for (const [pid, p] of room.peers) if (pid !== id) send(p, msg); }
+  /** A message to each peer a list names, once each, the sender and any past `TO_MOST` left out. */
+  function toEach(peers, id, to, msg) {
+    const named = new Set(to.slice(0, TO_MOST).filter((pid) => typeof pid === 'string' && pid !== id));
+    for (const pid of named) {
+      const p = peers.get(pid);
+      if (p) send(p, msg);
+    }
+  }
   function deny(ws, why) { ws.send(JSON.stringify({ t: 'denied', why })); ws.close(4003, why); }
 
   /** A socket for room `key`: a host opening (or taking back) its room, a peer back within the grace, a joiner asked
@@ -250,12 +261,15 @@ export function startRelay({
       if (m?.t === 'power') { peer.power = powerOf(m); return; }
       // (the host's ask for its fights on our server, answered by the service: fights.mjs)
       if (m?.t === 'fight?') {
-        if (room.meta?.owner === id) fights.ask(room, key, (answer) => send(peer, JSON.stringify(answer)));
+        const reply = (answer) => send(peer, JSON.stringify({ ...answer, ...(m.n === 1 ? { n: 1 } : {}) }));
+        if (room.meta?.owner === id) fights.ask(room, key, reply, m.n);
         return;
       }
       if (typeof m?.ch !== 'string') return;
       const out = JSON.stringify({ ch: m.ch, d: m.d, from: id });
-      if (typeof m.to === 'string') { const p = peers.get(m.to); if (p) send(p, out); } else others(room, id, out);
+      if (typeof m.to === 'string') { const p = peers.get(m.to); if (p) send(p, out); }
+      else if (Array.isArray(m.to)) toEach(peers, id, m.to, out);
+      else others(room, id, out);
     });
     ws.on('close', (code) => {
       if (peer.ws !== ws) return;

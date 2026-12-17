@@ -73,9 +73,11 @@ const READYING_SHARE = 0.5;
 /** the seed the link's delays are drawn from */
 const LINK_SEED = 0x9e3779b9;
 /** each page's name tag: the host's, the guest's, the party's others' (the third first joins as the guest's) */
-export const PARTY_TAGS = ['Host', 'Guest', 'Third', 'Fourth'];
+export const PARTY_TAGS = ['Host', 'Guest', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'];
 /** the most heroes a party has (the game's `COOP.maxPlayers`) */
 export const PARTY_MOST = 4;
+/** the most a room's village holds (the game's `COOP.villagePlayers`): `load` alone fills one past a party */
+export const ROOM_MOST = 8;
 
 /** Random numbers in [0, 1) from `seed`, the same every time (mulberry32). */
 export function seededRandom(seed) {
@@ -215,7 +217,7 @@ function canaryLines(problems, lines) {
 
 /** each party page's pick, by place: the host's honoured, the guest's none (one at random, not the host's), the
  *  third's the host's (taken: one at random), the fourth's none */
-export const PARTY_PICKS = ['red', null, 'red', null];
+export const PARTY_PICKS = ['red', null, 'red', null, null, null, null, null];
 
 /** Where each page stood when a wait gave up: its status, slot and the partners it had. */
 function describeStates(states) {
@@ -330,14 +332,21 @@ export class Pair {
 
   /** Runs `frames` frames on every page, then carries what each sent to every other. Returns every page's state. */
   async turn(frames, scenario) {
-    const turns = await Promise.all(this.pages.map((page, index) => {
+    const stepOne = (page, index) => {
       const arriving = this.inboxes[index].splice(0);
       return callPage(page, 'coopFrames', { arriving, frames, scenario });
-    }));
+    };
+    // (`oneByOne`: each page's frames stepped while the others wait, so each is timed with the machine to itself, as
+    // a player's is: `load` times eight games on one PC, coopLoad.mjs)
+    const turns = [];
+    if (this.oneByOne) for (const [index, page] of this.pages.entries()) turns.push(await stepOne(page, index));
+    else turns.push(...await Promise.all(this.pages.map(stepOne)));
     turns.forEach((turn, from) => {
       // (the link's channel, as the pages name it: the fight's server posts on it too)
       this.channel ??= turn.sent[0]?.name;
       const sent = turn.sent.map((message) => ({ ...message, at: message.at + this.behind[from] }));
+      // (what each page sent, in the host's time, to a scenario that counts the link's traffic: coopLoad.mjs)
+      this.onSent?.(from, sent);
       this.ways[from].forEach((way, to) => {
         if (!way) return;
         this.inboxes[to].push(...way.carry(sent).map((message) => ({ ...message, due: message.due - this.behind[to] })));
@@ -475,7 +484,9 @@ async function startTogether(pair, link, lines, canary) {
 async function openTogether(pair, link, lines, canary) {
   await pair.reseed();
   const opening = (index) => ({ tag: PARTY_TAGS[index], colour: PARTY_PICKS[index], ...link });
-  const code = await callPage(pair.host, 'coopOpen', { role: 'host', ...opening(0) });
+  // (a room past a party's four is opened for them all, as the create dialog's size opens one)
+  const max = pair.pages.length > PARTY_MOST ? pair.pages.length : undefined;
+  const code = await callPage(pair.host, 'coopOpen', { role: 'host', max, ...opening(0) });
   await callPage(pair.guest, 'coopOpen', { role: 'guest', code, ...opening(1) });
   const joined = (host, guest) => guest.status === 'joined' && host.partners > 0 && guest.partners > 0;
   let pairStates = await pair.until(joined, JOIN_FRAMES, 'the guest never joined the room');
@@ -905,10 +916,15 @@ export async function runCoop(side, options) {
   if (helpers && (scenarios.length !== 1 || party < 3)) throw labError('coop: helpers runs alone, --party 3 or 4');
   const duelSpawned = scenarios?.includes('duel-spawns');
   if (duelSpawned && (scenarios.length !== 1 || party !== 3)) throw labError('coop: duel-spawns runs alone, --party 3');
-  if (canary && party !== 2 && !banks && !restore && !helpers && !duelSpawned) {
+  const loadServers = scenarios?.includes('load-servers');
+  const roomLoad = scenarios?.includes('load') || loadServers;
+  if (roomLoad && scenarios.length !== 1) throw labError('coop: load runs alone, --party 2 to 8');
+  if (loadServers && party <= PARTY_MOST) throw labError('coop: load-servers needs a room past four (--party 5+)');
+  if (canary && party !== 2 && !banks && !restore && !helpers && !duelSpawned && !roomLoad) {
     throw labError('coop: --canary is a pair\'s alone (no --party)');
   }
-  if (party < 2 || party > PARTY_MOST) throw labError(`coop: --party is 2 to ${PARTY_MOST}`);
+  const most = roomLoad ? ROOM_MOST : PARTY_MOST;
+  if (party < 2 || party > most) throw labError(`coop: --party is 2 to ${most}${roomLoad ? '' : ' (8 with load)'}`);
   const partners = [];
   for (let index = 1; index < party; index++) partners.push(await side.openPartner(side.heroClass));
   const guest = partners[0];
@@ -922,6 +938,13 @@ export async function runCoop(side, options) {
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       const { wordwatch } = await import('./coopWordwatch.mjs');
       problems.push(...await wordwatch(pair, lines, pictures));
+      return { text: lines.join('\n'), problems };
+    }
+    if (roomLoad) {
+      // (what a room's size costs each game and the relay, in the village and in its fights: node/coopLoad.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      const { measureLoad } = await import('./coopLoad.mjs');
+      problems.push(...await measureLoad(pair, lines, { canary, pictures, servers: loadServers }));
       return { text: lines.join('\n'), problems };
     }
     if (scenarios?.length === 1 && scenarios[0] === 'colours') {

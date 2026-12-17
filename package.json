@@ -36,6 +36,7 @@
     "bar-art": "node tools/barart/barart.mjs",
     "lab:test": "node --test \"tools/lab/test/*.test.mjs\"",
     "loot:test": "node --test \"src/loot/*.test.ts\"",
+    "net:test": "node --test \"src/net/*.test.ts\"",
     "api:test": "node --test \"src/engine/api/**/*.test.ts\"",
     "api:typecheck": "tsc --noEmit -p src/engine/api/tsconfig.json",
     "stalls": "node tools/stalls/stalls.mjs",

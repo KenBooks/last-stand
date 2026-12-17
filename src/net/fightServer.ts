@@ -31,6 +31,10 @@ export interface FightStart {
 export const fightServer = {
   /** the server's peer id in the room: met by its hello on the host, told by the start on a guest ('' none) */
   id: '',
+  /** every server met in the room by its hello: a room of two portal groups has two, one a group's fight */
+  all: new Set<string>(),
+  /** the server this game's portal group fights on ('' none: the room's server, or no server) */
+  group: '',
   /** whether the room's host wants its runs' fights on the server (the create-room dialog's choice; a harness's) */
   wanted: false,
   /** the server's reports' timeline, as a host's is kept on its peer (`Peer.clock` in net/session.ts) */
@@ -52,7 +56,21 @@ export function fightLine(): string {
 export const isServerHello = (m: Record<string, unknown>): boolean => m.fs === 1;
 
 /** The peer this game's fight messages go to and come from: the server in a run it simulates, else the room's host. */
-export const fightPeer = (hostId: string): string => (fight.server && fightServer.id ? fightServer.id : hostId);
+export function fightPeer(hostId: string): string {
+  const server = fightServer.group || fightServer.id;
+  return fight.server && server ? server : hostId;
+}
+
+/** Whether `peer` is a fight server of the room's (the room's own, or this game's group's). */
+export const isFightServer = (peer: string): boolean =>
+  peer !== '' && (peer === fightServer.id || peer === fightServer.group || fightServer.all.has(peer));
+
+/** A portal group's fight on server `fs` (net/session.ts `depart`): every game of the group its guest, its leader's too. */
+export function groupFightOn(fs: string): void {
+  fight.server = true;
+  fightServer.group = fs;
+  fightServer.clock = new Timeline(1000 / COOP.sendRate);
+}
 
 /** The room's host, starting a run: whether its fight is the server's (wanted, and a server is in the room). */
 export function serverFightNow(): boolean {
@@ -69,13 +87,18 @@ export function serverFightTold(fs: unknown): void {
   fightServer.clock = new Timeline(1000 / COOP.sendRate);
 }
 
-/** A duel, or the room left: the fight the room host's. */
-export function serverFightOff(): void { fight.server = false; }
+/** A duel, a portal group with no server, or the room left: the fight a player's game's. */
+export function serverFightOff(): void {
+  fight.server = false;
+  fightServer.group = '';
+}
 
 /** The room left: no server known. */
 export function forgetFightServer(): void {
   fight.server = false;
   fightServer.id = '';
+  fightServer.all.clear();
+  fightServer.group = '';
   fightServer.wanted = false;
   fightServer.answer = '';
 }

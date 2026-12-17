@@ -37,6 +37,7 @@ export default {
         'wall-touch',
         'banks',
         'helpers',
+        'load', 'load-servers',
         'gear-between',
         'hero-fire',
         'colossus',
@@ -107,7 +108,12 @@ export default {
         + 'tavern-recovery alone: joining with a mug held, then its holder disconnecting; '
         + 'server alone: a run\'s fight on our server (the room\'s third party), the host\'s game its guest; '
         + 'tavern alone: the keeper and his mugs as the host rules them, a guest served, '
-        + 'both served at once with a mug each, both games\' mugs agreeing',
+        + 'both served at once with a mug each, both games\' mugs agreeing; '
+        + 'load alone (--party 2 to 8): each link\'s messages and bytes a second as the relay fans them out, '
+        + 'each game\'s frame time and the relay\'s CPU, in the village and in the fights (a room past four '
+        + 'in portal groups of four; its canary sends one group\'s fight to the whole room); load-servers alone '
+        + '(--party 5 to 8): the same with the room\'s fights on two of the lab\'s fight servers, each group on '
+        + 'one of its own',
     },
     ping: { kind: 'number', usage: 'ms', help: 'the link\'s least round trip (300 by default)' },
     jitter: { kind: 'number', usage: 'ms', help: 'how much later each way a message may come (60 by default)' },
@@ -115,7 +121,7 @@ export default {
     party: {
       kind: 'number',
       usage: 'n',
-      help: 'the heroes in the room, 2 to 4 (2 by default): the others join after the guest, the third first as '
+      help: 'the heroes in the room, 2 to 4 (8 with load; 2 by default): the others join after the guest, the third first as '
         + 'the guest\'s name tag (refused, asked to rename), and stand off the scenarios\' action',
     },
     canary: {

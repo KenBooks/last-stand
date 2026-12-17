@@ -45,12 +45,14 @@ export class ServerPeer {
     this.last = null;
   }
 
-  /** The server's worker started on the pair's link at the host's time, met by the pages as it says it's here. */
-  static async open(pair) {
+  /** The server's worker started on the pair's link at the host's time, met by the pages as it says it's here
+   *  (`self` its id on the link: a room of two portal groups has two, `coopLoadServers.mjs`). */
+  static async open(pair, self = SERVER_ID) {
     if (!pair.channel) throw labError('coop: server: the pages have said nothing on the link yet');
     const [start] = await Promise.all([pair.host].map((page) => pair.call(page, 'coopLinkTime')));
-    const workerData = { bundle: FIGHT_BUNDLE, self: SERVER_ID, channel: pair.channel, start, stepHz: SERVER_STEP_HZ };
+    const workerData = { bundle: FIGHT_BUNDLE, self, channel: pair.channel, start, stepHz: SERVER_STEP_HZ };
     const server = new ServerPeer(new Worker(WORKER, { workerData }), start);
+    server.self = self;
     await pair.add(server);
     return server;
   }

@@ -82,6 +82,9 @@ jobs:
       - name: Test the inventory and stash rules
         run: npm run loot:test
 
+      - name: Test co-op's rules (a group's leader, village reports)
+        run: npm run net:test
+
       - name: Test the scaffold
         run: npm run new:test
 

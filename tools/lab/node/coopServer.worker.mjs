@@ -31,7 +31,7 @@ const peer = fight.openPeer({
 
 /** A packet come to the server: a peer met or gone, or a message. */
 function receive(packet) {
-  if (packet.to && packet.to !== self) return;
+  if (typeof packet.to === 'string' ? packet.to !== self : packet.to && !packet.to.includes(self)) return;
   if (packet.sys === 'bye') {
     if (peers.delete(packet.from)) peer.left(packet.from);
     return;

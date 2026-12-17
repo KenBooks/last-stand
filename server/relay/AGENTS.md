@@ -20,7 +20,9 @@ away with a 403 till the relay was deployed again), holds 4 peers a room, caps e
   ping, every 20 s, a host asking in the 2 s before it came back told the server was off): the relay keeps the
   service started last, a later one taking over and an earlier one turned away (4009
   `older`), so the old service of a deploy never takes the relay back from the new (`server/fight/AGENTS.md`). A room's host asks `{ t: 'fight?' }`
-  (only the host may); the relay asks the service `{ t: 'open', room, ask }` and passes its answer back
+  (only the host may; `n` 1 asks for the room's second, for a room past four whose portal groups fight apart:
+  relay v5, which also copies a message whose `to` is a list to each it names, at most 8); the relay asks the
+  service `{ t: 'open', room, ask, n }` and passes its answer back
   (`{ t: 'fight', ok, why }`; no service, or none within 8 s, a no). The service's worker joins the room at
   `/room/<app>/<code>?id=..&fs=1` with no `Origin`, proved by the same token, and only into a room whose host asked.
   Such a peer is marked to the games (`hi.fs`, `join.fs`), which take no player of it, and counts in no room's

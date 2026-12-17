@@ -23,7 +23,7 @@ let steps = [];
 let emptySince = performance.now();
 let ended = false;
 
-/** The room's message to send, through the relay (to one peer, or every other). */
+/** The room's message to send, through the relay (to one peer, a list of them, or every other). */
 function send(ch, data, to) {
   if (ws?.readyState !== WebSocket.OPEN) return;
   ws.send(JSON.stringify(to ? { ch, d: data, to } : { ch, d: data }));

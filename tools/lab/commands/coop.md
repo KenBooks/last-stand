@@ -531,6 +531,25 @@ the garbage collected), and every part of a hero's update runs about 45% slower 
 there as in a run (`poses --lobby`: his update 1.05 ms a frame against 1.13, measured 300 frames after the lobby
 came; 1.51 measured as it came).
 
+- `load` (alone; `--party 2` to `8`, `page/coopLoad.ts`, `node/coopLoad.mjs`, `node/relayLoad.mjs`; #1521): what a
+  room costs as it grows. Every hero walks a square, offset by page, for 10 s in the village, then fights at the
+  Crypt's wave 10 with 40 husks more, god mode on (a party of up to 4 as one run; past 4, a room opened for that many
+  and split into portal groups of up to 4, each led by its first). For each phase it says each page's sends and gets
+  (msgs/s, KB/s, its busiest second), its frames timed by the browser's own clock with the pages stepped one at a
+  time (each turn's first frame left out: it holds the wait for the others), the relay's totals and the six busiest
+  kinds of message. Then the phase's messages are replayed at their times through the real relay
+  (`server/relay`, in a process of its own), which says its CPU as a share of a core and its memory, and fails one
+  a socket got under 98% of. The fight is measured again at 144 Hz. A socket's busiest second past the relay's
+  limit (`RATE`, 400 messages or 1 MiB) is a problem, as is a group's report reaching a page of another group.
+  Its canary (`--canary`, a room of 5 or more) has the last group's leader send its group's reports to everyone,
+  and must be caught as astray. Measured on the lent 4080 (CPU held to 86%), at 300/60: a party of 4's host sent
+  50 KB/s in a fight; in a room of 8, each group's leader sent 151-156 KB/s (its reports unicast to each of 3),
+  the relay sent 214 KB/s in the village (each game getting 157 msgs/s) at 5-10% of a core and some 60 MB.
+
+- `load-servers` (`--party 5` to 8): `load` with the room wanting its fights on our server, two of the lab's
+  fight servers on the link (`node/coopLoadServers.mjs`): every game must meet both, each portal group fight on
+  a server of its own with every game of it the fight's guest and the server holding its heroes alone, and no
+  server's reports reach another group. Before #1526 a group never used the server.
 - `rootburrow` (`page/coopRootBurrow.ts`; `src/entities/rootBurrow.ts`): both heroes far off the Rootmother and
   standing still (the host at the arena's far side), her cage and heart held off and her wait given over, so she
   burrows to the one she goes for. Her sink must show on the guest's screen within 30 frames of the host's (16 over

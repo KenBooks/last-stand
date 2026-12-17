@@ -22,6 +22,9 @@ the servers' [`server/AGENTS.md`](../AGENTS.md).
   empties `dist/`. Packed four to a worker, rooms held 37 MB of the process each against 43 a worker each (24 against
   33 since the code was cut, the worker a larger share of a room), and a worker's tick is every room's in it: one room's long step (a boss's model built) holds up all of them
   (`tools/lab/commands/fight.md`). A worker a room stays the plan; packs at most a few rooms if memory runs short.
+- `service.mjs`: a room past four may hold two of its workers (`n` 1 keys the second `<room>#1`), one for each
+  portal group of a room of eight (`src/net/AGENTS.md`'s `session.ts`); a server sends its `w` to its own
+  seats' party alone, a list the relay (v5) copies to each.
 - `service.mjs`: the service, one socket to the relay (`/fight/service`, its first message the token, `FIGHT_TOKEN`:
   `server/relay/fights.mjs`). A room's host asks (the create page's Dedicated server box); the relay asks the service
   (`open`), which takes it while its headroom allows and answers yes, or no with the reason, which the host's game

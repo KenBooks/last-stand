@@ -5,9 +5,10 @@
 // relay marks the service's room peers to the games (`fs` in `hi` and `join`), so a game takes the server's word only
 // from a peer the relay vouches for, never a player's page saying it's the server; and counts none of them among a
 // room's players.
-//   game -> relay    { t: 'fight?' }               a room's host asks for its runs' fights on the server
+//   game -> relay    { t: 'fight?', n? }           a room's host asks for its runs' fights on the server (`n`: its
+//                                                 second server, 1, for a room of two portal groups)
 //   relay -> game    { t: 'fight', ok, why? }      the service's answer ('off': none here; 'busy...': its headroom)
-//   relay -> service { t: 'open', room, ask }      a room asking (its key, the ask's number)
+//   relay -> service { t: 'open', room, ask, n }   a room asking (its key, the ask's number, which of its servers)
 //   service -> relay { t: 'answer', ask, ok, why? } and it then joins the room as its peer
 //   either -> relay  { t: 'auth', token }          the first message of a service's socket
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -94,13 +95,14 @@ export function fightRooms({ token = '', log = () => {}, faults = {} } = {}) {
     wait.reply({ t: 'fight', ok, ...(ok ? {} : { why: why || 'busy' }) });
   }
 
-  /** A room's host asks for its fights on the server: told the service's answer (`reply`), or why there's none. */
-  function ask(room, key, reply) {
+  /** A room's host asks for its fights on the server (`n`: which of its servers, 0 or 1), told the service's answer
+   *  (`reply`), or why there's none. */
+  function ask(room, key, reply, n = 0) {
     if (!service || service.readyState !== 1) { reply({ t: 'fight', ok: false, why: 'off' }); return; }
     const number = ++asks;
     const timer = setTimeout(() => answered(number, false, 'no answer'), ANSWER_WAIT);
     waiting.set(number, { room: room.meta ?? room, reply, timer });
-    service.send(JSON.stringify({ t: 'open', room: key, ask: number }));
+    service.send(JSON.stringify({ t: 'open', room: key, ask: number, n: n === 1 ? 1 : 0 }));
   }
 
   return {

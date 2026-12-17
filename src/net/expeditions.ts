@@ -8,6 +8,9 @@ export interface Departure {
   biome: BiomeId;
   wave: number;
   seed: number;
+  /** the fight server the group's fight runs on, the room's host handing it a free one of the room's ('' or none: its
+   *  leader's game runs it) */
+  fs?: string;
 }
 
 export class Departures {

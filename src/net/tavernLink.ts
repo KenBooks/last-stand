@@ -6,8 +6,8 @@ import type { Player } from '../entities/player';
 
 /** What the keeper asks of the party. */
 export interface TavernLink {
-  /** a tavern message sent to `to`, or to every game */
-  send(m: Record<string, unknown>, to?: string): void;
+  /** a tavern message sent to `to` (a game, or a list of them), or to every game */
+  send(m: Record<string, unknown>, to?: string | readonly string[]): void;
   /** this game's own id in the room ('' alone) */
   self(): string;
   /** the host's id ('' alone) */

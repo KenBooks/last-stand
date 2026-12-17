@@ -70,6 +70,10 @@ export { coopChoirCast, coopChoirSamples, coopChoirSetup, coopChoirSpawn } from 
 export { coopEmoteDropCopies, coopEmotePlay, coopEmoteStop, coopEmotesSeen } from './coopEmotes';
 export { coopPointAtSeat, coopSeatsSeen, coopSitOn, coopStandBySeat, coopStandUp } from './coopSeats';
 import { wallTouchInput } from './coopWallTouch';
+import { loadInput, watchLoadFrame } from './coopLoad';
+export {
+  coopLoadBegin, coopLoadCrowd, coopLoadEnd, coopLoadFrame, coopLoadPortal, coopLoadTimes, coopLoadWantServer, coopLoadWho,
+} from './coopLoad';
 import { touchReviveEnd, touchReviveNow, touchReviveSetUp, touchReviveTurn } from './coopTouchRevive';
 import { HITCH_FRAMES, inHitch } from './coopHitches';
 export { coopWallTouchKey, coopWallTouchSeen, coopWallTouchStand, coopWallTouchWalk } from './coopWallTouch';
@@ -1048,6 +1052,11 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 };
 
+/** `load`'s canary on (or off): this page sends its portal group's fight to the whole room (coopLoad.mjs). */
+export function coopLoadUnscoped(_lab: Lab, { on }: { on: boolean }): void {
+  wire.unscoped = on;
+}
+
 /** The scenarios, by name, and what each plays. */
 export const COOP_SCENARIOS = Object.fromEntries(Object.entries(SCENARIOS).map(([name, s]) => [name, s.about]));
 
@@ -1066,6 +1075,8 @@ const wire = {
   /** the canary of `hitches`: messages handed over with no time of their arrival, as main's link handed them (the
    *  game takes the moment it handles one) */
   unstamped: false,
+  /** `load`'s canary: a portal group's fight reports sent to the whole room, their recipient dropped */
+  unscoped: false,
 };
 
 /** A guest's choice after a wave as it goes to the host (`sendControl` in main.ts): Bank, or Continue. */
@@ -1117,7 +1128,9 @@ class LabChannel {
   postMessage(data: unknown): void {
     if (wire.dropLooks && (data as Packet | null)?.ch === 'look') return;
     if (lostChoice(data)) return;
-    wire.outbox.push({ at: wireTime(), name: this.name, data: structuredClone(data) });
+    const packet = structuredClone(data) as { to?: string; data?: { expedition?: string } } | null;
+    if (wire.unscoped && packet?.data?.expedition) delete packet.to;
+    wire.outbox.push({ at: wireTime(), name: this.name, data: packet });
   }
 
   close(): void {
@@ -1266,6 +1279,8 @@ interface CoopOpening {
   colour?: string | null;
   ping: number;
   jitter: number;
+  /** how many the host's room holds (its village: 2 to `COOP.villagePlayers`; none, the game's default) */
+  max?: number;
 }
 
 /** The room opened (the host) or joined (the guest) over the lab's channels. Returns the room's code. */
@@ -1287,7 +1302,11 @@ export async function coopOpen(lab: Lab, open: CoopOpening): Promise<string> {
   watchArrows();
   drawApart();
   pickColour(open.colour ?? null);
-  if (role === 'host') await hostRoom(open.tag ?? 'Host');
+  // (a room's fifth to eighth pages, `load`'s alone, each draw their random numbers apart: the lab seeds every page
+  // alike, and two of them opening in one step made one link id, `localLink`'s, which the host took as one guest)
+  for (let draw = 0; draw < Math.max(0, (open.extra ?? 0) - 1) * 97; draw++) Math.random();
+  const plan = open.max ? { kind: 'private' as const, name: '', max: open.max, password: '' } : undefined;
+  if (role === 'host') await hostRoom(open.tag ?? 'Host', plan);
   else await joinRoom(code!, open.tag ?? 'Guest');
   return session.code;
 }
@@ -1604,6 +1623,8 @@ export async function coopFrames(lab: Lab, turn: CoopTurn): Promise<CoopTurnResu
     if (lobby) return lobby;
     const touch = wallTouchInput();
     if (touch) return touch;
+    const moving = loadInput(play.frame + frame);
+    if (moving) return moving;
     // (the party's other heroes stand where they were put)
     if (!scenario || play.extra !== null) return {};
     const at = play.frame + frame - SETTLE_FRAMES;
@@ -1617,6 +1638,7 @@ export async function coopFrames(lab: Lab, turn: CoopTurn): Promise<CoopTurnResu
     watchHeroCost();
     watchOut();
     watchJoin();
+    watchLoadFrame(frame);
     if (!scenario) return;
     const sample = sampleNow();
     if (play.frame + frame >= SETTLE_FRAMES) play.samples.push(sample);
