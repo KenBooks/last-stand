@@ -3,7 +3,7 @@
 // net/role.ts `dealsDamage`), the lobby's own hero hidden meanwhile. The camera comes to the hero in focus, lit by a key
 // light and a rim light from the pool (fx/lights.ts: the count never changes), and he shows off a skill of his as it
 // arrives (`HallDef.showcase`). Every hero's programs are warm before it opens (game/warm.ts, the `heroes` need).
-import { Color, LitMaterial, Material, Mesh, Node, Vec3 } from '../engine/api/index.ts';
+import { Color, Frustum, LitMaterial, Mat4, Material, Mesh, Node, Sphere, Vec3, WebGPUCoordinateSystem } from '../engine/api/index.ts';
 import { G } from '../state';
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
 import { Player } from '../entities/player';
@@ -143,7 +143,8 @@ let dragged: number | null = null;
 /** whether the shot is an upright screen's: looking at his middle, so he stands in the middle of the room above the
  *  panel, his head clear of the window's top (looking at his hips, as beside a panel, it was cut off) */
 let upright = false;
-const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reduced = (): boolean => reducedMotion?.matches ?? false;
 
 /** the other classes' heroes standing on the plinths in the village's hall (`standHeroes`), each on his class's */
 let standing: Player[] = [];
@@ -952,6 +953,15 @@ function movedAtRest(p: Player, at: Vec3, facing: number): void {
   place(p, at, facing);
 }
 
+const _hallFrustum = new Frustum();
+const _hallViewProj = new Mat4();
+const _hallSphere = new Sphere();
+const _haloCol = new Color();
+const _coreCol = new Color();
+/** Accumulated time since each hall hero's last pose when idle beside the focused hero (`STAND_POSES`). */
+const hallOwed = new WeakMap<HallHero, number>();
+let hallPoseTurn = 0;
+
 /** The hall's frame: each hero stepped, the one in focus showing off when due, the lights on him, the camera's
  *  drift. */
 export function updateHall(dt: number): void {
@@ -966,12 +976,27 @@ export function updateHall(dt: number): void {
   }
   hidePartners();
   const t = G.time;
-  for (const h of heroes) {
+  const focused = slots[focus]?.hero;
+  const maxRate = STAND_POSES[qualityLevel()];
+  const paced = dragged === null && Number.isFinite(maxRate);
+  const cam = G.camera;
+  cam.updateMatrixWorld();
+  _hallViewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  _hallFrustum.setFromProjectionMatrix(_hallViewProj, WebGPUCoordinateSystem, cam.reversedDepth);
+  let posedAside = false;
+  const n = heroes.length;
+  const start = paced && n > 1 ? hallPoseTurn % n : 0;
+  for (let k = 0; k < n; k++) {
+    const idx = (start + k) % n;
+    const h = heroes[idx];
     // (a hero not yet warm left out of the frame, his plinth empty, and his showcase held till he is: drawn, his programs
     // would be made in the frame; his tab's bar says how far along he is, ui/heroSelect.ts)
     const ready = heroShare(h.player.cls.model) >= 1;
     h.player.obj.visible = ready;
-    if (!ready) h.due = Math.max(h.due, t + SHOWCASE.after);
+    if (!ready) {
+      h.due = Math.max(h.due, t + SHOWCASE.after);
+      continue;
+    }
     if (t >= h.due) showOff(h, t);
     stepCast(h, t);
     // (his showcase first: no glance round while it's due or under way)
@@ -979,8 +1004,34 @@ export function updateHall(dt: number): void {
     const r = h.player.remote;
     turnTo(h, dt);
     r.ax = r.x + Math.sin(r.f) * 4; r.az = r.z + Math.cos(r.f) * 4;
-    h.player.update(dt);
-    if (ready) haloRound(h.player, dt);
+    const off = ((h.facing - r.f + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    const idleAside = dragged === null && h !== focused && !h.cast
+      && Math.abs(h.spin) < TURNING && Math.abs(off) < 0.01;
+    if (idleAside) {
+      _hallSphere.center.set(h.player.pos.x, h.player.pos.y + 0.95, h.player.pos.z);
+      _hallSphere.radius = 0.95;
+      if (!_hallFrustum.intersectsSphere(_hallSphere)) {
+        hallOwed.set(h, 0);
+        continue;
+      }
+      const owed = (hallOwed.get(h) ?? 0) + dt;
+      if (paced) {
+        if (posedAside || owed < 1 / maxRate) {
+          hallOwed.set(h, owed);
+          haloRound(h.player, dt);
+          continue;
+        }
+        posedAside = true;
+        hallPoseTurn = (idx + 1) % n;
+      }
+      hallOwed.set(h, 0);
+      h.player.update(Math.min(owed, 1 / 15));
+    } else {
+      const step = Math.min(dt + (hallOwed.get(h) ?? 0), 1 / 15);
+      hallOwed.set(h, 0);
+      h.player.update(step);
+    }
+    haloRound(h.player, dt);
   }
   const at = hallPlinth(nearest(hallAlong()));
   const [key, rim] = lights;
@@ -999,9 +1050,9 @@ function haloRound(p: Player, dt: number): void {
   if (!halo || dt <= 0 || unseen.has(p)) return;
   halo.gem.getWorldPosition(_gemAt);
   const share = breathing() * dt * 30;
-  glowAt(_gemAt, HALO.size, halo.colour.clone().multiplyScalar(HALO.strength * share));
+  glowAt(_gemAt, HALO.size, _haloCol.copy(halo.colour).multiplyScalar(HALO.strength * share));
   _gemAt.add(_toCamera.subVectors(G.camera.position, _gemAt).setLength(CORE.toward));
-  glowAt(_gemAt, CORE.size, halo.colour.clone().lerp(_white, CORE.white).multiplyScalar(CORE.strength * share));
+  glowAt(_gemAt, CORE.size, _coreCol.copy(halo.colour).lerp(_white, CORE.white).multiplyScalar(CORE.strength * share));
 }
 
 const _toCamera = new Vec3();
