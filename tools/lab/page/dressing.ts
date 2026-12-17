@@ -9,6 +9,7 @@ import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { enterRoom } from '../../../src/game/rooms';
 import { stand, viewAs } from './houses';
+import { shot } from './decorShots';
 import { toVillage } from './village';
 import { heldCandles, pictureHeld, plantHeld, readHeld } from './candleHolders';
 import { boardsIn, flamesNow, mantelIn, onMantel, postsIn, readFlames, readMantel, readPosts } from './dressingReads';
@@ -16,6 +17,7 @@ import { builtRoom } from './roomFrame';
 
 export interface DressingOptions {
   canary: boolean;
+  film: boolean;
 }
 
 /** A close-up: its label, where it's framed and from how far, the hero's view it's taken in. */
@@ -58,10 +60,33 @@ const IN_THE_ROOM = { label: 'dressing-in-the-room', at: [1.0, -0.4] as const, f
 
 /** The dressing pictured: each close-up, and the bar's corner as the player sees it. */
 async function pictured(lab: Lab): Promise<Pictured[]> {
+  await stand(lab, [1, 1.65], Math.PI); // Outside the chess prompt for the furnishing views.
+  // Square frames keep both ends of each table and the full hearth in view.
+  const moments = [
+    shot(lab, 'dressing-round-table', [], {
+      seated: { at: new Vec3(-3.2, 0.67, -1.6), from: new Vec3(1, 0.62, 0.58), distance: 1.94, fov: 48 },
+      rim: { at: new Vec3(-3.2, 0.76, -1.6), from: new Vec3(0, 1, 0.01), distance: 2, fov: 46 },
+    }),
+    shot(lab, 'dressing-supper', [], {
+      benches: { at: new Vec3(-3.8, 0.56, 1.4), from: new Vec3(1, 1.1, 0.6), distance: 3, fov: 51 },
+      platter: { at: new Vec3(-3.8, 0.8, 1.84), from: new Vec3(0.5, 1.1, 1), distance: 0.85, fov: 44 },
+    }),
+    shot(lab, 'dressing-hearth', [], {
+      fire: { at: new Vec3(0.6, 1.1, -3.3), from: new Vec3(0, 0.12, 1), distance: 2.7, fov: 54 },
+      shelves: { at: new Vec3(5.2, 1.65, -1), from: new Vec3(-1, 0.16, 0.1), distance: 2.54, fov: 64 },
+    }),
+    shot(lab, 'dressing-hearthfinch', [], {
+      corner: { at: new Vec3(4.91, 1.4, 3.5), from: new Vec3(-0.87, 0.12, -0.66), distance: 2.42, fov: 55 },
+      perch: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-0.745, 0.03, -0.667), distance: 1.05, fov: 40 },
+    }),
+    shot(lab, 'dressing-bread', [], {
+      crust: { at: new Vec3(-3.85, 0.81, 1.82), from: new Vec3(1, 1.36, -0.2), distance: 0.47, fov: 38 },
+    }),
+  ];
   await stand(lab, [0, -1], Math.PI);
-  const moments = CLOSE_UPS.map(({ label, view, at, distance }) => lab.picture(label, [view], [], {
+  moments.push(...CLOSE_UPS.map(({ label, view, at, distance }) => lab.picture(label, [view], [], {
     at: new Vec3(...at), distance,
-  }));
+  })));
   // (the lantern again a few frames on: its flame moved, as the reading of the flames says)
   const lantern = CLOSE_UPS.find((closeUp) => closeUp.label === 'dressing-lantern')!;
   await lab.step(LANTERN_LATER);
@@ -71,6 +96,32 @@ async function pictured(lab: Lab): Promise<Pictured[]> {
   await stand(lab, IN_THE_ROOM.at, IN_THE_ROOM.facing);
   moments.push(await lab.screen(IN_THE_ROOM.label));
   return moments;
+}
+
+/** Follow the actual joints after the room's static merge. Keep earlier A/B builds
+ * without the cage usable. The first phrase and hop happen within five seconds. */
+async function pictureFinch(lab: Lab, room: Node, moments: Pictured[]): Promise<void> {
+  const pip = room.getObjectByName('Pip');
+  if (!pip) return;
+  const bill = pip.getObjectByName('finch bill')!, wing = pip.getObjectByName('finch wing')!;
+  const rest = pip.position.clone();
+  const close = (action: string) => shot(lab, 'dressing-finch-' + action, [], {
+    front: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-0.745, 0.026, -0.667), distance: 0.86, fov: 42 },
+    side: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-1, 0.3, 0.12), distance: 0.89, fov: 42 },
+  });
+  const drawing = lab.drawing;
+  lab.drawing = false;
+  try {
+    await lab.until(() => bill.rotation.x > 0.32, 250, 'finch never opened its bill');
+    moments.push(close('sing'));
+    await lab.until(() => pip.position.y > rest.y + 0.04 && Math.abs(wing.rotation.z) > 0.9, 120, 'finch never spread its wings');
+    moments.push(close('hop'));
+    await lab.until(() => Math.abs(pip.position.x - rest.x) > 0.2 && Math.abs(pip.position.y - rest.y) < 0.001
+      && Math.abs(wing.rotation.z) < 0.01, 40, 'finch never settled on the other side of the perch');
+    moments.push(close('land'));
+  } finally {
+    lab.drawing = drawing;
+  }
 }
 
 /** Room geometry before camera culling. Count repeated geometry at each placement, skipping hidden pools. */
@@ -89,11 +140,17 @@ function geometryOf(root: Node): string {
 export async function dressing(lab: Lab, options: DressingOptions): Promise<Report> {
   await toVillage(lab);
   lab.drawing = true;
+  // Settle the view outside for the film, so we capture Pip's first call and hop.
+  if (options.film) await viewAs(lab, 'third');
   enterRoom('tavern');
   await lab.until(() => G.arena.room === 'tavern', 600, 'dressing: the tavern never opened');
-  await viewAs(lab, 'third');
+  if (!options.film) await viewAs(lab, 'third');
   builtRoom('tavern').group.updateMatrixWorld(true);
   const room = builtRoom('tavern').group;
+  if (options.film) {
+    const { finchFilm } = await import('./finchFilm');
+    return finchFilm(lab, room);
+  }
   const moments = await pictured(lab);
   moments.push(...await pictureHeld(lab));
   const held = heldCandles(room);
@@ -113,6 +170,7 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
     readMantel(mantel, things, lines, problems);
     readFlames(before, after, lines, problems);
     readHeld(held, lines, problems);
+    await pictureFinch(lab, room, moments);
     return { text: lines.join('\n'), problems, moments };
   }
   // (a board moved onto the first post, the first thing lifted, the flames read from one frame twice)
