@@ -98,6 +98,9 @@ const ON_LOFT = FRONT - 0.6;
 const SEAT = [2.65, -2.38] as const;
 /** the back corner west of the loft, by the open shelf */
 const CORNER = [-3.3, -2.85] as const;
+/** under the loft by the stair's head, east of the Homestead's chess board (chess/villagers.ts `TABLES.home`, its
+ *  east chair at x -0.88): the stair's middle (-1.35, -2.3) was this spot until #1378 stood the board on it */
+const STAIR_HEAD_UNDER = [-1.0, -2.05] as const;
 /** between the round table and the stair */
 const TABLE_GAP = [(HOME_TABLE.x + HOME_TABLE.radius + X0) / 2, HOME_TABLE.z] as const;
 
@@ -184,7 +187,7 @@ const OPEN: readonly { name: string; at: readonly [number, number] }[] = [
   { name: 'in the back corner by the open shelf', at: CORNER },
   { name: 'under the loft before the window seat', at: SEAT },
   { name: 'under the loft behind the stash\'s chest', at: [0, -2.82] },
-  { name: 'under the loft by the stair\'s head', at: [STAIR_X, -2.3] },
+  { name: 'under the loft by the stair\'s head', at: STAIR_HEAD_UNDER },
 ];
 
 /** The stands the camera is read at over his shoulder: where he stands (on the loft's floor, `up`) and which way he
