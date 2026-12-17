@@ -16,7 +16,9 @@ export interface Link {
   card(c: RoomCard): void;
   /** Temporary private tavern capacity. Older relays keep the normal party size. */
   tableSeats?(seats: number): boolean;
-  send(ch: Channel, data: unknown, to?: string): void;
+  /** a message for every other peer, one (`to`), or each of a list once (a group's fight: one send on a relay of
+   *  v5, its leader's upload a party's, where a send a member made it three times one) */
+  send(ch: Channel, data: unknown, to?: string | readonly string[]): void;
   /** each message as it comes, with when it arrived (`performance.now()`: in a worker, before the frame that hands
    *  it over; a partner's play-out judges the link's lateness by it, `Timeline.heard`) */
   onMessage(fn: (ch: Channel, data: unknown, from: string, at: number) => void): void;
@@ -31,8 +33,9 @@ export interface Link {
   /** whether the relay vouches for `peer` as our fight server (`server/relay/fights.mjs`): a game takes the server's
    *  word from no other peer, whatever its hello says */
   isServer(peer: string): boolean;
-  /** a room's host asks the relay for its runs' fights on our server: the fight service's answer */
-  askFight(): Promise<FightAnswer>;
+  /** a room's host asks the relay for its runs' fights on our server (`n` 1: a second server, for a room of two
+   *  portal groups, on a relay of v5): the fight service's answer */
+  askFight(n?: 0 | 1): Promise<FightAnswer>;
 }
 
 /** The fight service's answer to a room's host (`ok`), or why not: 'off' (none on the relay), 'old relay', 'no
@@ -42,6 +45,8 @@ export interface FightAnswer { ok: boolean; why: string }
 const FIGHTS_RELAY = 3;
 /** the relay that hands a room on as its host leaves says so in its hi (`RELAY_VERSION`) */
 const HEIRS_RELAY = 4;
+/** the relay that sends a message to a list of peers, and lets a room have two fight servers (`RELAY_VERSION`) */
+const LISTS_RELAY = 5;
 /** how long a host waits for the fight service's answer (ms) */
 const FIGHT_ANSWER_MS = 10_000;
 
@@ -170,7 +175,8 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
   let tableMax = 4, tableSeats = 4;
   /** what this game last said of its machine (ms; 0 nothing yet), said again on every hi: a restarted relay forgot it */
   let powerSaid = 0;
-  let fightAsked: ((answer: FightAnswer) => void) | null = null;
+  /** a host's asks on their way, by which of the room's servers each asks for */
+  const fightAsked = new Map<number, (answer: FightAnswer) => void>();
   const host = new URL(server).host;
   watchServer(host);
   netLog(`opening the link to room ${code} as ${self.slice(0, 6)} through ${host}`);
@@ -178,6 +184,11 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
     const link: Link = {
       self,
       send(ch, data, to) {
+        // (a relay before lists: the list sent to one at a time)
+        if (typeof to !== 'string' && to && relayVersion < LISTS_RELAY) {
+          for (const one of to) link.send(ch, data, one);
+          return;
+        }
         countMsg('out');
         ws?.send(JSON.stringify(to ? { ch, d: data, to } : { ch, d: data }));
       },
@@ -199,14 +210,18 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         powerSaid = ms;
         if (relayVersion >= HEIRS_RELAY) toServer({ t: 'power', ms });
       },
-      askFight() {
-        if (relayVersion < FIGHTS_RELAY) return Promise.resolve({ ok: false, why: 'old relay' });
-        fightAsked?.({ ok: false, why: 'asked again' });
+      askFight(n = 0) {
+        if (relayVersion < (n ? LISTS_RELAY : FIGHTS_RELAY)) return Promise.resolve({ ok: false, why: 'old relay' });
+        fightAsked.get(n)?.({ ok: false, why: 'asked again' });
         return new Promise((resolve) => {
           const timer = setTimeout(() => answered({ ok: false, why: 'no answer' }), FIGHT_ANSWER_MS);
-          const answered = (answer: FightAnswer) => { clearTimeout(timer); fightAsked = null; resolve(answer); };
-          fightAsked = answered;
-          toServer({ t: 'fight?' });
+          const answered = (answer: FightAnswer) => {
+            clearTimeout(timer);
+            fightAsked.delete(n);
+            resolve(answer);
+          };
+          fightAsked.set(n, answered);
+          toServer(n ? { t: 'fight?', n } : { t: 'fight?' });
         });
       },
     };
@@ -244,7 +259,10 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
           return;
         }
         // (the fight service's answer to our ask, as a room's host: net/fightServer.ts)
-        if (m.t === 'fight') { fightAsked?.({ ok: m.ok === true, why: typeof m.why === 'string' ? m.why : '' }); return; }
+        if (m.t === 'fight') {
+          fightAsked.get(m.n === 1 ? 1 : 0)?.({ ok: m.ok === true, why: typeof m.why === 'string' ? m.why : '' });
+          return;
+        }
         if (m.t === 'hi') {
           relayVersion = m.v ?? 0;
           tableMax = m.table === 8 ? 8 : 4;
@@ -312,7 +330,9 @@ function localLink(code: string): Link {
   const peers = new Set<string>();
   let onMsg: (ch: Channel, data: unknown, from: string, at: number) => void = () => {};
   let join: (peer: string) => void = () => {}, gone: (peer: string, heir: string) => void = () => {};
-  type Packet = { from: string; to?: string; ch?: Channel; data?: unknown; sys?: 'here' | 'bye' | 'ack'; fs?: 1 };
+  type Packet = {
+    from: string; to?: string | readonly string[]; ch?: Channel; data?: unknown; sys?: 'here' | 'bye' | 'ack'; fs?: 1;
+  };
   /** (a fight server of a harness's says so as it's met: no relay vouches here, `?net=local` being for testing) */
   const servers = new Set<string>();
   let left = false;
@@ -320,7 +340,7 @@ function localLink(code: string): Link {
   const post = (p: Omit<Packet, 'from'>) => { if (!left) bc.postMessage({ from: self, ...p }); };
   bc.onmessage = (e: MessageEvent<Packet>) => {
     const p = e.data;
-    if (p.to && p.to !== self) return;
+    if (typeof p.to === 'string' ? p.to !== self : p.to && !p.to.includes(self)) return;
     if (p.sys === 'bye') { if (peers.delete(p.from)) gone(p.from, ''); return; }
     if (p.sys) {
       if (p.fs === 1) servers.add(p.from);

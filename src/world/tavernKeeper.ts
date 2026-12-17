@@ -2959,7 +2959,11 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     toldAt += dt;
     if (toldAt < TOLD_EVERY) return;
     toldAt = 0;
-    tavernLink.send({ t: 'tv', k: { me: [me.x, me.z, me.facing, me.speed], b: [body.bend, body.crouch], h: [inHand, holding === 'broom' ? 1 : holding === 'poker' ? 2 : 0] } });
+    // (his place, to the partners in the tavern alone: ten a second to every game, fights and all, was one more stream
+    // a room of eight paid for; one who comes in hears it within a tenth of a second)
+    const inside = tavernLink.inTavern().map((partner) => partner.id);
+    if (!inside.length) return;
+    tavernLink.send({ t: 'tv', k: { me: [me.x, me.z, me.facing, me.speed], b: [body.bend, body.crouch], h: [inHand, holding === 'broom' ? 1 : holding === 'poker' ? 2 : 0] } }, inside);
   }
   /** a guest's game: his place and turn eased towards the host's word */
   function followHost(dt: number): void {

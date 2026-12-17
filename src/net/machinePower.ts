@@ -16,6 +16,8 @@ const RUNS = 3;
 export const MACHINE = { said: null as number | null, sayInstead: null as number | null };
 
 let reporting: Link | null = null;
+/** who else hears of each measure (the room's partners: net/groupLeader.ts), besides the relay */
+let alsoTell: (ms: number) => void = () => {};
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /** The middle of `RUNS` runs of the workload (ms), each after the browser had a turn. */
@@ -35,12 +37,15 @@ async function report(link: Link): Promise<void> {
   if (reporting !== link) return;
   MACHINE.said = ms;
   link.power(ms);
+  alsoTell(ms);
 }
 
-/** Tells the relay this machine's measure through `link` now and every minute after, till another link or none. */
-export function reportMachine(link: Link | null): void {
+/** Tells the relay this machine's measure through `link` now and every minute after, till another link or none, and
+ *  `tell` too (the room's partners, who lead a portal group by it: net/groupLeader.ts). */
+export function reportMachine(link: Link | null, tell: (ms: number) => void = () => {}): void {
   clearInterval(timer);
   reporting = link;
+  alsoTell = tell;
   MACHINE.said = null;
   if (!link) return;
   void report(link);

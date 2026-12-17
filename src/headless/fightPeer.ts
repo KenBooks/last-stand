@@ -25,7 +25,7 @@ import { beginWaves, openFight, stepFight } from './fight';
 /** How a room's messages reach the server and leave it: its own id in the room, and a send (to one peer, or all). */
 export interface PeerWire {
   self: string;
-  send(ch: string, data: unknown, to?: string): void;
+  send(ch: string, data: unknown, to?: string | readonly string[]): void;
 }
 
 /** What a server peer is told and asked of. */
@@ -171,7 +171,9 @@ function step(dt: number): void {
   snapshotIn -= dt;
   const due = snapshotIn <= 0;
   if (due) snapshotIn = 1 / COOP.sendRate;
-  sendWorld((m) => wire.send('w', m), due);
+  // (to the run's party alone: in a room of two portal groups, the other group and the village have no part in it)
+  const party = [...seats.keys()];
+  sendWorld((m) => wire.send('w', m, party), due);
   if (G.run.phase === 'over') G.mode = 'menu';
 }
 

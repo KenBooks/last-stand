@@ -204,6 +204,24 @@ test('wrong passwords from one address are held to a few a minute', async () => 
   await new Promise((resolve) => own.close(resolve));
 });
 
+test('a message to a list of peers reaches each named once, and no other', async () => {
+  const { code, host } = await openRoom({ max: 4 });
+  const ids = ['ta', 'tb', 'tc'];
+  const peers = ids.map((id) => connect(code, id));
+  try {
+    for (const peer of peers) await peer.t('hi');
+    const said = (m) => m.ch === 'w';
+    host.send({ ch: 'w', d: { n: 1 }, to: ['ta', 'tc', 'ta', `h${code}`, 7] });
+    for (const peer of [peers[0], peers[2]]) assert.deepEqual((await peer.next(said)).d, { n: 1 });
+    await assert.rejects(peers[1].next(said));
+    await assert.rejects(peers[0].next(said));
+    await assert.rejects(host.next(said));
+  } finally {
+    for (const peer of peers) peer.ws.close(1000);
+    host.ws.close(1000);
+  }
+});
+
 test('a room holds as many as its host said, and no more', async () => {
   const { code, host } = await openRoom({ max: 2 });
   const second = connect(code, 's2');

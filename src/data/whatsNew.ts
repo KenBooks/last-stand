@@ -149,5 +149,6 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-16 1515 A raised shield stops the Guardian’s beam. Dodge its heavier slam',
   '2026-12-17 1517 Pip’s cage in the tavern has softer grey bars',
   '2026-12-17 1519 Wordwatch stays on the tavern table with cards face down between games',
+  '2026-12-17 1526 Rooms of eight: each portal group can fight on a server of its own',
   '2026-12-17 1527 Odo\'s shop music plays alone: the village tune resumes as you leave',
 ];

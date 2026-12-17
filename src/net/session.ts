@@ -19,8 +19,11 @@ import { mine, freshNumbers, type RunNumbers } from '../game/stats';
 import { setTrainingNet } from '../game/run';
 import { fairTrainingOpts, readTrainingOpts, type TrainingOpts } from '../types';
 import { expedition, fight, fightHost, readying, role } from './role';
-import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
-import { serverGoneMidRun } from './fightTakeover';
+import {
+  fightPeer, fightServer, forgetFightServer, groupFightOn, isFightServer, isServerHello, serverFightNow, serverFightOff,
+  serverFightTold, type FightStart,
+} from './fightServer';
+import { fightHandedOn, serverGoneMidRun } from './fightTakeover';
 import { handedOn, handoverNote, runHandedOn } from './hostHandover';
 import { reportMachine } from './machinePower';
 import { ownOffset, setHostOffset } from '../game/clock';
@@ -45,6 +48,9 @@ import { foeFire, foeFireShare } from '../combat/foeFire';
 
 import { setChatNet, chatNote, clearChat } from './chat';
 import { Departures, type Departure } from './expeditions';
+import { fittestFirst, msOf, type Fitness } from './groupLeader';
+import { hearersOf } from './villageReports';
+import { MACHINE } from './machinePower';
 import { onMessages, hearerOf } from './messages';
 import { setTradeNet, tradePeerLeft, endRoomTrades, endTrades, updateTrade } from './trade';
 
@@ -209,11 +215,21 @@ const departures = new Departures();
 let active: Departure | undefined;
 let originalSlot = 0;
 const villageSlot = () => active ? originalSlot : G.player.slot;
-const simulator = () => active?.party[0] ?? fightPeer(session.hostId);
+const simulator = () => (active ? active.fs || active.party[0] : fightPeer(session.hostId));
 export const onExpedition = () => !!active;
 export const occupied = (id: string) => departures.occupied.get(id)?.biome;
 export const unavailable = (id: string) => !!occupied(id) || !!session.peers.get(id)?.inRun;
 const alongside = (id: string) => !active || departures.together(id, active.key);
+/** what each partner said of its machine, for who leads a portal group no server fights for (net/groupLeader.ts) */
+const fitness = new Map<string, Fitness>();
+const ownFitness = (): Fitness => ({ ms: MACHINE.said, rtt: msOf(serverPings().rtt) });
+const fitnessOf = (id: string): Fitness | undefined => (id === selfId() ? ownFitness() : fitness.get(id));
+/** this game's machine told the room (`to`: one partner, as it comes), each time it's measured */
+function tellFitness(to?: string): void {
+  const own = ownFitness();
+  if (own.ms !== null) send('ctl', { t: 'pw', ms: own.ms, rtt: own.rtt }, to);
+}
+onMessages(['pw'], (m, from) => { fitness.set(from, { ms: msOf(m.ms), rtt: msOf(m.rtt) }); });
 
 function publishDeparture(d: Departure): void {
   send('ctl', { t: 'depart', d });
@@ -229,7 +245,11 @@ export function takePortal(party: string[], biome: BiomeId, wave: number): void 
 function arrange(from: string, party: string[], biome: BiomeId, wave: number): void {
   if (!link || role.current !== 'host' || !Array.isArray(party) || party[0] !== from ||
       !BIOME_IDS.includes(biome) || !Number.isSafeInteger(wave) || wave < 1 || wave > 100000) return;
-  const d = { party, biome, wave, key: crypto.randomUUID(), seed: Math.floor(Math.random() * 2 ** 31) };
+  // (a group no server takes is led by its fittest machine, its game simulating the fight: net/groupLeader.ts)
+  const fs = party.length > 1 ? freeServer() : '';
+  const led = fs ? party : fittestFirst(party, fitnessOf);
+  const d: Departure = { party: led, biome, wave, key: crypto.randomUUID(), seed: Math.floor(Math.random() * 2 ** 31) };
+  if (fs) d.fs = fs;
   // A legacy run (including dedicated fights and duels) owns the entire village.
   if ((!active && G.mode === 'run') || !departures.reserve(d, id =>
     id === selfId() ? G.mode === 'menu' : !!session.peers.get(id)?.player && !session.peers.get(id)?.inRun)) {
@@ -238,6 +258,25 @@ function arrange(from: string, party: string[], biome: BiomeId, wave: number): v
     return;
   }
   publishDeparture(d);
+  if (d.fs) send('ctl', groupStart(d), d.fs);
+}
+
+/** A fight server of the room's that no portal group fights on now, where the room wants its fights on the server
+ *  ('' none: the group's leader's game runs its fight). */
+function freeServer(): string {
+  if (!fightServer.wanted || !link) return '';
+  const taken = new Set([...departures.occupied.values()].map((d) => d.fs));
+  return [...fightServer.all].find((fs) => link?.isServer(fs) && !taken.has(fs)) ?? '';
+}
+
+/** What the room's host tells a group's server as the group leaves: its run, and who plays which of its slots. */
+function groupStart(d: Departure): FightStart {
+  const party: FightStart['party'] = d.party.map((id, slot) => {
+    if (id === selfId()) return [id, slot, G.player.cls.id, G.profile.equipped, G.profile.records.bestWave];
+    const look = session.peers.get(id)?.look;
+    return [id, slot, look?.cls ?? G.player.cls.id, look?.eq, look?.best];
+  });
+  return { t: 'fight', biome: d.biome, wave: d.wave, seed: d.seed, training: false, party, ff: foeFire.share };
 }
 
 function depart(d: Departure): void {
@@ -249,8 +288,11 @@ function depart(d: Departure): void {
   if (index >= 0 && !active && G.mode === 'menu') {
     originalSlot = G.player.slot;
     active = d;
-    expedition.role = d.party.length === 1 ? 'solo' : index === 0 ? 'host' : 'guest';
-    serverFightOff();
+    // (on the room's server, every game of the group plays the fight as its guest, its leader's too)
+    const onServer = !!d.fs && d.party.length > 1 && !!link?.isServer(d.fs);
+    expedition.role = d.party.length === 1 ? 'solo' : index === 0 && !onServer ? 'host' : 'guest';
+    if (onServer) groupFightOn(d.fs as string);
+    else serverFightOff();
     hostSync();
     endTrades('a run started');
     G.player.slot = index;
@@ -265,7 +307,7 @@ function depart(d: Departure): void {
         p.show(false);
       } else {
         p.slot = slot;
-        peer.readying = index === 0;
+        peer.readying = expedition.role === 'host';
         peer.readyShare = 0;
       }
     }
@@ -299,6 +341,7 @@ export function returnToVillage(): void {
   const { key } = active;
   active = undefined;
   expedition.role = null;
+  serverFightOff();
   G.player.slot = originalSlot;
   stopSync();
   actions = [];
@@ -339,6 +382,8 @@ let joinTimer: ReturnType<typeof setTimeout> | undefined;
 let sendT = 0;
 /** when the local player's numbers go out next (s) */
 let numbersT = 0;
+/** this hero's village reports so far, for who hears each (net/villageReports.ts) */
+let villageTurn = 0;
 /** the local player's actions since the last send, in order */
 let actions: PlayerAction[] = [];
 /** Host allocations can arrive before another guest's hello; keep them by slot until its body exists. */
@@ -374,7 +419,7 @@ function publishColours(ack?: { slot: number; request: number }): void {
 }
 
 function receiveColours(m: Record<string, unknown>): void {
-  const next = roomColoursOf(m.list, 8);
+  const next = roomColoursOf(m.list, COOP.villagePlayers);
   const mine = next?.get(villageSlot());
   if (!next || !mine) return;
   roomColours = next;
@@ -553,6 +598,35 @@ async function askForServer(asking: Link, code: string): Promise<void> {
   netLog(answer.ok ? 'the fight server takes the room' : `the fight server can't take the room (${answer.why})`);
   if (!answer.ok) chatNote(`The fight server can't take this room (${answer.why}): your game runs its fights.`);
   hooks.changed();
+  if (answer.ok) void askForSecond(asking, code);
+}
+
+/** A room of two portal groups (more than four players) asks for a second server, so both groups' fights are the
+ *  server's; refused, the second group's fight is its leader's game's. */
+async function askForSecond(asking: Link, code: string): Promise<void> {
+  if (session.max <= COOP.maxPlayers) return;
+  const answer = await asking.askFight(1);
+  if (link !== asking || session.code !== code) return;
+  netLog(answer.ok ? 'the fight server takes the room\'s second group' : `no second fight server (${answer.why})`);
+}
+
+/** The group's server gone mid-run: its leader's game takes the fight on, the others following it, as the room's
+ *  host's does for a room's run (net/fightTakeover.ts). */
+function groupServerGone(): void {
+  const d = active;
+  if (!d) return;
+  netLog('the group\'s fight server left the room');
+  fightServer.all.delete(d.fs ?? '');
+  d.fs = undefined;
+  const leads = d.party[0] === selfId();
+  expedition.role = leads ? 'host' : 'guest';
+  if (G.mode === 'run' && G.run) {
+    fightServer.group = '';
+    fightHandedOn(leads);
+    chatNote(leads ? 'The fight server left: your game runs this fight now.' : 'The fight server left: your group\'s leader runs this fight now.');
+  }
+  serverFightOff();
+  for (const peer of session.peers.values()) if (d.party.includes(peer.id)) peer.readying = false;
 }
 
 /** Joins room `code` as `tag`, with the room's `password` if it's locked (the host refuses a tag the room already
@@ -658,16 +732,17 @@ function wire(l: Link): void {
   l.onJoin((peer) => {
     // a guest introduces itself to everyone it meets; the host answers with a slot
     if (role.current === 'guest' || session.status === 'joining') send('hello', hello(), peer);
+    tellFitness(peer);
   });
   l.onLeave((peer, heir) => peerLeft(peer, heir));
   // (the relay told how fit this machine is to host the room, as its host may leave: net/machinePower.ts)
-  reportMachine(l);
+  reportMachine(l, () => tellFitness());
   l.onMessage((ch, data, from, at) => {
     let m = data as Record<string, unknown>;
     if (m?.expedition) {
       if (!active || m.expedition !== active.key || !alongside(from) || !m.packet || !scoped(ch, m.packet)) return;
       m = m.packet as Record<string, unknown>;
-    } else if (scoped(ch, m) && (active || occupied(from))) return;
+    } else if (scoped(ch, m) && (active || occupied(from)) && !(active?.fs && from === active.fs)) return;
     if (ch === 'hello') onHello(from, m);
     else if (ch === 'look') onLook(from, m as unknown as Look);
     else if (ch === 'pl') onState(from, m as unknown as StateMsg, at);
@@ -743,11 +818,18 @@ function tagTaken(tag: string, from: string): boolean {
   return [...session.peers.values()].some((p) => p.id !== from && sameTag(tag, p.tag));
 }
 
-function send(ch: Parameters<Link['send']>[0], data: unknown, to?: string): void {
+/** Whether a send's `to` (none: everyone) names peer `id`. */
+const names = (to: string | readonly string[] | undefined, id: string): boolean =>
+  !to || (typeof to === 'string' ? to === id : to.includes(id));
+
+function send(ch: Parameters<Link['send']>[0], data: unknown, to?: string | readonly string[]): void {
   if (active && scoped(ch, data)) {
-    for (const id of active.party) {
-      if (id !== selfId() && (!to || to === id) && alongside(id)) link?.send(ch, { expedition: active.key, packet: data }, id);
-    }
+    // (the group's server hears its fight as a room's server does: unwrapped, a hero's state and actions among it)
+    const server = active.fs;
+    if (server && names(to, server) && ch !== 'st') link?.send(ch, data, server);
+    // (the group's own, in one send to them all: one to each made a leader's upload three times a party host's)
+    const party = active.party.filter((id) => id !== selfId() && names(to, id) && alongside(id));
+    if (party.length) link?.send(ch, { expedition: active.key, packet: data }, party);
   } else link?.send(ch, data, to);
 }
 
@@ -762,7 +844,8 @@ function onHello(from: string, m: Record<string, unknown>): void {
   // (a guest keeps it too, for a room handed on to it: net/hostHandover.ts)
   if (isServerHello(m)) {
     if (link?.isServer(from)) {
-      fightServer.id = from;
+      fightServer.all.add(from);
+      if (!fightServer.id) fightServer.id = from;
       hooks.changed();
     }
     return;
@@ -824,8 +907,8 @@ function onHello(from: string, m: Record<string, unknown>): void {
 
 function onControl(from: string, m: Record<string, unknown>): void {
   // (the fight's server says only what a fight's host says: who the foes a game asked about are)
-  if (fightServer.id && from === fightServer.id) {
-    if (m.t === 'foes' && fight.server) foesTold(m.list as SpawnEvent[]);
+  if (isFightServer(from)) {
+    if (m.t === 'foes' && fight.server && from === simulator()) foesTold(m.list as SpawnEvent[]);
     return;
   }
   if (m.t === 'colours') {
@@ -1357,9 +1440,18 @@ function dropPlayer(peer: Peer): void {
 function peerLeft(id: string, heir = ''): void {
   // (the fight's server gone: a run it simulated goes on, the host's game taking the fight on, net/fightTakeover.ts;
   // and the host asks for a server again, for the runs after)
+  if (id && id === active?.fs) {
+    groupServerGone();
+    return;
+  }
+  if (id && fightServer.all.delete(id) && id !== fightServer.id) {
+    netLog('the room\'s second fight server left the room');
+    if (role.current === 'host' && fightServer.wanted && link) void askForSecond(link, session.code);
+    return;
+  }
   if (id && id === fightServer.id) {
     netLog('the fight server left the room');
-    fightServer.id = '';
+    fightServer.id = [...fightServer.all][0] ?? '';
     if (fight.server && G.mode === 'run') {
       if (serverGoneMidRun()) chatNote(role.current === 'host' ? 'The fight server left: your game runs this fight now.' : 'The fight server left: the host\'s game runs this fight now.');
       else hooks.hostGone();
@@ -1446,9 +1538,12 @@ function wearRoomColour(colour: HeroColourId | null): void {
 /** how far apart the party's spawn points are (m) */
 const SPAWN_APART = 1.6;
 
-/** Spawn points side by side, by slot, the row of every slot the party can have centred (solo: the middle). */
+/** Spawn points side by side, by slot, the row of every slot the party can have centred (solo: the middle): a fight's
+ *  four, or as many as a village of more holds, its slots past four in the row too (they stood off its end). */
 function placeSpawns(): void {
-  const n = active?.party.length ?? (role.current === 'solo' ? 1 : COOP.maxPlayers);
+  const highest = Math.max(0, ...G.players.map((p) => p.slot + 1));
+  const most = Math.min(COOP.villagePlayers, Math.max(COOP.maxPlayers, highest));
+  const n = active?.party.length ?? (role.current === 'solo' ? 1 : most);
   for (const p of G.players) p.spawn.set((p.slot - (n - 1) / 2) * SPAWN_APART, 0, 3);
 }
 
@@ -1587,7 +1682,7 @@ export function readyingOf(p: Player): number | null {
 
 /** A guest's choice in the run, for the host. */
 /** A tavern message sent to `to`, or to every game. */
-export function sendTavern(m: Record<string, unknown>, to?: string): void { send('ctl', m, to); }
+export function sendTavern(m: Record<string, unknown>, to?: string | readonly string[]): void { send('ctl', m, to); }
 /** A control message sent straight to partner `to` alone (a feature's own: net/befriend.ts). */
 export function sendPeer(m: Record<string, unknown>, to: string): void { send('ctl', m, to); }
 /** This game's own id in the room ('' alone), and the host's. */
@@ -1623,6 +1718,19 @@ export const partnerInRun = (): boolean => [...session.peers.values()].some((p) 
 
 
 /** Every frame: report the local player (and the fight, on the host) at the send rate. */
+/** This hero's state to the partners who need it: in a run or a group, to them all; in the village, as
+ *  `villageReports.ts` chooses. */
+function sendState(state: StateMsg): void {
+  if (active || G.mode === 'run' || !link) { send('pl', state); return; }
+  const partners = [...session.peers.values()].map((peer) => ({
+    id: peer.id, fighting: !!occupied(peer.id), away: peer.player ? peer.player.away : null,
+    x: peer.player?.pos.x ?? 0, z: peer.player?.pos.z ?? 0,
+  }));
+  const hears = hearersOf(++villageTurn, G.player.pos.x, G.player.pos.z, partners);
+  if (hears.length === session.peers.size) send('pl', state);
+  else if (hears.length) send('pl', state, hears.map((partner) => partner.id));
+}
+
 export function updateSession(dt: number, raising: number): void {
   if (!link) return;
   updateTrade();
@@ -1646,7 +1754,7 @@ export function updateSession(dt: number, raising: number): void {
     const p = G.player, s = p.stats, sat = p.sitting.pose;
     const r2 = (v: number) => Math.round(v * 100) / 100;
     const [vx, vz] = reportedVelocity(p);
-    send('pl', {
+    const state = {
       t, x: r2(p.pos.x), z: r2(p.pos.z), vx: r2(vx), vz: r2(vz), f: r2(p.facing), ax: r2(p.aim.x), az: r2(p.aim.z),
       run: G.mode === 'run' ? 1 : 0, ...(raising >= 0 ? { rs: raising } : {}), e: r2(p.energy / s.maxEnergy), l: r2(p.life), av: portraitOf(p), rm: roomIndex(),
       sw: r2(sat?.w ?? 0), sh: r2(sat?.hip ?? 0), sf: r2(sat?.foot ?? 0), sb: r2(sat?.before ?? 0), sa: r2(sat?.after ?? 0),
@@ -1658,7 +1766,8 @@ export function updateSession(dt: number, raising: number): void {
       ...readingSaid(),
       ...(p.lift > 0.01 ? { hl: r2(p.lift) } : {}),
       ...(watchingRun() ? { wt: 1 as const } : {}),
-    } satisfies StateMsg);
+    } satisfies StateMsg;
+    sendState(state);
   }
   // the fight's events go out every frame, its snapshot at the send rate
   // (a duel has no foes to report: its props' wear alone goes out, with the fight's events)

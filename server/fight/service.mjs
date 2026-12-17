@@ -73,9 +73,11 @@ export async function startService({
     ws?.send(JSON.stringify({ t: 'answer', ask, ok, ...(why ? { why } : {}) }));
   }
 
-  /** A room's host asks: taken while its headroom allows (a worker of its own joins it), else told why not. */
-  function take(room, ask) {
-    if (rooms.has(room)) { answer(ask, true); return; }
+  /** A room's host asks: taken while its headroom allows (a worker of its own joins it), else told why not. A room
+   *  of two portal groups asks for a second server (`n` 1), a worker of its own beside the first. */
+  function take(room, ask, n = 0) {
+    const key = n === 1 ? `${room}#1` : room;
+    if (rooms.has(key)) { answer(ask, true); return; }
     const verdict = faults.admitAll ? { ok: true } : headroom.admit(now(), usedMb());
     if (!verdict.ok) {
       log('refused', room, verdict.why);
@@ -85,14 +87,14 @@ export async function startService({
     const id = `fs${randomBytes(5).toString('hex')}`;
     const workerData = { bundle, relay, token, room, id, emptyS };
     const worker = new Worker(ROOM_WORKER, { workerData, resourceLimits: ROOM_LIMITS });
-    rooms.set(room, worker);
-    worker.on('message', (message) => heard(room, message));
-    worker.on('error', (error) => log('room', room, 'failed', error.message));
+    rooms.set(key, worker);
+    worker.on('message', (message) => heard(key, message));
+    worker.on('error', (error) => log('room', key, 'failed', error.message));
     worker.on('exit', () => {
-      if (rooms.get(room) === worker) rooms.delete(room);
-      headroom.forget(room);
+      if (rooms.get(key) === worker) rooms.delete(key);
+      headroom.forget(key);
     });
-    log('took', room, `(${rooms.size} rooms)`);
+    log('took', key, `(${rooms.size} rooms)`);
     // (taken once its worker is under way: it joins the room once the host has heard the yes)
     answer(ask, true);
   }
@@ -119,7 +121,7 @@ export async function startService({
     socket.addEventListener('message', (event) => {
       let m;
       try { m = JSON.parse(String(event.data)); } catch { return; }
-      if (m.t === 'open' && typeof m.room === 'string') take(m.room, m.ask);
+      if (m.t === 'open' && typeof m.room === 'string') take(m.room, m.ask, m.n);
     });
     socket.addEventListener('close', (event) => {
       if (ws !== socket || closed) return;
