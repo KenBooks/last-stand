@@ -102,7 +102,8 @@ const SETTINGS = {
    *  ground's colour (`setPlainSlipware` in world/slipware.ts): a map's binding alone, no pipeline */
   plainSlipware: { high: false, medium: false, low: false, verylow: true },
   /** a co-op partner and a foe out of view or past the leg IK's range (`ikRange`) are posed one frame in this many,
-   *  the time between given to that one (`Player.pose`, `Enemy.animate`); the local hero every frame */
+   *  the time between given to that one (`Player.pose`, `Enemy.animate`); the local hero every frame. A partner seen
+   *  from afar or off the screen is posed less often still at every level (`entities/posePace.ts`) */
   poseEvery: { high: 1, medium: 1, low: 1, verylow: 2 },
   /** the floors' relief: the most steps down each view ray (core/parallax.ts), 0 = flat */
   relief: { high: 12, medium: 8, low: 0, verylow: 0 },
