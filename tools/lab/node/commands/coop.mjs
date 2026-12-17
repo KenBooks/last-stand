@@ -124,6 +124,13 @@ export default {
       help: 'the heroes in the room, 2 to 4 (8 with load; 2 by default): the others join after the guest, the third first as '
         + 'the guest\'s name tag (refused, asked to rename), and stand off the scenarios\' action',
     },
+    profiled: {
+      kind: 'choice',
+      choices: ['village', 'fight'],
+      usage: 'village|fight',
+      help: 'with load: the host\'s page profiled over that phase\'s frames, its busiest functions at their lines '
+        + '(where a frame\'s time goes as the room grows; kept whole in out/profile)',
+    },
     canary: {
       kind: 'switch',
       help: 'plant the faults the start must catch: the guest\'s game dresses its hero in the host\'s '
@@ -134,7 +141,8 @@ export default {
   each(side, options) {
     const { scenarios, ping, jitter, party } = options;
     const canary = Boolean(options.canary);
-    return runCoop(side, { scenarios, ping, jitter, party, canary, pictures: Boolean(options.pictures) });
+    const pictures = Boolean(options.pictures);
+    return runCoop(side, { scenarios, ping, jitter, party, canary, pictures, profiled: options.profiled });
   },
   textOf: asText,
   problemsOf: problemsIn,

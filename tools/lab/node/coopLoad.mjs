@@ -18,6 +18,7 @@ import { callPage, PARTY_MOST, PARTY_TAGS } from './coop.mjs';
 import { labError } from './errors.mjs';
 import { relayReplay } from './relayLoad.mjs';
 import { FightServers } from './coopLoadServers.mjs';
+import { keepProfile, profiled as profiledOver, scriptsIn, summarize } from './profile.mjs';
 
 /** the frames each phase is measured over (10 s of the lab's clock) */
 const PHASE_FRAMES = 600;
@@ -183,8 +184,23 @@ async function startFights(pair, who, lines) {
   return groupOf;
 }
 
-/** Runs a phase's frames with every hero moving, counting the link; returns the traffic and each page's frames. */
-async function measurePhase(pair, ids, groups, frames = PHASE_FRAMES, servers = new Set()) {
+/**
+ * The host's page profiled over `run`, its summary a line of `lines` (`name` the phase's) and the profile kept
+ * whole: where a frame's time goes (only the host's own steps: the pages are stepped one at a time).
+ */
+async function hostProfiled(pair, side, name, lines, run) {
+  const { result, profile } = await profiledOver(pair.host, run);
+  const sourceOf = await side.sourceLocator(scriptsIn(profile));
+  lines.push(`${name}: the host's profile: ${summarize(profile, sourceOf)}`);
+  lines.push(`${name}: the profile whole: ${keepProfile('coop-load', name, profile)}`);
+  return result;
+}
+
+/**
+ * Runs a phase's frames with every hero moving, counting the link; returns the traffic and each page's frames.
+ * `profile` (`{ side, name, lines }`) profiles the host's page over them.
+ */
+async function measurePhase(pair, ids, groups, frames = PHASE_FRAMES, servers = new Set(), profile = null) {
   await moveEveryone(pair, true);
   await pair.run(SETTLE_FRAMES);
   await moveEveryone(pair, true);
@@ -192,13 +208,34 @@ async function measurePhase(pair, ids, groups, frames = PHASE_FRAMES, servers = 
   pair.onSent = (from, sent) => traffic.add(from, sent);
   pair.oneByOne = true;
   try {
-    await pair.run(frames);
+    const run = () => pair.run(frames);
+    await (profile ? hostProfiled(pair, profile.side, profile.name, profile.lines, run) : run());
   } finally {
     pair.oneByOne = false;
     pair.onSent = null;
   }
   const times = await Promise.all(pair.pageParties().map((page) => callPage(page, 'coopLoadTimes')));
   return { traffic, times };
+}
+
+/** Times the steps of a run by the wall clock, said in a line at its end (`steps: village 41 s, ...`). */
+class StepTimes {
+  constructor() {
+    this.steps = [];
+    this.last = Date.now();
+  }
+
+  /** The step since the last one ended, named. */
+  done(name) {
+    const now = Date.now();
+    this.steps.push(`${name} ${Math.round((now - this.last) / 1000)} s`);
+    this.last = now;
+  }
+
+  /** The line saying them. */
+  line() {
+    return `steps: ${this.steps.join(', ')}`;
+  }
 }
 
 /** A phase's lines (`place` the frames' place, `seconds` its length), and its problems. */
@@ -276,25 +313,31 @@ async function fastFight(pair, ids, groups, seconds, lines, servers) {
 
 /**
  * Measures a filled room's village and its fights (the module's header). `canary`: the last group's leader sends
- * its fight to the whole room; `pictures` the host's and the guest's screens in each. Returns the problems.
+ * its fight to the whole room; `pictures` the host's and the guest's screens in each; `profiled` the phase whose
+ * frames the host's page is profiled over (`side` finds its sources). Returns the problems.
  */
-export async function measureLoad(pair, lines, { canary, pictures, servers: onServers = false }) {
+export async function measureLoad(pair, lines, { canary, pictures, servers: onServers = false, profiled, side }) {
+  const profileOf = (name) => (profiled === name ? { side, name, lines } : null);
   const who = await whoIsWho(pair);
   const ids = who.map((each) => each.id);
   if (canary && who.length <= PARTY_MOST) throw labError('coop: load\'s canary needs a room past four (--party 5+)');
   lines.push(`a room of ${who.length} (it holds ${who[0].max}), each game stepped ${PHASE_FRAMES} frames a phase`);
+  const steps = new StepTimes();
   const seconds = (PHASE_FRAMES * pair.frameMs) / 1000;
   const problems = [];
   /** the room's fight servers, with `servers` */
   let fleet = null;
   try {
-    const village = await measurePhase(pair, ids, ids.map(() => null));
+    const alone = ids.map(() => null);
+    const village = await measurePhase(pair, ids, alone, PHASE_FRAMES, new Set(), profileOf('village'));
     problems.push(...phaseLines('village', 'village', village, seconds, lines));
     problems.push(...await relayLines('village', village.traffic, seconds, lines));
     if (pictures) lines.push(`pictures: ${(await pair.picture('load-village')).join(', ')}`);
     await moveEveryone(pair, false);
+    steps.done('village');
     fleet = onServers ? await FightServers.open(pair, lines) : null;
     const pageGroups = await startFights(pair, who, lines);
+    steps.done('the fights started');
     const { groups, servers } = fleet ? await fleet.assign(pair, ids, pageGroups) : { groups: pageGroups };
     const fightIds = fleet ? [...ids, ...fleet.ids] : ids;
     const pages = pair.pageParties();
@@ -306,7 +349,7 @@ export async function measureLoad(pair, lines, { canary, pictures, servers: onSe
       await callPage(pair.pages[leader], 'coopLoadUnscoped', { on: true });
       lines.push(`canary: ${PARTY_TAGS[leader]} sends its group's fight to the whole room`);
     }
-    const fight = await measurePhase(pair, fightIds, groups, PHASE_FRAMES, servers);
+    const fight = await measurePhase(pair, fightIds, groups, PHASE_FRAMES, servers, profileOf('fight'));
     if (fleet) problems.push(...await fleet.judge(pair, lines));
     if (pictures) lines.push(`pictures: ${(await pair.picture('load-fight')).join(', ')}`);
     const fightProblems = phaseLines('fight', 'run', fight, seconds, lines);
@@ -316,7 +359,10 @@ export async function measureLoad(pair, lines, { canary, pictures, servers: onSe
       problems.push(...(caught ? [] : ['coop: load\'s canary (a group\'s fight sent to the whole room) went unseen']));
     } else problems.push(...fightProblems);
     problems.push(...await relayLines('fight', fight.traffic, seconds, lines));
+    steps.done('fight');
     if (!canary) problems.push(...await fastFight(pair, fightIds, groups, seconds, lines, servers));
+    if (!canary) steps.done(`fight at ${FAST_HZ} Hz`);
+    lines.push(steps.line());
   } finally {
     const pages = pair.pageParties();
     await Promise.all(pages.map((page) => callPage(page, 'coopLoadEnd')));
