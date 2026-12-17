@@ -8,6 +8,7 @@ import { particles, col } from '../fx/particles';
 import { rand } from '../util';
 import { flamesLive } from './candleFlames';
 import { roomGhosts } from './roomGhosts';
+import { pieceIn } from './pieceNamed';
 import { buildFire, emberMat, type FireLog } from './fire';
 import { HEARTH_LOGS, prepareRoom, type Prepared } from './roomPrepare';
 import { HEARTH, isOutside, ROOM_LOOK, SIDE_NAMES, type Build, type Built, type HearthFire, type Laid,
@@ -41,6 +42,7 @@ export type Unfinished = Built<unknown> | Laid<unknown>;
  *  life of its own) in the piece its builder ended with, as it was when the builder made it there itself, and the
  *  room finished in the next. */
 export function* finishSteps(made: Unfinished): FinishSteps<Room> {
+  pieceIn(`${made.id}: its life`);
   if ('laid' in made) {
     const live = LIVES[`./roomLives/${made.id}.ts`] as LaidLife | undefined;
     if (!live) throw new Error(`room "${made.id}" was laid with no life (world/roomLives/${made.id}.ts)`);
@@ -54,11 +56,14 @@ export function* finishSteps(made: Unfinished): FinishSteps<Room> {
   const extra = { ...made.extra, ...lived };
   let room: Room;
   if (made.prepared) {
+    pieceIn(`${made.id}: its hearths`);
     yield* lightHearthSteps(made.b);
     yield;
     room = yield* finishPreparedSteps(made.id, made.b, made.prepared, extra);
   } else room = finish(made.id, made.b, extra);
+  pieceIn(`${made.id}: finished`);
   finished?.(room);
+  pieceIn(`${made.id}: its finishing`);
   if (finishing) yield* finishing(room);
   return room;
 }
@@ -125,6 +130,7 @@ function* finishPreparedSteps(id: RoomId, b: Build, prepared: Prepared, extra: P
   const kept = new Set<Material>([b.M.floor, b.M.rug]);
   // (a wall a step: the Homestead's, taken whole, were a piece of 6 to 8 ms as its door was held, #1506)
   for (const [i, s] of b.sides.entries()) {
+    pieceIn(`${id}: its wall ${SIDE_NAMES[i] ?? i} a ghost`);
     // The beam and banners over a full-width opening are interior fittings. Never give them a whole-wall fade,
     // even if the same wall slot in the previous house is still fading back in.
     const ghost = s.opening ? ghosts.free : ghosts.sides[i];
@@ -132,6 +138,7 @@ function* finishPreparedSteps(id: RoomId, b: Build, prepared: Prepared, extra: P
     for (const object of against[i] ?? []) ghost.take(object, kept);
     yield;
   }
+  pieceIn(`${id}: what stands free a ghost, its flames, motes`);
   ghosts.free.take(b.g, kept);
   // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
   // The light is already on the room. Cut its wheel and flames with the roof in overhead view.

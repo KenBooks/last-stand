@@ -13,6 +13,7 @@ import type { Obstacle } from '../types';
 import { firesMoved } from './fire';
 import { openingOf, WALL_THICK, type Room } from './rooms';
 import { Wall } from './wall';
+import { pieceIn } from './pieceNamed';
 
 /** how high the keep-offs beside the opening stand (m): over the loft's floor, as a wall's are met at every height */
 const KEEP_HIGH = 3;
@@ -31,6 +32,7 @@ export function* joinHouses(rooms: Partial<Record<RoomId, Room>>): Generator<voi
     if (!behind || !inner || !front || roomBehind(behind)) continue;
     const scene = yield* joinRooms(inner, front);
     yield;
+    pieceIn(`${id}: the joined wall sealed`);
     yield* scene.wall.sealing();
     joined[behind] = scene;
     joined[id] = scene;
@@ -49,6 +51,7 @@ export const scenesOf = (rooms: Partial<Record<RoomId, Room>>): Room[] =>
  * beam over the opening cut away from above when the camera is over the other room.
  */
 function* joinRooms(inner: Room, front: Room): Generator<void, Room, undefined> {
+  pieceIn(`${inner.id} and ${front.id}: joined`);
   const at = roomAt(front.id);
   const scene = new Node();
   scene.name = `house ${inner.id}`;
@@ -67,8 +70,10 @@ function* joinRooms(inner: Room, front: Room): Generator<void, Room, undefined> 
   yield;
   // (each wall's parts taken a step at a time: whole, the two were most of a 12 ms piece of the hold, #1506)
   const wall = new Wall('village');
+  pieceIn(`${inner.id}: its wall taken`);
   yield* wall.taking(inner.wall, new Mat4());
   yield;
+  pieceIn(`${front.id}: its wall taken`);
   yield* wall.taking(front.wall, new Mat4().makeTranslation(0, 0, at));
   keepBesideDoorway(wall, inner.id);
   // (sealed by `joinHouses`, a step at a time)

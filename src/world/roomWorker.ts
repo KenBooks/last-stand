@@ -11,6 +11,7 @@ import type { PackedValue, PictureKey } from './roomPack/pack';
 import { picturesOf, unpackSteps } from './roomPack/unpack';
 import type { Unfinished } from './roomFinish';
 import { markRoom } from './roomMarks';
+import { pieceIn } from './pieceNamed';
 
 /** What the page asks of a room's worker: to load a house's builder ahead, or to build its room, told what the page
  *  says a build reads. */
@@ -85,11 +86,14 @@ function takeSpare(id: RoomId): Worker | null {
   return worker;
 }
 
+/** a build under way in a worker: its result, and the worker, to stop if it's let go first */
+interface Building { result: Promise<RoomBuilt>; worker: Worker }
+
 /** House `id`'s room built in a worker (the spare, else one started now): begun at once, its result a promise. */
-function buildApart(id: RoomId): Promise<RoomBuilt> {
+function buildApart(id: RoomId): Building {
   const spawned = perfClock.now();
   const worker = takeSpare(id) ?? startWorker();
-  return new Promise<RoomBuilt>((resolve) => {
+  const result = new Promise<RoomBuilt>((resolve) => {
     worker.onmessage = (event: MessageEvent<RoomBuilt>) => {
       // (the message is made here as it's first read: timed, as it's a task of the page's)
       const from = perfClock.now();
@@ -104,10 +108,11 @@ function buildApart(id: RoomId): Promise<RoomBuilt> {
     const ask: RoomAsk = { build: id, told: toldNow(), fonts: fontSheet() };
     worker.postMessage(ask);
   }).finally(() => worker.terminate());
+  return { result, worker };
 }
 
 /** the builds begun ahead of their steps, by room (`beginApart`) */
-const begun = new Map<RoomId, Promise<RoomBuilt>>();
+const begun = new Map<RoomId, Building>();
 
 /** House `id`'s room's build begun in its worker now, if it's built in one, for its steps to take up
  *  (`apartSteps`): a house of two rooms begins both as its hold begins, where its second room's worker waited for
@@ -116,11 +121,21 @@ export function beginApart(id: RoomId): void {
   if (BUILT_APART.has(id) && !begun.has(id)) begun.set(id, buildApart(id));
 }
 
+/** Room `id`'s build begun ahead of its steps let go, its worker stopped (he walked off the door it was begun at:
+ *  game/roomsAhead.ts `roomAtDoor`): nothing of it reached the page but what its worker sent. */
+export function letGoApart(id: RoomId): void {
+  const building = begun.get(id);
+  if (!building) return;
+  begun.delete(id);
+  building.worker.terminate();
+}
+
 /** House `id`'s room as its worker built it, left to finish: the worker waited for (a promise yielded), then made
  *  again here a slice a piece. */
 export function* apartSteps(id: RoomId): Generator<void | PromiseLike<unknown>, Unfinished, undefined> {
   let answer: RoomBuilt | null = null;
-  const building = begun.get(id) ?? buildApart(id);
+  pieceIn(`${id}: its worker asked`);
+  const building = (begun.get(id) ?? buildApart(id)).result;
   begun.delete(id);
   yield building.then((built) => { answer = built; });
   const built = answer as RoomBuilt | null;
@@ -132,10 +147,12 @@ export function* apartSteps(id: RoomId): Generator<void | PromiseLike<unknown>, 
     + `packed ${ms(built.packMs)})`);
   // (its painted canvases made bitmaps here, off the page's thread: `Painted` in roomPack/pack.ts)
   let bitmaps: ImageBitmap[] = [];
+  pieceIn(`${id}: its pictures`);
   yield picturesOf(built.crossed).then((made) => { bitmaps = made; });
   markRoom(id, 'pictures made');
   // (its pieces' own time summed, the frames between left out)
   let unpackMs = 0;
+  pieceIn(`${id}: unpacked`);
   const unpacking = unpackSteps(built.crossed, bitmaps, pageOwnPicture);
   const piece = () => {
     const from = perfClock.now();
@@ -151,6 +168,7 @@ export function* apartSteps(id: RoomId): Generator<void | PromiseLike<unknown>, 
   const { made, carried } = next.value as { made: Unfinished; carried: Record<string, unknown> };
   if (!('laid' in made)) made.b.rng = streamLeft;
   yield;
+  pieceIn(`${id}: what it carried kept`);
   keepCarried(carried);
   markRoom(id, 'unpacked');
   APART_TIMED[id] = {

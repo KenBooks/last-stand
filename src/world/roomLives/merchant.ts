@@ -13,13 +13,27 @@ import { rand } from '../../util';
 import { addressing } from '../../audio/speech';
 import { offDuty } from '../../chess/villagers';
 import { liveShopDecor } from '../shopDecor';
+import { curioOnPageSteps, curiosToTell } from '../curiosBuilt';
+import { ON_PAGE } from '../decorPieces';
+import { preloadBust } from '../bustAhead';
+import type { FinishSteps } from '../roomFinish';
+import '../decor/bust';
+
+/** The day's stock built on the page alone (the Marble Bust: `ON_PAGE` in decorPieces.ts), as told the room's build. */
+const stockOnPage = () => curiosToTell().filter((id) => ON_PAGE.has(id));
+
+/** The Marble Bust's head and stone begun in their workers as the room's build begins, where the day stocks it
+ *  (`beginAhead` in roomFinish.ts; the Homestead's: roomLives/home.ts). */
+export const ahead = (): void => {
+  if (stockOnPage().length) void preloadBust();
+};
 
 on('roomShown', (room) => {
   if (room === 'merchant') G.arena.rooms?.merchant?.odo?.()?.openShop();
 });
 
 /** Odo set to work in his shop as built. */
-export function life(made: Built<MerchantBuilt>): Partial<Room> {
+export function life(made: Built<MerchantBuilt>): Partial<Room> & { finishing(room: Room): FinishSteps<void> } {
   const { b, life: { plan, odoUpdaterAt } } = made;
   const g = b.g;
   // (Odo, stood once the heroes' heads and hands are made; told who is in his shop, each a customer: the hero, and any
@@ -51,7 +65,14 @@ export function life(made: Built<MerchantBuilt>): Partial<Room> {
     }
   });
   liveShopDecor(b); // (his curios' spots set to show and sell: world/shopDecor.ts)
+  // (the bust the day stocks, its head and stone made ahead, built a step at a time for the shop to take)
+  const onPage = stockOnPage();
   return {
+    *finishing() {
+      if (!onPage.length) return;
+      yield preloadBust();
+      for (const id of onPage) yield* curioOnPageSteps(g, b.M, id);
+    },
     *seatFolk() {
       if (odo) return;
       odo = yield* odoSteps(plan);

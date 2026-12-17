@@ -22,15 +22,49 @@ const isEnvelope = (value: object): value is Envelope => TAG in value;
 const isCanvas = (value: object): value is CanvasCrossing => CANVAS in value;
 
 /** The values a container holds, each with the way to set it again. */
-function heldBy(container: object): [Packed, (made: unknown) => void][] {
-  if (Array.isArray(container)) return container.map((item, i) => [item, (made) => { container[i] = made; }]);
-  if (container instanceof Map) {
-    return [...container].map(([key, value]) => [value, (made) => { container.set(key, made); }]);
-  }
+function heldBy(container: object): Iterable<Packed> {
+  if (Array.isArray(container)) return container;
+  if (container instanceof Map) return container.values();
   if (container instanceof Set) return [];
-  const fields = container as Record<string, Packed>;
-  return Object.keys(fields).map((key) => [fields[key], (made) => { fields[key] = made; }]);
+  return Object.values(container as Record<string, Packed>);
 }
+
+/** Whether `held` is one of the crossed things made again (made from an envelope, or a picture). */
+const madeFrom = (held: unknown, made: Map<object, unknown>): boolean =>
+  held !== null && typeof held === 'object' && made.has(held);
+
+/** Each thing `container` holds that was made again put in its place: no closure a thing, as an array of thousands
+ *  of numbers made thousands of them in one step of the unpack (#1522). */
+function putMade(container: object, made: Map<object, unknown>): void {
+  if (Array.isArray(container)) {
+    for (let i = 0; i < container.length; i++) if (madeFrom(container[i], made)) container[i] = made.get(container[i]);
+    return;
+  }
+  if (container instanceof Map) {
+    for (const [key, value] of container) if (madeFrom(value, made)) container.set(key, made.get(value));
+    return;
+  }
+  const fields = container as Record<string, unknown>;
+  for (const key in fields) if (madeFrom(fields[key], made)) fields[key] = made.get(fields[key] as object);
+}
+
+/** A value's kind as `UNPACK_SLOWEST` keeps it: its codec's tag, else what holds it and how many (by tens). */
+function kindOf(value: object): string {
+  if (isEnvelope(value)) return value[TAG];
+  const size = Array.isArray(value) ? value.length : value instanceof Set || value instanceof Map ? value.size : -1;
+  const what = Array.isArray(value) ? 'array' : value instanceof Set ? 'set' : value instanceof Map ? 'map' : 'object';
+  return size < 0 ? what : `${what} of ${10 ** Math.floor(Math.log10(Math.max(size, 1)))}+`;
+}
+
+/** `took` (ms) kept as `kind`'s slowest if it is (dev builds). */
+function noteSlowest(kind: string, took: number): void {
+  if (took > (UNPACK_SLOWEST.get(kind) ?? 0)) UNPACK_SLOWEST.set(kind, took);
+}
+
+/** each kind of thing an unpack made (by its codec's tag) and the longest one of it took (ms by `perfClock`), kept
+ *  in dev builds alone for a harness (`lab ui --states roomsHeld`): a slice past its time is told by what it made,
+ *  emptied by the harness */
+export const UNPACK_SLOWEST = new Map<string, number>();
 
 /** A build's value made again on the page, a piece a slice of time (`UNPACK_SLICE_MS`). */
 /** the most of the page's time the pictures' copies take in one task (ms by `perfClock`) */
@@ -85,6 +119,7 @@ export function* unpackSteps(crossed: PackedValue, bitmaps: ImageBitmap[],
     }
     top.done = true;
     const value = top.value;
+    const walked = import.meta.env.DEV ? perfClock.now() : 0;
     if (isCanvas(value)) {
       const index = value[CANVAS];
       made.set(value, index < 0 ? pictureOf(value.picture!) : value.kept ? keepPicture(value.kept, bitmaps[index]) : bitmaps[index]);
@@ -96,8 +131,7 @@ export function* unpackSteps(crossed: PackedValue, bitmaps: ImageBitmap[],
       if (!codec) throw new Error(`no codec for "${value[TAG]}"`);
       if (codec.begin) made.set(value, codec.begin());
     }
-    const holds = isEnvelope(value) ? [value.record] : heldBy(value).map(([held]) => held);
-    if (value instanceof Set) holds.push(...value);
+    const holds: Iterable<Packed> = isEnvelope(value) ? [value.record] : value instanceof Set ? value : heldBy(value);
     for (const held of holds) {
       const plain = held === null || typeof held !== 'object';
       if (plain || ArrayBuffer.isView(held) || held instanceof ArrayBuffer) continue;
@@ -105,6 +139,7 @@ export function* unpackSteps(crossed: PackedValue, bitmaps: ImageBitmap[],
       visited.add(held);
       stack.push({ value: held, done: false });
     }
+    if (import.meta.env.DEV) noteSlowest(`walked ${kindOf(value)}`, perfClock.now() - walked);
     if (due()) {
       yield;
       since = perfClock.now();
@@ -114,16 +149,18 @@ export function* unpackSteps(crossed: PackedValue, bitmaps: ImageBitmap[],
   for (const value of order) {
     if (isEnvelope(value)) {
       const codec = CODEC_BY_TAG.get(value[TAG])!;
+      const from = import.meta.env.DEV ? perfClock.now() : 0;
       if (codec.begin) codec.fill!(made.get(value) as object, value.record);
       else made.set(value, codec.make!(value.record));
+      if (import.meta.env.DEV) noteSlowest(value[TAG], perfClock.now() - from);
     } else if (value instanceof Set) {
       const items = [...value];
       value.clear();
       for (const item of items) value.add(now(item));
     } else if (!isCanvas(value)) {
-      for (const [held, set] of heldBy(value)) {
-        if (held !== null && typeof held === 'object' && made.has(held)) set(made.get(held));
-      }
+      const from = import.meta.env.DEV ? perfClock.now() : 0;
+      putMade(value, made);
+      if (import.meta.env.DEV) noteSlowest(`filled ${kindOf(value)}`, perfClock.now() - from);
     }
     if (due()) {
       yield;

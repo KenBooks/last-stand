@@ -326,7 +326,10 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   // His whiskers catch the light over a ginger base. At the scalp's shade they read as
   // scattered black patches against the lighter paint on his jaw.
   for (const tuft of head.beards.slice(1)) (tuft.material as LitMaterial).color.multiplyScalar(2.1);
+  // (his head's last piece, his neck and his mouth each a step: in one they were 48 ms of the frame he was seated in)
+  yield;
   buildNeck(j.neck, kit, 'keeper', P.neckL, j.head);
+  yield;
   const lips = speakingMouth(head, 'bertram', rowsSurface);
   const jaw = new Node();
   jaw.name = 'bertram jaw';
@@ -352,12 +355,18 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   };
   yield;
   const apronSkirt = dressBody(j, add, { shirt, apron, strap, thread, scarf, towel, arm, brass, bone, trousers, boot, sole: soleMat });
+  // (his dress and its cloth each a step of their own, its pieces carried a step each: in one step they were 48 ms of
+  // the frame he was seated in, near the door as the hero came to it; `lab walkup --houses tavern`)
+  yield;
   // (the apron's skirt pushed out by his thighs and shins as he walks and bends: legCloth.ts)
   const apronCloth = new LegCloth(apronSkirt.skirt, apronSkirt.cols, j.hips, [
     { from: j.thighL, to: j.kneeL, r: APRON_OFF.thigh }, { from: j.kneeL, to: j.ankleL, r: APRON_OFF.shin },
     { from: j.thighR, to: j.kneeR, r: APRON_OFF.thigh }, { from: j.kneeR, to: j.ankleR, r: APRON_OFF.shin },
   ]);
-  for (const piece of apronSkirt.sewn) apronCloth.carry(piece);
+  for (const piece of apronSkirt.sewn) {
+    apronCloth.carry(piece);
+    yield;
+  }
   // (the chest's whole turn reached where the chest's piece of the shirt ends over the belly's, its lowest row)
   const layers = apronSkirt.layers.map(mesh => new ShirtTwist(mesh, j.chest, j.chest.position.y + CHEST_HEM));
   // (his body as the heroes' solids (anatomy.ts), grown by his clothes: what his arms keep out of)

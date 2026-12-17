@@ -243,7 +243,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     // (baked and merged already where its room was built in a worker: `settleStill` in roomPrepare.ts)
     const done = r.group.userData.stillDone === true;
     yield;
-    if (!done) bakeStaticShadows(r.group);
+    if (!done) bakeStaticShadows(r.group, true);
     yield;
     trimShadowCasters(r.group, shadowCameraFor(moon, r.look));
     yield;

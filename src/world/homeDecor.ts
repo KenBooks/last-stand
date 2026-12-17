@@ -8,12 +8,12 @@
 // Decor alone: nothing reads them. Each stands turned as the player turned it, to any angle (degrees: loot/decor.ts
 // `Turns`), only where the turn keeps it inside its spot's share of the top (`turnFits`, the share `lab decor` holds
 // it to), and its own way otherwise; a turn dragged past what fits stops at the last angle that does (`turnToward`).
-import { type Box3, type Mesh, Node, type Vec3 } from '../engine/api/index.ts';
+import { type Box3, Node, type Vec3 } from '../engine/api/index.ts';
 import {
   DECOR, DECOR_IDS, DISPLAY_SPOTS, GRAND_SCALE, SPOT_IDS, type DecorId, type SpotId,
 } from '../data/decor';
 import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
-import { asKept, ownBoxOf, ownBoxSteps, takeCurio } from './curiosBuilt';
+import { asKept, ownBoxOf, ownBoxSteps, ownStone, takeCurio } from './curiosBuilt';
 // (the Marble Bust's model, the page's alone: decorPieces.ts `ON_PAGE`)
 import './decor/bust';
 import { shelfBooks } from './homeFurniture';
@@ -172,18 +172,6 @@ function* firstPieceOf(id: DecorId, group: Node): Generator<void, HomePiece, und
   return { id, piece, spot: null, shown: false };
 }
 
-/** Each part of `piece` on a copy of its geometry of its own, let go with the room: a part a step. */
-function* ownStone(piece: Node): Generator<void, void, undefined> {
-  const meshes: Mesh[] = [];
-  piece.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
-  for (const mesh of meshes) {
-    yield;
-    const own = mesh.geometry.clone();
-    // (a clone shares its source's `userData`, and with it the mark that keeps it on a dispose)
-    own.userData = {};
-    mesh.geometry = own;
-  }
-}
 
 /** A point in the player's house's room frame (`DISPLAY_SPOTS`) in the world's, moved in place (the spot dialog's
  *  camera, ui/screens/curioSpot/spotShot.ts); as it is before the room is built. */

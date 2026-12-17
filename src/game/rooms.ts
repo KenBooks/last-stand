@@ -38,7 +38,7 @@ import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
 import { perfClock } from '../core/perfClock';
 import { markRoom } from '../world/roomMarks';
 import type { Board, RecordsShown } from '../world/rooms';
-import { finishRoom, pinRooms, roomHanded, roomMadeReady, roomOpening, roomReady } from './roomsAhead';
+import { finishRoom, folkOf, pinRooms, roomHanded, roomMadeReady, roomOpening, roomReady } from './roomsAhead';
 import type { Profile } from '../types';
 import { trialFoe } from './trialState';
 
@@ -128,6 +128,11 @@ export const ROOM_BAR = { reports: true };
 const ROOM_BUILT = { share: 0.65, glideMs: 2000 };
 const ROOM_COMPILED = { from: 0.75, to: 0.95, every: 50 };
 const ROOM_FULL = { glideMs: 150, held: 100 };
+/** how long a room's opening goes on before its bar comes up (ms): one made ready within it is walked into with no bar.
+ *  Brought up at once, the bar glided in and was held full 0.25 s at least, on top of the door's 0.9 s hold, for a room
+ *  the hold had all but readied (from the owner: "I'm seeing each house's progress bar for 0.5-1sec... it should be
+ *  instant after I finish holding", #1522) */
+const ROOM_BAR_AFTER = 200;
 /** each phase of a scene's last opening, by its scene (ms by `perfClock` from its start, each phase's end): for a
  *  harness (`lab ui --states roomsHeld`), which says where the time from the door to the room went */
 export const OPENING_TIMED: Partial<Record<RoomId, { phase: string; at: number }[]>> = {};
@@ -178,20 +183,43 @@ function roomComing(id: RoomId, bar = true): Promise<void> | null {
       roomOpening(at, false);
     }
   };
+  // (its work begun at once, the bar told how far it is once it's up: the last share told before is told it then)
+  const told: { to: Progress | null; share: number } = { to: null, share: 0 };
+  const working = build((share, glideMs) => {
+    told.share = share;
+    told.to?.(share, glideMs);
+  });
   // (under the bar, shown full for a moment before the room: gone the moment its work was done, a short wait's bar was
   // never seen filled)
   const shown = async (progress: Progress): Promise<void> => {
-    await build(progress);
+    if (ROOM_BAR.reports) {
+      told.to = progress;
+      progress(told.share);
+    }
+    await working;
+    if (!ROOM_BAR.reports) return;
     progress(1, ROOM_FULL.glideMs);
-    await new Promise((resolve) => setTimeout(resolve, ROOM_FULL.held));
+    await wait(ROOM_FULL.held);
     timed('bar held full');
   };
+  // (the bar up only for an opening that goes on past ROOM_BAR_AFTER)
+  const barLater = async (): Promise<void> => {
+    const inTime = await Promise.race([working.then(() => true), wait(ROOM_BAR_AFTER).then(() => false)]);
+    if (inTime) timed('ready with no bar');
+    else await readyingWhile(`Opening ${HOUSES[id].name}`, shown);
+  };
   const barred = bar && !(G.arena.roomIsBuilt(at) && roomHanded(at) && seatedAll(at));
-  coming = (barred ? readyingWhile(`Opening ${HOUSES[id].name}`, ROOM_BAR.reports ? shown : () => build(() => {}))
-    : build(() => {})).finally(() => readying.delete(at));
+  coming = (barred ? barLater() : working).finally(() => readying.delete(at));
   readying.set(at, coming);
   return coming;
 }
+
+/** Whether a house's room is being made ready to go in now, its bar up or not yet (a harness: a door held is opening,
+ *  not shut, through the moment before its bar comes, `ROOM_BAR_AFTER`). */
+export const roomOpeningNow = (): boolean => readying.size > 0;
+
+/** A promise kept after `ms`. */
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Room `id`'s folk seated, the first time its scene is readied (its room built: they stand in it). */
 async function seatFolk(id: RoomId): Promise<void> {
@@ -199,7 +227,8 @@ async function seatFolk(id: RoomId): Promise<void> {
   if (!room.seatFolk || seated.has(id)) return;
   // (a house of two rooms is one scene, which both its rooms name: its folk are its rooms' own, seated once)
   seated.add(id);
-  await builtInSlices(room.seatFolk(), painted, ROOM_SLICE_MS);
+  // (what a walk or a hold began of its seating taken up: game/roomsAhead.ts)
+  await builtInSlices(folkOf(id), painted, ROOM_SLICE_MS);
 }
 
 /** Whether every room of house `id`'s scene that has folk has them seated. */
@@ -317,9 +346,25 @@ function leaveTheVillageBehind(): void {
   clearFloaters();
 }
 
-const enterWarm = whenWarm<[RoomId, string?]>(['rooms'], (id, owner = ''): void => {
+/** where he stood as he asked to go in: the room he was in and his place */
+interface AskedFrom { room: RoomId | null; x: number; z: number }
+/** how far (m) he may have moved from where he asked to go in by the time its room is ready, and still go in */
+const ASKED_MOVED_MOST = 2;
+
+/** Where he stands now, as a way in is asked for. */
+const askedNow = (): AskedFrom => ({ room: roomHere(), x: G.player.pos.x, z: G.player.pos.z });
+
+/** Whether he still stands where he asked to go in (`asked`), in the lobby: a way in waited for (the rooms' warm-up,
+ *  its room's build) is taken only so. Taken whenever it was ready, a door held on a cold boot put him in its room
+ *  seconds after he'd been in it, left and walked to another (`lab ui --states roomsHeld --cold`, #1522). */
+const stillAsked = (asked: AskedFrom): boolean => G.mode === 'menu' && roomHere() === asked.room
+  && Math.hypot(G.player.pos.x - asked.x, G.player.pos.z - asked.z) <= ASKED_MOVED_MOST;
+
+const enterWarm = whenWarm<[RoomId, string, AskedFrom]>(['rooms'], (id, owner, asked): void => {
   pendingJoin = null;
+  if (!stillAsked(asked)) return;
   withRoom(id, () => {
+    if (!stillAsked(asked)) return;
     if (owner && (id !== 'records' || !invitations.has(owner) || roomHere() || G.mode !== 'menu')) return;
     if (!roomHere()) visitHome(owner);
     goIntoRoom(id, owner ? invitations.get(owner)!.entry : 0);
@@ -353,7 +398,7 @@ export function enterRoom(id: RoomId, owner = ''): void {
     if (shut !== LOCK_HANDLED) floatText(G.player.pos.x, 2.6, G.player.pos.z, shut, 'info', '#e8c27a');
     return;
   }
-  enterWarm(id, owner);
+  enterWarm(id, owner, askedNow());
 }
 
 const enterJoined = whenWarm(['rooms'], (id: RoomId, slot: number, still: () => boolean): void => {

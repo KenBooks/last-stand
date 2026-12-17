@@ -49,8 +49,10 @@ where an entry's imports first cross into the page.
   room is dressed (`takeCurio`). The Marble Bust alone is built on the page (`ON_PAGE` in `decorPieces.ts`): its
   head is the heroes' own, made by the head workers, and its stone parts by a worker of its own (`bustAhead.ts`,
   `bustStone.worker.ts`), so the page builds it in steps (`buildPieceSteps`) and gives it its own copies of the
-  stone (`ownStone` in `homeDecor.ts`: shared, the room's dispose kept them, 12 MB of buffers held after leaving).
-  Odo's bust, when he stocks it, is still built on the page as he came in (some 113 ms): left.
+  stone (`ownStone` in `curiosBuilt.ts`: shared, the room's dispose kept them, 12 MB of buffers held after leaving).
+  Odo's, when the day stocks it, is built so as his room finishes (`curioOnPageSteps`, his life's `finishing`), its
+  head and stone begun ahead (his life's `ahead`): the shop built it whole as he came in, a piece of some 113 ms in
+  the room's first frame (#1522). `roomsHeld` opens his shop on a day that stocks it (`dayWithBust`).
 - **The library's plate is written in a worker** (`plateWrite.worker.ts`, `plateWorker.ts`): written on the page as
   the door was held, it was 87 to 94 ms, nearly all `measureText`. Where no worker can be had the page writes it.
 
@@ -89,6 +91,56 @@ piece, all its pieces, the longest task, the hold and the worker's times; the me
   face sculpted as he was first seated (the owner: "its easily between 2 and 3 sec total time for the tavern"). His
   head and face are asked of their workers as the hero nears the door now (`ahead` in `roomLives/tavern.ts`): the
   bar 0.75 s on a first visit here, 0.55 on the lent 4080. Odo and Hollis wear heroes' heads, made at the boot.
+- **A room is begun in its worker as he stands at its door** (`roomAtDoor` in `game/roomsAhead.ts`, from
+  `game/village.ts`: its E prompt shown), nothing of it on the page till the hold takes it up; walked off past
+  `LET_GO_FAR` first, its worker is stopped (`letGoApart` in `world/roomWorker.ts`). Begun at the press, the
+  worker's 0.35 to 0.95 s and the rest ran past the 0.9 s hold, and the bar showed 0.5 to 1 s after it (from the
+  owner, of #1523: "it should be instant after I finish holding"; their choice of where: at the door's E prompt).
+  `roomsHeld` holds each door by E the hold's time by the browser's clock, from the frame he reaches its prompt.
+  Asked of `G.arena.roomBuild`, whether it was built began its build on the page, whose worker waited for a hold to
+  step it: `roomIsBuilt` asks. Once built, a hold hands its meshes over and seats its folk at its own budget each
+  (`WHILE_HELD`'s 4 ms: at 2 ms, Hollis was seated 0.19 s and the Homestead handed over 0.27 s past the hold).
+- **Nothing of a house is loaded on the walk to its door, only at its hold** (from the owner, after a walk up
+  slower than main's: "Load at the hold"). Loaded as he came within 12 m of its door (#1523's first pushes: its
+  build, hand-over and folk stepped on the page, the nearest door's alone), a house showed 43 to 69 ms past the hold
+  with no bar, but its walk up had frames over a 144 Hz frame where main had none (from play: "fps drop below 100 as
+  user is approaching every building"). Its share of each frame held to what the frame left (2 ms, a step's overrun
+  paid back after), the 4080 still read 2 to 5 frames over against main's 0 and the longest 12 to 21 ms against 4 to 6:
+  a step takes a piece, a seat or a mesh whole whatever's left of its share. Off the page there's nothing to pay:
+  each house's worker is readied within `WORKER_NEAR` (`roomsNear`, as on main) and its room begun in it at the E
+  prompt (`roomAtDoor`, above). `lab walkup` reads the walk up alone, in seconds a house (its frames by their parts,
+  the slowest mesh written or handed over named), and what it found shortens the hold's opening too: Hollis's rounds
+  planned by an A* to each shelf (23 ms: one flood fill now, `reachFrom` in `scholarRounds.ts`), Bertram's dress and
+  its cloth (48 ms: a step a piece, `keeper.ts`; the cloth's carry keeps its nearest points without sorting them all,
+  `legCloth.ts`), what a room's folk seat after its meshes were listed (the bust, met by the engine in a frame: listed
+  again, `stale`), and the Homestead's still shadow caster, 627,891 vertices handed to the engine whole (26 to 30 ms
+  of one frame): a room's casters are cut into runs of `CASTER_MOST` (`shadowBake.ts`, the village's and the
+  battlegrounds' kept whole). On the 4080 the walk up reads as main's (the library 40 frames over to main's 42, the
+  lobby's own building behind it; the rest none), and past the hold (`roomsHeld --cold`): the library 171 ms (main
+  419), Odo's 58 (199), Ember & Oak 52 (194), the Homestead 660 (701) under its bar, its worker 0.9 s of it.
+- **A room's bar comes up only past `ROOM_BAR_AFTER`** (200 ms, `barLater` in `game/rooms.ts`): one made ready
+  within it is walked into with no bar. Brought up at once, the bar glided in and stood full 0.25 s at least for a
+  room the hold had all but readied. With both, on the lent 4080 held by E (`lab ui --states roomsHeld --cold`):
+  Odo's 66 ms past the hold, Ember & Oak 44, the library 82, the Homestead 67 (begun near its door, below), all with
+  no bar (main's, the same run: 201, 194, 524, 471). Begun at its prompt, the Homestead was 381 to 428 ms, its worker
+  some 0.6 s of the hold and its 65 MB handed over after.
+- **A way in is taken only where he still stands** (`stillAsked` in `game/rooms.ts`: in the lobby, in the room he
+  asked from, within `ASKED_MOVED_MOST` of where he asked): one waited for (the rooms' warm-up, its room's
+  build) put him in the library after he'd left it and walked to Odo's door (`roomsHeld --cold`).
+- **A house walked to to go in is built on the way** (`roomWhileGoing` in `game/roomsAhead.ts`, from
+  `game/village.ts`): a click on its name on the village's map, or on its door from afar, steps its build each frame
+  of the walk as a held door does, and keeps it held. Begun as he reached the door, a map's way in was the whole
+  opening after the walk (#1522).
+  Its folk are seated on the way too, once it's handed over (`seatSome`, `folkOf` in `game/roomsAhead.ts`): one
+  seating a room, which the bar takes up where it stood; under the bar, the library's Hollis was 0.3 s of it.
+  In real Chrome on the 4080 a map's way in shows each house's bar 0.10 to 0.14 s (main 0.65 to 1.3 s), the
+  Homestead's none.
+- **Each piece is named by its build's stages** (`pieceIn`, `pieceNamed.ts`; `PIECES_NAMED` in `houses.ts`):
+  `roomsHeld` says each piece of 5 ms or more by the stages it ran in. The profile reads whole frames, and the
+  library's piece of 8 ms (#1522) was found to be the first slice of its unpacking, after its pictures.
+  Dev builds keep the slowest thing of each kind an unpack made (`UNPACK_SLOWEST`), said by `roomsHeld`: a
+  container's values were walked by a closure each, now none; the library's piece left is one material of 0.4 to
+  5.4 ms, run to run.
 - **The opening by its phases** (`OPENING_TIMED` in `game/rooms.ts`, `FINISH_TIMED` in `houses.ts`, said by
   `roomsHeld`): the room built (its waits on the workers and pictures, each), its folk seated, handed over, compiled
   and the bar held full, which is 100 ms now (`ROOM_FULL`: 300, a fifth of a small house's opening). On the 4080 the

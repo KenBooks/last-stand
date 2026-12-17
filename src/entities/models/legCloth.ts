@@ -46,12 +46,17 @@ export class LegCloth {
     const n = rest.length / 3, near = new Int32Array(n * RIDE), weight = new Float32Array(n * RIDE);
     const points = this.rest.length / 3;
     for (let i = 0; i < n; i++) {
+      // (the `RIDE` nearest kept as they're met, a nearer one put before any as near: every cloth point sorted for each
+      // point was 18 to 29 ms of the frame Bertram was seated in, as the hero came to the tavern's door)
       const best: [number, number][] = [];
       for (let k = 0; k < points; k++) {
         const d = Math.hypot(rest[i * 3] - this.rest[k * 3], rest[i * 3 + 1] - this.rest[k * 3 + 1], rest[i * 3 + 2] - this.rest[k * 3 + 2]);
-        best.push([d, k]);
+        if (best.length === RIDE && d >= best[RIDE - 1][0]) continue;
+        let at = best.length;
+        while (at > 0 && best[at - 1][0] > d) at--;
+        best.splice(at, 0, [d, k]);
+        if (best.length > RIDE) best.pop();
       }
-      best.sort((x, y) => x[0] - y[0]);
       let total = 0;
       for (let r = 0; r < RIDE; r++) total += 1 / (best[r][0] + 1e-3);
       for (let r = 0; r < RIDE; r++) {
