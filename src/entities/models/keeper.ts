@@ -1473,40 +1473,63 @@ function stripesByAngle(mesh: Mesh): void {
  *  stripes not matching /aligned"). */
 class ShirtTwist {
   private readonly rest: Float32Array;
-  private readonly low: number;
-  private readonly high: number;
+  private readonly shares: Float32Array;
   private readonly qWas = new Quat(0, 0, 0, 0);
 
   /** Every layer takes exactly the same turn at the same height on the spine, even a strap
    *  starting halfway up the shirt. Above the seam each follows the chest rigidly. */
   constructor(private readonly mesh: Mesh, private readonly chest: Node, seam: number) {
     this.rest = Float32Array.from(mesh.geometry.attributes.position.array as Float32Array);
-    this.low = SHIRT_FOOT;
-    this.high = seam;
+    const count = this.rest.length / 3;
+    const shares = new Float32Array(count);
+    const span = seam - SHIRT_FOOT;
+    for (let i = 0, p = 0; p < count; i += 3, p++) {
+      shares[p] = smooth(clamp((this.rest[i + 1] - SHIRT_FOOT) / span, 0, 1));
+    }
+    this.shares = shares;
   }
 
   /** laid for the frame, the chest's turn on the spine as the pose left it, about the chest joint: its twist and its
    *  lean both (taken by its twist alone, the chest's lean over his walk still stepped the stripes at his sides) */
   lay(): void {
     const q = this.chest.quaternion;
-    if (Math.abs(q.x - this.qWas.x) + Math.abs(q.y - this.qWas.y) + Math.abs(q.z - this.qWas.z) < 1e-5) return;
-    this.qWas.copy(q);
-    const pivot = this.chest.position;
+    let qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+    if (Math.abs(qx - this.qWas.x) + Math.abs(qy - this.qWas.y) + Math.abs(qz - this.qWas.z) < 1e-5) return;
+    this.qWas.set(qx, qy, qz, qw);
     const pos = this.mesh.geometry.attributes.position as Attribute, arr = pos.array as Float32Array, rest = this.rest;
-    for (let i = 0; i < arr.length; i += 3) {
-      const share = smooth(clamp((rest[i + 1] - this.low) / (this.high - this.low), 0, 1));
-      _twistQ.identity().slerp(q, share);
-      _twistP.set(rest[i] - pivot.x, rest[i + 1] - pivot.y, rest[i + 2] - pivot.z).applyQuaternion(_twistQ).add(pivot);
-      arr[i] = _twistP.x;
-      arr[i + 1] = _twistP.y;
-      arr[i + 2] = _twistP.z;
+    if (qw < 0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+    const sinHalf = Math.hypot(qx, qy, qz);
+    if (sinHalf < 1e-7) {
+      arr.set(rest);
+      pos.needsUpdate = true;
+      this.mesh.geometry.computeVertexNormals();
+      return;
+    }
+    const halfAngle = Math.atan2(sinHalf, qw);
+    const invSin = 1 / sinHalf;
+    const ax = qx * invSin, ay = qy * invSin, az = qz * invSin;
+    const pivot = this.chest.position;
+    const pivX = pivot.x, pivY = pivot.y, pivZ = pivot.z;
+    const shares = this.shares;
+    let lastShare = -1, rx = 0, ry = 0, rz = 0, rw = 1;
+    for (let i = 0, p = 0; i < arr.length; i += 3, p++) {
+      const share = shares[p];
+      if (share === 0) continue;
+      if (share !== lastShare) {
+        lastShare = share;
+        const a = share * halfAngle, s = Math.sin(a);
+        rx = ax * s; ry = ay * s; rz = az * s; rw = Math.cos(a);
+      }
+      const vx = rest[i] - pivX, vy = rest[i + 1] - pivY, vz = rest[i + 2] - pivZ;
+      const tx = 2 * (ry * vz - rz * vy), ty = 2 * (rz * vx - rx * vz), tz = 2 * (rx * vy - ry * vx);
+      arr[i] = pivX + vx + rw * tx + (ry * tz - rz * ty);
+      arr[i + 1] = pivY + vy + rw * ty + (rz * tx - rx * tz);
+      arr[i + 2] = pivZ + vz + rw * tz + (rx * ty - ry * tx);
     }
     pos.needsUpdate = true;
     this.mesh.geometry.computeVertexNormals();
   }
 }
-
-const _twistQ = new Quat(), _twistP = new Vec3();
 
 /** a hinge joint's bend (rad), from its turn */
 const bendOf = (q: Quat): number => 2 * Math.acos(Math.min(1, Math.abs(q.w)));

@@ -965,28 +965,46 @@ export function tavernKeeper(b: Build, talking: () => boolean, shelf: readonly S
     const mesh = meshes[m.id];
     setMugBrew(mesh, m.brew ?? 'ale');
     setMugFill(mesh, m.full);
-    if (m.id === inHand && keeper) return;
-    if (sliding?.id === m.id) return;
+    if (m.id === inHand && keeper) {
+      if (!mesh.visible) mesh.visible = true;
+      if (mesh.scale.x !== 1) mesh.scale.setScalar(1);
+      return;
+    }
+    if (sliding?.id === m.id) {
+      if (!mesh.visible) mesh.visible = true;
+      if (mesh.scale.x !== 1) mesh.scale.setScalar(1);
+      return;
+    }
     if (drawing?.id === m.id) {
+      if (!mesh.visible) mesh.visible = true;
+      if (mesh.scale.x !== 1) mesh.scale.setScalar(1);
       mesh.position.set(drawing.x, BAR.top + MUG.foot, drawing.z);
       return;
     }
     if (mesh.parent !== g) g.attach(mesh);
-    mesh.quaternion.identity();
+    if (mesh.quaternion.x !== 0 || mesh.quaternion.y !== 0 || mesh.quaternion.z !== 0 || mesh.quaternion.w !== 1) {
+      mesh.quaternion.identity();
+    }
     const p = m.place;
     const shown = p.at !== 'hero' || stillReached(m);
-    mesh.scale.setScalar(shown ? 1 : 0.0001);
-    if (p.at === 'shelf') mesh.position.copy(shelfAt(p.slot));
-    else if (p.at === 'bar') mesh.position.set(p.x, BAR.top + MUG.foot, p.z);
-    else if (p.at === 'table') mesh.position.set(p.x, p.y + MUG.foot, p.z);
-    else if (p.at === 'tub') mesh.position.copy(tubAt());
+    if (mesh.visible !== shown) mesh.visible = shown;
+    const wantScale = shown ? 1 : 0.0001;
+    if (mesh.scale.x !== wantScale) mesh.scale.setScalar(wantScale);
+    let tx = mesh.position.x, ty = mesh.position.y, tz = mesh.position.z;
+    if (p.at === 'shelf') { tx = backX - 0.06; ty = BACK.top + MUG.foot; tz = SHELF_SLOTS[p.slot]; }
+    else if (p.at === 'bar') { tx = p.x; ty = BAR.top + MUG.foot; tz = p.z; }
+    else if (p.at === 'table') { tx = p.x; ty = p.y + MUG.foot; tz = p.z; }
+    else if (p.at === 'tub') { tx = backX; ty = BACK.top + 0.05; tz = TUB.z; }
     // (set down from his hand: carried down to its place over a moment, never shown there at once)
     const settle = settling.get(m.id);
     if (settle && (p.at === 'bar' || p.at === 'table')) {
       const k = smooth(Math.min(1, settle.t / PUT_DOWN.takes));
-      mesh.position.lerpVectors(settle.from, mesh.position.clone(), k);
+      tx = settle.from.x + (tx - settle.from.x) * k;
+      ty = settle.from.y + (ty - settle.from.y) * k;
+      tz = settle.from.z + (tz - settle.from.z) * k;
       if (k >= 1) settling.delete(m.id);
     } else if (settle) settling.delete(m.id);
+    if (mesh.position.x !== tx || mesh.position.y !== ty || mesh.position.z !== tz) mesh.position.set(tx, ty, tz);
   }
 
   // --- a step's body: his hands and lean, his feet where the step has them ---

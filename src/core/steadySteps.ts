@@ -46,21 +46,26 @@ export function stepNow(): number {
 }
 
 /** Steps the game from where its steps came to up to `now`, in steps of at most `STEP_MOST`, each stamped with its
- *  moment; time past `CATCH_UP_MOST` is let go. */
-export function stepTo(now: number, step: (dt: number) => void): void {
+ *  moment (`last` true on the final step before a draw); time past `CATCH_UP_MOST` is let go. Returns whether at
+ *  least one step ran. */
+export function stepTo(now: number, step: (dt: number, last: boolean) => void): boolean {
   const from = Number.isNaN(steppedTo) ? now : Math.max(steppedTo, now - CATCH_UP_MOST * 1000);
   let at = from;
+  let ran = false;
   while (now - at > 0.5) {
     const dt = Math.min(STEP_MOST, (now - at) / 1000);
     at = Math.min(now, at + dt * 1000);
+    const last = now - at <= 0.5;
     stepping = at;
+    ran = true;
     try {
-      step(dt);
+      step(dt, last);
     } finally {
       stepping = null;
     }
   }
   steppedTo = now;
+  return ran;
 }
 
 /** Whether a frame drawn at `now` steps the real time since the last step (`stepTo`) rather than its own paced step:

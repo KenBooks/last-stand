@@ -1621,11 +1621,11 @@ export class Player {
   }
 
   // --- update -----------------------------------------------------------------------
-  update(dt: number): void {
+  update(dt: number, draw = true): void {
     const t = G.time;
     if (!this.local) this.follow();
     if (!this.alive) { this.updateDeath(dt); return; }
-    if (!this.local) { this.updateRemote(dt, t); return; }
+    if (!this.local) { this.updateRemote(dt, t, draw); return; }
 
     // A queued shot, a draw or a wind-up can survive input processing after leaving the yard.
     // Stand down before any of them can tick or fire. The tavern's ale is a room interaction.
@@ -1742,7 +1742,7 @@ export class Player {
     for (const [id, run] of this.costRuns) if ((run.left -= dt) <= 0) this.costRuns.delete(id);
     this.tickVitals(dt);
     tickFrenzy(this, dt);
-    this.animateBody(dt, t, speed);
+    this.animateBody(dt, t, speed, draw);
   }
 
   /** Health regeneration, hit flash, block recovery and the ward's timer. */
@@ -1764,7 +1764,7 @@ export class Player {
    * A co-op partner: it glides to where its game last put it (carried on along its velocity for
    * the time since, to make up for the lag), and its casts and channels play out as reported.
    */
-  private updateRemote(dt: number, t: number): void {
+  private updateRemote(dt: number, t: number, draw = true): void {
     const r = this.remote;
     if (this.casting) {
       const c = this.casting;
@@ -1783,7 +1783,7 @@ export class Player {
       if (d.t >= d.dur + d.hold) this.dashOver(d);
     }
     this.tickVitals(dt);
-    this.animateBody(dt, t, Math.hypot(r.vx, r.vz));
+    this.animateBody(dt, t, Math.hypot(r.vx, r.vz), draw);
   }
 
   /** A remote player moves (and lies, when down) where its game's reports have it at the moment shown (net/timeline:
@@ -1816,16 +1816,18 @@ export class Player {
     return 2 * crossed - next;
   }
 
-  private animateBody(dt: number, t: number, speed: number): void {
+  private animateBody(dt: number, t: number, speed: number, draw = true): void {
     // (fewer triangles of him from afar: from above, across the hall; `heroAsOne` syncs in `engine/bridge.ts` after `viewArms`)
-    const camDist = G.camera.position.distanceTo(this.obj.position);
-    this.farDetail.update(camDist);
-    setDrapeAfar(this.farDetail.far);
+    if (draw) {
+      const camDist = G.camera.position.distanceTo(this.obj.position);
+      this.farDetail.update(camDist);
+      setDrapeAfar(this.farDetail.far);
+    }
 
     // (held in a duel: frosted over while frozen, stars round his head while dazed, as a foe is)
     const frozen = this.held && this.heldFrozen;
     this.model.kit.u.uFrozen.value = damp(this.model.kit.u.uFrozen.value, frozen ? 1 : this.chilledUntil > t ? 0.35 : 0, 10, dt);
-    if (this.held && !this.heldFrozen) dazedStars(this.pos.x, this.obj.position.y + this.model.height + 0.25, this.pos.z, t, this.heldUntil - t);
+    if (draw && this.held && !this.heldFrozen) dazedStars(this.pos.x, this.obj.position.y + this.model.height + 0.25, this.pos.z, t, this.heldUntil - t);
 
     const fwd = Math.sin(this.facing) * this.vel.x + Math.cos(this.facing) * this.vel.z;
     const side = Math.cos(this.facing) * this.vel.x - Math.sin(this.facing) * this.vel.z;
@@ -1887,10 +1889,10 @@ export class Player {
     if (!action) action = tickFistGuard(this);
     // (a hero not shown isn't posed: the lobby's hidden under the hall of heroes, a partner away in a run or banked;
     // each was posed all the same, his cloth draped, 1.2 to 1.6 ms a frame a hero: `lab coop`'s heroes' update)
-    if (this.obj.visible) this.pose(dt, t, Math.min(1, speed / this.stats.moveSpeed), 1, side / this.stats.moveSpeed, action);
+    if (this.obj.visible) this.pose(dt, t, Math.min(1, speed / this.stats.moveSpeed), 1, side / this.stats.moveSpeed, action, draw);
     // (stunned: the stars a dazed foe has circling over his head, on every game's copy of him; not through his own
     // eyes, where they'd circle round the camera)
-    if (this.stunned && this.obj.visible && !this.eyes) {
+    if (draw && this.stunned && this.obj.visible && !this.eyes) {
       dazedStars(this.pos.x, this.obj.position.y + this.model.height + STUN_STARS, this.pos.z, t, this.stunnedUntil - G.time);
     }
   }
@@ -1954,7 +1956,7 @@ export class Player {
     return _struck;
   }
 
-  pose(dt: number, t: number, move: number, dir: number, lean: number, action: ActionState | null): void {
+  pose(dt: number, t: number, move: number, dir: number, lean: number, action: ActionState | null, draw = true): void {
     let scenePose = this.scenePose;
     if (this.readyAt >= 0) {
       // A new action owns the hands immediately. The legs stay under player control.
@@ -1998,7 +2000,7 @@ export class Player {
     const every = this.local ? 1 : QUALITY[qualityLevel()].poseEvery;
     this.putBy();
     this.poseOwed += dt;
-    if (!(every > 1 && G.players.includes(this) && ++this.poseTurn % every)) {
+    if (draw && !(every > 1 && G.players.includes(this) && ++this.poseTurn % every)) {
       const owed = this.poseOwed;
       this.poseOwed = 0;
       this.putAway.bringBack();

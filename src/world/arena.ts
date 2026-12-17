@@ -571,7 +571,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     },
     /** how far the canopy has closed (0 to 1) */
     get shade() { return shade; },
-    update(dt: number, t: number) {
+    update(dt: number, t: number, draw = true) {
       if (shade !== shadeTo) {
         shade = shadeTo > shade ? Math.min(shadeTo, shade + dt / SHADE.ease) : Math.max(shadeTo, shade - dt / SHADE.ease);
         applyShade();
@@ -579,6 +579,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       if (import.meta.env.DEV) checkPlaces();
       // (what goes on in the houses whether they're shown or not: the tavern's keeper at his work)
       for (const r of scenes) r.always?.(dt);
+      if (!draw) return;
       if (room) rooms[room]!.update(dt, t);
       else if (hallShown) hall.update(dt, t); else active.update(dt, t);
       if (shown === 'village' && !hallShown && !room) {

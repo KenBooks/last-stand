@@ -109,6 +109,12 @@ Workflow).
   pickup and `--film barWipe` a wipe from rest to rest. Let his weight settle before the grip. With the shift still finishing, his
   palm was 11 cm off target at `longTable-east-middle`. Keep the last bar or table coordinates through the lift. The mug ledger
   has no position once he takes it. The free arm rests closer to his side only in `attendStep`.
+- `tavernKeeper.ts`: `drawMug` caches each mug's brew/fill parts (`flask.ts` `userData.mugParts`), hides inactive
+  brew trims and empty ale/foam (`visible = false` instead of scaling 100 hidden meshes to `0.0001`: 120 mug meshes /
+  96.7k tris down to 20 / 25.9k tris in the tavern, 0 pipelines compiled on brew switch since all three brews share
+  the same lit pipeline variants), and dirty-checks transforms so stationary mugs on the back shelf don't dirty the
+  engine's stage every frame. Keep `mesh.scale` at `0.0001` alongside `mesh.visible = false` when a mug is hidden on
+  a hero's hand so `lab tavern`'s `getWorldScale().x > 0.5` check still reads it.
 - `tavernKeeper.ts`: finish a pivot before settling his feet. Testing the remaining angle again mid-turn
   sent him into `squareFeet` five frames before the end and froze him there. Use the signed arc chosen by
   `roomierWay` for his gaze and feet too. Wrapping it to the shorter arc sent both the other way at first.

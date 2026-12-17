@@ -21,6 +21,9 @@ export class LegCloth {
   private readonly rest: Float32Array;
   private readonly moved: Float32Array;
   private readonly spread: Float32Array;
+  private readonly capsules: Float32Array;
+  private readonly lastCapsules: Float32Array;
+  private laid = false;
   private readonly riders: Rider[] = [];
   private readonly a = new Vec3();
   private readonly b = new Vec3();
@@ -30,8 +33,11 @@ export class LegCloth {
     private readonly legs: readonly LegPart[]) {
     const pos = cloth.geometry.attributes.position as Attribute;
     this.rest = Float32Array.from(pos.array as Float32Array);
-    this.moved = new Float32Array(this.rest.length);
-    this.spread = new Float32Array(this.rest.length);
+    const points = this.rest.length / 3;
+    this.moved = new Float32Array(points);
+    this.spread = new Float32Array(points);
+    this.capsules = new Float32Array(legs.length * 6);
+    this.lastCapsules = new Float32Array(legs.length * 6);
   }
 
   /** `mesh` (on the same joint) carried by the cloth from now: each point by the cloth points nearest it as built */
@@ -54,44 +60,65 @@ export class LegCloth {
       }
     }
     this.riders.push({ mesh, rest, near, weight });
+    this.laid = false;
   }
 
   /** The cloth laid for the frame, the legs posed and their world matrices up to date. */
   lay(): void {
-    const rest = this.rest, moved = this.moved, points = rest.length / 3;
-    moved.fill(0);
-    for (const leg of this.legs) this.drape(leg);
+    const legs = this.legs, caps = this.capsules, last = this.lastCapsules;
+    let changed = !this.laid;
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i], base = i * 6;
+      const a = this.hips.worldToLocal(leg.from.getWorldPosition(this.a));
+      const b = this.hips.worldToLocal(leg.to.getWorldPosition(this.b));
+      caps[base] = a.x; caps[base + 1] = a.y; caps[base + 2] = a.z;
+      caps[base + 3] = b.x; caps[base + 4] = b.y; caps[base + 5] = b.z;
+      if (!changed && (
+        Math.abs(a.x - last[base]) + Math.abs(a.y - last[base + 1]) + Math.abs(a.z - last[base + 2])
+        + Math.abs(b.x - last[base + 3]) + Math.abs(b.y - last[base + 4]) + Math.abs(b.z - last[base + 5]) > 1e-5
+      )) changed = true;
+    }
+    if (!changed) return;
+    this.laid = true;
+    last.set(caps);
+
+    const rest = this.rest, points = rest.length / 3;
+    let cur = this.moved, next = this.spread;
+    cur.fill(0);
+    for (let i = 0; i < legs.length; i++) this.drape(i * 6, legs[i].r, cur);
     // --- the push spread over each point's neighbours on the grid, never less than its own ---
-    const cols = this.cols, rows = points / cols, spread = this.spread;
+    const cols = this.cols, rows = points / cols, share = SPREAD.share;
     for (let pass = 0; pass < SPREAD.passes; pass++) {
       for (let r = 0; r < rows; r++) {
+        const rowOff = r * cols;
         for (let q = 0; q < cols; q++) {
-          const z = (r * cols + q) * 3 + 2;
+          const idx = rowOff + q;
           let sum = 0, count = 0;
-          for (const [dr, dq] of NEIGHBOURS) {
-            const rr = r + dr, qq = q + dq;
-            if (rr < 0 || rr >= rows || qq < 0 || qq >= cols) continue;
-            sum += moved[(rr * cols + qq) * 3 + 2];
-            count++;
-          }
-          spread[z] = Math.max(moved[z], count ? sum / count * SPREAD.share : 0);
+          if (r > 0) { sum += cur[idx - cols]; count++; }
+          if (r + 1 < rows) { sum += cur[idx + cols]; count++; }
+          if (q > 0) { sum += cur[idx - 1]; count++; }
+          if (q + 1 < cols) { sum += cur[idx + 1]; count++; }
+          const own = cur[idx], avg = count ? (sum / count) * share : 0;
+          next[idx] = own > avg ? own : avg;
         }
       }
-      moved.set(spread);
+      const swap = cur; cur = next; next = swap;
     }
-    write(this.cloth, rest, moved);
+    writeZ(this.cloth, rest, cur);
     // --- the pieces sewn on it carried with it ---
     for (const rider of this.riders) {
-      const n = rider.rest.length / 3, out = new Float32Array(rider.rest.length);
+      const pos = rider.mesh.geometry.attributes.position as Attribute;
+      const arr = pos.array as Float32Array, rRest = rider.rest, near = rider.near, weight = rider.weight;
+      const n = rRest.length / 3;
       for (let i = 0; i < n; i++) {
-        for (let r = 0; r < RIDE; r++) {
-          const k = rider.near[i * RIDE + r], w = rider.weight[i * RIDE + r];
-          out[i * 3] += moved[k * 3] * w;
-          out[i * 3 + 1] += moved[k * 3 + 1] * w;
-          out[i * 3 + 2] += moved[k * 3 + 2] * w;
-        }
+        const b = i * RIDE;
+        const dz = cur[near[b]] * weight[b] + cur[near[b + 1]] * weight[b + 1]
+          + cur[near[b + 2]] * weight[b + 2] + cur[near[b + 3]] * weight[b + 3];
+        arr[i * 3 + 2] = rRest[i * 3 + 2] + dz;
       }
-      write(rider.mesh, rider.rest, out);
+      pos.needsUpdate = true;
+      rider.mesh.geometry.computeVertexNormals();
+      rider.mesh.geometry.computeBoundingSphere();
     }
   }
 
@@ -100,29 +127,30 @@ export class LegCloth {
    *  along the bone, r - distance²/(2r) rounds over the front of the sphere
    *  and falls away smoothly at the sides. Maximise that depth along the bone
    *  in the hips' frame. Spreading only adds to the resulting clearance. */
-  private drape({ from, to, r }: LegPart): void {
-    const a = this.hips.worldToLocal(from.getWorldPosition(this.a));
-    const b = this.hips.worldToLocal(to.getWorldPosition(this.b));
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const lengthXY2 = Math.max(1e-12, dx * dx + dy * dy);
-    const { rest, moved } = this;
-    for (let i = 0; i < rest.length; i += 3) {
-      const x = rest[i] - a.x, y = rest[i + 1] - a.y;
-      const t = Math.max(0, Math.min(1, (x * dx + y * dy + r * dz) / lengthXY2));
-      const distance2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
-      const front = a.z + t * dz + r - distance2 / (2 * r);
-      moved[i + 2] = Math.max(moved[i + 2], front - rest[i + 2]);
+  private drape(base: number, r: number, moved: Float32Array): void {
+    const caps = this.capsules;
+    const ax = caps[base], ay = caps[base + 1], az = caps[base + 2];
+    const dx = caps[base + 3] - ax, dy = caps[base + 4] - ay, dz = caps[base + 5] - az;
+    const invLenXY2 = 1 / Math.max(1e-12, dx * dx + dy * dy);
+    const inv2r = 1 / (2 * r);
+    const rdz = r * dz;
+    const rest = this.rest;
+    for (let i = 0, p = 0; i < rest.length; i += 3, p++) {
+      const x = rest[i] - ax, y = rest[i + 1] - ay;
+      let t = (x * dx + y * dy + rdz) * invLenXY2;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const rx = x - t * dx, ry = y - t * dy;
+      const front = az + t * dz + r - (rx * rx + ry * ry) * inv2r;
+      const push = front - rest[i + 2];
+      if (push > moved[p]) moved[p] = push;
     }
   }
 }
 
-/** a point's four neighbours on the grid */
-const NEIGHBOURS: readonly [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-
-/** `mesh`'s points set to `rest` moved by `moved`, its normals made again */
-function write(mesh: Mesh, rest: Float32Array, moved: Float32Array): void {
+/** `mesh`'s z coordinates set to `rest` moved by `movedZ`, its normals made again */
+function writeZ(mesh: Mesh, rest: Float32Array, movedZ: Float32Array): void {
   const pos = mesh.geometry.attributes.position as Attribute, arr = pos.array as Float32Array;
-  for (let i = 0; i < arr.length; i++) arr[i] = rest[i] + moved[i];
+  for (let i = 0, p = 0; i < arr.length; i += 3, p++) arr[i + 2] = rest[i + 2] + movedZ[p];
   pos.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
   mesh.geometry.computeBoundingSphere();

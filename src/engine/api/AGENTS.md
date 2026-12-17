@@ -60,7 +60,8 @@ frame (world matrices, culling, skinning, bones) is the engine's.
 
 - `Vec3` has `x, y, z` as plain fields. `WatchedVec3` (in `scene/`) is a `Vec3` whose fields are accessors that tell
   its node it moved: a node's `position` and `scale`. Same for `Quat` (`WatchedQuat`) and `Euler` (`rotation`, kept
-  in step with the quaternion both ways, as three keeps them).
+  in step with the quaternion both ways, as three keeps them; each holds its own `stale` boolean so non-stale reads
+  skip the `owner.fresh()` closure call).
 - `Mat4.elements` is a column-major `number[16]` (as three's), so code that reads `elements[12]` keeps working.
 - `Color` is linear RGB in `r, g, b` (as three's working space); `setHex`, `setStyle`, `getHex`, `setHSL`, `getHSL`,
   `lerp`, `multiplyScalar`, `convertSRGBToLinear`, `convertLinearToSRGB`. `new Color(0xff8800)` and
@@ -82,7 +83,9 @@ frame (world matrices, culling, skinning, bones) is the engine's.
   output in a test (positions, normals, uvs, index), then drop three.
 - The ops keep three's names where the game calls them by those: `mergeGeometries(geometries, groups?)`,
   `mergeVertices(geometry, tolerance)`, `unindexed(geometry)` (also `Geometry.toNonIndexed`), `convexHull(points)`
-  (three's `ConvexGeometry`), `shapes.roundedBox(w, h, d, segments, radius)`. The simplifier is the `meshoptimizer`
+  (three's `ConvexGeometry`), `shapes.roundedBox(w, h, d, segments, radius)`. `normals` and `unitNormals`
+  (`geometry/normals.ts`) take a direct typed-array fast path for unnormalized 3-component attributes (dynamic cloth
+  and skirts recompute normals every frame; checked to the vertex by `api:test`). The simplifier is the `meshoptimizer`
   package's (MIT, its author's own build, the one three vendored), never three's copy.
 
 ## Materials and textures (`material/`)
