@@ -23,7 +23,7 @@ import { keyDeliveryDelay } from './core/keyDelivery';
 import { updateMusic, type MusicWanted } from './core/music';
 import { caveMusic } from './game/caveMusic';
 import { wakeMusic, wakeReady } from './game/ruinsWake';
-import { FADES, SHOP } from './data/music';
+import { FADES } from './data/music';
 import { schedule, updateTimers } from './core/timers';
 import { updateSpectate } from './game/spectate';
 import { particles } from './fx/particles';
@@ -77,6 +77,7 @@ import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import { HOME_CHEST } from './data/houses/home';
+import { HOUSES } from './data/houses';
 import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyRoomReady, leaveRoom, onRoomChange, readyEveryRoom, roomHere, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { updateRoomsAhead } from './game/roomsAhead';
 import { inOwnHouseRoom } from './game/home';
@@ -1703,8 +1704,11 @@ function musicWanted(): MusicWanted {
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
-    // Keep the hour's track ready where it left off while the hero shops, even with the trade panel closed.
-    if (roomHere() === 'merchant') return { track: SHOP.track, fade: FADES.lobby, ready: [track] };
+    // A house's own music, alone (Odo's Wares'): the hour's track kept ready, paused where it was left, even with the
+    // trade panel closed.
+    const room = roomHere();
+    const own = room ? HOUSES[room].music : undefined;
+    if (own) return { track: own, fade: FADES.lobby, ready: [track], alone: true };
     return { track: keyScenePlaying() ? null : track, fade: FADES.lobby, ready: [track, ...wakeReady()] };
   }
   const ready = [music.lobby, music.battle];

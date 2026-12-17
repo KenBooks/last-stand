@@ -5,8 +5,11 @@
 export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel'
   | 'cave-shaft-of-light' | 'cave-iron-crown-siege' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting' | 'gift-from-above';
 
-/** Music heard inside Odo's Wares, with the village waiting at the door. */
-export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
+/** How the music changes at the door of a house with music of its own (`House.music`: Odo's Wares'): the track going
+ *  out fades to silence first, and only then the other comes in, the two never heard at once (from the owner: "if
+ *  both are playing at the same time (overlap), it doesn't sound good"). The village's is paused where it was, kept
+ *  decoded inside, and comes back from that spot. */
+export const DOOR: Fade = { in: 1, out: 0.8 };
 
 /** Played to the picture clock by filmTrack, outside the looping background playlist. */
 export const FILM_CUES = ['golden-medallion', 'hollis-voice'] as const;

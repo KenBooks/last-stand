@@ -6,7 +6,7 @@
 // resumes it. Two cross as the music changes: the one going fades out as the next fades in where it was left (a run's
 // battle track on from wave to wave), from its top once it was let go (a new run's first wave, a biome switched to).
 import { audioContext } from './audio';
-import { SHOP, TRACKS, type Fade, type TrackId } from '../data/music';
+import { DOOR, TRACKS, type Fade, type TrackId } from '../data/music';
 import { Track, WholeTrack, type TrackShown } from './musicTrack';
 import { StreamedTrack, chunksOf } from './musicStream';
 import quietBeginnings from '../audio/music/quiet-beginnings.mp3?url';
@@ -36,11 +36,13 @@ export const WHOLE_TRACKS: Record<TrackId, string> = {
 const IDS = Object.keys(TRACKS) as TrackId[];
 
 /** What the music should be now: the track that plays (none: silence), how it fades in and out where it plays,
- *  and the tracks to keep ready (a run's battle track from its start, so its first wave doesn't wait for it). */
+ *  and the tracks to keep ready (a run's battle track from its start, so its first wave doesn't wait for it).
+ *  `alone`: a house's own music, never heard with another (`DOOR`). */
 export interface MusicWanted {
   track: TrackId | null;
   fade: Fade;
   ready: TrackId[];
+  alone?: true;
 }
 
 const tracks = new Map<TrackId, Track>();
@@ -48,6 +50,9 @@ const tracks = new Map<TrackId, Track>();
 let streamed = true;
 /** whether the context was asked to start before a gesture */
 let asked = false;
+/** the tracks last wanted alone (a house's own), until each is silent: while one is heard, the music goes through
+ *  the door one track at a time */
+const alone = new Set<TrackId>();
 
 /** `id`'s track: streamed where the browser decodes its chunks, else whole. */
 function trackOf(id: TrackId): Track {
@@ -88,12 +93,21 @@ export function updateMusic(dt: number, wanted: MusicWanted): void {
     asked = true;
     return;
   }
+  if (wanted.alone && wanted.track) alone.add(wanted.track);
+  // (a house's track let go once it's silent and the one coming back is up: that one comes in at the door's pace)
+  const levelOf = (id: TrackId | null): number => (id ? tracks.get(id)?.level ?? 0 : 1);
+  for (const id of alone) {
+    if (id !== wanted.track && levelOf(id) === 0 && levelOf(wanted.track) >= 1) alone.delete(id);
+  }
+  const door = alone.size > 0;
   // Leave the outgoing music running until the other side of the door can actually play.
-  const crossing = wanted.track === SHOP.track || (tracks.get(SHOP.track)?.level ?? 0) > 0;
-  if (crossing && incoming && !incoming.decoded && !incoming.playing) return;
+  if (door && incoming && !incoming.decoded && !incoming.playing) return;
+  // (through a door the track wanted waits for every other to fall silent: a pause, never an overlap)
+  const clear = !door || IDS.every((id) => id === wanted.track || (tracks.get(id)?.level ?? 0) === 0);
   for (const id of IDS) {
     const track = trackOf(id);
-    track.step(ctx, dt, !scoring && id === wanted.track, wanted.fade, crossing ? SHOP.crossfade : 0);
+    const heard = !scoring && id === wanted.track && clear;
+    track.step(ctx, dt, heard, wanted.fade, door ? DOOR : undefined);
     if (id !== wanted.track && !wanted.ready.includes(id)) track.release(ctx);
   }
 }

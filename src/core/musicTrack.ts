@@ -37,7 +37,6 @@ export interface Piece {
 export abstract class Track {
   /** progress of the fade from silence to full (0 to 1) */
   level = 0;
-  private equalPower = false;
   /** where in it it was left (s) */
   protected offset = 0;
   protected gain: GainNode | null = null;
@@ -62,19 +61,17 @@ export abstract class Track {
   /** Its decoded samples let go. */
   protected abstract letGo(): void;
 
-  /** A frame: faded towards heard while `wanted` (`fade` the way it fades there), out to silence otherwise. It comes
-   *  back where it was left (silent, or in a hidden tab): from its top only once it was let go (`release`). */
-  step(ctx: BaseAudioContext, dt: number, wanted: boolean, fade: Fade, crossfade = 0): void {
+  /** A frame: faded towards heard while `wanted` (`fade` the way it fades there; `door` in place of either, at a
+   *  house's door), out to silence otherwise. It comes back where it was left (silent, or in a hidden tab): from its
+   *  top only once it was let go (`release`). */
+  step(ctx: BaseAudioContext, dt: number, wanted: boolean, fade: Fade, door?: Fade): void {
     if (wanted) this.fade = fade;
     if (!this.fade || (!this.playing && !this.decoded)) return;
     if (wanted && !this.playing && !document.hidden) this.play(ctx, this.offset, this.gainOf(ctx));
-    // The same sine curve in opposite directions keeps the pair at equal power. A reversal mid-fade
-    // must keep the curve it started on or the gain jumps when the hero turns around.
-    if (this.level === 0 || this.level === 1) this.equalPower = crossfade > 0;
-    const step = dt / (crossfade || (wanted ? this.fade.in : this.fade.out));
+    const how = door ?? this.fade;
+    const step = dt / (wanted ? how.in : how.out);
     this.level = Math.max(0, Math.min(1, this.level + (wanted ? step : -step)));
-    const gain = this.equalPower ? Math.sin(this.level * Math.PI / 2) : this.level * this.level;
-    if (this.gain) this.gain.gain.value = MUSIC_LEVEL * (TRACKS[this.id].gain ?? 1) * gain;
+    if (this.gain) this.gain.gain.value = MUSIC_LEVEL * (TRACKS[this.id].gain ?? 1) * this.level * this.level;
     if (this.level === 0) this.stop(ctx);
   }
 

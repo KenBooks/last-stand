@@ -2,8 +2,9 @@
 // wave's fight and its win, the next wave, the tab hidden and shown again mid-fight, and the bank back to the lobby,
 // every frame judged against what each place must play (`EXPECTED`, the owner's choice: the lobby's track between
 // waves, the battle track on from wave to wave where it was left) by what the music sends to WebAudio and what its
-// tracks' outputs carry (`musicJudge.ts`). With a canary, a round played again with faults planted that the judge
-// must catch.
+// tracks' outputs carry (`musicJudge.ts`). At Odo's door, his music and the village's are never heard at once, and
+// the village's comes back where it was paused (`musicDoor.ts`). With a canary, a round played again with faults
+// planted that the judge must catch.
 import type { Lab, Report } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { TrackId } from '../../../src/data/music';
@@ -17,6 +18,8 @@ import { realWait } from './lab';
 import { holdHour } from '../../../src/game/clock';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { Ears, SourceLog } from './musicTap';
+import { DoorWatch } from './musicDoor';
+import { Track } from '../../../src/core/musicTrack';
 import { FetchLog } from './fetchLog';
 
 declare global {
@@ -63,6 +66,8 @@ const MOMENT_FRAMES = 900;
 const CANARY_OFFSET = 5;
 /** the lobby's fade in a canary cuts to (s) */
 const CANARY_FADE = 0.05;
+/** how long the hero stays in Odo's when he steps in and straight out (s): the village's tune still fading */
+const STEP_IN_SECONDS = 0.4;
 
 /** What the music must do now, by the game's state: the place's track, and those it keeps decoded. */
 function wantedNow(): Wanted {
@@ -93,6 +98,8 @@ class Listening {
   readonly lines: string[] = [];
   /** how the tracks must come in during the stretch under way */
   private entries: [TrackId, Entry][] = [];
+  /** the door watched, from Odo's first visit to the last way out */
+  private door: DoorWatch | null = null;
 
   constructor(
     private readonly lab: Lab,
@@ -106,6 +113,20 @@ class Listening {
   begin(name: string): void {
     this.judge.begin(name);
     this.entries = [];
+  }
+
+  /** The door watched from now on: two tracks heard at once, and where a paused track comes back. */
+  watchDoor(): void {
+    this.door = new DoorWatch(this.log.starts, musicShown());
+  }
+
+  /** The door's watch ended: its lines, its problems the judge's. */
+  doorEnd(paused: TrackId): void {
+    const door = this.door;
+    this.door = null;
+    if (!door) return;
+    this.lines.push(...door.lines(paused));
+    for (const problem of door.problems) this.judge.problem(problem);
   }
 
   /** `id` must come in during the stretch, as `entry` says. */
@@ -183,6 +204,7 @@ class Listening {
     const shown = musicShown();
     this.ears.follow(shown);
     this.judge.frame(shown, wantedNow(), this.log.starts);
+    this.door?.frame(shown, this.log.starts);
   }
 }
 
@@ -208,8 +230,13 @@ async function lobby(listening: Listening, biome: BiomeId): Promise<void> {
   listening.end(true);
 }
 
-/** Enter Odo's without opening a panel, then listen for the same village track picking up where it stopped. */
+/**
+ * Enter Odo's without opening a panel, the tab hidden and shown inside, then out: the village's track paused at the
+ * door and back where it stopped. Then in and straight out, its tune still fading: never two tracks heard at once.
+ */
 async function shop(listening: Listening, biome: BiomeId): Promise<void> {
+  const village = EXPECTED[biome].lobby;
+  listening.watchDoor();
   listening.begin("inside Odo's Wares");
   listening.expect(SHOP_TRACK, 'top');
   enterRoom('merchant');
@@ -219,13 +246,32 @@ async function shop(listening: Listening, biome: BiomeId): Promise<void> {
   await listening.listen();
   listening.end(true);
 
+  listening.begin("inside Odo's Wares, the tab hidden and shown again");
+  listening.tab(false);
+  await listening.listen(true);
+  listening.tab(true);
+  await listening.frames(framesOf(SHOWN_SECONDS));
+  await listening.listen();
+  listening.end(true);
+
   listening.begin("outside Odo's Wares");
-  listening.expect(EXPECTED[biome].lobby, 'left');
+  listening.expect(village, 'left');
   leaveRoom();
   await listening.until(() => !G.arena.room, 'the hero never left the shop');
   await listening.frames(framesOf(LOBBY_SECONDS));
   await listening.listen();
   listening.end(true);
+
+  listening.begin("in at Odo's door and straight out");
+  enterRoom('merchant');
+  await listening.until(() => G.arena.room === 'merchant', 'the shop never opened');
+  await listening.frames(framesOf(STEP_IN_SECONDS));
+  leaveRoom();
+  await listening.until(() => !G.arena.room, 'the hero never left the shop');
+  await listening.frames(framesOf(LOBBY_SECONDS));
+  await listening.listen();
+  listening.end(true);
+  listening.doorEnd(village);
 }
 
 /** A run started from the lobby, its countdown run out: the lobby's track playing on, the battle's decoded. */
@@ -325,8 +371,18 @@ interface Planted {
   undo: () => void;
 }
 
+/** Odo's track faded in as soon as it's wanted, as main crossfaded it at his door: heard with the village's. */
+function plantOverlap(): () => void {
+  const step = Track.prototype.step;
+  Track.prototype.step = function overlapping(this: Track, ...args: Parameters<Track['step']>): void {
+    if (this.id === SHOP_TRACK && G.mode === 'menu' && G.arena.room === 'merchant') args[2] = true;
+    step.apply(this, args);
+  };
+  return () => { Track.prototype.step = step; };
+}
+
 /** The canary's faults planted in `biome`: its battle track another's, the lobby's fade in cut, a fresh track not
- *  from its top and a track coming back from its top. */
+ *  from its top, a track coming back from its top and Odo's heard with the village's. */
 function plant(biome: BiomeId, log: SourceLog): Planted[] {
   const music = BIOMES[biome].music;
   const battle = music.battle;
@@ -357,6 +413,11 @@ function plant(biome: BiomeId, log: SourceLog): Planted[] {
       caught: (problem) => problem.includes('came back at'),
       undo: () => undefined,
     },
+    {
+      what: "Odo's track faded in at his door with the village's still heard",
+      caught: (problem) => problem.includes('heard at once'),
+      undo: plantOverlap(),
+    },
   ];
 }
 
@@ -380,8 +441,8 @@ async function canaryRound(lab: Lab, biome: BiomeId, log: SourceLog, ears: Ears)
   return { text: lines.join('\n'), problems };
 }
 
-/** a music file's address: a chunk or a whole track */
-const MUSIC_FILE = /\.(webm|mp3)(\?|$)/;
+/** a music file's address: a chunk or a whole track (not a voice's line: Odo greets him as he steps in) */
+const MUSIC_FILE = /\/audio\/music\/.*\.(webm|mp3)(\?|$)/;
 
 /** Whether the page was booted on a browser that refuses Opus (`--no-opus`, `tools/lab/node/opusRefused.mjs`). */
 function opusRefused(): boolean {

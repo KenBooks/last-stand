@@ -6,6 +6,7 @@
 import { FOE_ENTRIES, type EnemyId } from './enemies';
 import { COTTAGES, type VillageObject } from './village';
 import { TROPHY_PLACES } from './houses/records';
+import type { TrackId } from './music';
 
 /** The houses' ids, each declared by its file in data/houses/ (`declare module '../houses'`): a new house is a file
  *  there and one in world/houses/, and touches no list. */
@@ -52,6 +53,9 @@ export interface House {
   from?: RoomId;
   /** built only as it's first needed (`Arena.buildRoom`), not at boot: what few visits see (the Guardian's Deep) */
   later?: true;
+  /** its own music, played alone inside (`DOOR` in data/music.ts): the village's paused at the door and resumed from
+   *  the same spot on the way out */
+  music?: TrackId;
 }
 
 const HOUSE_FILES = import.meta.glob<House>('./houses/*.ts', { eager: true, import: 'HOUSE' });
