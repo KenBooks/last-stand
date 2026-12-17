@@ -15,8 +15,9 @@ import { AHEAD } from '../engine/pipelinesAside';
 import { perfClock } from '../core/perfClock';
 import { ordersOf } from '../loot/decor';
 import { G } from '../state';
-import { furnitureNode, unpacked, unpackFurniture } from '../world/furniture';
-import { askBuilt, loadBuilders, stillComing, whenCome } from '../world/furnitureWorker';
+import { furnitureNode, packFurniture, unpacked, unpackFurniture } from '../world/furniture';
+import { askAgain, askBuilt, loadBuilders, stillComing, whenCome } from '../world/furnitureWorker';
+import { invitations } from './home';
 import { sameScene, type RoomId } from '../data/houses';
 import { buildLater, buildOnly, finishInSlices, queued } from './behind';
 
@@ -27,8 +28,9 @@ export const FURNITURE_AHEAD = { on: true, anywhere: false };
 /** what a held door does a frame (ms by `perfClock`, pieces): a design made again from the worker's pack, or a
  *  few of its meshes handed over (`lab ui --states furnitureAhead` holds each frame of the hold to its budget) */
 const WHILE_HELD = { ms: 4, most: 2 };
-/** the most of what's left built in one task under the bar before a frame is painted (ms) */
-const LEFT_SLICE_MS = 50;
+/** the most of what's left built in one task under the bar before a frame is painted (ms): at 50 the bar stood
+ *  still for three frames a slice (the review of #1463); a design made again is a few ms, as a room's own piece */
+const LEFT_SLICE_MS = 12;
 
 /** each design built ahead and how long its piece took (ms by `perfClock`), the latest last: a harness's read */
 export const FURNITURE_BUILT: { id: Design; ms: number }[] = [];
@@ -46,6 +48,39 @@ let readFor: { profile: object; orders: object | undefined } | null = null;
 export function ownedUnbuilt(): Design[] {
   const orders = ordersOf(G.profile);
   return designs.filter((id) => orders[id] === 0 && !unpacked(id));
+}
+
+/** The designs placed in a Homestead this player is invited to (not stored), owned here or not: a visitor's game
+ *  shows the host's layout, and a design it doesn't own was built on the page as the house opened, 40 to 80 ms a
+ *  piece (the review of #1463). */
+function hostsPlaced(): Design[] {
+  const placed = new Set<Design>();
+  for (const home of invitations.values()) {
+    for (const id of designs) if (home.layout[id] && !home.layout[id]!.stored) placed.add(id);
+  }
+  return [...placed];
+}
+
+/** Every design whose piece is wanted built and isn't yet: the slot's own, and those an invited home places. */
+function wantedUnbuilt(): Design[] {
+  const own = ownedUnbuilt();
+  const theirs = hostsPlaced().filter((id) => !own.includes(id) && !unpacked(id));
+  return [...own, ...theirs];
+}
+
+/** The invited homes' layouts last read, so the designs wanted are read again as an invitation comes or changes. */
+const homesRead = (): object[] => [...invitations.values()].map((home) => home.layout);
+let homesFor: object[] = [];
+const sameHomes = (now: object[]): boolean => now.length === homesFor.length && now.every((l, i) => l === homesFor[i]);
+
+/** The Homestead's room let go (game/roomsAhead.ts): each design built there that the slot no longer owns (sold,
+ *  traded, another slot's) let go with it, geometry and all, to be built again by the worker if it's wanted again. */
+export function letFurnitureGo(): void {
+  const orders = ordersOf(G.profile);
+  const gone = designs.filter((id) => orders[id] !== 0 && unpacked(id) && packFurniture(id));
+  if (!gone.length) return;
+  askAgain(gone);
+  readFor = null;
 }
 
 /** the designs the queued job builds (`furnitureLeft` waits for the worker's) */
@@ -115,9 +150,11 @@ export function queueFurnitureAhead(): void {
   // (a slot's switch asks for nothing until its Homestead's door is held)
   if (readFor && readFor.profile !== G.profile) asked = false;
   if (!asked && !inHomestead() && !FURNITURE_AHEAD.anywhere) return;
-  if (readFor?.profile === G.profile && readFor.orders === orders) return;
+  const homes = homesRead();
+  if (readFor?.profile === G.profile && readFor.orders === orders && sameHomes(homes)) return;
   readFor = { profile: G.profile, orders };
-  const owned = ownedUnbuilt();
+  homesFor = homes;
+  const owned = wantedUnbuilt();
   if (!owned.length) return;
   building = owned;
   askBuilt(owned);

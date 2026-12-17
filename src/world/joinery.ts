@@ -33,9 +33,21 @@ export function restartAnimation(owner: Node): void {
   restarts.get(owner)?.();
 }
 
+/** each placed piece's animation now, by its node: a piece let go and built again (world/furniture.ts
+ *  `packFurniture`) swaps its animation in, its updater and its birds' songs registered once */
+const animations = new WeakMap<Node, { animate: Animate }>();
+
 /** The updater of a placed piece's animation and its birds' songs: the room's, never a shop portrait's, registered
  *  on its first placement alone. */
 function animateIn(b: Build, owner: Node, id: Design, animate: Animate): void {
+  const now = animations.get(owner);
+  if (now) {
+    now.animate = animate;
+    restarts.get(owner)?.();
+    return;
+  }
+  const current = { animate };
+  animations.set(owner, current);
   const hear = id === 'aviary' || id === 'macaw' || id === 'blueTit' || id === 'barnOwl'
     ? pavilionSound(owner, id) : undefined;
   let age = 0;
@@ -43,7 +55,7 @@ function animateIn(b: Build, owner: Node, id: Design, animate: Animate): void {
   b.updaters.push(dt => {
     if (!owner.visible) { hear?.(age, 0); return; }
     age += dt;
-    animate(age);
+    current.animate(age);
     hear?.(age, dt);
   });
 }
@@ -83,7 +95,8 @@ export function* furnishOrders(b: Build): Generator<void> {
       root.userData.stored = true;
     }, root => {
       const seat = unpack(root, id, b);
-      if (seat) seats.push(seat);
+      // (a piece built again after it was let go: its seat's mesh the new one alone)
+      if (seat) seats.splice(0, seats.length, seat);
     });
     yield;
   }

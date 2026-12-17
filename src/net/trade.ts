@@ -321,8 +321,16 @@ export function tradeHeard(from: string, m: Record<string, unknown>): void {
   changed();
 }
 
-/** A partner left the room: the host rules every trade of theirs off; here, ours with them ends. */
-export function tradePeerLeft(id: string): void {
+/** A partner left the room: the host rules every trade of theirs off; here, ours with them ends. The room's host
+ *  gone (`wasHost`), every trade here ends too, accepts and all: the rulings were its, and the accepts it held go
+ *  with it, so an accept left waiting would lock its items and refuse every trade after (`askProblem`). */
+export function tradePeerLeft(id: string, wasHost = false): void {
+  if (wasHost) {
+    const ids = new Set(accepts.keys());
+    if (trade) ids.add(trade.id);
+    for (const tid of ids) ended(tid, 'the host left the room');
+    return;
+  }
   if (net && net.host() === net.self()) {
     for (const [tid, r] of rulings) {
       if (r.decided || !r.traders.has(id)) continue;

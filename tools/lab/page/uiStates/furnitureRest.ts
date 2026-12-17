@@ -137,8 +137,9 @@ export const restState = ({ order, screen, film }: { order: number; screen: stri
     },
   },
 });
-export default restState({
-  order: 561,
+const STATE: Steps = restState({
+  order: 229,
   screen: '864x576@1',
   film: false,
 });
+export default STATE;

@@ -9,6 +9,8 @@ import type { Seat } from './seatKit';
 
 interface Piece {
   unpack?: (node: Node) => void;
+  /** its unpack as built, kept so a piece let go (`packFurniture`) is built again as it's next needed */
+  again?: (node: Node) => void;
   node: Node; shift: number; seat?: Seat;
   circles: { o: Obstacle; x: number; z: number }[];
 }
@@ -39,7 +41,7 @@ export function movable<T>(b: Build, room: RoomId, id: FurnitureId, build: (node
     o.aloft = !!f.loft;
     return { o, x: o.x - f.x, z: o.z + shift - f.z };
   });
-  pieces.set(id, { node, unpack, shift, circles, seat: id === 'chess' ? undefined : b.seats[seats] });
+  pieces.set(id, { node, unpack, again: unpack, shift, circles, seat: id === 'chess' ? undefined : b.seats[seats] });
   return value;
 }
 

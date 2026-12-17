@@ -90,7 +90,7 @@ export interface Offer { given: Item[]; furniture: ReturnType<typeof furniturePa
 /** `ids` from the inventory offered for his piece `wanted` (what he doesn't take counts for nothing and isn't given). */
 export function offer(p: Profile, wanted: Item, ids: readonly string[]): Offer {
   const given = p.inventory.filter((it) => ids.includes(it.id) && takes(it) && !tradeLocked.has(it.id));
-  const furniture = furniturePayment(p, ids);
+  const furniture = furniturePayment(p, ids, 'gear');
   const full = p.inventory.length - given.length >= RUN.stores.inventory;
   const total = given.reduce((sum, it) => sum + worth(it), furniture.credit);
   const asked = price(wanted);

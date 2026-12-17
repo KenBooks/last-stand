@@ -17,6 +17,7 @@ import { perfClock } from '../core/perfClock';
 import { seeThrough } from '../core/seeThrough';
 import { readyRoomWorker } from '../world/roomWorker';
 import { beginAhead } from '../world/roomFinish';
+import { letFurnitureGo } from './furnitureAhead';
 
 /**
  * What a room draws with that the village never does, as samples the lobby's warm-up hands over (game/warmup.ts): the
@@ -203,6 +204,7 @@ export function updateRoomsAhead(): void {
     const at = sceneOf(room.id);
     if (!G.arena.roomHeld(at) || keptHeld(at, partners)) continue;
     G.arena.letGoRoom(at);
+    if (sameScene(at, 'records')) letFurnitureGo();
     handing.delete(at);
     ready.delete(at);
   }

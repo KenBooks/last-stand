@@ -1,5 +1,5 @@
 import { CATALOGUE, type Design } from '../data/joinery';
-import { homeKey, storedDesigns } from '../loot/decor';
+import { designCredit, homeKey, storedDesigns } from '../loot/decor';
 import { tradeLocked } from '../loot/trade';
 import { G } from '../state';
 import { picture } from './curioPicture';
@@ -9,9 +9,9 @@ import { sfx } from '../core/audio';
 
 export const availablePieces = () => storedDesigns(G.profile).filter(id => !tradeLocked.has(homeKey(id)));
 export const furnitureColour = (id: Design) => rarityOf(CATALOGUE[id].cost[1]).color;
-export function furnitureTip(id: Design) {
-  const item = CATALOGUE[id];
-  return { color: furnitureColour(id), html: '<b>' + item.name + '</b><br>Stored furniture · Value ' + item.price + '<br>' + item.line };
+export function furnitureTip(id: Design, gear = false) {
+  const item = CATALOGUE[id], value = designCredit(id, gear ? 'gear' : 'curio');
+  return { color: furnitureColour(id), html: '<b>' + item.name + '</b><br>Stored furniture · Value ' + value + '<br>' + item.line };
 }
 
 /** Odo accepts only an explicit choice. Auto-fill never spends furniture. */
@@ -27,7 +27,7 @@ export function tradeIn(id: Design, gear: boolean, given: Set<string>, changed: 
     : '<span class="db-icon home-art"></span><span class="db-iname"></span><b class="db-ivalue"></b>';
   picture(b.querySelector<HTMLElement>('.home-art')!, id);
   b.children[1].textContent = item.name;
-  b.querySelector('b')!.textContent = String(item.price);
+  b.querySelector('b')!.textContent = String(designCredit(id, gear ? 'gear' : 'curio'));
   b.onclick = () => {
     hideTooltip();
     sfx.click();
@@ -35,6 +35,6 @@ export function tradeIn(id: Design, gear: boolean, given: Set<string>, changed: 
     else given.add(key);
     changed();
   };
-  bindTooltip(b, () => furnitureTip(id));
+  bindTooltip(b, () => furnitureTip(id, gear));
   return b;
 }

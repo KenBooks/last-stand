@@ -8,6 +8,7 @@ import type { Room } from './rooms';
 import { pieces } from './furnitureKit';
 import { homeBoard } from './chessTable';
 import { finishHome } from './homeFinishes';
+import { disposeGeometries } from '../entities/models/rig';
 
 let actions: ReturnType<typeof fixtures> | undefined;
 let current: Layout = {};
@@ -24,6 +25,19 @@ export function unpackFurniture(id: FurnitureId): void {
   if (!piece.unpack) return;
   piece.unpack(piece.node);
   piece.unpack = undefined;
+}
+
+/** `id`'s built parts let go, geometry and all, its piece to be built again as it's next needed (a design sold,
+ *  traded or another slot's, as the Homestead's room is let go: game/furnitureAhead.ts `letFurnitureGo`). */
+export function packFurniture(id: FurnitureId): boolean {
+  const piece = pieces.get(id);
+  if (!piece || piece.unpack || !piece.again) return false;
+  for (const child of [...piece.node.children]) {
+    piece.node.remove(child);
+    disposeGeometries(child);
+  }
+  piece.unpack = piece.again;
+  return true;
 }
 
 /** Move just the model during a drag. The walker, seats and actions stay at the last legal drop. */

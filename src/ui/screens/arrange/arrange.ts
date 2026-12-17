@@ -11,7 +11,9 @@ import { plansOf, rememberPlan, restorePlan, planSlots } from '../../../loot/dec
 import { furnitureOf, keepFurniture, ordersOf } from '../../../loot/decor';
 import { saveSlot } from '../../../loot/saveSlots';
 import { tradeLocked } from '../../../loot/trade';
+import { onTradeChange } from '../../../net/trade';
 import { G } from '../../../state';
+import { floatText } from '../../floaters';
 import { furnitureNode } from '../../../world/furniture';
 import { AHEAD } from '../../../engine/pipelinesAside';
 import { dialog } from '../../dialogs';
@@ -156,6 +158,8 @@ const beds: FurnitureId[] = ['bed', ...designs.filter(id => id.endsWith('Bed'))]
 const swaps = (id: FurnitureId) => selected && !placing() && beds.includes(selected) && beds.includes(id);
 
 function refresh(): void {
+  // (read again each time: a trade made while Arrange is open takes a design away, or brings one)
+  orders = ordersOf(G.profile);
   const transfer = canTransfer() && !placing();
   button('rotate').querySelector('.ar-name')!.textContent = selected ? furnishing(selected).name : '';
   button('ground').textContent = upstairs() && transfer ? 'Move down' : 'Ground';
@@ -238,9 +242,16 @@ function planAction(action: 'load' | 'record'): void {
   }
   confirming = '';
   if (action === 'load') {
-    const error = restorePlan(G.profile, chosen);
+    const { error, leftOut } = restorePlan(G.profile, chosen);
     if (error) note.textContent = error;
-    else close();
+    else {
+      close();
+      // (restored without them: said over the hero as the room shows again)
+      if (leftOut.length) {
+        const words = 'Loaded without ' + leftOut.join(', ') + ': no longer yours';
+        floatText(G.player.pos.x, 2.6, G.player.pos.z, words, 'info', '#ffcf70');
+      }
+    }
   } else if (rememberPlan(G.profile, chosen, title().value, layout())) {
     pickPlan(chosen);
     note.textContent = 'Saved to slot ' + (chosen + 1) + '.';
@@ -492,6 +503,7 @@ screen({
     floor.onpointercancel = () => { if (arranging()) select(null); };
     addEventListener('blur', () => { stopShelf(); pointer = hover = null; if (drag || orbit) select(null); });
     addEventListener('resize', () => { if (arranging()) { frameHouse(angle); refresh(); } });
+    onTradeChange(() => { if (arranging()) refresh(); });
     let nextWheel = 0;
     // (the wheel over the open shelf pages it alone: told to the engine as well, it scrolled the aside under it)
     onClaimPress(e => e instanceof WheelEvent && arranging() && !more().classList.contains('hidden')

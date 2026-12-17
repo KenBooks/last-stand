@@ -16,7 +16,7 @@ import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, SPOT_IDS, type DecorId, type SpotId,
   type SpotOn,
 } from '../data/decor';
-import { VALUE_PER_LEVEL } from '../data/merchant';
+import { RARITY_VALUE, VALUE_PER_LEVEL } from '../data/merchant';
 import { peekProfile, saveProfile } from './profile';
 import { saveSlot } from './saveSlots';
 import { tradeLocked } from './trade';
@@ -59,8 +59,21 @@ export function plansOf(p: Profile) {
     .sort((a, b) => b.at - a.at)[0] as HomePlan | undefined);
 }
 
+/** `layout` with every design the slot doesn't own now (sold, traded away, still on its way) put back in storage:
+ *  the names of those it placed. */
+function ownedOnly(p: Profile, layout: Layout): string[] {
+  const orders = ordersOf(p), left: string[] = [];
+  for (const id of designs) {
+    if (orders[id] === 0 || !(id in layout)) continue;
+    if (!position(layout, id).stored) left.push(CATALOGUE[id].name);
+    delete layout[id];
+  }
+  return left;
+}
+
 export function rememberPlan(p: Profile, index: number, name: string, draft: Layout): boolean {
   const validated = readLayout(draft, 'exact');
+  if (validated) ownedOnly(p, validated);
   if (!validated || !Number.isInteger(index) || index < 0 || index >= planSlots.length) return false;
   const title = name.trim().slice(0, 24) || 'Layout ' + (index + 1);
   p.homePlans = (p.homePlans ?? []).slice(0, 3);
@@ -70,23 +83,27 @@ export function rememberPlan(p: Profile, index: number, name: string, draft: Lay
   return true;
 }
 
-/** Restore both floors and displays together, or leave everything unchanged. */
-export function restorePlan(p: Profile, index: number): string {
+/** What loading a saved layout did: `error` if nothing was restored, else the pieces it placed that the slot no
+ *  longer owns (sold to Odo, traded away), left in storage while the rest is restored. */
+export interface Restored { error: string; leftOut: string[] }
+
+/** Restore both floors and displays together, or leave everything unchanged. A piece of the layout the slot no
+ *  longer owns stays out of it and is named, so a sale or a trade never leaves a saved layout that can't load. */
+export function restorePlan(p: Profile, index: number): Restored {
+  const fail = (error: string): Restored => ({ error, leftOut: [] });
   const saved = plansOf(p)[index], layout = readLayout(saved?.layout, 'exact');
-  if (!saved || !layout || !saved.spots || !saved.angles) return 'This layout is unavailable.';
-  const orders = ordersOf(p);
+  if (!saved || !layout || !saved.spots || !saved.angles) return fail('This layout is unavailable.');
   for (const id of designs) {
-    if (orders[id] === 0) {
-      if (tradeLocked.has(homeKey(id)) && !position(layout, id).stored) return 'Finish trading first.';
-    } else if (!position(layout, id).stored) return 'Missing ' + CATALOGUE[id].name + '.';
+    if (tradeLocked.has(homeKey(id)) && !position(layout, id).stored) return fail('Finish trading first.');
   }
+  const leftOut = ownedOnly(p, layout);
   const shown = heldTo(saved.spots, slotCopies(p));
-  if (shown.size !== Object.keys(saved.spots).length) return 'A curio in this layout is missing.';
+  if (shown.size !== Object.keys(saved.spots).length) return fail('A curio in this layout is missing.');
   const turns: Turns = new Map();
   for (const spot of shown.keys()) if (Number.isFinite(saved.angles[spot])) turns.set(spot, saved.angles[spot]);
   p.furniture = { at: Date.now(), layout };
   keepArrangement(p, shown, turns);
-  return '';
+  return { error: '', leftOut };
 }
 
 export function keepFurniture(current: Profile, layout: Layout): void {
@@ -357,10 +374,19 @@ export function storedDesigns(p: Profile): Design[] {
   return designs.filter(id => orders[id] === 0 && position(layout, id).stored);
 }
 
-export function furniturePayment(p: Profile, ids: readonly string[]) {
+/** What a stored design is worth given back to Odo: its price where curios and furniture are bought (the curio
+ *  scale it was bought on), and in his gear trade its cost in that trade's own scale (`RARITY_VALUE`): on the curio
+ *  scale a legendary is 50 where the gear trade counts it 125, so a design bought for legendaries came back there at
+ *  40% of the gear it took, an ascendant's at 36% (the review of #1463). Equal from common to epic. */
+export function designCredit(id: Design, scale: 'curio' | 'gear' = 'curio'): number {
+  const [count, rarity] = CATALOGUE[id].cost;
+  return scale === 'gear' ? count * RARITY_VALUE[rarity] : CATALOGUE[id].price;
+}
+
+export function furniturePayment(p: Profile, ids: readonly string[], scale: 'curio' | 'gear' = 'curio') {
   const pieces = ids.some(id => id.startsWith('furniture:'))
     ? storedDesigns(p).filter(id => ids.includes(homeKey(id)) && !tradeLocked.has(homeKey(id))) : [];
-  return { pieces, credit: pieces.reduce((sum, id) => sum + CATALOGUE[id].price, 0) };
+  return { pieces, credit: pieces.reduce((sum, id) => sum + designCredit(id, scale), 0) };
 }
 
 function takePayment(p: Profile, price: number, ids: readonly string[]): boolean {

@@ -1380,7 +1380,7 @@ function peerLeft(id: string, heir = ''): void {
   }
   if (peer.tag) chatNote(`${peer.tag} left`);
   // (a trade with it off, nothing moved: the host rules every trade of its off)
-  tradePeerLeft(id);
+  tradePeerLeft(id, wasHost);
   dropPlayer(peer);
   session.peers.delete(id);
   homePeerLeft(id);
