@@ -23,6 +23,7 @@ import { guardReach, islandReach, TUNNEL, UP_STAIR } from '../../../src/world/tr
 import { villageObject } from '../../../src/game/village';
 import { askTrick, SHARDS, trickNow } from '../../../src/world/trials/stone';
 import { PORTAL } from '../../../src/world/trials/portal';
+import { ROCKS_LAID } from '../../../src/world/houses/trials';
 import { CLIFF_AROUND } from '../../../src/world/trials/cavern';
 import { builtRoom } from './roomFrame';
 
@@ -154,6 +155,27 @@ export async function portalWalk(lab: Lab, lines: string[], problems: string[], 
     const lo = Math.floor(a / stepAngle) * stepAngle, hi = lo + stepAngle;
     return Math.sin(stepAngle) / (Math.sin(hi - a) / islandReach(lo) + Math.sin(a - lo) / islandReach(hi));
   };
+  const room = builtRoom('trials');
+  // A low shoulder view looking along the arch must still have a wall behind the rocks.
+  for (const sign of [-1, 1]) {
+    const eye = new Vec3(sign * 7.6, 2, 14.65);
+    await stand(lab, [sign * 5.9, 13.85], Math.PI);
+    moments.push(await freeShot(lab, 'arch-side-' + sign, eye, new Vec3(sign * 5.9, 1.35, 15.15), 'across the portal'));
+    room.cutAway(eye);
+    if (room.cutNow().includes(sign > 0 ? 'rock 1' : 'rock 15')) problems.push('open cliff beside portal ' + sign);
+    room.showAll();
+  }
+  // The drop alone doesn't catch walking into stones that stand in front of it.
+  const rim = [...ROCKS_LAID.trials!.rocks, ...ROCKS_LAID.trials!.chips].flatMap(g => {
+    const v = g.attributes.position, points: { x: number; z: number }[] = [];
+    for (let i = 0; i < v.count; i++) {
+      const x = v.getX(i), z = v.getZ(i);
+      if (v.getY(i) > 0.18 && Math.hypot(x, z) > edge(Math.atan2(x, z)) - 1.5) points.push({ x, z });
+    }
+    return points;
+  });
+  if (!rim.length) throw Error('No drawn rim stones sampled');
+  let deepest = -Infinity, worst = { x: 0, z: 0 }, contact = worst;
   for (let degree = 0; degree < 360; degree++) {
     const a = degree * Math.PI / 180, x = Math.sin(a), z = Math.cos(a);
     if (z > 0 && Math.abs(x) < 0.17) continue;
@@ -169,7 +191,18 @@ export async function portalWalk(lab: Lab, lines: string[], problems: string[], 
         break;
       }
     }
+    for (const v of rim) {
+      const depth = radius - Math.hypot(p.x - v.x, p.z - v.z);
+      if (depth > deepest) { deepest = depth; worst = p; contact = v; }
+    }
   }
+  lines.push('Rim clearance ' + (-deepest).toFixed(3) + ' m at ' + worst.x.toFixed(2) + ', ' + worst.z.toFixed(2));
+  if (deepest > 0.01) {
+    problems.push(lines[lines.length - 1] + ' against stone at ' + contact.x.toFixed(2) + ', ' + contact.z.toFixed(2));
+  }
+  await stand(lab, [worst.x, worst.z], Math.atan2(worst.x, worst.z));
+  const at = new Vec3(worst.x, 0.8, worst.z);
+  moments.push(await freeShot(lab, 'rim-clearance', at.clone().add(new Vec3(worst.x * .18, 2, worst.z * .18)), at, 'rim stones'));
   for (const side of [-1, 1, 0]) {
     const x = side * (PORTAL.open + 0.45);
     await stand(lab, [x, PORTAL.z - 3], 0);

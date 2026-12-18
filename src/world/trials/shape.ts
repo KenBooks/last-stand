@@ -144,7 +144,10 @@ export function bandReach(a: number): number {
   if (w > OPEN.from && w < OPEN.to) return OPEN.reach;
   // The wall already offsets by the body radius. A minimum over neighbouring angles
   // blocked metres of solid floor on both sides of a narrow crevice.
-  const rim = islandReach(a) - LIP, c = Math.cos(a);
+  // Behind the low kerb the floor slopes away. Stop at the inner edge of its
+  // footing, so a hero cannot be wedged between two end stones and the drop.
+  const footing = MOUTH.open && frontOf(a) <= 0.3 ? 0.61 : LIP;
+  const rim = islandReach(a) - footing, c = Math.cos(a);
   // At the entrance the cliff and the six individual boulders bound the floor.
   // The rectangular paving limit cut across both piles, leaving empty space in front.
   if (MOUTH.open) return Math.min(rim, cavernReach(a) - LIP);

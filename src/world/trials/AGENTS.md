@@ -56,6 +56,10 @@ very tall, its edge guarded but the drop plain).
   supplies its own hull. A box at z 14.5 cut across the floor beside the plinths at 15.77. Keep the island
   guard open over both pillars or it stops the hero short on the east. `lab trialtunnel --portal` walks to both
   jambs, checks the body against their faces and goes through the centre to the stairs.
+  It also checks low views across the arch and the hero against the drawn rim stones. Checking only the
+  drop missed 44 cm of overlap with loose rock. Keep the low camera inside the entrance cliff and leave
+  the slice behind the rocks visible from inside it. Cutting the whole slice at its nearest point exposed
+  the underside of the tunnel.
 - `portal.ts`: the tunnel's mouth framed in dressed stone (round 15, Kenneth's 328: "fix the arch/canopy round the
   tunnel mouth"; it was the cavern's flared rock): plinths, jambs of quoins long and short in turn, imposts, an arch of
   13 voussoirs and a deeper keystone standing proud, coursed spandrels cut to the ring's back up to a cornice of long

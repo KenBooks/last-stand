@@ -409,6 +409,13 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
       .rotateZ(tip).rotateY(a + Math.PI / 2).translate(x, high / 2, z));
     if (kerb) kerbs.push(kerb);
   }
+  if (o.tunnel) {
+    // The new guard follows the drop beyond the kerb. Keep each stone's own outline
+    // down to shin height (the wall normally starts at 40 cm), leaving the gaps open.
+    const rim = new Mesh(flags.geometry, M.stones);
+    rim.position.y = 0.25;
+    wall.add(rim, true, 'keep', [...fallen, ...chips, ...kerbs]);
+  }
   // --- rock on the island: stalagmites and fallen boulders, clear of the stone and the way in, and of the Trial's
   // floor (`fightFloor`: among its columns, drums and shrines, a rock left pockets narrower than a guardian, which
   // walked into one and stood there, from round 15's walk measure); each still draws all it did, so nothing placed
@@ -607,6 +614,7 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
   if (tunnel) {
     camera = new Wall('village');
     camera.add(tunnel.bounds, true, 'wall', true, undefined, TUNNEL_HELD);
+    for (const face of cavern.entrance) camera.add(face, true, 'beyond');
     camera.seal();
   }
   return laid(id, group, {
