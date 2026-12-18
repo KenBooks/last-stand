@@ -1,111 +1,27 @@
 // Cross-shaped marquetry. Each edge has an eight-file rail and two shorter
 // returns carrying the outer coordinates, all read from the adjacent chair.
-import { CanvasTexture, LitMaterial, Mesh, Node, SRGBColorSpace } from '../engine/api/index.ts';
-import { canvasOf, ctx2d } from '../core/textures';
-import { BOARD, footShadow, mouldingOf, veneer } from './chessTable';
-import { chessWood, Facets } from './chessPieces';
+import { Mesh, Node } from '../engine/api/index.ts';
+import { BOARD, boardRim, boardWoods, footShadow, veneer } from './chessTable';
+import { Facets } from './chessPieces';
 import { part } from './decorKit';
 import { mergeChildren } from './stillMerge';
-import { fittings } from './fourFittings';
+import { fittings } from './chessFittings';
 import { square, WIDTH, type Man } from '../chess/four';
 
 export const cell = .036, top = BOARD.thick + BOARD.inlay;
 const end = 7 * cell, half = 4 * cell;
-const band = .0032, flat = .01715;
-const inset = .012;
-let lettering: LitMaterial | undefined;
-
-// A single cut-out atlas leaves real wood showing between the brass marks.
-// Each row is one chair's edge, with the three outlying files on either end.
-function atlas() {
-  if (lettering) return lettering;
-  const c = canvasOf(1536, 512), g = ctx2d(c);
-  const gold = g.createLinearGradient(0, 0, 1536, 0);
-  for (let k = 0; k <= 16; k++) gold.addColorStop(k / 16, k % 2 ? '#e4af65' : '#fff2c2');
-  g.font = 'bold 30px Georgia, serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (let side = 0; side < 4; side++) {
-    g.save();
-    g.translate(0, 64 + 128 * side);
-    for (let i = 0; i < 14; i++) {
-      const index = side === 1 || side === 2 ? 13 - i : i;
-      const x = 96 * i + 48;
-      g.fillStyle = gold;
-      g.fillText(side % 2 ? String(index + 1) : 'abcdefghijklmn'[index], x, 1);
-      // A pair of tapered leaves between letters, with a fine gilt spine.
-      for (const s of [-1, 1]) {
-        g.save();
-        g.translate(x, 0);
-        g.scale(s, 1);
-        g.fill(new Path2D('M18 0 Q25 -9 37 -6 Q30 -6 26 -2 L47 0 L26 2 Q30 6 37 6 Q25 9 18 0'));
-        g.restore();
-      }
-    }
-    g.restore();
-  }
-  const map = new CanvasTexture(c);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
-  lettering = new LitMaterial({ map, alphaTest: .38, roughness: .8, envMapIntensity: .06 });
-  return lettering;
-}
-
-function engravings() {
-  const f = new Facets();
-  for (let side = 0; side < 4; side++) {
-    const c = Math.cos(side * Math.PI / 2), s = Math.sin(side * Math.PI / 2);
-    const stamp = (x: number, z: number, slot: number, r: number, px: number) => {
-      const point = (a: number, b: number) => {
-        const u = x + r * a, v = z + r * b;
-        return f.corner([c*u - s*v, flat, s*u + c*v], [0, 1, 0],
-          [(slot + a * px) / 1536, 1 - (64 + 128 * side + b * px) / 512]);
-      };
-      f.quad(point(-1,-1), point(1,-1), point(1,1), point(-1,1), [0,1,0]);
-    };
-    for (let i = 0; i < WIDTH; i++) {
-      const x = (i - 6.5) * cell;
-      const outside = Math.abs(x) > half;
-      // Short rails begin beyond the inside corner, so centre the inscription
-      // in the exposed length of the rail rather than under the moulding.
-      const shift = outside ? Math.sign(x) * inset : 0;
-      stamp(x + shift, (outside ? half : end) + inset, 96*i + 48, .015, 45);
-    }
-  }
-  return f.geometry();
-}
 
 export function tray(home: boolean) {
   const root = new Node();
-  const pale = chessWood(home ? 0xf3ebd7 : 0xf1d19f);
-  const dark = chessWood(home ? 0x1a3041 : 0x20443a);
-  const frame = chessWood(home ? 0x291a1c : 0x51281c);
-  const brass = chessWood(0xd6a967);
-  dark.metalness = .32;
-  dark.envMapIntensity = .06;
+  const { pale, dark, frame, stringing } = boardWoods(home);
   for (let y = 0; y < WIDTH; y++) for (let x = 0; x < WIDTH; x++) {
     const at = square(x,y);
     if (at < 0) continue;
     const across = (x + y) % 2 === 0;
     veneer(root, cell, cell, [(x - 6.5)*cell, BOARD.thick, (y - 6.5)*cell], across ? pale : dark, across, at);
   }
-  // Nested bands meet end to end. The tiny inner reveal outlines the field.
-  let d = 0;
-  for (const [width, mat] of [[.0016, frame], [band - .0016, brass]] as const) {
-    for (const sign of [-1, 1]) for (const across of [true, false]) {
-      const strip = (x: number, z: number, length: number) => {
-        const p = sign * (z + d + width / 2);
-        if (across) veneer(root, length, width, [x, BOARD.thick, p], mat, true, 90 + sign);
-        else veneer(root, width, length, [p, BOARD.thick, x], mat, false, 95 + sign);
-      };
-      strip(0, end, (half + d + (across ? width : 0)) * 2);
-      for (const dir of [-1, 1]) strip(dir * ((end + half) / 2 + d + (across ? width : 0)), half, end - half);
-    }
-    d += width;
-  }
-  part(root, mouldingOf(end + band, half + band), frame);
-  part(root, engravings(), atlas());
-  fittings(root, end, half);
+  boardRim(root, end, half, frame, stringing);
+  fittings(root, cell, WIDTH);
   mergeChildren(root);
   root.traverse(n => { (n as Mesh).castShadow = false; });
   return root;

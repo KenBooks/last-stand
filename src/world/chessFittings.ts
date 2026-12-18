@@ -1,6 +1,7 @@
-// The two exposed ends of each arm have bronze shoes. The inside elbows
-// have a fan of flutes between them. Dimensions in this file are mm.
-import { LitMaterial, type Node } from '../engine/api/index.ts';
+// Shared brasswork for the square and cross boards. Each convex corner
+// has a bronze shoe. The inside elbows of the cross have fluted fans.
+import { CanvasTexture, LitMaterial, SRGBColorSpace, type Node } from '../engine/api/index.ts';
+import { canvasOf, ctx2d } from '../core/textures';
 import { sphere } from '../engine/api/shapes/index.ts';
 import { Facets } from './chessPieces';
 import { gemCut, part, turned } from './decorKit';
@@ -9,9 +10,77 @@ const metal = (color: number) => new LitMaterial({
   color, metalness: .46, roughness: .62, envMapIntensity: .18, emissive: color, emissiveIntensity: .064,
 });
 const brass = metal(0xd4a355), antique = metal(0x845123), recess = metal(0x301d18);
-const stones = [0xa62431, 0x285698, 0x167856, 0xc6d6ec].map(color =>
+const jewel = (color: number) =>
   new LitMaterial({ color, emissive: color, emissiveIntensity: .32, metalness: .18,
-    roughness: .3, envMapIntensity: .38, flatShading: true }));
+    roughness: .3, envMapIntensity: .38, flatShading: true });
+const stones = [0xa62431, 0x285698, 0x167856, 0xc6d6ec].map(jewel);
+const pearl = jewel(0xffdfaa), onyx = jewel(0x28181a);
+
+let lettering: LitMaterial | undefined;
+
+// A single cut-out atlas leaves real wood showing between the brass marks.
+// Each row is one chair's edge, with the three outlying files on either end.
+function atlas() {
+  if (lettering) return lettering;
+  const c = canvasOf(1536, 512), g = ctx2d(c);
+  const gold = g.createLinearGradient(0, 0, 1536, 0);
+  for (let k = 0; k <= 16; k++) gold.addColorStop(k / 16, k % 2 ? '#e4af65' : '#fff2c2');
+  g.font = 'bold 30px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (let side = 0; side < 4; side++) {
+    g.save();
+    g.translate(0, 64 + 128 * side);
+    for (let i = 0; i < 14; i++) {
+      const index = side === 1 || side === 2 ? 13 - i : i;
+      const x = 96 * i + 48;
+      g.fillStyle = gold;
+      g.fillText(side % 2 ? String(index + 1) : 'abcdefghijklmn'[index], x, 1);
+      // A pair of tapered leaves between letters, with a fine gilt spine.
+      for (const s of [-1, 1]) {
+        g.save();
+        g.translate(x, 0);
+        g.scale(s, 1);
+        g.fill(new Path2D('M18 0 Q25 -9 37 -6 Q30 -6 26 -2 L47 0 L26 2 Q30 6 37 6 Q25 9 18 0'));
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+  const map = new CanvasTexture(c);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  lettering = new LitMaterial({ map, alphaTest: .38, roughness: .8, envMapIntensity: .06 });
+  return lettering;
+}
+
+function engravings(files: number, cell: number, end: number, half: number) {
+  const inset = .012, flat = .01715;
+  const f = new Facets();
+  for (let side = 0; side < 4; side++) {
+    const c = Math.cos(side * Math.PI / 2), s = Math.sin(side * Math.PI / 2);
+    const stamp = (x: number, z: number, slot: number, r: number, px: number) => {
+      const point = (a: number, b: number) => {
+        const u = x + r * a, v = z + r * b;
+        return f.corner([c*u - s*v, flat, s*u + c*v], [0, 1, 0],
+          [(slot + a * px) / 1536, 1 - (64 + 128 * side + b * px) / 512]);
+      };
+      f.quad(point(-1,-1), point(1,-1), point(1,1), point(-1,1), [0,1,0]);
+    };
+    for (let i = 0; i < files; i++) {
+      const x = (i - (files - 1) / 2) * cell;
+      const outside = Math.abs(x) > half;
+      // Short rails begin beyond the inside corner, so centre the inscription
+      // in the exposed length of the rail rather than under the moulding.
+      const shift = outside ? Math.sign(x) * inset : 0;
+      // The far and left rails run backwards in the atlas. Skip n–i and
+      // the corresponding ranks on an eight-file board.
+      const tile = side === 1 || side === 2 ? i + 14 - files : i;
+      stamp(x + shift, (outside ? half : end) + inset, 96*tile + 48, cell * 5/12, 45);
+    }
+  }
+  return f.geometry();
+}
 
 // A continuous stepped lip. Sweep the cross instead of overlapping strips
 // at the four internal corners. The lower bead projects past the hardwood.
@@ -29,7 +98,7 @@ function binding(g: Node, end: number, half: number) {
         f.quad(v(inn,a,b), v(out,a,b), v(out,c,d), v(inn,c,d), normal);
       };
       strip(-half, half, end, 1);
-      for (const s of [-1,1]) strip(half, end, half, s);
+      if (end > half) for (const s of [-1,1]) strip(half, end, half, s);
     }
     part(g, f.geometry(), mat);
   };
@@ -120,18 +189,27 @@ function casting(g: Node, x: number, z: number, fan: boolean, sx = 1, sz = 1) {
   }
 }
 
-export function fittings(g: Node, length: number, width: number) {
-  const end = length*1000, half = width*1000;
+export function fittings(g: Node, cell: number, files: 8 | 14) {
+  const cross = files === 14;
+  const end = cell * files / 2, half = cell * 4;
+  part(g, engravings(files, cell, end, half), atlas());
+  // Castings and bead sections below are in millimetres.
+  corners(g, end * 1000, half * 1000, cross);
+}
+
+function corners(g: Node, end: number, half: number, cross: boolean) {
   binding(g,end,half);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    casting(g, sx*(half+19), sz*(half+19), true, sx, sz);
+    if (cross) casting(g, sx*(half+19), sz*(half+19), true, sx, sz);
     for (const across of [true, false]) {
+      if (!cross && !across) continue;
       const x = sx*((across ? half : end) + 15.4), z = sz*((across ? end : half) + 15.4);
       casting(g,x,z,false);
       const army = across ? (sz > 0 ? 0 : 2) : (sx > 0 ? 3 : 1);
+      const stone = cross ? stones[army] : sz > 0 ? pearl : onyx;
       const centre: [number, number, number] = [x/1000, .018, z/1000];
       part(g, turned([[.008,0],[.008,.0008],[.0072,.0016],[.0065,.0016],[.006,.0026],[0,.0026]], 16), brass, centre);
-      part(g, gemCut(.0055), stones[army], [centre[0], .0208, centre[2]], [0,Math.PI/8,0]);
+      part(g, gemCut(.0055), stone, [centre[0], .0208, centre[2]], [0,Math.PI/8,0]);
       for (let j=0; j<8; j++) {
         const a = Math.PI/4 * (j+.5);
         part(g, sphere(.0009, 8, 4), antique, [centre[0]+.0094*Math.cos(a),.01955,centre[2]+.0094*Math.sin(a)]);

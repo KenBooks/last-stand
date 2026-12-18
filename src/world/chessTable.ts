@@ -13,7 +13,7 @@
 // board, pieces to look more like wood, its too shiny right now. We need the board to be more detailed as well I mean
 // look how boring that looks"; its squares read as orange and tan tiles and its frame as a pink-brown slab): its
 // squares maple and walnut veneers, the grain across each, turned on every other and cut from its own place in the
-// wood, so no two match; a walnut border and a maple stringing round them; a raised frame of dark walnut, bevelled to
+// wood, so no two match. A fine brass line runs inside the raised frame of dark walnut, bevelled to
 // the squares and rounded over at its edge, the files lettered and the ranks numbered on it (`boardOf`).
 // The game itself is the chess screen's (ui/screens/chess), its rules src/chess/rules.ts.
 import { boundsOf, CanvasTexture, LitMaterial, Mat4, mergeGeometries, Mesh, Node, SRGBColorSpace, Vec3, type Geometry,
@@ -22,7 +22,8 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d } from '../core/textures';
 import { part } from './decorKit';
 import { chessPiece, chessWood, Facets } from './chessPieces';
-import { chessSkin, setInlays, useSet } from './chessSkins';
+import { chessSkin, HOME_BOARD, setInlays, useSet } from './chessSkins';
+import { fittings } from './chessFittings';
 import type { Venue } from '../chess/villagers';
 import { polishPiece } from './chessFinish';
 import { keepApart } from './rooms';
@@ -41,7 +42,7 @@ export const BOARD = { sq: 0.046, frame: 0.024, thick: 0.012, inlay: 0.002 } as 
 const WOODS = { maple: 0xefd09f, walnut: 0x341912, frame: 0x532a1b } as const;
 /** how far a tile of the grain reaches across the board (m: a square shows a quarter of one, a dozen of its lines) */
 const VENEER = 0.2;
-/** round the squares, inside the frame: a walnut `border` and a maple `stringing` (m across), as high as the squares */
+/** Border and stringing widths (m). Both sit flush with the playing surface. */
 const BANDS = { border: 0.002, stringing: 0.0012 } as const;
 /** how far the frame reaches past the bands round the squares, to its outer edge `BOARD.frame` past the squares
  *  (where the catches go by: `TAKEN`) */
@@ -284,22 +285,16 @@ function makeSet(board: Node): Record<Kind, number> {
 
 /**
  * The board laid in `board` (its own frame: +y up, its top's squares `BOARD.thick` to `+ BOARD.inlay` up): the squares,
- * the bands round them, the frame and its letters, drawn as one a wood (four draws: the maple, the walnut, the frame
- * and the letters; a mesh a square, they were 65). Its squares stand on nothing (nothing under them is ever seen: the
+ * the bands round them, the frame and its letters, batched by material. Its squares stand on nothing (the
  * frame closes them in down to the table), each a veneer as thick as `BOARD.inlay`, and side by side with the bands,
  * so no two faces lie in one plane over each other (the squares were laid on the frame's own slab before, two
  * millimetres over its top).
  */
 function boardOf(board: Node): void {
   const skin = chessSkin();
-  const maple = skin?.trim ?? chessWood(WOODS.maple), walnut = skin?.frame ?? chessWood(WOODS.walnut);
-  if (!skin) {
-    // A pale specular reflection washed out the dark half of the pattern
-    // nearest the lamp. Tint the reflection with the stain of the veneer.
-    walnut.metalness = 0.38;
-    walnut.envMapIntensity = 0.08;
-  }
-  const frame = skin?.frame ?? chessWood(WOODS.frame);
+  const { pale: maple, dark: walnut, frame, stringing } = skin
+    ? { pale: skin.trim, dark: skin.frame, frame: skin.frame, stringing: skin.trim }
+    : boardWoods(false);
   const half = BOARD.sq * 4, at = new Vec3();
   if (skin) part(board, shapes.plane(half * 2, half * 2).rotateX(-Math.PI / 2), skin.field,
     [0, BOARD.thick + BOARD.inlay, 0]);
@@ -310,20 +305,12 @@ function boardOf(board: Node): void {
     squareLocal(sq, at);
     veneer(board, BOARD.sq, BOARD.sq, [at.x, BOARD.thick, at.z], dark ? walnut : maple, !dark, sq);
   }
-  // (the border's and the stringing's long sides along x run past their short ones, so no two meet over each other;
-  // the grain along each)
-  let inside = half;
-  for (const [band, wood] of [[BANDS.border, walnut], [BANDS.stringing, skin?.trim ?? maple]] as const) {
-    const mid = inside + band / 2;
-    for (const s of [-1, 1]) {
-      veneer(board, (inside + band) * 2, band, [0, BOARD.thick, s * mid], wood, true, 70 + s + band * 1e4);
-      veneer(board, band, inside * 2, [s * mid, BOARD.thick, 0], wood, false, 80 + s + band * 1e4);
-    }
-    inside += band;
-  }
-  part(board, mouldingOf(inside), frame);
-  if (skin && skin.owner !== 'home') setInlays(board, skin, BOARD.sq, inside + RAIL / 2 - 0.001, MOULDING[3].up);
-  part(board, lettersOf(inside), lettersMaterial());
+  boardRim(board, half, half, frame, stringing);
+  if (skin && skin.owner !== 'home') {
+    const inside = half + BANDS.border + BANDS.stringing;
+    setInlays(board, skin, BOARD.sq, inside + RAIL / 2 - 0.001, MOULDING[3].up);
+    part(board, lettersOf(inside), lettersMaterial());
+  } else fittings(board, BOARD.sq, 8);
   mergeChildren(board);
   // (the board casts no shadow: a centimetre and its two-millimetre squares shadowing themselves striped its top as the
   // light moved, the "z-fighting" of Victor's review; it lies flat on the table, its shadow nothing to miss)
@@ -347,9 +334,39 @@ export function veneer(board: Node, wide: number, deep: number, at: readonly [nu
   part(board, geo, wood, [at[0], at[1] + BOARD.inlay / 2, at[2]]);
 }
 
+/** The two sizes of Bertram's set share the stain and its response to the candle.
+ *  The Homestead takes its ivory and ebony tones from the lacquered set. */
+export function boardWoods(home: boolean) {
+  const pale = chessWood(home ? HOME_BOARD.ivory : WOODS.maple);
+  const dark = chessWood(home ? HOME_BOARD.ebony : WOODS.walnut);
+  dark.metalness = home ? .32 : .38;
+  dark.envMapIntensity = home ? .06 : .08;
+  return { pale, dark, frame: chessWood(home ? HOME_BOARD.frame : WOODS.frame),
+    stringing: chessWood(home ? HOME_BOARD.trim : 0xd6a967) };
+}
+
+/** The square has no returns. Its end and half-width coincide. */
+export function boardRim(root: Node, end: number, half: number, frame: Material, stringing: Material) {
+  // Nested bands meet end to end. The tiny inner reveal outlines the field.
+  let d = 0;
+  for (const [width, mat] of [[BANDS.border, frame], [BANDS.stringing, stringing]] as const) {
+    for (const sign of [-1, 1]) for (const across of [true, false]) {
+      const strip = (x: number, z: number, length: number) => {
+        const p = sign * (z + d + width / 2);
+        if (across) veneer(root, length, width, [x, BOARD.thick, p], mat, true, 90 + sign);
+        else veneer(root, width, length, [p, BOARD.thick, x], mat, false, 95 + sign);
+      };
+      strip(0, end, (half + d + (across ? width : 0)) * 2);
+      if (end > half) for (const dir of [-1, 1]) strip(dir * ((end + half) / 2 + d + (across ? width : 0)), half, end - half);
+    }
+    d += width;
+  }
+  part(root, mouldingOf(end + d, half + d), frame);
+}
+
 /** The frame's moulding (`MOULDING`) round the board, its inner wall `inside` out from the middle: a rail a side,
  *  mitred at the corners, each rail's grain along it. */
-export function mouldingOf(inside: number, waist = inside): Geometry {
+function mouldingOf(inside: number, waist: number): Geometry {
   const F = new Facets();
   const profile = MOULDING.map((p) => ({ ...p, out: inside + p.out }));
   // (each stretch's normal out of the frame, and each point's: its stretches' between, or its own at a crease)
