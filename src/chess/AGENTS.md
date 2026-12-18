@@ -4,6 +4,8 @@ Follow the [root instructions](../../AGENTS.md). Keep the rules free of the engi
 
 ## Notes by module
 
+- `chess.ts` keeps the table behind Friends and returns to mode selection on Leave. Close the picker to exit the table. During the chair rise, E can reopen that same board. Keep the arrival notice outside the hidden panel and derive it from the visitor’s approach. Play confirmed resignations from the match event before Leave can clear the game. Let the room own the end of that line. The direct board labs check the notice, quick exit and replay while the villager walks back.
+
 - `chessFittings.ts` shares the coordinates and castings between both sizes at Bertram’s and the Homestead. The atlas has fourteen slots per edge. On the two reversed edges, use the last eight for a duel. Keep the brass shoes clear of the closest captured pawn while covering the diagonal of the lower bead. Compare both corner shots per room in `lab ui --states chessFour`.
 
 - `chessMenu.ts` pairs each choice with a seal. Keep the shared pause rail’s `active` class and `aria-pressed` in sync. The War Table highlight follows the turn. For a continuous demo run `npm run lab -- ui --states chessFourFilm` and encode `chess-%03d.png` at 15 fps.

@@ -12,6 +12,8 @@ import { HELP_TEXT } from '../../helpTextSheet';
 import { bevel, bindingMarks, boundTabs, warmEdge } from '../../pauseArt';
 import { orderButton, selection } from '../../warTableTrim';
 import { choiceFace } from './chessMenu';
+import { drawToast, inWindow, TOAST_LOOK } from '../../toastSheet';
+import { MODE_ICONS } from '../../warTableIcons';
 import { drawModal, finger } from '../../modalSheet';
 import { accent } from '../../diagFrame';
 import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from '../../kit/theme';
@@ -385,6 +387,17 @@ const WON: Sheet = [
 
 /** The chess panel drawn by the engine from now on, the page's out of sight. */
 export function drawChess(): void {
+  document.getElementById('ch-arrival')!.insertAdjacentHTML('afterbegin', MODE_ICONS.survival);
+  drawToast({
+    id: 'ch-arrival', z: 37, top: 16, here: el => !el.classList.contains('hidden'),
+    sheet: [
+      { at: '#ch-arrival', hits: false, flex: true, marks: bindingMarks,
+        box: () => ({ direction: 'row', alignItems: 'center', gap: 10, padding: [10, 16], border: 1, maxWidth: inWindow(24) }),
+        look: { ...TOAST_LOOK, border: GOLD, radius: 8 } },
+      { at: '#ch-arrival svg', picture: [22, 22], box: { width: 22, height: 22, shrink: 0 } },
+      { at: '#ch-arrival span', box: { shrink: 1 }, text: { size: 16, weight: 600, color: PALE, align: 'center' } },
+    ],
+  });
   drawModal('chess', [...PANEL, ...VIEWS, ...LIST, ...TABLE, ...SIDES, ...MOVES, ...FOOT, ...WON]);
 }
 

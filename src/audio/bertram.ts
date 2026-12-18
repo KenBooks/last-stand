@@ -32,6 +32,9 @@ export function atBoard(profile: Profile, event: ChessLine, over: boolean): void
     case 'white': case 'black': case 'check': case 'checked': case 'mate': case 'lost':
       line = `${event}${nextTake(memory, event, 2) ? 2 : 1}`;
       break;
+    case 'resign': case 'draw':
+      line = event;
+      break;
     default:
       if (nextTake(memory, event, 2)) return;
       line = event;

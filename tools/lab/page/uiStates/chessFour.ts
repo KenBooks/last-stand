@@ -166,6 +166,8 @@ const STATE: Steps = {
       click('.ch-close');
       await lab.step(70);
       if (fourMatch() || !chessTable()?.board.visible) problems.push('Duel set did not return');
+      if (!document.querySelector('#chess:not(.hidden) .ch-modes:not(.hidden)')) problems.push('Leave skipped mode selection');
+      click('.ch-x');
       await goOut(lab);
     }
   },
@@ -174,6 +176,7 @@ const STATE: Steps = {
   canary: caught(wall),
   async close(lab) {
     click('.ch-close');
+    click('.ch-x');
     await lab.step(70);
     writeHome();
     await goOut(lab);

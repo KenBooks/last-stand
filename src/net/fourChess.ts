@@ -7,7 +7,6 @@ import { chessTable, fourSeats } from '../world/chessTable';
 import { chessMatch, chessPartners, watchedGame } from './chessMatch';
 import { onMessages } from './messages';
 import { selfId, sendPeer } from './session';
-import { offDuty } from '../chess/villagers';
 
 interface Table {
   id: string;
@@ -35,7 +34,7 @@ const local = () => selfId() || 'local';
 export const leading = () => table?.leader === local();
 export const fourAvailable = () => G.mode === 'menu' && fourSeats().length === 4 &&
   chessTable()?.venue === G.arena?.room && !chessMatch() && !watchedGame() &&
-  (G.arena.room !== 'tavern' || !offDuty('bertram'));
+  !fourSeats().some(seat => seat.reserved);
 function send(id: string, action: string, fields = {}) {
   if (table && id && id !== local()) sendPeer({ t: 'fourChess', id: table.id, action, ...fields }, id);
 }

@@ -15,8 +15,9 @@ export function requestGame(id: Villager): void {
   const p = PLAYERS[id];
   if (G.arena.room !== p.home) return;
   const waiting = visiting();
+  if (waiting && !waiting.returning) return;
   if (waiting || matchBusy() || watchedGame()) {
-    banner('Chess', waiting ? `${PLAYERS[waiting.id].name} is ${waiting.returning ? 'returning to work' : 'on his way'}. Please wait.` : 'A game is already under way.');
+    banner('Chess', waiting ? `${PLAYERS[waiting.id].name} is returning to work. Please wait.` : 'A game is already under way.');
     return;
   }
   closeMatch();
@@ -29,7 +30,6 @@ export function requestGame(id: Villager): void {
   started = false;
   G.player.walkTo = null;
   G.player.sitting.takeSeat(G.player, spot);
-  banner('Chess', `${p.name} is on his way. Please wait.`);
 }
 
 export function finishVisit(): void {

@@ -148,6 +148,8 @@ function visit(id: Villager, side: Colour) {
         root.position.set(edge.x + (spot!.x - edge.x) * back, 0, edge.z + (spot!.z - edge.z) * back)
           .addScaledVector(forward, -out);
       }
+      // The four-player setup can use Bertram's stool as soon as he is clear of it.
+      if (keeper && returning && !progress) spot!.seat.reserved = false;
       root.rotation.set(0, heading, 0);
       // Use the keeper's own arms, stride and foot planting, as on his rounds with a mug.
       if (keeper && !sit) {
