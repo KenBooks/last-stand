@@ -2,12 +2,13 @@
 // The film state follows a different tenant per class. All four are checked either way.
 import { stageCamera } from '../../../../src/core/renderer';
 import { birds, type Pavilion } from '../../../../src/furniture/data/joinery';
-import { Vec3 } from '../../../../src/engine/api/index.ts';
+import { Raycaster, Vec3, type Node } from '../../../../src/engine/api/index.ts';
 import { writeHome } from '../../../../src/game/rooms';
 import { goUse, villageObject } from '../../../../src/game/village';
 import { G } from '../../../../src/state';
 import { furnitureNode } from '../../../../src/furniture/world/furniture';
 import { standAt } from '../decorStand';
+import { isShown } from '../geometry';
 import { everyFrame, furnitureState, inHome, pictures, pieceHidden, waitCards } from '../furniture/uiFurnitureKit';
 import { middleOf, type Lab } from '../lab';
 import type { Steps } from '../uiKit';
@@ -17,6 +18,15 @@ const at = (x: number, y: number, z: number) => new Vec3(spot.x + x, y, spot.z +
 const shot = async (lab: Lab, name: string) => {
   pictures.push(await lab.screenNow(name, [], { x: 0, y: 0, width: innerWidth, height: innerHeight }));
 };
+
+function gap(foot: Node) {
+  const p = foot.getWorldPosition(new Vec3());
+  const ray = new Raycaster(p.clone().setY(p.y + .07), new Vec3(0, -1, 0), 0, .18);
+  ray.layers.enableAll();
+  const surface = ray.intersectObject(G.player.obj, true).find(hit => isShown(hit.object));
+  if (!surface) throw new Error('Foot missed the shoulder');
+  return Math.round(1000 * (p.y - surface.point.y));
+}
 
 async function visit(lab: Lab, id: Pavilion, film: boolean, lines: string[]) {
   stageCamera(null, true);
@@ -38,19 +48,38 @@ async function visit(lab: Lab, id: Pavilion, film: boolean, lines: string[]) {
     const zoom = Math.sin(Math.PI * Math.max(0, Math.min(1, (frame - 25) / 70))) ** 2;
     stageCamera({ pos: at(-1.98 + .67 * zoom, 2.24 - zoom * .38, 1.84 - 1.34 * zoom),
       look: at(0, 1.36 + .19 * zoom, .8 + .52 * zoom), fov: 41 - zoom * 9 }, true);
+    const close = !film && (frame === 47 || frame === 48);
+    if (close) {
+      const look = feet.getWorldPosition(new Vec3());
+      const offset = frame === 47 ? new Vec3(-.34, .079, -.23) : new Vec3(-.08, .057, -.39);
+      stageCamera({ pos: look.clone().add(offset), look, fov: 15, near: .04 }, true);
+    }
     await lab.step(3, () => ({ aim }));
     const pos = feet.getWorldPosition(new Vec3());
+    if (frame === 47 || frame === 65) {
+      const ankles = ['Inner foot', 'Outer foot'].map(name => feet.getObjectByName(name)!);
+      const heights = ankles.map(gap);
+      lines.push(`${id} ${frame}: ankle heights (mm) ${heights}`);
+      // The fur tufts and raised embroidery sit above the cloth.
+      if (heights.some(mm => mm > 13 || mm < -12)) throw new Error('Shoulder contact: ' + lines.at(-1));
+      for (const foot of ankles) {
+        if (foot.getObjectByName('Fore toes')!.rotation.z > -1 || foot.getObjectByName('Hind toes')!.rotation.z < 1) {
+          throw new Error(id + ' is still gripping a branch');
+        }
+      }
+    }
     high = Math.max(high, pos.y);
     if (frame >= 46 && frame < 77) {
       far = Math.max(far, pos.distanceTo(joint.getWorldPosition(new Vec3())));
       travel = Math.max(travel, first.distanceTo(hero.pos));
     }
-    if (film || [23, 46, 65, 96, 125].includes(frame)) {
+    if (film || close || [23, 46, 65, 96, 125].includes(frame)) {
       await shot(lab, `flight-${G.profile.classId}-${id}-${String(frame).padStart(3, '0')}`);
     }
   }
   lines.push(`${id}: high ${high.toFixed(2)}, shoulder gap ${far.toFixed(3)}, walked ${travel.toFixed(2)}`);
-  if (high < 1.49 || far > .159 || travel < .3 || feet.parent !== perch ||
+  if (feet.getObjectByName('Fore toes')!.rotation.z || feet.getObjectByName('Hind toes')!.rotation.z ||
+    high < 1.49 || far > .159 || travel < .3 || feet.parent !== perch ||
     feet.getWorldPosition(new Vec3()).distanceTo(start) > .16) throw new Error('Missed flight: ' + lines.at(-1));
 }
 

@@ -4,7 +4,8 @@ import { LitMaterial, Mesh, type Node } from '../../../engine/api/index.ts';
 import { sphere } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { calling, cycles } from '../../../core/sounds/birdCues';
-import { bar, bead, cord, group, part, sides, tau, type Paint } from './joineryKit';
+import { bead, group, part, sides, tau, type Paint } from './joineryKit';
+import { toes } from './joineryFeet';
 import { contour, plume } from './joineryDove';
 import { owlHead, owlWing } from './joineryOwl';
 import { eye, plumage } from './joineryPlumage';
@@ -24,27 +25,6 @@ function oval(g: Node, mat: LitMaterial, x: number, y: number, z: number, a: num
 // A brief turn, a steady gaze, then an independently timed return.
 function hold(t: number, start: number, rise: number, release: number, fall: number) {
   return ease((t - start) / rise) - ease((t - release) / fall);
-}
-
-function toes(g: Node, mat: LitMaterial, width: number, grip: number, paired = false) {
-  for (const s of sides) {
-    const ankle = group(g, 0, 0, s * width);
-    bar(ankle, mat, grip * .32, [0, 0, 0], [.006, .055, 0]);
-    for (const t of sides) {
-      const digits = paired ? [-.8, .8] : t < 0 ? [-1, 0, 1] : [0];
-      for (const k of digits) {
-        const z = k * grip * .77;
-        const x = t * grip;
-        cord(ankle, mat, .203 * grip, [[0, .001, 0], [.72 * x, -.13 * grip, .66 * z],
-          [1.1 * x, -grip, z], [.97 * x, -1.45 * grip, z]]);
-        for (const k of [.46, .88]) {
-          const joint = bead(ankle, mat, k * x, (.26 - .89 * k) * grip, k * z, .223 * grip);
-          joint.scale.z = .93;
-        }
-        cord(ankle, black, .104 * grip, [[x, -1.42 * grip, z], [.74 * x, -1.86 * grip, z], [.37 * x, -1.96 * grip, z]]);
-      }
-    }
-  }
 }
 
 // The leading edge is rounded. Longer primaries pass under the shorter coloured coverts.

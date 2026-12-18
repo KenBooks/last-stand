@@ -5,7 +5,8 @@ import { plane } from '../../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../../core/textures';
 import { DOVE_CUES } from '../../../core/sounds/birdCues';
 import { keepApart } from '../../../world/rooms';
-import { bar, bead, cord, group, part, sides, tau, turned, type Paint } from './joineryKit';
+import { bead, group, part, sides, tau, turned, type Paint } from './joineryKit';
+import { toes } from './joineryFeet';
 import { textile } from './joineryArt';
 
 export const DOVE_CYCLE = 17.6;
@@ -85,15 +86,7 @@ export function dove(perch: Node, m: Paint) {
   const coral = new LitMaterial({ color: 0xc8735d, roughness: .77 });
   const iris = new LitMaterial({ color: 0x030202, metalness: 1, roughness: .965, envMapIntensity: .01 });
   const glint = new LitMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .57 });
-  for (const s of sides) {
-    const leg = group(feet, 0, 0, s * .027);
-    bar(leg, coral, .005, [0, 0, 0], [.011, .049, 0]);
-    for (let k = -1; k <= 1; k++) {
-      const x = -.021 + Math.abs(k) * .004;
-      cord(leg, coral, .0026, [[.004, .002, 0], [-.011, .001, k * .008], [x, -.012, k * .011], [x + .003, -.022, k * .011]]);
-    }
-    cord(leg, coral, .003, [[0, .004, 0], [.014, -.002, 0], [.017, -.016, 0]]);
-  }
+  toes(feet, coral, .027, .015);
   const body = group(feet, 0, .103, 0);
   contour(body, breast, [
     [-.071, -.009, 0, 0], [-.067, -.006, .048, .031], [-.053, .003, .092, .054],
