@@ -55,12 +55,27 @@ test('mate eliminates a single army or wins for the opposite pair', () => {
   }
 });
 
-test('Wisps choose legal moves without mutating the board while searching', () => {
-  const g = new FourGame();
-  for (let i = 0; i < 12; i++) {
-    const before = g.board.slice();
-    const move = g.choose()!;
-    assert.deepEqual(before, g.board);
-    assert.ok(g.move(move.from, move.to));
+test('each Wisp level plays every seat without mutating the board while searching', () => {
+  for (const teams of [true, false]) for (const level of ['wisp', 'shade', 'wraith', 'revenant'] as const) {
+    const g = new FourGame(teams);
+    for (let i = 0; i < 12; i++) {
+      const before = structuredClone(g.board);
+      const move = g.choose(level, () => .5)!;
+      assert.deepEqual(before, g.board);
+      assert.ok(g.move(move.from, move.to));
+    }
   }
+});
+
+test('Expert saves an exposed queen instead of collecting a free pawn', () => {
+  const g = new FourGame();
+  g.board.fill(null);
+  for (let i = 0; i < 4; i++) g.board[home(i, 4, 0)] = { side: i, kind: 'k' };
+  const queen = square(7, 8), pawn = square(3, 5);
+  g.board[queen] = { side: 0, kind: 'q' };
+  g.board[square(5, 7)] = { side: 1, kind: 'n' };
+  g.board[square(3, 6)] = { side: 0, kind: 'r' };
+  g.board[pawn] = { side: 2, kind: 'p' };
+  assert.equal(g.choose('shade', () => 0)!.to, pawn);
+  assert.equal(g.choose('revenant', () => 0)!.from, queen);
 });

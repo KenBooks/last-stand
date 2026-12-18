@@ -1,6 +1,7 @@
 // Four-player uses the same kit cards and camera as a duel. Never route a
 // cross-board pick through the 8x8 picker, even during a camera transition.
 import { SIDES, label } from '../../../chess/four';
+import { GHOST_LEVELS } from '../../../chess/ghost';
 import { G } from '../../../state';
 import { Vec3 } from '../../../engine/api/index.ts';
 import { chessPartners, partnerName } from '../../../net/chessMatch';
@@ -31,7 +32,7 @@ export function fourStatus(t: Match) {
   if (t.phase === 'lobby') {
     if (t.invited.size) return 'Waiting for replies…';
     if (t.players.every(Boolean)) return 'All four seats are filled.';
-    return chessPartners().length ? 'Invite friends · Wisps fill open seats' : 'Start with Wisps or bring friends here.';
+    return chessPartners().length ? 'Invite friends · Wisps fill open seats' : 'Wisps fill open seats.';
   }
   if (g.over) return g.winner === null ? 'Draw' : g.teams
     ? SIDES[g.winner] + ' and ' + SIDES[g.winner + 2] + ' win!'
@@ -49,7 +50,8 @@ export function fourCards(t: Match, card: Card) {
   if (t.mine < 0) return [];
   const g = t.game;
   const rows: HTMLElement[] = t.players.map((id, i) => {
-    const status = g.out.has(i) ? 'Out' : t.mine === i ? 'You' : id ? partnerName(id) : 'Wisp';
+    const wisp = t.phase === 'play' ? 'Wisp · ' + GHOST_LEVELS[t.level].difficulty : 'Wisp';
+    const status = g.out.has(i) ? 'Out' : t.mine === i ? 'You' : id ? partnerName(id) : wisp;
     const active = t.phase === 'play' && !g.over && i === (movingSide(g) ?? g.turn);
     const team = g.teams ? i % 2 === t.mine % 2 ? 'Ally' : 'Rival' : '';
     return seatRow(TINTS[i], SIDES[i], status, active ? 'Move' : i === t.mine ? '' : team, active);

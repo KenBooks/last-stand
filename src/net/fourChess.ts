@@ -1,6 +1,7 @@
 // The inviter orders moves on a reliable link. Every participant replays and checks
 // each ply. No save data, equipment, wagers or Chess.com account are involved.
 import { FourGame } from '../chess/four';
+import { GHOST_LEVEL_IDS, type GhostLevel } from '../chess/ghost';
 import { G } from '../state';
 import { chessTable, fourSeats } from '../world/chessTable';
 import { chessMatch, chessPartners, watchedGame } from './chessMatch';
@@ -16,10 +17,17 @@ interface Table {
   invited: Map<string, number>;
   phase: 'invite' | 'lobby' | 'waiting' | 'play';
   game: FourGame;
+  level: GhostLevel;
   mine: number;
 }
 let table: Table | null = null;
 let next = 0;
+// Keep the host's last choice across tables, independent of solo practice.
+let preferred: GhostLevel = 'shade';
+export function setFourLevel(level: GhostLevel) {
+  if (table?.phase !== 'lobby' || !leading() || table.players.every(Boolean)) return;
+  table.level = preferred = level;
+}
 export let revision = 0;
 export const fourMatch = () => table;
 const here = (id: string) => chessPartners().some(p => p.id === id);
@@ -37,7 +45,7 @@ function everyone(action: string, fields = {}) {
 function open(id: string, leader: string, teams: boolean, mine: number): Table {
   revision++;
   return { id, leader, venue: G.arena.room!, mine, phase: 'invite', players: ['', '', '', ''],
-    invited: new Map(), game: new FourGame(teams) };
+    invited: new Map(), game: new FourGame(teams), level: preferred };
 }
 export function createFour(teams: boolean) {
   if (table || !fourAvailable()) return;
@@ -77,7 +85,7 @@ export function startFour() {
   if (!table || !leading() || table.phase !== 'lobby' || !fourAvailable()) return;
   for (const id of table.invited.keys()) send(id, 'end');
   table.invited.clear();
-  everyone('start', { players: table.players });
+  everyone('start', { players: table.players, level: table.level });
   begin();
 }
 function commit(a: number, b: number) {
@@ -126,11 +134,14 @@ onMessages(['fourChess'], (m, from) => {
     if (!here(from)) return;
     if (m.action === 'start' && t.phase === 'waiting') {
       const ids = m.players;
+      const level = GHOST_LEVEL_IDS.find(id => id === m.level);
+      if (!level) { leaveFour(); return; }
       if (!Array.isArray(ids) || ids.length !== 4 || !ids.includes(from) || !ids.includes(local()) ||
         ids.some((id, i) => typeof id !== 'string' || (id && (ids.indexOf(id) !== i || (id !== local() && !here(id)))))) {
         leaveFour();
         return;
       }
+      t.level = level;
       t.players = ids;
       t.mine = ids.indexOf(local());
       begin();
@@ -156,6 +167,6 @@ export function stepFour() {
   }
   if (!leading() || t.phase !== 'play' || t.game.over || t.players[t.game.turn] || !G.player.sitting.sat ||
     performance.now() < next) return;
-  const move = t.game.choose();
+  const move = t.game.choose(t.level);
   if (move) commit(move.from, move.to);
 }

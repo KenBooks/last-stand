@@ -15,7 +15,7 @@ const PARTS = [
   'brews-1: which of three beers a guest asks the keeper for, tv? ale brew, and which is in each mug, the ledger\'s brew (world/tavernKeeper.ts)',
   'cantor-2: an encounter, its guards and its boss ward, the Cantor chant, its warnings (graveRing), grave hands and dirge, its choir\'s ring (choirRing), its risen graves (graveStone, graveLife), enemy fx (entities/bosses/cantor.ts)',
   'chess-2: a game of chess at the tavern, ctl cg?, cgy (and its table), cgs, cgr, cggo, cgm, cgd, cgq, cgc, cgdone, cgend, cgx, and the game at the table told to the room to watch, cgw (net/chessMatch.ts)',
-  'chess-four-1: fourChess invitations, seat assignments and validated plies in the tavern or a shared Homestead',
+  'chess-four-2: fourChess invitations, seats, Wisp difficulty and validated plies in the tavern or a shared Homestead',
   'chess-house-2: invitations and seat choices include the Homestead, only public tables broadcast games',
   'chess-rating-1: a player\'s look says his chess rating, Look cr (chess/rating.ts)',
   'chess-visitor-1: cgw names a visiting opponent at the tavern table',

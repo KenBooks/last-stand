@@ -9,7 +9,7 @@ import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
 import { input, isDown, wasPressed } from '../../../core/input';
 import { Vec3, type Node } from '../../../engine/api/index.ts';
-import { fourMatch, joinFour, leaveFour, revision, startFour, stepFour } from '../../../net/fourChess';
+import { fourMatch, joinFour, leaveFour, revision, setFourLevel, startFour, stepFour } from '../../../net/fourChess';
 import { movingSide, showFour } from '../../../world/fourBoard';
 import { menuAction } from './chessMenu';
 import { fourSeats, seatSpot } from '../../../world/chessTable';
@@ -460,36 +460,44 @@ function stakeCards(s: Stake, forClass: string | null): HTMLElement[] {
 
 let ghostPicked = 0;
 
-function ghostPicker(): HTMLElement {
+function ghostPicker(four = false): HTMLElement {
+  let picked = four ? GHOST_LEVEL_IDS.indexOf(fourMatch()!.level) : ghostPicked;
   const box = document.createElement('div');
   box.className = 'ch-ghost';
   box.setAttribute('role', 'listitem');
-  const colours = (['rare', 'epic', 'legendary', 'ascendant'] as const).map(tier => rarityOf(tier).color);
+  const colours = four ? ['#91bc9e', '#8ab3cf', '#c0a0d5', '#e1ad76']
+    : (['rare', 'epic', 'legendary', 'ascendant'] as const).map(tier => rarityOf(tier).color);
   const stops = GHOST_LEVEL_IDS.map((level, i) => `<button class="ch-stop" data-at="${i}" style="--sc:${colours[i]}">`
     + `<span>${GHOST_LEVELS[level].difficulty}</span><span>${GHOST_RATING[level]}</span></button>`).join('');
   box.innerHTML = '<div class="ch-ghost-head"><div class="ch-ghost-said"><span class="ch-ghost-name"></span>'
-    + '<span class="ch-ghost-what"></span></div><button class="btn primary ch-ghost-play">Play</button></div>'
+    + '<span class="ch-ghost-what"></span></div>'
+    + (four ? '' : '<button class="btn primary ch-ghost-play">Play</button>') + '</div>'
     + '<label class="ch-level" aria-label="Wisp difficulty"><input class="pill" type="range" min="0" max="'
     + (GHOST_LEVEL_IDS.length - 1) + `" step="1" data-inset="${PILL_INSET}"></label><div class="ch-stops">${stops}</div>`;
   const range = $<HTMLInputElement>('input', box), name = $('.ch-ghost-name', box), what = $('.ch-ghost-what', box);
   const show = (): void => {
-    const level = GHOST_LEVEL_IDS[ghostPicked];
-    const colour = colours[ghostPicked];
-    range.value = String(ghostPicked);
+    const level = GHOST_LEVEL_IDS[picked];
+    const colour = colours[picked];
+    range.value = String(picked);
     range.dataset.colour = colour;
     box.style.setProperty('--rc', colour);
-    name.textContent = 'Wisp';
+    name.textContent = four ? 'Wisp difficulty' : 'Wisp';
     const difficulty = GHOST_LEVELS[level].difficulty;
-    what.textContent = `${difficulty} · Est. ${GHOST_RATING[level]}`;
+    what.textContent = four ? difficulty : `${difficulty} · Est. ${GHOST_RATING[level]}`;
+    range.setAttribute('aria-label', 'Wisp difficulty');
     range.setAttribute('aria-valuetext', `${difficulty}, about ${GHOST_RATING[level]}`);
     for (const stop of box.querySelectorAll<HTMLElement>('.ch-stop')) {
-      stop.classList.toggle('on', Number(stop.dataset.at) === ghostPicked);
+      const active = Number(stop.dataset.at) === picked;
+      stop.classList.toggle('on', active);
+      stop.setAttribute('aria-pressed', String(active));
     }
   };
   const pick = (at: number): void => {
     at = Math.max(0, Math.min(GHOST_LEVEL_IDS.length - 1, at));
-    if (at === ghostPicked) return;
-    ghostPicked = at;
+    if (at === picked) return;
+    picked = at;
+    if (four) setFourLevel(GHOST_LEVEL_IDS[at]);
+    else ghostPicked = at;
     sfx.click();
     show();
   };
@@ -498,7 +506,10 @@ function ghostPicker(): HTMLElement {
   for (const stop of box.querySelectorAll<HTMLElement>('.ch-stop')) {
     stop.addEventListener('click', () => pick(Number(stop.dataset.at)));
   }
-  $('.ch-ghost-play', box).addEventListener('click', () => { sfx.click(); playGhost(GHOST_LEVEL_IDS[ghostPicked], undefined, seatedSide()); });
+  if (!four) $('.ch-ghost-play', box).addEventListener('click', () => {
+    sfx.click();
+    playGhost(GHOST_LEVEL_IDS[picked], undefined, seatedSide());
+  });
   show();
   return box;
 }
@@ -738,6 +749,7 @@ function render(said?: string): void {
   st.classList.toggle('hidden', !stands);
   const list = $('#chess .ch-list');
   const items = four ? fourCards(four, card) : game ? [] : !m ? whoList() : m.phase === 'stakes' ? stakesList(m) : [];
+  if (four?.phase === 'lobby' && four.players.some(id => !id)) items.push(ghostPicker(true));
   list.replaceChildren(...items);
   list.classList.toggle('hidden', !items.length);
   const mine = mySide(game);

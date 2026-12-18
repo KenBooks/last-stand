@@ -1,6 +1,7 @@
 // Four armies on an eight-square centre with three ranks of approach on each edge.
 // A seat's local files always run left to right, and rank zero is its back rank.
 import type { Kind } from './rules.ts';
+import type { GhostLevel } from './ghost.ts';
 
 export const SIDES = ['Ruby', 'Sapphire', 'Emerald', 'Silver'];
 export const WIDTH = 14;
@@ -135,17 +136,46 @@ export class FourGame {
     } while (true);
     return true;
   }
-  choose() {
+  // Look at the most valuable exposed target, including a partner's in Teams.
+  // A single pass over enemy attacks keeps Expert bounded on the main thread.
+  private exposure() {
+    let loss = 0;
+    this.board.forEach((p, from) => {
+      if (!p || this.allied(p.side, this.turn)) return;
+      for (const { to } of this.targets(from, true)) {
+        const target = this.board[to];
+        if (target && this.allied(target.side, this.turn)) loss = Math.max(loss, value[target.kind]);
+      }
+    });
+    return loss;
+  }
+
+  private pressure(from: number) {
+    let threat = 0;
+    for (const { to } of this.targets(from, true)) {
+      const target = this.board[to];
+      if (target && !this.allied(target.side, this.turn)) threat = Math.max(threat, value[target.kind]);
+    }
+    return threat;
+  }
+
+  choose(level: GhostLevel = 'shade', random = Math.random) {
+    const easy = level === 'wisp', expert = level === 'revenant';
+    const tactical = expert || level === 'wraith';
     let best: Step | undefined, score = -Infinity;
     for (let i = 0; i < this.board.length; i++) for (const step of this.legal(i)) {
       const saved = this.board, target = saved[step.to];
       this.board = saved.slice();
       this.apply(step);
       const piece = this.board[step.to]!;
-      const danger = this.attacked(step.to, this.turn);
+      // Easy overlooks danger. Medium keeps the original capture/safety balance.
+      // Hard also creates threats. Expert considers what the move leaves behind.
+      const risk = expert ? this.exposure() : !easy && this.attacked(step.to, this.turn) ? value[piece.kind] : 0;
       const gain = (target ? value[target.kind] : 0) + value[piece.kind] - value[saved[i]!.kind]
-        - (danger ? value[piece.kind] * .85 : 0) + (step.rook !== undefined ? .6 : 0)
-        + (rankOf(this.turn, step.to) - rankOf(this.turn, i)) * .04 + Math.random() * .3;
+        - risk * (expert ? 1 : .85) + (step.rook !== undefined ? .6 : 0)
+        + (tactical ? this.pressure(step.to) * .1 : 0)
+        + (rankOf(this.turn, step.to) - rankOf(this.turn, i)) * .04
+        + random() * (easy ? 3 : tactical ? .07 : .3);
       if (gain > score) { score = gain; best = step; }
       this.board = saved;
     }
