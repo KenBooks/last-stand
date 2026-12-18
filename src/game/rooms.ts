@@ -19,7 +19,7 @@ import { saveSlot } from '../loot/saveSlots';
 import { faceCamera, holdZoom, setZoom, settleCamera, updateCamera, viewMode } from '../core/renderer';
 import { HERO_RADIUS } from '../entities/player';
 import { resolveWorld } from '../world/collision';
-import { groundHeight } from '../world/ground';
+import { groundHeight, upperSeen } from '../world/ground';
 import { particles, col } from '../fx/particles';
 import { clearEffects } from '../fx/effects';
 import { releaseFlashes } from '../fx/lights';
@@ -29,9 +29,14 @@ import { emit } from '../events';
 import { rand } from '../util';
 import { chronicleForDisplay, favouriteSkill } from './chronicle';
 import { invitations, visitHome, visitedHome } from './home';
-import { arrangementOf, turnsOf } from '../loot/decor';
-import { showHomeDecor } from '../world/homeDecor';
+import { ownExhibits } from '../furniture/game/displayGear';
+import { updateDisplays } from '../furniture/world/displayCopies';
+import { furnitureNode, showDeckPieces, showFurniture } from '../furniture/world/furniture';
+import { arrangementOf, furnitureOf, turnsOf } from '../loot/decor';
+import { support } from '../furniture/game/furniture';
+import { homeDecor, showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm, type Progress } from './warm';
+import { furnitureLeft } from '../furniture/game/furnitureAhead';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
 import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
@@ -247,11 +252,17 @@ async function compiled(progress: Progress): Promise<void> {
   }
 }
 
-/** `go` once house `id`'s scene is ready to show (`roomComing`): at once where it is. */
+/** `go` once house `id`'s scene is ready to show (`roomComing`) and the Homestead's owned furniture built: at once
+ *  where they are. What the door's hold didn't build of the furniture is built under a bar of its own. */
 function withRoom(id: RoomId, go: () => void): void {
+  const furnished = (): void => {
+    const left = furnitureLeft(id, painted);
+    if (left) void readyingWhile(`Opening ${HOUSES[id].name}`, () => left).then(go);
+    else go();
+  };
   const coming = roomComing(id);
-  if (coming) void coming.then(go);
-  else go();
+  if (coming) void coming.then(furnished);
+  else furnished();
 }
 
 /** Every house's room built and readied, its folk seated, no bar, and every room kept (the lab's boot, which readies
@@ -490,7 +501,16 @@ export function updateRooms(): void {
   if (now !== id) G.arena.showRoom(now);
   // (every frame: the dummies' own update shows them again)
   showFoes(false);
-  G.arena.roomOf(now).cutAway(G.camera.getWorldPosition(_eye), viewMode() !== 'top');
+  const room = G.arena.roomOf(now);
+  room.cutAway(G.camera.getWorldPosition(_eye), viewMode() !== 'top');
+  if (room === G.arena.rooms.home) {
+    updateDisplays(() => visitedHome()?.exhibits ?? ownExhibits());
+    showDeckPieces(room.arranging ? room.arranging === 'loft' : upperSeen());
+    for (const p of homeDecor()) {
+      const id = p.shown && p.spot && support(p.spot);
+      if (id) p.piece.visible = furnitureNode(id).visible;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -594,7 +614,10 @@ export function writeRecords(): void {
 }
 
 /** The player's house shown as the save slot has it: its curios as arranged (world/homeDecor.ts). */
-export function writeHome(): void {
+export function writeHome(draft?: import('../furniture/data/furniture').Layout): void {
   const owner = visitedHome();
+  const home = G.arena.rooms.home;
+  if (!home) return;
+  showFurniture(home, owner?.layout ?? draft ?? furnitureOf(G.profile));
   showHomeDecor(owner?.pieces ?? arrangementOf(G.profile), true, owner?.turns ?? turnsOf(G.profile));
 }

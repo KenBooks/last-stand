@@ -13,7 +13,9 @@ import { LitMaterial, Node, Vec3 } from '../../engine/api/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { HOME_CHEST } from '../../data/houses/home';
 import { HOME_CASES, HOME_SHELF } from '../../data/decor';
+import { cabinet, movable } from '../../furniture/world/furnitureKit';
 import { dressDesk } from '../homeDesk';
+import { deskFrame, dresser, stoolTrim } from '../../furniture/world/homeCarving';
 import { dressHomeFurniture } from '../homeFurniture';
 import { buildLoft, keepBox } from '../homeLoft';
 import { buildCurios } from '../curiosBuilt';
@@ -76,17 +78,13 @@ function landscape(cx: CanvasRenderingContext2D, w: number, h: number, seed: num
 export interface HomeBuilt { updatersAt: number }
 
 export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined> {
-  const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles, rng } = b;
+  const id: RoomId = 'home', b = begin(id, group, 431), { g, M, obstacles } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
   // --- the back wall: the stash's chest in its middle at the nook's front, a candlestand beside it; up in the loft a
   // light over each end, a painting over the bed ---
   const back = onWall(g, id, 'back');
-  // (the stash's chest stood at HOME_CHEST by the room's life on the page, the village's own: world/roomLives/home.ts;
-  // its updater and the curios' names' where they stood among the room's)
   const updatersAt = b.updaters.length;
-  // (its footprint on the floor under the loft, as the candlestand's and the drawers' are: walked by on the loft over
-  // them, world/homeLoft.ts)
-  keepBox(b, HOME_CHEST.x - 0.6, HOME_CHEST.z - 0.37, HOME_CHEST.x + 0.6, HOME_CHEST.z + 0.37, false);
+
   // (a brass candlestand by the chest's right, tucked between its end and the loft's east post (0.04 m each side), its
   // candle at a man's chest: the room's tenth light. It shuts that bay, as it did before the chest moved off the west
   // post: a body goes under the loft by the nook's front, behind the chest, `lab loft`)
@@ -103,7 +101,8 @@ export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined
   framed(back, M, over, 3.35, 3.3, 0.96, 0.72);
   over.write((cx, w, h) => landscape(cx, w, h, 7));
   // --- the middle: a rug before the hearth and the chest ---
-  rug(g, M, 0.8, 0.4, 3.0, 2.2, ['#2a3a5a', '#c0a060', '#5a1a16'], 43);
+  movable(b, id, 'blue', node => rug(node, M, 0.8, 0.4, 3.0, 2.2, ['#2a3a5a', '#c0a060', '#5a1a16'], 43));
+  yield;
   // --- the west wall: the bookcases round a painting over the round table; the curios lectern by the door ---
   const west = onWall(g, id, 'west');
   const view = writing(M, 512, 640, 1.0, 1.25, true);
@@ -120,22 +119,26 @@ export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined
   // --- the east wall: the hearth, a reading desk by the door, a chest of drawers in the back corner ---
   const east = onWall(g, id, 'east');
   hearth(g, M, new Vec3(hx, 0, 0.25), -Math.PI / 2, high, b.updaters, obstacles);
-  table(g, M, hx - 0.65, DESK, 0.7, 1.1, obstacles, 0.76);
-  b.seats.push(stoolSeatOf(stool(g, M, hx - 1.35, DESK, 0.5), hx - 1.35, DESK));
-  dressDesk(g, M, { x: hx - 0.65, z: DESK, top: 0.76 });
+  movable(b, id, 'reading', node => {
+    table(node, M, hx - 0.65, DESK, 0.7, 1.1, obstacles, 0.76);
+    dressDesk(node, M, { x: hx - 0.65, z: DESK, top: 0.76 });
+    deskFrame(node, hx - .65, DESK, false);
+  });
+  movable(b, id, 'stool', node => {
+    const seat = stool(node, M, hx - 1.35, DESK, 0.5);
+    stoolTrim(seat.group, hx - 1.35, DESK, false);
+    b.seats.push(stoolSeatOf(seat, hx - 1.35, DESK));
+  });
   const drawers = new Node();
   drawers.position.set(hx - DRAWERS.d / 2 - 0.02, 0, DRAWERS.z);
   drawers.rotation.y = -Math.PI / 2;
-  g.add(drawers);
   box(drawers, DRAWERS.w, 0.08, DRAWERS.d - 0.04, 0, 0, 0, M.timber);
   box(drawers, DRAWERS.w, DRAWERS.high - 0.12, DRAWERS.d, 0, 0.08, 0, M.panel);
-  box(drawers, DRAWERS.w + 0.04, 0.04, DRAWERS.d + 0.03, 0, DRAWERS.high - 0.04, 0, M.timber);
-  keepBox(b, hx - DRAWERS.d - 0.04, DRAWERS.z - DRAWERS.w / 2 - 0.02, hx, DRAWERS.z + DRAWERS.w / 2 + 0.02, false);
-  for (let k = 0; k < 3; k++) {
-    const y = 0.14 + k * 0.24;
-    box(drawers, DRAWERS.w - 0.08, 0.2, 0.012, 0, y, DRAWERS.d / 2 + 0.004, M.oak);
-    for (const sx of [-1, 1]) drum(drawers, 0.014, 0.014, 0.02, sx * 0.28, y + 0.1, DRAWERS.d / 2 + 0.02, M.brass, 8).rotation.x = Math.PI / 2;
-  }
+  dresser(drawers, DRAWERS.w, DRAWERS.d, DRAWERS.high);
+  movable(b, id, 'drawers', node => {
+    node.add(drawers);
+    cabinet(b, 'drawers');
+  });
   const portrait = writing(M, 512, 640, 0.8, 1.0, true);
   (portrait.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(east, M, portrait, DESK, 1.8, 0.8, 1.0);
@@ -147,12 +150,13 @@ export function* build(group: Node): Generator<void, Built<HomeBuilt>, undefined
   // (hung low on long chains from the ridge beam: at the taller room's ceiling its light lit the beams)
   chandelier(g, M, 1.6, 4.0, 0.1, high - RIDGE_UNDER);
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
-  dressHomeFurniture(g, west, M, obstacles, rng);
+  dressHomeFurniture(b, west);
   // (the loft, its stair and the nook under it; the room's floor its relief)
-  gamesTable(b, 'home');
+  yield;
+  movable(b, 'home', 'chess', node => gamesTable({ ...b, g: node }, 'home'));
+  yield;
   const { relief, camera, flight } = buildLoft(b, high);
-  // (every curio built with it, hidden: set on its spot in the finished room on the page, from the save, by its
-  // life's `finishing`)
+  yield;
   yield* buildCurios(g, M);
   return built(id, b, { relief, camera, flight }, { updatersAt });
 }

@@ -1,6 +1,6 @@
 # `src/audio`
 
-The recorded audio here covers music and Hollis’s medallion performance (`music/`), Trials travel sounds, Hollis’s scene and Hollow Star (`sounds/`), Bertram’s, Hollis’s and Odo’s lines, Bertram’s welcome, and Moonleap, a ranger skill since retired (`sfx/`). Keep other effects synthesized with WebAudio (`core/audio.ts`).
+The recorded audio here covers music and Hollis’s medallion performance (`music/`), Trials travel sounds, Hollis’s scene and Hollow Star (`sounds/`), Bertram’s, Hollis’s and Odo’s lines, Bertram’s welcome, the Dove pavilion and Moonleap, a ranger skill since retired (`sfx/`). Keep other effects synthesized with WebAudio (`core/audio.ts`).
 
 ## Notes by module
 

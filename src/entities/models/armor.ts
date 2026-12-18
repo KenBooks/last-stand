@@ -425,6 +425,8 @@ export function armOffThigh(space: Node, shoulder: Node, side: number, thigh: Sk
 const smoothstep = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
 export class Skirt {
+  /** The coat in its posed frame while seated or resting on a bed. */
+  bedFrame?: Node;
   readonly geo = new Geometry();
   private rest: Float32Array;
   private ang: Float32Array;
@@ -578,6 +580,9 @@ export class Skirt {
     // Both coats supply a thigh and shin per side. Apply this
     // once per fresh drape, never accumulating it across frames the cloth rests.
     if (tuck > 0 && legs && legs.length >= 4) this.overLap(legs[0], legs[2], settle);
+    if (this.bedFrame && settle > .35 && legs && legs.length >= 4) {
+      this.onQuilt(legs, smoothstep(.35, .95, settle), this.bedFrame);
+    }
     p.needsUpdate = true;
     vertexNormals(this.geo);
     if (glide) {
@@ -660,6 +665,69 @@ export class Skirt {
       ? 1 - Math.exp(-h / this.o.idle.ease)
       : 1 - settle ** SETTLE_IN * Math.exp(-h / SETTLE);
     for (let n = 0; n < P.length; n++) P[n] = was[n] += (P[n] - was[n]) * k;
+  }
+
+  /** In the coat's frame gravity turns from -Y to -Z as the spine lowers.
+   * Lay the front over the two thighs, rolling over each knee onto its shin.
+   * The sides drop outside the legs and the back folds under the seat. */
+  private onQuilt(legs: SkirtBody[], weight: number, frame: Node): void {
+    const p = this.geo.attributes.position as Attribute, C = this.cols;
+    const m = frame.matrixWorld.elements, scale = Math.hypot(m[5], m[9]);
+    const upY = m[5] / scale, upZ = Math.max(0, m[9] / scale);
+    const hipY = legs[0].a.y + .02;
+    for (let i = 0; i < C; i++) {
+      const a = this.ang[i], front = Math.cos(a), across = Math.sin(a), side = Math.abs(across);
+      // Share the support between the knees near the split in the front.
+      const w = smoothstep(-.48, .48, across);
+      const L = legs[0], R = legs[2];
+      const ky = lerp(R.b.y, L.b.y, w), kz = lerp(R.b.z, L.b.z, w);
+      const ay = lerp(R.a.y, L.a.y, w), az = lerp(R.a.z, L.a.z, w);
+      const length = Math.hypot(ky - ay, kz - az);
+      const thigh = Math.atan2(kz - az, ay - ky);
+      const shin = Math.atan2(lerp(legs[3].b.z, legs[1].b.z, w) - kz, ky - lerp(legs[3].b.y, legs[1].b.y, w));
+      const bent = smoothstep(.2, 1.5, thigh);
+      const lift = smoothstep(-.38, .62, front);
+      const leg = across > 0 ? 0 : 2;
+      const edge = smoothstep(.69, 1, side);
+      const ridge = Math.sin(a * (this.o.folds ?? 9));
+      const seam = smoothstep(.62, 1, side) * upZ;
+      // The short tunic starts higher up the waist than the long robe.
+      const waist = Math.max(0, -ay - .06);
+      for (let j = i + C; j < p.count; j += C) {
+        const cut = -this.rest[3 * j + 1], k = cut / this.o.len;
+        // Take up length as the cloth wraps around the thigh. Let the
+        // creases spread out along the bed instead of making a vertical wall.
+        const d = cut - k * k * (.094 * seam + .012 * ridge);
+        const run = d + lerp(ay, .045 - waist, bent);
+        const over = Math.max(0, run - length);
+        const along = clamp(run / length, 0, 1);
+        const radius = lerp(.115, .104, along);
+        const arc = clamp(over / radius, 0, Math.max(0, thigh - shin));
+        const down = over - radius * arc;
+        const angle = thigh - arc;
+        const cy = lerp(ay, ky, along) - Math.cos(shin) * down;
+        const cz = lerp(az, kz, along) + Math.sin(shin) * down;
+        const mid = lerp(Math.abs(legs[leg].a.x), Math.abs(legs[leg].b.x), along)
+          + (Math.abs(legs[leg + 1].b.x) - Math.abs(legs[leg].b.x)) * down / .44;
+        const crease = Math.sin(23 * d + 4 * front + across) * .009 + Math.sin(37 * d - 6 * front) * .005;
+        const fold = .006 * Math.sin(a * (this.o.folds ?? 9) + 2 * k) * k + crease * .4;
+        const width = mid + radius + .012 + fold + seam * (.043 * edge + crease + .012 * ridge);
+        // A shallow hollow between the legs. Past the outer seam there is
+        // no support, so the fabric falls all the way to the quilt.
+        const rise = radius - .022 * (1 - side) ** 3 + fold - .073 * edge
+          + waist * (.085 + .06 * bent) * (1 - edge);
+        const fall = .174 * smoothstep(.81, 1, side) * upZ;
+        const y = lerp(lerp(hipY - .11, -d, upZ), cy + Math.sin(angle) * rise, lift);
+        const z = lerp(-.108, cz + Math.cos(angle) * rise - fall, lift);
+        const floor = Math.max(0, -.118 + .5 * Math.abs(crease) * seam - (y - hipY) * upY - z * upZ);
+        const pin = smoothstep(0, Math.max(.112, -ay), d);
+        const x = lerp(this.rest[3 * i], across * width, pin) + this.open[j];
+        const py = lerp(-d, y + floor * upY, pin);
+        const pz = lerp(this.rest[3 * i + 2], z + floor * upZ, pin)
+          + front * .017 * (1 - smoothstep(.035, .21, d)) * upZ;
+        p.setXYZ(j, lerp(p.getX(j), x, weight), lerp(p.getY(j), py, weight), lerp(p.getZ(j), pz, weight));
+      }
+    }
   }
 
   /** A raised pair of knees supports a continuous fold across the lap. A separate

@@ -81,6 +81,8 @@ export interface Room {
   /** the walls and the ceiling the camera at `eye` stands outside of: from above left out of the frame, in the
    *  close views (`close`) a ghost of each (`roomGhosts.ts`) */
   cutAway(eye: Vec3, close?: boolean): void;
+  /** Which floor is being edited, independent of the hero's feet. */
+  arranging?: 'ground' | 'loft';
   /** which are cut away now: of 'back', 'front', 'west', 'east' and 'ceiling' (tools/lab `houses`) */
   cutNow(): string[];
   /** which are a ghost now, or coming to be one, by the same names */
@@ -595,7 +597,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
  *  (`lightHearths` in roomFinish.ts): where the hearth stands and how it's turned, its light, and where its fire's
  *  updater goes among the room's (`Build.updaters`) */
 export interface HearthFire {
-  at: Vec3; turn: number; light: PointLight; updaterAt: number;
+  at: Vec3; turn: number; light: PointLight; updaterAt: number; clearance: number;
   /** its logs, laid as the room's pure finish begins (`layLogs` in roomPrepare.ts), merged within themselves, given
    *  their char on the page */
   logs?: Node;
@@ -628,7 +630,7 @@ export function hearth(g: Node, M: Mats, at: Vec3, turn: number, high: number, u
   g.add(light);
   // (its logs and its fire lit as the room is finished, on the page, `lightHearths` in roomFinish.ts: a fire is the
   // engine's look and the fight's particles. Its updater goes where it stood among the room's, as built here)
-  const fire: HearthFire = { at: at.clone(), turn, light, updaterAt: updaters.length };
+  const fire: HearthFire = { at: at.clone(), turn, light, clearance: open.high - .06, updaterAt: updaters.length };
   h.userData.hearthFire = fire;
   const o = world(0, 0, D / 2);
   obstacles.push({ x: o.x, z: o.z, r: 0.75, h: high });
@@ -637,7 +639,7 @@ export function hearth(g: Node, M: Mats, at: Vec3, turn: number, high: number, u
 /** A rug laid on the floor at (x, z), `w` by `d`, in a woven pattern of `colours`. */
 export function rug(g: Node, M: Mats, x: number, z: number, w: number, d: number, colours: readonly string[], seed: number): void {
   const m = M.rug.clone();
-  m.map = wovenRug(w, d, colours, seed);
+  m.map = wovenRug(w, d, colours, seed, M.floor.name === 'Home floor');
   m.vertexColors = true;
   m.alphaTest = 0.36;
   const mesh = new Mesh(shapes.plane(w, d, Math.ceil(w * 9), Math.ceil(d * 9)).rotateX(-Math.PI / 2), m);
@@ -1010,6 +1012,7 @@ export const isOutside = (outside: Outside, eye: Vec3): boolean =>
 
 export function begin(id: RoomId, group: Node, seed: number): Build {
   const M = makeMats(), wall = new Wall('village');
+  if (id === 'home' || id === 'records') M.floor.name = 'Home floor';
   if (id === 'library') M.floor.color.setHex(0x918374);
   if (id === 'tavern') M.floor.color.setHex(0x9c7c61);
   if (id === 'merchant') M.floor.color.setHex(0x9c7460);

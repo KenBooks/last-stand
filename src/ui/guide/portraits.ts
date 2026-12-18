@@ -30,13 +30,15 @@ import { ENEMIES, type EnemyId } from '../../data/enemies';
 import { CLASSES, CLASS_IDS } from '../../data/classes/index';
 import { buildModel, modelSteps } from '../../entities/models/index';
 import { gearOf, makeItem } from '../../loot/items';
-import { disposeGeometries } from '../../entities/models/rig';
 import { buildFirst, buildLater, buildOnly, finishNow, queued } from '../../game/behind';
 import { perfClock } from '../perfHud';
 import type { Model, Profile } from '../../types';
 import { FOLK, folkStaged, isFolk, type FolkId } from './folkPortraits';
 import type { DecorId } from '../../data/decor';
 import { curioPiece } from '../../world/homeDecor';
+import { isDesign, type Design } from '../../furniture/data/joinery';
+import type { FurnitureId } from '../../furniture/data/furniture';
+import { disposeFurnitureModel, furnitureModel, furnitureView } from '../../furniture/ui/furnitureView';
 import { lastFrameMs } from '../../perf/frameParts';
 import { stillMaking } from '../kit/drawn';
 
@@ -92,9 +94,9 @@ function picturesShare(): number {
 export const portraitPlant = { allAtOnce: false, notWhileOpen: false, failNext: null as Who | null };
 
 /** Whose picture: a foe's id, `hero:` and a class's id, one of the village folk, or `curio:` and a curio's id. */
-export type Who = EnemyId | `hero:${string}` | FolkId | `curio:${DecorId}`;
+export type Who = EnemyId | `hero:${string}` | FolkId | `curio:${DecorId | Design | `home-${FurnitureId}`}`;
 /** Whether `id` is a curio's picture. */
-const isCurio = (id: Who): id is `curio:${DecorId}` => id.startsWith('curio:');
+const isCurio = (id: Who): id is `curio:${DecorId | Design | `home-${FurnitureId}`}` => id.startsWith('curio:');
 
 /** each picture made: a canvas of its own (`SIZE` square) every place showing it is drawn from */
 const made = new Map<Who, HTMLCanvasElement>();
@@ -358,7 +360,7 @@ function finished(m: Making, pic: HTMLCanvasElement | null): void {
   pending = pending.filter((who) => who !== m.id);
   try {
     m.scene.remove(m.root);
-    disposeGeometries(m.root);
+    disposeFurnitureModel(m.root);
   } catch { /* let go as it is */ }
   settle(m.id, pic);
 }
@@ -456,10 +458,19 @@ function* stagedSteps(next: Who): Generator<void, Making, undefined> {
     const model: Shown = yield* timedSteps(`${next}: its model built`, modelOf(next));
     yield;
     root = model.root;
-    ({ scene, camera } = piece(`${next}: staged and framed`, () => staged(model)));
+    // Furniture elevations face the buyer. Oblique lighting still reveals the relief.
+    const id = furnitureId(next);
+    ({ scene, camera } = piece(`${next}: staged and framed`, () => id ? furnitureView(id, root) : staged(model)));
   }
   yield* handedOver(next, root);
-  return { id: next, root, scene, camera, speech, fov: camera.fov, center: !isFolk(next), tries: 0 };
+  return { id: next, root, scene, camera, speech, fov: camera.fov, center: !isFolk(next) && !furnitureId(next), tries: 0 };
+}
+
+function furnitureId(id: Who): FurnitureId | undefined {
+  if (!isCurio(id)) return;
+  const key = id.slice('curio:'.length);
+  if (key.startsWith('home-')) return key.slice(5) as FurnitureId;
+  return isDesign(key) ? key : undefined;
 }
 
 /** `root`'s meshes handed to the engine ahead of the picture's draw (their geometry, materials and pipelines), a
@@ -518,7 +529,8 @@ type Shown = Pick<Model, 'root' | 'animate'>;
  *  pieces, holding his class's starting gear. */
 function* modelOf(id: Who): Generator<void, Shown, undefined> {
   if (isCurio(id)) {
-    const root = curioPiece(id.slice('curio:'.length) as DecorId);
+    const furniture = furnitureId(id);
+    const root = furniture ? furnitureModel(furniture) : curioPiece(id.slice('curio:'.length) as DecorId);
     if (!root) throw new Error(`no house of records built to build the ${id} with`);
     return { root, animate: () => undefined };
   }

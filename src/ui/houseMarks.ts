@@ -4,11 +4,12 @@
 // (ui/villageMap.ts reads `partnersByHouse`). Read from the room each partner's state says (net/session.ts
 // `partnersInHouses`): nothing new is sent.
 import { G } from '../state';
-import { HOUSES, ROOM_IDS, houseDoor, type RoomId } from '../data/houses';
+import { HOUSES, ROOM_IDS, houseDoor, sameScene, type RoomId } from '../data/houses';
 import { COTTAGES } from '../data/village';
 import { Vec3 } from '../engine/api/index.ts';
 import { hollisGiftAction, hollisHasGift } from '../game/challengeReward';
 import { drawText, measure, vertical, type TextStyle } from './overlay/paint';
+import { villageObject } from '../game/village';
 import { trialsStarted } from '../game/trialsQuest';
 import { hollisAwaits, updateSealedDoorMark } from './sealedDoorMark';
 import { partnersInHouses } from '../net/session';
@@ -51,10 +52,10 @@ function markOf(id: RoomId): { label: Label; says: string } {
 }
 
 /** A small enamel sign with a gilt rim and a stone pointing to the door or the scholar. */
-function giftSign(action: string): LabelArt {
+function giftSign(action: string, heading = 'Hollis'): LabelArt {
   const title: TextStyle = { face: 'display', size: 17, weight: 700, spacing: 1.5, color: '#ffe0a0', upper: true };
   const body: TextStyle = { face: 'body', size: 17, weight: 500, color: '#fff3dc' };
-  const name = measure('Hollis', title), text = measure(action, body);
+  const name = measure(heading, title), text = measure(action, body);
   const w = Math.ceil(Math.max(text.w + 40, name.w + 72)), mid = w / 2;
   const foot = 15 + name.h + text.h, line = 10 + name.h / 2;
   return { w, h: foot + 15, paint(c, scale) {
@@ -88,6 +89,30 @@ function visibleSign(x: number, floor: number, z: number, height: number) {
   const target = project(x, floor + 1.2, z);
   if (target.behind || target.x < 0 || target.x > innerWidth || target.y < 0 || target.y > innerHeight) return null;
   return { x, y: floor + height, z };
+}
+
+// Only the first uncollected furniture order in this save needs directions.
+// Indoor and outdoor signs share Hollis's hand-in art and the same minimap convention.
+let firstDelivery = false;
+let delivery: Label | undefined;
+let deliveryText = '';
+export const deliveryWanted = () => firstDelivery;
+export const deliveryMark = () => deliveryText;
+export function pointToDelivery(first: boolean) { firstDelivery = first; }
+
+function deliveryAt() {
+  if (!firstDelivery || G.mode !== 'menu') return null;
+  if (outside()) {
+    const door = houseDoor('records');
+    return visibleSign(door.x, groundHeight(door.x, door.z), door.z,
+      2.87 * (COTTAGES[HOUSES.records.cottage ?? -1]?.size ?? 1));
+  }
+  const cases = villageObject('odoDelivery')!;
+  if (!sameScene(G.arena.room, 'records') || cases.away?.()) return null;
+  const [x, z] = cases.at;
+  // Give the nearby E prompt its place, also on subsequent deliveries.
+  if (Math.hypot(G.player.pos.x - x, G.player.pos.z - z) <= cases.reach) return null;
+  return visibleSign(x, 0, z, cases.label - .18);
 }
 
 let handIn: Label | null = null;
@@ -146,6 +171,16 @@ export function updateHouseMarks(): void {
     if (says) m.label.show(textArt(says, { ...ALLY_NAME, size: 14, weight: 700 }));
   }
   updateSealedDoorMark();
+  const guide = firstDelivery && (outside() || (sameScene(G.arena.room, 'records') && !villageObject('odoDelivery')!.away?.()))
+    ? outside() ? 'Collect your order' : 'Open the crates' : '';
+  if (guide !== deliveryText) {
+    deliveryText = guide;
+    if (guide) {
+      delivery ??= anchorLabel(ORDER.marker, deliveryAt, 'fade');
+      delivery.scale = .9;
+      delivery.show(giftSign(guide, outside() ? 'Homestead' : 'Delivery'));
+    }
+  }
   handIn ??= anchorLabel(ORDER.marker, handInAt, 'fade');
   talk ??= anchorLabel(ORDER.marker, talkAt, 'fade');
   const action = hollisHasGift() ? hollisGiftAction() : hollisWanted() ? 'Ask about the ruins' : '';

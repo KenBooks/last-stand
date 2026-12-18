@@ -121,6 +121,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-15 1355 Fewer buildings fade out when you switch camera views',
   '2026-12-15 1361 The skill bar finishes loading after you resize the window',
   '2026-12-15 1365 Unarmed Warriors can deflect bolts while facing the caster',
+  '2026-12-15 1463 Order and trade furniture, then save three layouts with H at home',
   '2026-12-15 1468 Play Wordwatch with eight and split into parties of four',
   '2026-12-15 1469 The Mage’s Scepter, Wand and Rod have slimmer shafts',
   '2026-12-15 1470 Villagers look up to say goodbye and chat on their way to chess',

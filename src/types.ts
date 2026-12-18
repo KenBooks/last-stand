@@ -364,6 +364,9 @@ export interface ChronicleRecords {
 
 /** One class's saved progress: every class keeps its own gear, stash and records. */
 export interface Profile {
+  furnitureOrders?: import('./furniture/data/joinery').Orders;
+  homePlans?: import('./loot/decor').HomePlan[];
+  furniture?: { at: number; layout: import('./furniture/data/furniture').Layout };
   classId: string;
   equipped: Partial<Record<Slot, Item>>;
   /** what the hero carries (I opens it anywhere; banked loot comes here first): `RUN.stores.inventory` items.
@@ -390,6 +393,8 @@ export interface Profile {
   /** Odo's curios this hero bought, a copy an entry (data/decor.ts ids; loot/decor.ts): decor in the player's house, no
    *  stat */
   decor?: string[];
+  /** One receipt per copy. A zero deadline records collection by any hero in this slot. */
+  curioOrders?: Record<string, { id: import('./data/decor').DecorId; at: number }>;
   /** where the save slot's curios stand in the player's house (display spot id to curio id, loot/decor.ts), when it
    *  was arranged (ms since the epoch: the slot's newest arrangement among its heroes is the one shown) and its version
    *  (2: the house's; none, the house of records' from before, which stands every piece in storage), and how each
@@ -741,7 +746,11 @@ export interface SitTurn {
   by?: (before: number) => number;
 }
 
-export interface SitState { w: number; hip: number; foot: number; before: number; after: number }
+export interface SitState {
+  w: number; hip: number; foot: number; before: number; after: number;
+  /** Undefined on ordinary seats, zero on a bed edge, signed by the side used as he reclines. */
+  recline?: number;
+}
 
 /** A foe an overhead blow comes down on (`AnimState.strike`): its middle on the ground, its radius and its top (m). */
 export interface Struck { x: number; z: number; r: number; top: number }

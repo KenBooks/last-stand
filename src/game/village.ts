@@ -25,6 +25,7 @@ import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
 import { altCursorAt, altCursorOn, pointOf } from '../ui/altCursor';
 import { approach, want } from './warm';
+import { furnitureNear, furnitureWhileHeld } from '../furniture/game/furnitureAhead';
 import { stands, walkLength } from '../world/walkPath';
 import { completeStep } from './training';
 import { HALL, TERRACE, inHall } from '../data/village';
@@ -39,7 +40,7 @@ import { leaveSeatsTo, useWhileSatBy } from '../entities/sitting';
 import { clickTaken, keyTaken, objectsAimedBy, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
 import { invitations, visiting } from './home';
 import { aimScore, type Upright } from './useAim';
-import type { Seat } from '../world/seats';
+import { seatPointed, type Seat } from '../world/seats';
 import { isWarm } from './warm';
 import { flash, release, type LightSlot } from '../fx/lights';
 import { glowDoors } from './doorGlow';
@@ -504,6 +505,18 @@ function bindPointer(): void {
     const at = pointOf(e);
     const o = dropNameAt(at.clientX, at.clientY) || pointClaimed(at.clientX, at.clientY) ? null
       : alt ? objectAt(at.clientX, at.clientY) : over(e);
+    if (!o && (alt || e.target === canvas && viewMode() === 'top') && hooks.active() && !dialogOpen()
+      && !G.menuOpen && !overPanels.at(at.clientX, at.clientY) && !pointClaimed(at.clientX, at.clientY)
+      && !dropNameAt(at.clientX, at.clientY) && G.arena.seats.some(s => s.piano || s.bed)) {
+      ndc.set(at.clientX * 2 / innerWidth - 1, 1 - at.clientY * 2 / innerHeight);
+      ray.setFromCamera(ndc, G.camera);
+      const hit = seatPointed(ray.ray, G.arena.seats, G.player.pos, 25);
+      if (hit && G.player.sitting.useAt(G.player, hit.seat)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
     if (!o) return;
     e.preventDefault();
     e.stopPropagation();
@@ -684,6 +697,7 @@ export function updateVillage(dt = 0): void {
 /** The door `o` held at, a frame: a hold begun by a press of E or the touch Use button there, or a click or a tap on
  *  it, let go before it's full, nothing; held `HOLD_TO_USE` through. */
 function holdAt(o: VillageObject, dt: number): void {
+  if (o.into) furnitureNear(o.into);
   const byPointer = clickedDoor === o;
   const down = isDown('e') || touchHeld || byPointer;
   // (no door is held through a cutscene, which holds him: E held to skip the ruins' waking went on as the stair's
@@ -702,6 +716,8 @@ function holdAt(o: VillageObject, dt: number): void {
   held += dt;
   // (its house's room built and handed to the engine as the hold goes, a few pieces a frame: game/roomsAhead.ts)
   if (o.into) roomWhileHeld(o.into);
+  // (the Homestead's furniture built by its worker as the hold goes too: furniture/game/furnitureAhead.ts)
+  if (o.into) furnitureWhileHeld(o.into);
   if (held < holdToUse) return;
   heldOn = null;
   held = 0;

@@ -6,6 +6,7 @@
 // thrown on the lobby's floor is another thing. Every piece has its tooltip, by the mouse and by a tap on touch, which
 // also picks it.
 import { closedFrom, villageObject } from '../../../game/village';
+import './delivery';
 import { screen } from '../../screenKit';
 import { G } from '../../../state';
 import { fewestFor, fillReason, offer, price, runsToRestock, stockOf, takes, trade, worth } from '../../../loot/merchant';
@@ -16,6 +17,8 @@ import { dialog } from '../../dialogs';
 import { villageUse } from '../../../game/villageUses';
 import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
+import { availablePieces, tradeIn } from '../../../furniture/ui/furnitureOffer';
+import { tradeLocked } from '../../../loot/trade';
 import { itemIconSVG } from '../../itemIcons';
 import { odoNods, odoTrades } from '../../../entities/models/merchant';
 import { lookingAt, sold } from '../../../audio/odo';
@@ -82,8 +85,8 @@ villageUse('merchant', {
   shows: () => merchantOpen(),
 });
 
-/** His window's two pages: the gear trade here, and his curios of the day (ui/screens/decor, which turns to them). */
-export type MerchantTab = 'gear' | 'curios';
+/** The gear trade and the shared barter page for curios and furniture. */
+export type MerchantTab = 'gear' | 'curios' | 'furniture';
 export function showMerchantTab(tab: MerchantTab): void {
   hideTooltip();
   // (gear paid for a curio is gone from an offer made before it)
@@ -91,7 +94,7 @@ export function showMerchantTab(tab: MerchantTab): void {
   $('#merchant .mc-cols').classList.toggle('off', tab !== 'gear');
   // (his terms are the gear trade's: unseen on the curios, its place kept so nothing moves)
   $('#merchant .mc-sub').classList.toggle('off', tab !== 'gear');
-  $('#decor-buy').classList.toggle('off', tab !== 'curios');
+  $('#decor-buy').classList.toggle('off', tab === 'gear');
   for (const b of document.querySelectorAll<HTMLElement>('#merchant .mc-tab')) {
     b.classList.toggle('active', b.dataset.tab === tab);
     b.setAttribute('aria-selected', String(b.dataset.tab === tab));
@@ -164,19 +167,20 @@ function render(): void {
   const piece = stock.find((it) => it.id === wanted);
   // (his trade's pieces, the best first, so a few rares are at hand before many commons)
   const stash = $('#merchant .mc-stash');
-  const tradeable = p.inventory.filter(takes).sort((a, b) => worth(b) - worth(a));
-  stash.replaceChildren(...tradeable.map((it) => tile(it, 'Value', worth(it), given.has(it.id), () => {
+  const stored = availablePieces();
+  const tradeable = p.inventory.filter(it => takes(it) && !tradeLocked.has(it.id)).sort((a, b) => worth(b) - worth(a));
+  stash.replaceChildren(...stored.map(id => tradeIn(id, true, given, () => { fillNote = null; render(); })), ...tradeable.map((it) => tile(it, 'Value', worth(it), given.has(it.id), () => {
     if (given.has(it.id)) given.delete(it.id); else given.add(it.id);
     fillNote = null;
     render();
   })));
-  if (!tradeable.length) stash.innerHTML = EMPTY_INVENTORY;
-  $('#merchant .mc-give').classList.toggle('empty', !tradeable.length);
+  if (!tradeable.length && !stored.length) stash.innerHTML = EMPTY_INVENTORY;
+  $('#merchant .mc-give').classList.toggle('empty', !tradeable.length && !stored.length);
   $('#merchant .mc-count').textContent = `${p.inventory.length} / ${RUN.stores.inventory}`;
   // (the inventory waits for a ware to be chosen: dimmed, and says so)
   $('#merchant .mc-give').classList.toggle('waiting', !piece);
   $('#merchant .mc-hint').textContent = piece
-    ? `Click gear to offer it for ${piece.name}: its value adds up toward his price.`
+    ? `Offer gear or stored furniture for ${piece.name}.`
     : 'First choose one of his wares above.';
   $('#merchant .mc-got').innerHTML = piece ? itemTooltipHTML(piece).html : '<span class="mc-none">Nothing chosen yet</span>';
   const bar = $('#merchant .mc-bar');
@@ -208,7 +212,9 @@ function render(): void {
   says.textContent = `Value ${shown(o.worth)} of ${shown(o.price)}`;
   const extra = o.worth - o.price;
   need.classList.toggle('ok', o.enough);
-  need.textContent = fillNote && !o.enough ? fillNote : !given.size ? 'Offer gear from your inventory, or press Auto-fill cheapest.'
+  need.textContent = o.full && o.furniture.credit ? 'Make inventory space or include gear in your offer.'
+    : o.enough && o.furniture.credit ? 'Furniture credit ' + shown(o.furniture.credit) + ' · Odo keeps any surplus.'
+    : fillNote && !o.enough ? fillNote : !given.size ? 'Offer gear from your inventory, or press Auto-fill cheapest.'
     : !o.enough ? `${shown(o.price - o.worth)} more value needed.`
       : extra >= 0.5 ? `Enough. He keeps the ${shown(extra)} over.` : 'Enough: ready to trade.';
   go.disabled = !o.enough;

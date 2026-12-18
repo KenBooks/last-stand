@@ -6,6 +6,8 @@
 // and ticked; the deal's card (the tooltip's), the bar of its value against his price. The modal is `merchant.ts`'s
 // markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: a name's clamp to two
 // lines, the steps' fade, the bar's gradient (a flat fill of its middle).
+import { homeArt } from '../../homeArt';
+import { curioPicture } from '../../curioPictureSheet';
 import { SHORT, TOUCH } from '../../controlsSheet';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
 import { HELP_TEXT } from '../../helpTextSheet';
@@ -41,7 +43,7 @@ function pieceWidth(list: Panel | null, inStash: boolean): number {
 
 /** The stash's most height: a share of the window's height in the box's own px (its `40vh` inside the box zoomed by
  *  the lobby's scale, so the window's share times that scale on the screen). */
-const stashMost = (): number => innerHeight * (UPRIGHT() ? 0.26 : SHORT() ? 0.34 : 0.4);
+const stashMost = (): number => innerHeight * (UPRIGHT() ? 0.15 : SHORT() ? 0.34 : 0.4);
 
 /** the lines kept for the hint, what's missing and what he says, whatever they say (`min-height: 2.5em`) */
 const HINT_LINES = 2;
@@ -90,7 +92,7 @@ const FRAMEWORK: Sheet = [
 /** The tabs, and the two pages under them laid in one row, the second pulled back over the first, the one not shown
  *  unseen and taking nothing, so the box keeps the larger's size. */
 const PAGES: Sheet = [
-  { at: '.mc-tabs button', box: () => ({ minWidth: 140, minHeight: TOUCH() ? finger(40) : undefined }),
+  { at: '.mc-tabs button', box: () => ({ minWidth: 94, minHeight: TOUCH() ? finger(40) : undefined }),
     text: { size: 16 } },
   { at: '.mc-pages', flex: true, box: { direction: 'row', alignItems: 'stretch' } },
   { at: '.mc-page', box: { width: '100%', shrink: 0, minWidth: 0 } },
@@ -148,6 +150,8 @@ const PIECES: Sheet = [
     marks: [{ inset: [2, 5, 'auto', 'auto'], says: '✓', text: { size: 14, weight: 700, color: GOLD } }] },
   { at: '.mc-icon', box: { position: 'absolute', inset: ['50%', 'auto', 'auto', 6], margin: [-18, 0, 0, 0],
     width: 36, height: 36 } },
+  { at: '.home-art', paint: curioPicture },
+  { at: '.home-art img', box: { display: 'none' } },
   { at: '.mc-icon svg', picture: [36, 36] },
   // (two lines at most: `-webkit-line-clamp: 2`)
   { at: '.mc-name', box: { padding: [0, 12, 0, 0], maxHeight: 13 * 1.15 * 2, overflow: 'hidden' },
@@ -166,7 +170,7 @@ const DEAL: Sheet = [
     text: { size: 12, upper: true, spacing: 0.72, color: INK_DIM, align: 'start' } },
   // (a fixed height, whatever the ware's lines: its own height moved the centred box with each ware chosen; from
   // review, "Clicking different items causes layout shift")
-  { at: '.mc-got', flex: true, scrolls: true, box: () => ({ overflow: 'scroll', height: SHORT() ? 70 : 220 }) },
+  { at: '.mc-got', flex: true, scrolls: true, box: () => ({ overflow: 'scroll', height: SHORT() ? 70 : UPRIGHT() ? 88 : 220 }) },
   { at: '.mc-got .tt-card', box: { width: 'auto', padding: [6, 8] }, text: { size: 12 } },
   { at: '.mc-none', flex: true, box: { grow: 1, justify: 'center', padding: [14, 8], border: 1 },
     look: { border: alpha(FRAME, 0.4), radius: 3, dash: 3 },
@@ -194,5 +198,5 @@ const DEAL: Sheet = [
 
 /** Odo's trade drawn by the engine from now on, the page's out of sight. */
 export function drawMerchant(): void {
-  drawModal('merchant', [...FRAMEWORK, ...PAGES, ...STEPS, ...PIECES, ...DEAL, ...CURIOS]);
+  drawModal('merchant', [...FRAMEWORK, ...PAGES, ...STEPS, ...PIECES, ...DEAL, ...CURIOS, ...homeArt]);
 }

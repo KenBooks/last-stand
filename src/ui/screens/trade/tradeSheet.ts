@@ -4,9 +4,11 @@
 // at the top's middle of the screen, over the modals (Play together's list, where a trade is asked from). Each is
 // `trade.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: a
 // long name's ellipsis (cut at its box), a dimmed item's grey.
+import { homeArt } from '../../homeArt';
 import { CONTROLS, SHORT, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { HELP_TEXT } from '../../helpTextSheet';
+import { curioPicture } from '../../curioPictureSheet';
 import { drawModal, finger, windowShare } from '../../modalSheet';
 import { INK, INK_DIM, FRAME, alpha, mix } from '../../kit/theme';
 import { Panel, LAYERS, layer } from '../../kit/panel';
@@ -37,6 +39,10 @@ function squareSide(grid: Panel | null, n: number): number {
 const colourOf = (element: Element): string =>
   (element as HTMLElement).style.getPropertyValue('--c').trim() || '#555';
 
+/** On a short phone the inventory and furniture tabs share the grid's height budget.
+ *  Otherwise their finger-height row pushes Accept and Cancel below a 751×298 window. */
+const tabHeight = () => TOUCH() ? finger(40) : 28;
+
 /** The window: its title, the offers, the stash, the line and the buttons. */
 const WINDOW: Sheet = [
   ...HELP_TEXT,
@@ -56,13 +62,18 @@ const WINDOW: Sheet = [
     margin: [0, 0, SHORT() ? 2 : 4, 0] }),
   text: () => ({ face: 'display', weight: 700, size: 12, spacing: 2, upper: true, color: accent(), align: 'start' }) },
   { at: '.tr-h > span:first-child', box: { minWidth: 0, overflow: 'hidden', shrink: 1 }, text: { whole: true } },
+  { at: '.tr-stash-side .tr-h', box: { gap: 6, justify: 'start' } },
+  { at: '.tr-h .btn', box: () => ({ minWidth: 0, minHeight: tabHeight(), padding: [3, 9] }),
+    text: { size: 13, spacing: 0, face: 'body', upper: false } },
+  { at: '.tr-h .btn[aria-pressed=true]', look: { fill: '#49351e', border: '#efc378' }, text: { color: '#ffe7b0' } },
+  { at: '.tr-stash-side .tr-count', box: { margin: [0, 0, 0, 'auto'] } },
   { at: '.tr-count', box: { shrink: 0 },
     text: { face: 'body', weight: 400, size: 12, spacing: 0, upper: false, color: INK_DIM, whole: true } },
   // the grids of squares
   { at: '.tr-grid', flex: true, box: { direction: 'row', wrap: true, gap: GRID.gap, alignContent: 'start',
     padding: GRID.pad, border: GRID.border }, look: { fill: 'rgba(0,0,0,.35)', border: alpha(FRAME, 0.35) } },
   { at: '.tr-stash', scrolls: true, box: () => ({ overflow: 'scroll',
-    maxHeight: SHORT() ? windowShare(0.64).h : 196 }) },
+    maxHeight: SHORT() ? windowShare(0.64).h - tabHeight() : 196 }) },
   {
     at: '.tr-grid > .sitem',
     flex: true,
@@ -81,6 +92,9 @@ const WINDOW: Sheet = [
     return [side, side];
   } },
   { at: '.tr-item.dim', look: { opacity: 0.35 } },
+  { at: '.tr-furniture', box: { width: '100%', height: '100%' }, paint: curioPicture },
+  { at: '.tr-furniture img', box: { display: 'none' } },
+  { at: '.tr-none', box: { width: '100%', padding: 10 }, text: { size: 14, align: 'center', color: INK_DIM } },
   { at: '.tr-empty', hits: false, look: { opacity: 0.5 } },
   // the accepts, the line, the buttons
   { at: '.tr-ok', box: () => ({ margin: [SHORT() ? 2 : 4, 0, 0, 0] }),
@@ -120,7 +134,7 @@ const asks: SheetTree[] = [];
 /** The trade's window, ask and last word drawn by the engine from now on, the page's own out of sight. */
 export function drawTrade(): void {
   if (asks.length) return;
-  drawModal('trade', WINDOW);
+  drawModal('trade', [...WINDOW, ...homeArt]);
   for (const id of ['trade-ask', 'trade-note']) {
     const page = document.getElementById(id);
     if (!page) continue;

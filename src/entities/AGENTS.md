@@ -61,6 +61,7 @@ reach of a revive E raises him instead), he walks there at a walk, round what st
 
 Keep module notes alphabetical, one bullet per module with its name in backticks.
 See [Trials and skill notes](../../docs/agents/trials-modules.md#enemies-and-hero-poses) before editing enemies and hero poses for the Trials.
+The beds' rest (`bedRest.ts`) is the Homestead furniture's, in [`src/furniture/`](../furniture/AGENTS.md).
 
 <!-- sorted -->
 - `chair.ts`: Let the shoulder follow a low chess chair rail when the arm runs out of reach. Use the chair's local frame for the grip. Check `chessOdoBoard` with the Ranger, whose wrist fell short before Odo could speak.

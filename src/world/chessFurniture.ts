@@ -11,13 +11,16 @@ import { joinParts, seatWoods } from './stool';
 import { buildChessTable } from './chessTable';
 
 export function gamesTable(b: Build, room: keyof typeof TABLES): void {
-  const { g, M, obstacles } = b;
+  const { M, obstacles } = b;
+  // Only the pedestal is rigid. The chairs slide and the board batches its own pieces.
+  const g = room === 'home' ? new Node() : b.g;
+  if (g !== b.g) b.g.add(g);
   const { x, z, yaw } = TABLES[room];
   const { frame, seat: wood } = seatWoods(M);
   const topWood = new LitMaterial({ ...pbrMaterialMaps(grain(), 3, 0.12),
     color: room === 'home' ? 0xbd6742 : room === 'merchant' ? 0xaa5931 : 0xa27655, roughness: 0.56 });
   const merchant = room === 'merchant';
-  const velvet = new LitMaterial({ color: merchant ? 0x164884 : room === 'library' ? 0x721f24 : 0x483026, roughness: 0.84 });
+  const velvet = new LitMaterial({ color: merchant ? 0x164884 : room === 'library' || room === 'home' ? 0x721f24 : 0x483026, roughness: 0.84 });
   const trim = room === 'library' ? M.pewter : M.brass;
   const foot = { x, z, r: 0.425, h: 0.76, aloft: room === 'home' ? false : undefined };
   obstacles.push(foot);
@@ -44,11 +47,12 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
   for (const radius of [0.379, 0.387]) {
     part(g, ring(radius - 0.001, radius + 0.001, 96).rotateX(-Math.PI / 2), trim, [x, 0.7606, z]);
   }
+  if (g !== b.g) keepApart(g, true);
   function chair(turn: number) {
     const base = new Node(), slide = new Node();
     base.position.set(x - 0.67 * Math.sin(turn), 0, z - 0.67 * Math.cos(turn));
     base.rotation.y = turn;
-    g.add(base);
+    b.g.add(base);
     base.add(slide);
     keepApart(base);
     slide.name = 'chess chair';
@@ -90,6 +94,20 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
       box(slide, 0.46, 0.009, 0.062, 0, 1.057, -0.22, trim);
       box(slide, 0.085, 0.085, 0.012, 0, 1.05, -0.188, trim).rotation.z = Math.PI / 4;
     }
+    if (room === 'home') {
+      // An open lozenge rail on the aisle side, a padded back facing the board.
+      part(slide, roundedBox(.329, .292, .034, 1, .015), velvet, [0, .862, -.199]);
+      for (const s of [-1, 1]) {
+        box(slide, .322, .009, .01, 0, .857 + s * .125, -.18, trim);
+        box(slide, .008, .246, .01, s * .154, .736, -.18, trim);
+        box(slide, .007, .53, .008, s * .204, .49, -.245, trim);
+        box(slide, .48, .009, .007, 0, .407, .211 * s + .01, trim);
+        for (const k of [-1, 1]) {
+          box(slide, .018, .184, .012, s * .062, .862 + k * .067 - .092, -.244, trim).rotation.z = s * k * .745;
+        }
+      }
+      for (const z of [-.251, -.177]) box(slide, .05, .05, .009, 0, .837, z, trim).rotation.z = .785;
+    }
     joinParts(slide, [cushion], new Map());
     const at = { x: base.position.x, z: base.position.z, r: 0.26, h: 1.13, aloft: foot.aloft };
     obstacles.push(at);
@@ -102,5 +120,5 @@ export function gamesTable(b: Build, room: keyof typeof TABLES): void {
     b.seats.push(seat);
     return seat;
   }
-  buildChessTable(g, x, z, 0.76, Math.PI / 2 - yaw, { w: chair(yaw + Math.PI), b: chair(yaw) }, room);
+  buildChessTable(b.g, x, z, 0.76, Math.PI / 2 - yaw, { w: chair(yaw + Math.PI), b: chair(yaw) }, room);
 }

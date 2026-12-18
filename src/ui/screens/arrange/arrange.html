@@ -1,0 +1,76 @@
+<div id="arrange" class="modal hidden" role="dialog" aria-modal="true" aria-label="Arrange Home">
+  <nav aria-label="Floor">
+    <button data-action="ground">Ground</button><button data-action="loft">Loft</button>
+  </nav>
+  <button class="ar-quick hidden" data-action="shipment" aria-label="Show deliveries" aria-controls="ar-orders">
+    <i class="ar-parcel"></i><span></span>
+  </button>
+  <section class="ar-tools">
+    <aside class="hidden">
+      <div class="ar-head">
+        <i class="ar-emblem"></i><span class="ar-heading">Furniture</span>
+        <button data-action="finish">Finishes</button>
+        <button data-action="plans">Layouts</button>
+      </div>
+      <div class="ar-plans hidden">
+        <span class="ar-caption">Both floors · Curios · Finishes</span>
+        <div class="ar-list"></div>
+        <input type="text" maxlength="24" aria-label="Layout name" placeholder="Layout name" autocomplete="off">
+        <div class="ar-tabs"><button data-action="record">Save slot</button><button data-action="load">Load</button></div>
+        <span class="ar-note" role="alert"></span>
+      </div>
+      <button data-action="deliveries" class="ar-fold hidden" aria-expanded="false" aria-controls="ar-orders">
+        <i class="ar-parcel"></i><span class="ar-label">Deliveries</span>
+        <span class="ar-ready"></span><span class="ar-next"></span><i class="ar-chevron"></i>
+      </button>
+      <div class="ar-orders hidden" id="ar-orders"></div>
+      <div class="ar-finishes hidden">
+        <button data-action="floor"></button>
+        <button data-action="walls"></button>
+        <button data-action="stairs"></button>
+        <button data-action="light"></button>
+        <button data-action="colour"></button>
+      </div>
+      <div class="ar-actions">
+        <div class="ar-context">
+          <button data-action="top">Tabletop</button>
+          <button data-action="store">Put away</button>
+        </div>
+        <div class="ar-choices">
+          <button data-action="stored">Storage</button>
+          <button data-action="placed">In room</button>
+        </div>
+        <div class="ar-stored" aria-label="Furniture"></div>
+        <span class="ar-empty">Unpack a delivery at home or put a piece away to see it here.</span>
+        <div class="ar-pages">
+          <button data-action="previous" aria-label="Previous page"><i></i></button>
+          <span class="ar-count"></span>
+          <button data-action="next" aria-label="Next page"><i></i></button>
+        </div>
+        <button data-action="options" class="ar-fold" aria-expanded="false" aria-controls="ar-options">
+          <i class="ar-sliders"></i><span class="ar-label">Options</span>
+          <span class="ar-grid-state"></span><i class="ar-chevron"></i>
+        </button>
+        <div class="ar-options hidden" id="ar-options">
+          <button data-action="redo">Redo</button>
+          <button data-action="snap">Grid on</button>
+          <button data-action="reset">Reset layout</button>
+        </div>
+      </div>
+    </aside>
+    <span role="status"></span>
+    <footer>
+      <div class="ar-side">
+        <button data-action="more" aria-label="Furnish"><i class="ar-chair"></i><span>Furnish</span></button>
+        <button data-action="undo" aria-label="Undo"><i class="ar-undo"></i><span>Undo</span></button>
+      </div>
+      <button data-action="rotate" aria-label="Rotate by 45 degrees" title="Rotate with the wheel or R">
+        <span class="ar-name"></span><i class="ar-turn"></i><span class="ar-angle"></span>
+      </button>
+      <div class="ar-side ar-end">
+        <button data-action="cancel">Cancel</button>
+        <button data-action="save"><i class="ar-check"></i><span>Save</span></button>
+      </div>
+    </footer>
+  </section>
+</div>

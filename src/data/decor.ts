@@ -213,6 +213,8 @@ export interface ShopSpotDef {
  *  the west end of Odo's counter: by the door it crowded the way in (from play, Kenneth's: "move it a bit close to
  *  counter, seems too cluttered so close to entry") */
 export const SHOP_TABLE = { x: -1.75, z: -0.4, top: 0.797 };
+/** Left of the shop entrance, clear of both chess chairs and the path to the display table. */
+export const SHOP_PACKING = { x: -1.36, z: 1.97 };
 /** the hero's place to buy before the table (m off its front edge, on the door's side, where the tag faces) */
 const TABLE_BEFORE = 0.5;
 /** the grand plinth on the shop's floor, a stone block with a cap, and a plain piece's stand, slimmer and taller so a
@@ -254,11 +256,11 @@ export const shopSpotTop = (i: number): number => SHOP_SPOT_DEFS[i].at[1];
  *  for every game on that day, and in co-op the host's day. */
 export const RESTOCK_EVERY = 24 * 60 * 60 * 1000;
 /** The line over his curios: how long till the next lot, in hours and minutes, the minute begun counted whole. */
-export function newLotIn(ms: number): string {
+export function newLotIn(ms: number, goods = 'curios'): string {
   const minutes = Math.max(1, Math.ceil(ms / 60000));
   const h = Math.floor(minutes / 60), m = minutes % 60;
   const hours = h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '';
-  return `New curios in ${hours}${h && m ? ' ' : ''}${m ? `${m} min` : ''}`;
+  return `New ${goods} in ${hours}${h && m ? ' ' : ''}${m ? `${m} min` : ''}`;
 }
 /** How likely a curio priced in each rarity is to be set out, against the others (the dearer, the rarer: an ultimate
  *  piece turns up about one day in ten on the plinth, a magic one most days on the table) */

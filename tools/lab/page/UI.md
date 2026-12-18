@@ -1,5 +1,7 @@
 # The UI's checks
 
+The furniture's states' modules and their notes are [`furniture/`](furniture/AGENTS.md).
+
 What was learned writing the states of `lab ui` and what they share (`page/ui*.ts`, `page/uiStates/`), one bullet a module, moved out of
 [`AGENTS.md`](AGENTS.md) as it passed 60k characters. The rules there hold here: each note in its alphabetical
 place, never at the end.
@@ -109,6 +111,11 @@ place, never at the end.
   the owner's phone. The canary widens the choice past the window, its overlaps tagged so a real one can't pass it.
 - `uiInspect.ts`: Inspect is opened before touch mode is entered, by a tap on its own dialog's corner
   (`CORNER_IN`): the tap at a fixed point that came first landed on the world after the village states.
+- `uiKit.ts`: a state that needs a screen of its own names it (`Steps.screen`, `screen: '960x544@1'`, one line
+  `node/commands/ui.mjs` reads from its text), and `ui` puts the page on it for that state alone where `--screen`
+  and `--screens` give none, then back on the boot's. Said in its header comment alone, a run of the furniture's
+  films at the boot's 1920x1080 sent the lab a message too large for Node to read (ERR_STRING_TOO_LONG), its
+  server stopped. `--states furniture*` names every state starting so (`expandPrefixes` in `node/options.mjs`).
 - `uiKit.ts`: a canary must reach what the engine draws. Ten were unseen at 832x384, nine at 1920x1080 too, each
   planted on the page's out-of-sight copy of a panel the kit draws (`.kit-mirror`: 1 px, laid out strictly, never
   wrapping) or read before a frame had drawn it: a width, a height, a `translate` or a `top` the kit never reads.
@@ -265,6 +272,13 @@ place, never at the end.
   hands' look rebuilds the normal after the engine's flat branch; normals scattered, a skinned mesh's reach the
   GPU once; its relief raised 12 times, the ranger read 106 and the warrior none). Shaded flat, the mage's own
   152 had "caught" it over the first limit of 100. Pictured as `skin in steps`.
+- `uiStates/arrangeLoad.ts`, `uiStates/arrangeWheel.ts`: Arrange Home from the review of #1463. `arrangeWheel`
+  chooses the War Table and sends a swipe of 3 wheel events of 40 px with no frame between (a touchpad's): one
+  step, read wrapped to -3..4 (8 events of 15 px turned a step each under the canary and read as none, wrapped
+  round); then Esc lets the piece go and keeps the editor open. Its canary turns for every event
+  (`ARRANGE_WHEEL.notched` off): 3 steps. `arrangeLoad` reads back a saved plan with the War Table on the stairs:
+  the table goes back to its place, the stored drawers and the chosen floor are kept, and what's kept passes
+  `problem`; its canary refuses a failing plan whole (`READ_LAYOUT.pieceByPiece` off), as it was.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/roomsHeld.ts`: each house's opening is said by its phases where the commit times them (`its opening`,
   `its build's finish`, read through `import.meta.glob` or a namespace: main has neither), and on both sides when

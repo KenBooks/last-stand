@@ -1809,11 +1809,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       trailR = Math.max(trailR * drop, move * trail(legBodies.list[3].b));
       leadL = Math.max(leadL * drop, move * lead(legBodies.list[0].b));
       leadR = Math.max(leadR * drop, move * lead(legBodies.list[2].b));
+      over.bedFrame = st.sit?.recline !== undefined ? skirts[0] : undefined;
       over.update(fL, fR, move, t + 0.4, dt, legBodies.list, handBodies.list, satBy(st.sit),
         st.sit && onFloor(st.sit) ? satBy(st.sit) * SKIRT_TUCK : 0,
         trailL, trailR, leadL, leadR);
       // (sat low, the robe's hem lies on the floor)
-      if (st.sit) over.keepAbove(floorUnder(skirts[0]));
+      if (st.sit && !st.sit.recline) over.keepAbove(floorUnder(skirts[0]));
     }
     else short.update(fL, fR, move, t, dt, legBodies.list, handBodies.list);
     // (sat, no flutter, and each panel's lower half hanging from the knee as far as the robe under it lets it: swung as

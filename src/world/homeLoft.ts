@@ -11,7 +11,7 @@
 //
 // The room has two floors (`Relief.upper`, world/ground.ts): the room's, the stair's steps on it, and the loft's over
 // it, the stair's both. A body stands on the one his feet are at (`standAt`, each frame), and what stands on the other
-// is passed by: each piece of furniture is a tight footprint for the floor it stands on (`keepBox`), the loft's edges
+// is passed by: each piece of furniture is a tight footprint for the floor it stands on (`cabinet`), the loft's edges
 // kept off up there alone, the stair's sides on both, its head from under the loft. Seen from above with the hero under
 // it, what of the loft stands between the eye and him thins, as the village's props do (`thinnedForHim`); over his
 // shoulder up there the camera stays under the ceiling's ridge beam, so no beam crosses between it and him (Victor's:
@@ -20,10 +20,14 @@ import { DoubleSide, LitMaterial, Mesh, Node, Outline, Vec2, Vec3 } from '../eng
 import * as shapes from '../engine/api/shapes/index.ts';
 import { HOUSES } from '../data/houses';
 import { HOME_LOFT } from '../data/decor';
+import { furnishing, type FurnitureId } from '../furniture/data/furniture';
+import { cabinet, movable } from '../furniture/world/furnitureKit';
+import { bedTrim, footChest, legRings, pressDoors, pull, raisedPanel, washTrim } from '../furniture/world/homeCarving';
+import { group, paint, soft } from '../furniture/world/joinery/joineryKit';
 import { LOFT } from '../data/houses/home';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import type { Relief } from './ground';
-import { banner, box, drum, onWall, openingOf, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
+import { keepApart, banner, box, drum, onWall, openingOf, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
 import { Wall, type WallUse } from './wall';
 import { mulberry } from '../util';
 
@@ -203,6 +207,45 @@ export function keepBox(b: Build, x0: number, z0: number, x1: number, z1: number
   intoWall(b, mesh, 'keep', aloft);
 }
 
+// Each flight and gallery has its own batches so it follows the loft cutaway.
+// Keep the original handrails, posts, stair rise, walking surface and wall.
+function balusters(parent: Node, M: Mats, alongX: boolean) {
+  const styles = [0, 1, 2].map(index => {
+    const g = new Node();
+    g.userData.railStyle = index;
+    g.visible = !index;
+    parent.add(g);
+    return g;
+  });
+  const black = new LitMaterial({ color: 0x352f30, roughness: .39, metalness: .52 });
+  const brass = new LitMaterial({ color: 0xc78a45, roughness: .34, metalness: .69 });
+  const at = (x: number, y: number, z: number, h: number) => {
+    box(styles[0], RAIL.baluster, h, RAIL.baluster, x, y, z, M.timber);
+    const stem = styles[1], diamond = styles[2];
+    drum(stem, .016, .016, h, x, y, z, M.oak, 8);
+    for (const s of [-1, 1]) {
+      const low = y + (s < 0 ? .01 : h - .145);
+      box(stem, .049, .135, .049, x, low, z, M.timber);
+      drum(stem, .032, .032, .025, x, y + h * .5 + s * .091, z, brass, 10);
+      drum(stem, s < 0 ? .036 : .018, s < 0 ? .018 : .036, .09, x, y + h * .5 + Math.min(s, 0) * .09, z, M.oak, 10);
+      const tip = new Vec3(x, y + h * .5 + s * .158, z);
+      beam(diamond, tip, new Vec3(x, y + (s < 0 ? 0 : h), z), .019, .019, black);
+      drum(diamond, .024, .024, .033, x, tip.y - .016, z, brass, 8);
+      for (const side of [-1, 1]) {
+        const off = side * .049;
+        beam(diamond, tip, new Vec3(x + (alongX ? off : 0), y + h * .5, z + (alongX ? 0 : off)), .014, .014, black);
+      }
+    }
+  };
+  const finish = () => {
+    for (const g of styles) {
+      keepApart(g, true);
+      g.traverse(part => { part.userData.noBake = true; });
+    }
+  };
+  return { at, finish };
+}
+
 /** A railing on the loft's floor from (x0, z0) to (x1, z1): posts at its ends and between, a handrail and a foot rail,
  *  balusters between them. */
 function railing(g: Node, M: Mats, x0: number, z0: number, x1: number, z1: number): void {
@@ -215,13 +258,15 @@ function railing(g: Node, M: Mats, x0: number, z0: number, x1: number, z1: numbe
   }
   beam(g, at(0, LOFT.rail), at(len, LOFT.rail), RAIL.rail[0], RAIL.rail[1], M.oak);
   beam(g, at(0, 0.09), at(len, 0.09), 0.05, 0.05, M.timber);
+  const spindles = balusters(g, M, !!ux);
   const n = Math.floor(len / RAIL.gap);
   for (let k = 1; k < n; k++) {
     const t = (k / n) * len;
     if (Math.abs(((t / len) * posts) % 1) < 0.08 || Math.abs(((t / len) * posts) % 1) > 0.92) continue;
     const p = at(t, 0.115);
-    box(g, RAIL.baluster, LOFT.rail - 0.145, RAIL.baluster, p.x, p.y, p.z, M.timber);
+    spindles.at(p.x, p.y, p.z, LOFT.rail - .145);
   }
+  spindles.finish();
 }
 
 /** A canvas material of the room's cloth (`M.rug`'s, matte), its picture drawn by `draw` on `w` by `h` px. */
@@ -252,10 +297,22 @@ function beddingOf(M: Mats): { ticking: LitMaterial; wool: LitMaterial; felt: Li
     }
   });
   const wool = cloth(M, 256, 256, (cx) => {
-    cx.fillStyle = '#7a2c1c'; cx.fillRect(0, 0, 256, 256);
+    cx.fillStyle = '#eeeeee'; cx.fillRect(0, 0, 256, 256);
     for (let k = 0; k < 256; k += 64) {
       cx.fillStyle = 'rgba(40,24,16,0.55)'; cx.fillRect(k, 0, 22, 256); cx.fillRect(0, k, 256, 22);
-      cx.fillStyle = 'rgba(214,170,90,0.6)'; cx.fillRect(k + 40, 0, 3, 256); cx.fillRect(0, k + 40, 256, 3);
+      for (const i of [3, 18, 39, 43]) {
+        cx.fillStyle = i < 22 ? '#9f8279' : '#fff4b6';
+        cx.fillRect(k + i, 0, 1, 256); cx.fillRect(0, k + i, 256, 1);
+      }
+    }
+    for (const x of [8, 248]) {
+      cx.fillStyle = '#37262a'; cx.fillRect(x - 7, 0, 14, 256);
+      cx.fillStyle = '#ffe2ab';
+      for (const dx of [-6, 5]) cx.fillRect(x + dx, 0, 1, 256);
+      for (let i = 0; i < 256; i += 12) {
+        cx.save(); cx.translate(x, i); cx.rotate(Math.PI / 4);
+        cx.fillStyle = '#ffe2ab'; cx.fillRect(-2.6, -2.6, 5.2, 5.2); cx.fillStyle = '#422421'; cx.fillRect(-.8, -.8, 1.6, 1.6); cx.restore();
+      }
     }
     for (let k = 0; k < 3000; k++) {
       cx.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,220,180,0.07)';
@@ -269,6 +326,8 @@ function beddingOf(M: Mats): { ticking: LitMaterial; wool: LitMaterial; felt: Li
       cx.fillRect(rng() * 128, rng() * 128, 1 + rng() * 2, 1 + rng() * 2);
     }
   });
+  wool.name = 'Home plaid';
+  wool.color.setHex(0x812e1e);
   bedding = { ticking, wool, felt };
   return bedding;
 }
@@ -290,6 +349,7 @@ function shaped(geometry: ReturnType<typeof shapes.box>, move: (p: Vec3) => void
 function bed(g: Node, M: Mats): void {
   const { x0, x1, z0, z1 } = HOME_LOFT.bed, y = LOFT.top, W = x1 - x0, D = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   const { ticking, wool } = beddingOf(M);
+  bedTrim(group(g, mx, y, mz), W, D);
   // (its frame: four posts, the head's taller with a headboard of three planks between, rails round a slatted base)
   for (const [px, tall] of [[x0 + 0.04, 0.62], [x1 - 0.04, 0.95]] as const) {
     for (const pz of [z0 + 0.04, z1 - 0.04]) {
@@ -327,7 +387,7 @@ function bed(g: Node, M: Mats): void {
   g.add(pillow);
   // (the blanket over the lower two thirds, its top edge turned back, falling over the front side to near the floor
   // and a little over the back's toward the wall, rumpled)
-  const bx0 = x0 + 0.06, bx1 = x1 - 0.58, over = 0.36, sx = 16, sz = 14;
+  const bx0 = x0 + 0.06, bx1 = x1 - 0.58, over = 0.36, sx = 38, sz = 24;
   const blanket = new Mesh(shaped(shapes.plane(1, 1, sx, sz).rotateX(-Math.PI / 2), (p) => {
     const u = p.x + 0.5, v = p.z + 0.5;
     const x = bx0 + u * (bx1 - bx0);
@@ -337,7 +397,11 @@ function bed(g: Node, M: Mats): void {
     // is the blanket's alone, and a blanket sunk into the sag showed the ticking through)
     const onTop = top + 0.02 + Math.max(0, rise((x - mx) / (W - 0.12), Math.min(0.5, Math.max(-0.5, (across - D / 2) / (D - 0.08)))));
     let z = z0 + across, yy = onTop;
-    if (across > D) { const fall = across - D; z = z1 + 0.03 + fall * 0.08; yy = top + 0.018 - fall; }
+    if (across > D) {
+      const fall = across - D;
+      z = z1 + .03 + fall * (.07 + .043 * Math.sin(37 * u) + .026 * Math.sin(23 * u));
+      yy = top + .018 - fall * (.97 + .04 * Math.sin(u * 14));
+    }
     if (across < 0) { z = z0 + 0.01; yy = top + 0.018 + across * 1.2; }
     yy += 0.008 * Math.abs(Math.sin(u * 9.1 + v * 3.3) * Math.sin(v * 7.7));
     p.set(x, yy, z);
@@ -361,35 +425,42 @@ function blanketChest(g: Node, M: Mats): void {
   // (two straps over its lid and down its front, toward the stair; a lock plate between)
   for (const sz of [-1, 1]) {
     box(g, w + 0.05, 0.006, 0.05, x, y + high - 0.002, z + sz * d * 0.3, M.iron);
-    box(g, 0.006, high - 0.02, 0.05, x - w / 2 - 0.018, y + 0.01, z + sz * d * 0.3, M.iron);
   }
-  box(g, 0.01, 0.1, 0.08, x - w / 2 - 0.02, y + high - 0.16, z, M.brass);
+  footChest(group(g, x, y, z), w, d, high);
 }
 
 /** The stand at the bed's head: four legs, a shelf and its top (a curio's spot). */
 function bedsideStand(g: Node, M: Mats): void {
   const { x, z, side, high } = HOME_LOFT.stand, y = LOFT.top, leg = side / 2 - 0.03;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.04, high - 0.03, 0.04, x + sx * leg, y, z + sz * leg, M.oak);
+  const stand = group(g, x, y, z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    box(stand, .04, high - .03, .04, sx * leg, 0, sz * leg, M.oak);
+    legRings(stand, sx * leg, sz * leg, high);
+  }
+  box(stand, .334, .117, .332, 0, .431, 0, paint().walnut);
+  raisedPanel(stand, 0, .488, .169, .298, .11);
+  pull(stand, 0, .502, .191, .68);
+  box(stand, side, .008, side, 0, high - .037, 0, M.brass);
   box(g, side, 0.03, side, x, y + high - 0.03, z, M.oak);
   box(g, side - 0.04, 0.02, side - 0.04, x, y + 0.16, z, M.oak);
   // (a folded shirt on its shelf)
-  box(g, 0.24, 0.05, 0.2, x, y + 0.18, z, beddingOf(M).ticking);
+  soft(stand, beddingOf(M).ticking, 0, .21, 0, .253, .06, .215, .024);
+  soft(stand, beddingOf(M).felt, 0, .262, 0, .23, .044, .206, .016).rotation.y = -.1;
 }
 
 /** what stands against the back wall up in the loft west of the bed (the room's frame: each one's middle along the
  *  wall, its width, depth and height; the press and the washstand stand off the wall by a hand, clear of its framing) */
 const UP_THERE = {
-  press: { x: -1.5, w: 0.9, d: 0.5, high: 1.85 },
-  wash: { x: -0.1, w: 0.6, d: 0.42, high: 0.76 },
+  press: { w: 0.9, d: 0.5, high: 1.85 },
+  wash: { w: 0.6, d: 0.42, high: 0.76 },
   pegs: { x: 1.0, w: 0.9, at: 1.5, cloak: 1.0 },
-  off: 0.08,
 };
 
 /** The clothes press against the back wall (into `g`): a tall cupboard of oak on a plinth, two panelled doors with
  *  iron hinges and a ring each, a cornice; and its footprint. */
 function clothesPress(b: Build, g: Node): void {
-  const { M } = b, { x, w, d, high } = UP_THERE.press, [, hz] = HOUSES.home.half, y = LOFT.top;
-  const z = -hz + UP_THERE.off + d / 2, front = z + d / 2;
+  const { M } = b, { w, d, high } = UP_THERE.press, y = LOFT.top;
+  const { x, z } = furnishing('press'), front = z + d / 2;
   box(g, w, 0.1, d - 0.02, x, y, z, M.timber);
   box(g, w, high - 0.18, d, x, y + 0.1, z, M.panel);
   box(g, w + 0.06, 0.08, d + 0.05, x, y + high - 0.08, z + 0.01, M.oak);
@@ -397,21 +468,19 @@ function clothesPress(b: Build, g: Node): void {
     const dx = x + sx * (w / 4);
     // (each door's frame and its sunk panel, its hinges at the press's side, its ring by the meeting stiles)
     box(g, w / 2 - 0.03, high - 0.32, 0.02, dx, y + 0.18, front + 0.01, M.oak);
-    box(g, w / 2 - 0.15, high - 0.6, 0.012, dx, y + 0.32, front + 0.025, M.panel);
-    for (const hy of [0.4, high - 0.42]) box(g, 0.1, 0.03, 0.006, x + sx * (w / 2 - 0.06), y + hy, front + 0.024, M.iron);
-    const ring = new Mesh(shapes.torus(0.025, 0.005, 6, 12), M.iron);
-    ring.position.set(x + sx * 0.05, y + high * 0.5, front + 0.03);
-    g.add(ring);
   }
-  keepBox(b, x - w / 2 - 0.04, -hz, x + w / 2 + 0.04, front + 0.04, true);
+  pressDoors(g, x, y, z, w, d, high);
 }
 
 /** The washstand under the back wall's window (into `g`): four turned legs, a shelf, a top with a bowl in it and a
  *  jug on its shelf, a towel over its rail; and its footprint. */
 function washstand(b: Build, g: Node): void {
-  const { M } = b, { x, w, d, high } = UP_THERE.wash, [, hz] = HOUSES.home.half, y = LOFT.top;
-  const z = -hz + UP_THERE.off + d / 2;
+  const { M } = b, { w, d, high } = UP_THERE.wash, y = LOFT.top;
+  const { x, z } = furnishing('wash');
+  const stand = group(g, x, y, z);
+  washTrim(stand, w, d, high);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    legRings(stand, sx * (w / 2 - .04), sz * (d / 2 - .04), high);
     drum(g, 0.018, 0.022, high - 0.03, x + sx * (w / 2 - 0.04), y, z + sz * (d / 2 - 0.04), M.oak, 8);
   }
   box(g, w, 0.03, d, x, y + high - 0.03, z, M.oak);
@@ -421,16 +490,15 @@ function washstand(b: Build, g: Node): void {
   box(g, 0.3, 0.32, 0.008, x + 0.1, y + high - 0.43, z + d / 2 + 0.04, beddingOf(M).ticking);
   // (the bowl in its top and the jug on the shelf, earthenware: the room's pewter's for the lip, the panel's for the clay)
   const bowl = new Mesh(shapes.lathe([[0.05, 0], [0.1, 0.03], [0.14, 0.08], [0.15, 0.09], [0.14, 0.09], [0.13, 0.08],
-    [0.09, 0.035], [0.0, 0.03]].map(([r, h]) => new Vec2(r, h)), 18), M.pewter);
+    [0.09, 0.035], [0.0, 0.03]].map(([r, h]) => new Vec2(r, h)), 32), paint().porcelain);
   bowl.position.set(x, y + high, z);
   bowl.castShadow = bowl.receiveShadow = true;
   g.add(bowl);
   const jug = new Mesh(shapes.lathe([[0.06, 0], [0.085, 0.06], [0.09, 0.14], [0.06, 0.22], [0.05, 0.26], [0.065, 0.29],
-    [0.06, 0.295], [0.0, 0.29]].map(([r, h]) => new Vec2(r, h)), 16), M.pewter);
+    [0.06, 0.295], [0.0, 0.29]].map(([r, h]) => new Vec2(r, h)), 20), paint().porcelain);
   jug.position.set(x - 0.12, y + 0.22, z);
   jug.castShadow = jug.receiveShadow = true;
   g.add(jug);
-  keepBox(b, x - w / 2 - 0.03, -hz, x + w / 2 + 0.03, z + d / 2 + 0.07, true);
 }
 
 /** A peg rail on the back wall, a cloak hung from one peg and a hat on the next; and the cloak's footprint. */
@@ -640,6 +708,7 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
   box(g, inside, beamFoot - 0.02, 0.03, mid, 0, front + 0.035, M.panel);
   // (a newel at the foot of each rail, the rail along the cheek's top 0.85 over the treads' nosings to the loft's posts,
   // a baluster from each tread up to it)
+  const spindles = balusters(g, M, false);
   for (const x of [x0 + 0.025, x1 - 0.025]) {
     box(g, 0.1, 1.08, 0.1, x, 0, foot - 0.06, M.timber);
     drum(g, 0.04, 0.05, 0.06, x, 1.08, foot - 0.06, M.timber, 10);
@@ -647,12 +716,20 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
     beam(g, new Vec3(x, railAt(foot - 0.06), foot - 0.06), new Vec3(x, railAt(front), front), RAIL.rail[0], RAIL.rail[1], M.oak);
     for (let k = 2; k <= LOFT.stair.steps; k++) {
       const z = foot - (k - 0.5) * RUN, from = toTop(z) + 0.08;
-      box(g, RAIL.baluster, railAt(z) - from, RAIL.baluster, x, from, z, M.timber);
+      spindles.at(x, from, z, railAt(z) - from);
     }
   }
+  spindles.finish();
   // --- the railings round what's open: along its front from the stair's top to the east wall, along its west edge ---
-  railing(loft, M, x1, front, hx - 0.02, front);
-  railing(loft, M, x0 + 0.04, -hz + 0.02, x0 + 0.04, front);
+  const rails = new Node();
+  rails.name = 'loft railings';
+  loft.add(rails);
+  railing(rails, M, x1, front, hx - 0.02, front);
+  railing(rails, M, x0 + 0.04, -hz + 0.02, x0 + 0.04, front);
+  // The lamp maps ignore the loft fade. Keep the rails out of the fixed caster
+  // so their bars don't stripe the plaster when only the downstairs guide remains.
+  keepApart(rails, true);
+  rails.traverse(part => { part.userData.noBake = true; });
   // --- what keeps a body off where the floor drops: the stair's sides on both floors, the loft's front and west edges
   // up there alone, the stair's head from under the loft, each met by a body alone (the stair's sides were walls to the
   // boom, sheets to the loft's railing's height: the camera over his shoulder was pulled in between them as he stepped
@@ -665,23 +742,23 @@ export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wal
   keepOff(b, x0, front, x1, front, 'keep', false);
   // --- up there: the bed, the blanket chest at its foot, the stand at its head, a rag rug before it, the press, the
   // washstand and the pegs, each one's footprint on the loft's floor ---
-  bed(loft, M);
-  blanketChest(loft, M);
-  bedsideStand(loft, M);
-  const loftFloor = new Node();
-  loftFloor.position.y = top;
-  loft.add(loftFloor);
-  rug(loftFloor, M, (HOME_LOFT.bed.x0 + HOME_LOFT.bed.x1) / 2 - 0.1, HOME_LOFT.bed.z1 + 0.32, 1.7, 0.6,
-    ['#3a2a40', '#c09858', '#6a2a1a'], 91);
-  const { bed: bd0, chest, stand } = HOME_LOFT;
-  // (the bed's keep meets its frame's front rail, not the blanket's hem hanging past it to near the floor: the hem
-  // is soft cloth, and the hem's edge pinched the walkway past the bed to 8 cm against the front keep, wedging
-  // bodies at the chest's corner on the way to the bed)
-  keepBox(b, bd0.x0 - 0.02, -hz, bd0.x1 + 0.02, bd0.z1 - 0.04, true);
-  keepBox(b, chest.x - chest.w / 2 - 0.03, chest.z - chest.d / 2 - 0.02, chest.x + chest.w / 2 + 0.02, chest.z + chest.d / 2 + 0.02, true);
-  keepBox(b, stand.x - stand.side / 2, stand.z - stand.side / 2, stand.x + stand.side / 2, stand.z + stand.side / 2, true);
-  clothesPress(b, loft);
-  washstand(b, loft);
+  // Keep the movable models out of the deck's batch. A piece moved downstairs stays visible under the cutaway.
+  const piece = (id: FurnitureId, build: (g: Node) => void) => movable(b, 'home', id, node => {
+    build(node);
+    if (!furnishing(id).rug) cabinet(b, id);
+  });
+  piece('bed', node => bed(node, M));
+  piece('blanket', node => blanketChest(node, M));
+  piece('bedside', node => bedsideStand(node, M));
+  piece('runner', node => {
+    const { x, z, w, d } = furnishing('runner');
+    const mat = new Node();
+    mat.position.y = top;
+    node.add(mat);
+    rug(mat, M, x, z, w, d, ['#3a2a40', '#c09858', '#6a2a1a'], 91);
+  });
+  piece('press', node => clothesPress(b, node));
+  piece('wash', node => washstand(b, node));
   pegRail(b);
   // --- under it: the nook ---
   nook(b, hz);

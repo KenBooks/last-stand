@@ -176,7 +176,7 @@ export class Sitting {
    *  from his chest, and a glance turns it: a greataxe held as it rested swung round with his chest, its haft 15 cm
    *  into it on the low stone; only sat does he look round again. */
   get staged(): boolean {
-    return this.phase !== null && this.phase !== 'sat';
+    return this.phase !== null && (this.phase !== 'sat' || !!this.spot?.seat.bed);
   }
 
   /** Whether the sit places him this frame (going down, sat, getting up): nothing else moves him or keeps him off. */
@@ -201,6 +201,22 @@ export class Sitting {
   }
 
   /** Whether the seat the cursor rests on is outlined, so E sits him on it (the hint to, `ui/sitHint.ts`). */
+  get pianoHint(): boolean { return !!this.pointedSeat?.piano; }
+  get bedHint(): boolean { return !!this.pointedSeat?.bed; }
+  get pianist(): boolean { return this.placed && !!this.spot?.seat.piano; }
+  get performing(): boolean { return this.pianist && this.phase === 'sat'; }
+  finishPiece(): void { if (this.performing) this.phase = 'up'; }
+
+  useAt(me: Sitter, seat: Seat): boolean {
+    if (this.under || !(seat.piano || seat.bed) || this.asked > 0) return false;
+    const spot = seatSpotAt(seat, seat.ax, seat.az, me.pos, me.radius);
+    if (!spot || seatTaken(spot, me)) return false;
+    this.asked = SIT.asked;
+    this.askedSeat = seat;
+    this.askedAt.set(seat.ax, 0, seat.az);
+    return true;
+  }
+
   get pointed(): boolean {
     return this.lit;
   }
@@ -228,7 +244,7 @@ export class Sitting {
   /** Whether E is left to what he sits by (`useWhileSatBy`): sat down whole, never on his way down or up (the
    *  campfire's benches are in its reach, and E there opened Play together as he sat down or got up). */
   get keyLeft(): boolean {
-    return this.phase === 'sat' && usedWhileSat();
+    return this.phase === 'sat' && !this.spot?.seat.bed && usedWhileSat();
   }
 
   /** The seat the cursor points at, followed a frame (`ray`: the cursor's, none on touch; `peace`: no wave under way):
@@ -313,6 +329,7 @@ export class Sitting {
     this.state.w = 0;
     this.state.before = 0;
     this.state.after = 0;
+    this.state.recline = undefined;
   }
 
   /**
@@ -403,10 +420,11 @@ export class Sitting {
     // circles. Walk the village's route to the open floor in front, then step in to sit.
     const { seat, fx, fz } = s;
     const front = seat.faces;
-    if (!seat.entry) this.approach = front && (seat.ax !== seat.bx || seat.az !== seat.bz)
+    if (seat.bed) this.approach = walkPath(me.pos.x, me.pos.z, fx, fz, me.radius, seat.floor);
+    else if (!seat.entry) this.approach = front && (seat.piano || seat.ax !== seat.bx || seat.az !== seat.bz)
       && (Math.hypot(me.pos.x - fx, me.pos.z - fz) > 1.5
         || (me.pos.x - fx) * front.x + (me.pos.z - fz) * front.z < 0)
-      ? walkPath(me.pos.x, me.pos.z, fx + front.x * 0.5, fz + front.z * 0.5, me.radius)
+      ? walkPath(me.pos.x, me.pos.z, fx + front.x * (seat.piano ? -.6 : .5), fz + front.z * (seat.piano ? -.6 : .5), me.radius)
       : [];
     this.best = Infinity;
     this.noNearer = 0;
@@ -461,6 +479,12 @@ export class Sitting {
       this.phase = 'up';
       return this.rise(me, dt);
     }
+    const s = this.spot!, seat = s.seat;
+    if (seat.bed && this.phase === 'sat') {
+      const side = Math.sign((s.x - seat.ax) * seat.faces!.x + (s.z - seat.az) * seat.faces!.z);
+      this.state.recline = side * Math.min(1, Math.abs(this.state.recline ?? 0) + dt / 2.15);
+      return true;
+    }
     // (his hands first, standing; then his body; then his hands again, sat: lowered as he went down, a greatsword
     // swept through the log behind him)
     const st = this.state, hands = me.sitHands(!!this.spot!.seat.ground);
@@ -473,6 +497,11 @@ export class Sitting {
   }
 
   private rise(me: Sitter, dt: number): boolean {
+    if (this.state.recline) {
+      const r = this.state.recline;
+      this.state.recline = Math.sign(r) * Math.max(0, Math.abs(r) - dt / 1.55);
+      return true;
+    }
     // Already in 'up', so even a one-frame tap commits to standing. Leave the
     // hips and the seat's own hand stages untouched until the gesture releases them.
     if (this.state.after === 1 && me.gathering()) return true;
@@ -511,6 +540,7 @@ export class Sitting {
   /** Placed as far down as he is: his hips over the seat, his feet where he stood, his back to it. */
   private place(me: Sitter, dt: number, turn = 0, step: readonly [number, number] = NO_STEP): void {
     const s = this.spot!, w = smooth(this.u);
+    this.state.recline = s.seat.bed ? 0 : undefined;
     if (s.seat.entry) {
       const { down, back, out } = chairPose(s, this.u);
       me.pos.x = this.from.x + (s.x - this.from.x) * back - Math.sin(s.yaw) * out;

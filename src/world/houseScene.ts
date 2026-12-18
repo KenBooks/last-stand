@@ -95,10 +95,10 @@ function* joinRooms(inner: Room, front: Room): Generator<void, Room, undefined> 
     },
     always: inner.always || front.always ? (dt) => { inner.always?.(dt); front.always?.(dt); } : undefined,
     cutAway(eye, close = false) {
+      if (this.arranging) close = false;
       inner.cutAway(eye, close);
       front.cutAway(frontEye.set(eye.x, eye.y, eye.z - at), close);
-      // Only the overhead cutaway needs both halves hidden together. The close camera can see through the opening.
-      if (!close && (eye.z < between) !== (G.player.pos.z < between)) {
+      if (this.arranging || (!close && (eye.z < between) !== (G.player.pos.z < between))) {
         inner.showSide('front', false);
         front.showSide('back', false);
       }

@@ -4,6 +4,7 @@
 // not on offer now faded, its key hidden, taking no press. The ale's boost waiting for his next run is a pill at the
 // screen's top. Each is centred across the screen by a room of its own (the page's `left: 50%` and `translateX`).
 // Both are `drink.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale.
+import { bevel, warmEdge } from '../../pauseArt';
 import { TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { ACCENT, FRAME, alpha } from '../../kit/theme';
@@ -22,7 +23,7 @@ const CHOICE: Sheet = [
     margin: [0, 0, safeInsets().bottom / uiScales.ui + 120, 0] }) },
   { at: '#drink-choice.hidden', box: { display: 'none' } },
   {
-    at: '.dc-btn',
+    at: '.dc-btn', paint: bevel, marks: warmEdge,
     flex: true,
     hits: true,
     box: () => ({ direction: 'row', alignItems: 'center', justify: 'center', gap: 8, width: 150,
@@ -35,6 +36,7 @@ const CHOICE: Sheet = [
   { at: '.dc-btn .k', box: { minWidth: 20, padding: [0, 4], border: 1 }, look: { border: FRAME, radius: 2 },
     text: () => ({ face: 'display', weight: 700, size: 12, color: accent(), align: 'center', whole: true }) },
   { at: '.dc-btn.off', hits: false, look: { opacity: 0.4 } },
+  { at: '.dc-btn.hidden', box: { display: 'none' } },
   { at: '.dc-btn.off .k', look: { opacity: 0 } },
   { at: '.dc-btn .k', when: TOUCH, box: { display: 'none' } },
 ];

@@ -18,6 +18,12 @@ export interface Seat {
   /** what's outlined as the cursor points at it, and what the cursor's ray meets of it (`seatPointed`) */
   outline: OutlineTarget[];
   ground?: boolean;
+  /** Pull the stool out to play. Its cushion is still under the keyboard at approach. */
+  piano?: boolean;
+  /** Quilt height above the floor. The headboard is at local +X. */
+  bed?: number;
+  /** A movable stool belongs to its own floor, even directly above another seat. */
+  floor?: number;
   /** how near its circles a hero comes to sit (m: `SEAT.near` unless given; an armchair's one circle round its arms
    *  and back stood his feet 0.7 m out from its cushion) */
   near?: number;
@@ -99,7 +105,7 @@ export function fireSeat(o: Obstacle, outline: OutlineTarget[]): Seat {
 /** The seat's top over (`x`, `z`) as drawn (m), or -Infinity where none of it is (a fire's, the floor). */
 export function seatTopAt(s: Seat, x: number, z: number): number {
   if (s.ground) return groundHeight(x, z);
-  _ray.set(_from.set(x, 3, z), _down);
+  _ray.set(_from.set(x, 3 + (s.floor ?? 0), z), _down);
   _ray.far = 3;
   let top = -Infinity;
   for (const m of s.meshes) {

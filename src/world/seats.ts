@@ -3,6 +3,7 @@
 // prop is no seat.
 import { Hit, Ray, Raycaster, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
+import { standsAloft } from './ground';
 import {
   chairSeat, fireSeat, lengthSeat, nearOf, SEAT, seatTopAt, stoneSeat, stoolSeat, type Relaxed, type Seat, type SeatSpot,
 } from './seatKit';
@@ -79,7 +80,7 @@ export function seatTaken(spot: SeatSpot, me: object): boolean {
 
 /** Whether the seat's prop still stands. */
 export function seatStands(s: Seat): boolean {
-  return !s.circles.some((o) => o.prop?.broken);
+  return (s.floor === undefined || (s.floor > 0) === standsAloft()) && !s.circles.some((o) => o.prop?.broken);
 }
 
 /** The spot on `seat` nearest (`px`, `pz`) on his side of it, or none: its top out of a seat's heights there, or the
@@ -87,6 +88,15 @@ export function seatStands(s: Seat): boolean {
 export function seatSpot(seat: Seat, px: number, pz: number, radius: number): SeatSpot | null {
   if (!seatStands(seat)) return null;
   const { cx, cz, nx, nz } = nearestOn(seat, px, pz);
+  if (seat.bed) {
+    // Try the nearer long edge first, then the other if that side is against a wall.
+    const side = (px - cx) * nx + (pz - cz) * nz < 0 ? -1 : 1;
+    const foot = .46, out = seat.sit + foot;
+    const fx = cx + side * nx * out, fz = cz + side * nz * out;
+    if (!floorFree(seat, fx, fz, radius)) return null;
+    return { seat, x: cx + side * nx * seat.sit, z: cz + side * nz * seat.sit, fx, fz,
+      yaw: Math.atan2(side * nx, side * nz), hip: seat.bed + SEAT.hipOver, foot };
+  }
   const x = cx + nx * seat.sit, z = cz + nz * seat.sit;
   if (seat.ground) {
     // (by a fire, his feet towards it, where he sits down behind them clear too)
@@ -94,14 +104,20 @@ export function seatSpot(seat: Seat, px: number, pz: number, radius: number): Se
     if (!floorFree(seat, fx, fz, radius) || !floorFree(seat, x, z, radius)) return null;
     return { seat, x, z, fx, fz, yaw: Math.atan2(-nx, -nz), hip: SEAT.ground.hip, foot: SEAT.ground.foot };
   }
+  if (seat.piano) {
+    const foot = .295, fx = x + nx * foot, fz = z + nz * foot;
+    if (!floorFree(seat, x, z, radius) || !floorFree(seat, fx, fz, radius)) return null;
+    return { seat, x, z, fx, fz, yaw: Math.atan2(nx, nz), hip: .578, foot };
+  }
   const top = seatTopAt(seat, x, z);
-  if (top < SEAT.low || top > SEAT.high) return null;
+  const height = top - (seat.floor ?? 0);
+  if (height < SEAT.low || height > SEAT.high) return null;
   if (seat.entry) return { seat, x, z, fx: seat.entry.x, fz: seat.entry.z,
-    yaw: Math.atan2(nx, nz), hip: top + SEAT.hipOver, foot: 0.27 };
+    yaw: Math.atan2(nx, nz), hip: height + SEAT.hipOver, foot: 0.27 };
   const out = seat.feet ?? Math.max(...seat.circles.map((o) => o.r)) + nearOf(seat) + 0.02;
   const fx = cx + nx * out, fz = cz + nz * out;
   if (!floorFree(seat, fx, fz, radius)) return null;
-  return { seat, x, z, fx, fz, yaw: Math.atan2(nx, nz), hip: top + SEAT.hipOver, foot: out - seat.sit };
+  return { seat, x, z, fx, fz, yaw: Math.atan2(nx, nz), hip: height + SEAT.hipOver, foot: out - seat.sit };
 }
 
 /** The point on the seat's line nearest (`px`, `pz`), and the way out from it to his side (across a log's line, not
@@ -138,8 +154,10 @@ export function whereSat(seats: readonly Seat[], x: number, z: number, reach: nu
   });
 }
 
+
 /** Whether a hero of `radius` stands clear at (`x`, `z`) of every prop but the seat, and of the wall. */
 export function floorFree(s: Seat, x: number, z: number, radius: number): boolean {
   if (G.arena.wall.roomOut(x, z, radius) <= 0) return false;
-  return G.arena.obstacles.every((o) => s.circles.includes(o) || o.prop?.broken || Math.hypot(x - o.x, z - o.z) >= o.r + radius);
+  return G.arena.obstacles.every((o) => (o.aloft !== undefined && o.aloft !== standsAloft())
+    || s.circles.includes(o) || o.prop?.broken || Math.hypot(x - o.x, z - o.z) >= o.r + radius);
 }

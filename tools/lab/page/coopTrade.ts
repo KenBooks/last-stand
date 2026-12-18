@@ -6,12 +6,13 @@
 import { G } from '../../../src/state';
 import { gearOf, makeItem } from '../../../src/loot/items';
 import { SLOT_INFO, SLOTS } from '../../../src/data/items';
-import { saveProfile } from '../../../src/loot/profile';
+import { itemsByCell } from '../../../src/loot/stores';
+import { cellsOf, saveProfile } from '../../../src/loot/profile';
 import { leaveRoom } from '../../../src/net/session';
 import { openCoop } from '../../../src/ui/coop';
-import { renderMenu } from '../../../src/ui/menus';
+import { renderMenu, STORE_CELLS } from '../../../src/ui/menus';
 import { itemIconSVG } from '../../../src/ui/itemIcons';
-import { sortStash } from '../../../src/ui/stashFilter';
+import { filterSet, sortStash } from '../../../src/ui/stashFilter';
 import type { Item } from '../../../src/types';
 import { boxOf, middleOf } from './lab';
 import type { Lab, Screen } from './lab';
@@ -43,6 +44,8 @@ export interface TradeNow {
   acceptOff: boolean;
   /** this game's own stash by name, sorted */
   stash: string[];
+  furniture: string[];
+  incoming: string[];
   /** the stash's items held for a trade */
   locked: number;
   /** the last word of a trade, and whether it was a trade done */
@@ -65,6 +68,7 @@ export function coopTradeStock(_lab: Lab, { tag, count, filler = 0 }: { tag: str
   const rarities = ['common', 'magic', 'rare', 'epic', 'legendary', 'ascendant', 'ultimate'] as const;
   const more = Array.from({ length: filler }, (_, i) => makeItem({ cls, rarity: rarities[i % rarities.length], ilvl: 5 + i }));
   G.profile.inventory = [...items, ...more];
+  G.profile.furnitureOrders = tag === 'Host' ? { wing: 0 } : { atlas: 0 };
   saveProfile(G.profile);
   // (drawn, as a stash banked into is: what the trade changes is then read against what was drawn before it)
   renderMenu();
@@ -92,7 +96,13 @@ export async function coopTradeAnswer(lab: Lab, { yes, by = 'click' }: { yes: bo
 /** This game puts the items named in its offer (or takes them out), each from the window's stash or offer. */
 export async function coopTradeOffer(lab: Lab, { names, by = 'click' }: { names: string[]; by?: Press }): Promise<void> {
   for (const name of names) {
-    const item = G.profile.inventory.find((it) => it.name === name);
+    const furniture = name.startsWith('furniture:');
+    const tab = required(furniture ? '#trade-furniture' : '#trade-gear');
+    if (tab.getAttribute('aria-pressed') !== 'true') {
+      await press(lab, tab, by);
+      await lab.step(3);
+    }
+    const item = furniture ? { id: name } : G.profile.inventory.find((it) => it.name === name);
     if (!item) throw new Error(`lab: no ${name} in this game's stash`);
     await press(lab, required(`#trade [data-id="${item.id}"]`), by);
     // (a finger's tap pins the item's tooltip, whose button picks it: ui/trade.ts)
@@ -148,6 +158,8 @@ export function tradeNow(): TradeNow {
     theirAccept: view?.theirAccept ?? false,
     problem: view?.problem ?? null,
     acceptOff: document.querySelector<HTMLButtonElement>('#trade-accept')?.disabled ?? false,
+    furniture: Object.keys(G.profile.furnitureOrders ?? {}).sort(),
+    incoming: view?.theirs.flatMap(it => 'design' in it ? [it.design] : []) ?? [],
     stash: G.profile.inventory.map((it) => it.name).filter((name) => NAMED.test(name)).sort(),
     locked: lootTrade?.tradeLocked.size ?? 0,
     note: note?.text ?? null,
@@ -166,8 +178,10 @@ function stashShown(): string[] {
   const cells = [...document.querySelectorAll<HTMLElement>('#inventory .sitem')];
   const tiles = cells.filter((tile) => tile.innerHTML !== '');
   if (tiles.length !== stash.length) problems.push(`the stash shows ${tiles.length} items of ${stash.length}`);
-  const sorted = sortStash(stash);
-  const wrong = sorted.filter((item, index) => tiles[index]?.innerHTML !== iconMarkup(item, tiles[index]));
+  const sorted = STORE_CELLS.kept && !filterSet()
+    ? itemsByCell(stash, cellsOf(G.profile, 'inventory')).filter((it): it is Item => !!it) : sortStash(stash);
+  const wrong = sorted.filter((item, index) => tiles[index]?.dataset.item !== item.id
+    || tiles[index]?.innerHTML !== iconMarkup(item, tiles[index]));
   if (wrong.length) problems.push(`the stash shows other items in place of ${wrong.length} of its ${stash.length}`);
   return problems;
 }
@@ -176,7 +190,9 @@ function stashShown(): string[] {
 function iconMarkup(item: Item, tile: HTMLElement | undefined): string {
   const glow = tile?.querySelector('.slot-glow')?.outerHTML ?? '';
   const parsed = document.createElement('div');
-  parsed.innerHTML = itemIconSVG(item) + glow;
+  const svg = itemIconSVG(item);
+  parsed.innerHTML = svg + glow;
+  parsed.firstElementChild?.setAttribute('data-kit-svg', svg);
   return parsed.innerHTML;
 }
 

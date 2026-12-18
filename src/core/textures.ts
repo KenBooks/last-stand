@@ -367,10 +367,14 @@ let mapsByRecipe = false;
 export function mapsAsRecipes(): void { mapsByRecipe = true; }
 /** What makes the map `canvas` is, or null for a canvas that isn't a map's. */
 export const mapRecipeOf = (canvas: object): MapRecipe | null => recipeOfCanvas.get(canvas) ?? null;
-/** The page's own canvas of the map `named`. */
-export function mapOfRecipe(named: MapRecipe): HTMLCanvasElement {
+/** The page's own maps for a recipe named by a room or a piece of furniture. */
+export function pbrMapsOf(name: string, args: readonly unknown[]): PBRCanvases {
   const make = pbrCanvases as (name: string, ...args: readonly unknown[]) => PBRCanvases;
-  return make(named.recipe, ...named.args)[named.map];
+  return make(name, ...args);
+}
+
+export function mapOfRecipe(named: MapRecipe): HTMLCanvasElement {
+  return pbrMapsOf(named.recipe, named.args)[named.map];
 }
 
 export type Repeat = number | readonly [number, number];

@@ -50,14 +50,16 @@ function sideHangingAt(hangs, step) {
 test('a state whose page never answers fails at its limit, naming the state and its last step', async () => {
   const { side, page } = sideHangingAt('help', 'checking');
   const started = Date.now();
-  await assert.rejects(ui.each(side, { states: ['lobby', 'help'] }), (error) => {
-    assert.match(error.message, /^lab: ui \(the state help\): its work on the page hadn't returned after 0\.1 s/);
-    assert.match(error.message, /LAB_UI_STATE_TIMEOUT_MS sets a state's limit/);
-    assert.match(error.message, /its last step said: help: checking \(\d+ s before\)/);
-    assert.match(error.message, /its last lines: the lobby shown \| help opened/);
-    assert.doesNotMatch(error.message, /the state lobby/);
-    return true;
-  });
+  // (its problem, the run reported whole: one state's throw once ended the run and lost every other report)
+  const result = await ui.each(side, { states: ['lobby', 'help'] });
+  assert.match(result.text, /lobby: shown/);
+  assert.equal(result.problems.length, 1);
+  const [problem] = result.problems;
+  assert.match(problem, /^help: lab: ui \(the state help\): its work on the page hadn't returned after 0\.1 s/);
+  assert.match(problem, /LAB_UI_STATE_TIMEOUT_MS sets a state's limit/);
+  assert.match(problem, /its last step said: help: checking \(\d+ s before\)/);
+  assert.match(problem, /its last lines: the lobby shown \| help opened/);
+  assert.doesNotMatch(problem, /the state lobby/);
   assert.ok(Date.now() - started < 1500, 'cut off at the state\'s limit, not every command\'s');
   assert.equal(page.closed, true);
   assert.equal(side.page, null);

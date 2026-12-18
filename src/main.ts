@@ -20,6 +20,7 @@ import { initInput, updateInputRay, endInputFrame, input, isDown, wasPressed, wa
 import { initAudio, setCombatPaused, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
+import { recitalMusic } from './furniture/game/recital';
 import { updateMusic, type MusicWanted } from './core/music';
 import { caveMusic } from './game/caveMusic';
 import { wakeMusic, wakeReady } from './game/ruinsWake';
@@ -66,6 +67,8 @@ import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hide
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { flippingGlass, glassArmWeight, updateHourglass } from './game/hourglass';
+import { drawingCup, stillArmWeight, updateStill } from './furniture/game/copperStill';
+import { beforeFlights, updateFlights } from './furniture/game/homeFlight';
 import { handOverOn } from './ui/screens/artifact/handOver';
 import { chessShift } from './ui/screens/chess/chess';
 import { closeTalk, welcoming } from './ui/screens/talk/talk';
@@ -76,11 +79,11 @@ import { initDuel, quitDuel, setupNow, type DuelSetup } from './game/duel';
 import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { pr1349Start } from './loot/pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
-import { HOME_CHEST } from './data/houses/home';
-import { HOUSES } from './data/houses';
+import { HOUSES, HOUSE_OBJECTS } from './data/houses';
 import { backToWarTable, clearPendingRoom, enterPendingRoom, enterRoom, everyRoomReady, leaveRoom, onRoomChange, readyEveryRoom, roomHere, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { updateRoomsAhead } from './game/roomsAhead';
 import { inOwnHouseRoom } from './game/home';
+import { arrangeHome, arrangeKeys, arranging } from './ui/screens/arrange/arrange';
 import { closeHomestead, homesteadOpen, showHomestead } from './ui/screens/homestead/homestead';
 import { initVillage, prepareLamps, updateVillage, clearVillageHover, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, offersHomes, holdUse, holdShare } from './game/village';
 import { updateChallengeVeil } from './ui/challengeVeil';
@@ -110,6 +113,7 @@ import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } f
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
 import { hallHeroes, hallOpen, hallReady, queueHallBehind, takeSpareHero, updateHall } from './game/hall';
+import { queueFurnitureAhead } from './furniture/game/furnitureAhead';
 import { behindBudget, buildBehind, noteFrameRoom } from './game/behind';
 import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
@@ -657,8 +661,8 @@ function spawnDummies() {
 // --- the village ------------------------------------------------------------------
 /** Whether the village takes the hero's input: the lobby up, with no screen or menu over it. */
 const villageActive = (): boolean =>
-  !homesteadOpen() && !welcoming() &&
-  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass()
+  !arranging() && !homesteadOpen() && !welcoming() &&
+  revealed && G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !savesOpen() && !villageMapOpen() && !handOverOn() && !flippingGlass() && !drawingCup()
   && G.arena.place === 'village';
 
 /** A village object used (game/village.ts): what it opens (game/villageUses.ts, each kind registered by its owner). */
@@ -1237,7 +1241,7 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
   }
   // (the house's curios dressed again where he stands in it: any hero's copy that came down may hold the slot's
   // curios or their arrangement, the hero in play's or not; dressed as he walked in, it showed the old ones)
-  if (roomHere() === 'home') writeHome();
+  if (roomHere() && inOwnHouseRoom(roomHere()!)) writeHome();
   if (savedClass(playing) !== playing) useSlot(1);
 }
 
@@ -1249,7 +1253,7 @@ function heroWrittenElsewhere(): void {
   heroSelectSlotSwitched(playing);
   renderMenu();
   sendLobbyChoice();
-  if (roomHere() === 'home') writeHome();
+  if (roomHere() && inOwnHouseRoom(roomHere()!)) writeHome();
 }
 
 /** The floor the camera follows `p` on: in the village the one he stands on (its terrace, a stair). */
@@ -1290,7 +1294,7 @@ function pr1349Opens(): void {
   const waited = window.setInterval(() => {
     if (G.mode !== 'menu' || roomHere() === 'home') {
       if (roomHere() === 'home') {
-        const [x, z] = HOME_CHEST.stand;
+        const [x, z] = HOUSE_OBJECTS.find(o => o.room === 'home' && o.id === 'chest')!.stand;
         G.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
         faceCamera(Math.PI);
         window.clearInterval(waited);
@@ -1424,6 +1428,11 @@ function handleGlobalKeys() {
   if (savesOpen()) { if (wasPressed('escape')) savesBack(); return; }
   // (the guide takes the keys while it's up: Esc or G puts it away, over the pause menu it came over)
   if (guideOpen()) { if (wasPressed('escape') || wasPressed('g')) closeGuide(); return; }
+  if (arranging()) { arrangeKeys(); return; }
+  if (wasPressed('h') && villageActive() && !dialogOpen() && !panelsOpen() && !villageCardOf() && !G.player.sitting.placed) {
+    arrangeHome();
+    if (arranging()) return;
+  }
   if (homesteadOpen()) {
     if (wasPressed('escape')) closeHomestead();
     else dialogKeys();
@@ -1551,6 +1560,7 @@ function update(dt: number, draw = true): void {
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateChallengeVeil();
   updateHourglass(dt);
+  updateStill(dt);
   updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
@@ -1595,6 +1605,7 @@ function update(dt: number, draw = true): void {
     if (G.mode === 'menu' && !hallOpen() && !isWarming() && G.time >= (RUST.backend !== 'webgl2' ? 2.5 : 5)) {
       queueHeroesBehind();
       queueHallBehind();
+      queueFurnitureAhead();
       buildBehind(behindBudget());
     }
   }
@@ -1647,7 +1658,7 @@ function update(dt: number, draw = true): void {
     // arms and what they hold show
     const eyes = !introPlaying() && !welcoming() && focus.player === G.player && viewMode() === 'first' && viewSettled();
     // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
-    if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight());
+    if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide(), glassArmWeight() ?? stillArmWeight());
     // (the village's map as it unfolds before the camera, placed for the frame)
     showVillageMapSheet();
     // (the weapons' trails in each hero's own space, the arms placed in the view first)
@@ -1655,7 +1666,9 @@ function update(dt: number, draw = true): void {
     G.arena.setHour(hourNow());
   }
 
+  beforeFlights();
   G.arena.update(dt, G.time, draw); perfLap('arena');
+  updateFlights(dt);
   updateEffects(dt); perfLap('effects');
   updateLights(dt); perfLap('lights');
   particles.update(dt); perfLap('particles');
@@ -1727,6 +1740,8 @@ function musicWanted(): MusicWanted {
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
+    const solo = recitalMusic(track);
+    if (solo) return solo;
     // A house's own music, alone (Odo's Wares'): the hour's track kept ready, paused where it was left, even with the
     // trade panel closed.
     const room = roomHere();

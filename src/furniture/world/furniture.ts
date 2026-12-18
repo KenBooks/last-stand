@@ -1,0 +1,151 @@
+// Keep each floor piece together through the room merge. Its node uses room coordinates,
+// its actions, seats and collisions use the joined house's frame after joinHouses.
+import { AHEAD } from '../../engine/pipelinesAside';
+import { DISPLAY_SPOTS, type SpotId } from '../../data/decor';
+import { furnishing, STEP_TURN, type FurnitureId, type Layout, type Placement } from '../data/furniture';
+import { fixtures, level, offset, position, support } from '../game/furniture';
+import type { Room } from '../../world/rooms';
+import { pieces } from './furnitureKit';
+import { homeBoard } from '../../world/chessTable';
+import { finishHome } from './homeFinishes';
+import { disposeGeometries } from '../../entities/models/rig';
+
+let actions: ReturnType<typeof fixtures> | undefined;
+let current: Layout = {};
+export const tableAngle = () => position(current, 'war').turn * STEP_TURN;
+
+export const furnitureNode = (id: FurnitureId) => pieces.get(id)!.node;
+
+/** Whether `id`'s piece has nothing left to build (or the room isn't built): `furniture/game/furnitureAhead.ts` builds the rest. */
+export const unpacked = (id: FurnitureId): boolean => !pieces.get(id)?.unpack;
+
+/** Called before capturing a preview's shadow casters and when applying a saved placement. */
+export function unpackFurniture(id: FurnitureId): void {
+  const piece = pieces.get(id)!;
+  if (!piece.unpack) return;
+  piece.unpack(piece.node);
+  piece.unpack = undefined;
+}
+
+/** `id`'s built parts let go, geometry and all, its piece to be built again as it's next needed (a design sold,
+ *  traded or another slot's, as the Homestead's room is let go: furniture/game/furnitureAhead.ts `letFurnitureGo`). */
+export function packFurniture(id: FurnitureId): boolean {
+  const piece = pieces.get(id);
+  if (!piece || piece.unpack || !piece.again) return false;
+  for (const child of [...piece.node.children]) {
+    piece.node.remove(child);
+    disposeGeometries(child);
+  }
+  piece.unpack = piece.again;
+  return true;
+}
+
+/** Move just the model during a drag. The walker, seats and actions stay at the last legal drop. */
+export function poseFurniture(id: FurnitureId, p: Placement): void {
+  if (!p.stored) unpackFurniture(id);
+  const { node, shift } = pieces.get(id)!;
+  const f = furnishing(id);
+  const [x, z] = offset(p, -f.x, shift - f.z);
+  node.position.set(x, level(p) - level(f), z - shift);
+  node.rotation.y = p.turn * STEP_TURN;
+  node.userData.aloft = !!p.loft;
+  node.userData.stored = !!p.stored;
+  node.visible = !p.stored;
+  for (const child of node.children) {
+    if (child.userData.tabletop) child.visible = child.userData.tabletop === p.top;
+  }
+  node.updateMatrixWorld(true);
+}
+
+/** Apply the same cut to free-standing furniture and its display pieces as to the deck itself. */
+export function showDeckPieces(visible: boolean): void {
+  for (const { node } of pieces.values()) {
+    node.visible = !node.userData.stored && (!node.userData.aloft || visible || !!node.userData.fadingLoft);
+  }
+}
+
+// The chair obstacles have already moved with the set. Their shared third circle
+// is the pedestal, so never centre every circle on the seat as for a single stool.
+function placeChess(p: Placement) {
+  const board = homeBoard();
+  if (!board) return;
+  board.x = p.x;
+  board.z = p.z;
+  board.white = -p.turn * STEP_TURN;
+  for (const seat of Object.values(board.seats)) {
+    const { x, z } = seat.circles[0];
+    seat.ax = seat.bx = x;
+    seat.az = seat.bz = z;
+    const distance = Math.hypot(p.x - x, p.z - z);
+    seat.faces!.x = (p.x - x) / distance;
+    seat.faces!.z = (p.z - z) / distance;
+    [seat.entry!.x, seat.entry!.z] = offset({ ...p, x, z }, 0, .91);
+    if (seat.entry!.via) seat.entry!.via = offset(p, -.76, .91);
+  }
+}
+
+export function showFurniture(room: Room, layout: Layout): void {
+  // noBake skips the room's contact bake, but its chandelier and hearth keep separate depth maps.
+  if ([...pieces.keys()].some(id => {
+    const a = position(current, id), b = position(layout, id);
+    return a.x !== b.x || a.z !== b.z || a.turn !== b.turn || a.top !== b.top || a.stored !== b.stored || !!a.loft !== !!b.loft;
+  })) AHEAD.propsRev++;
+  current = layout;
+  finishHome(room, layout.palette);
+  const obstacles = new Set(room.obstacles), seats = new Set(room.seats);
+  for (const [id, piece] of pieces) {
+    const { circles, node } = piece;
+    // Original furniture and Odo's orders arrive from different workers.
+    // Keep a single seat per bed here, where both have their collision rows.
+    if (!piece.seat && (id === 'bed' || id.endsWith('Bed'))) {
+      piece.seat = { ax: 0, az: 0, bx: 0, bz: 0, sit: .32, near: .21, bed: id === 'bed' ? .5 : .636,
+        faces: { x: 0, z: 1 }, circles: circles.map(c => c.o), meshes: [], outline: [{ root: node }] };
+    }
+    const { seat } = piece;
+    const p = position(layout, id);
+    poseFurniture(id, p);
+    for (const c of circles) {
+      c.o.aloft = !!p.loft;
+      [c.o.x, c.o.z] = offset(p, c.x, c.z);
+      if (p.stored) obstacles.delete(c.o);
+      else obstacles.add(c.o);
+    }
+    if (id === 'chess') placeChess(p);
+    if (seat) {
+      const [cx, cz] = seat.piano ? offset(p, 0, .96) : [p.x, p.z];
+      seat.ax = seat.bx = cx;
+      seat.az = seat.bz = cz;
+      seat.floor = level(p);
+      if (seat.faces) {
+        const facing = p.turn * STEP_TURN + (seat.piano ? Math.PI : 0);
+        seat.faces.x = Math.sin(facing);
+        seat.faces.z = Math.cos(facing);
+      }
+      if (!seat.piano && !seat.bed) for (const circle of seat.circles) { circle.x = cx; circle.z = cz; circle.aloft = !!p.loft; }
+      if (p.stored) seats.delete(seat);
+      else seats.add(seat);
+    }
+  }
+  // A new array invalidates the walker's cached grid even for a rotation about the same centre.
+  room.obstacles = [...obstacles];
+  room.seats = [...seats];
+  actions ??= fixtures();
+  for (const { object, id, at, stand } of actions) {
+    const f = furnishing(id), p = position(layout, id);
+    object.floor = level(p);
+    if (id === 'kettle' || object.use === 'flight') object.away = () => !!p.stored;
+    object.at = offset(p, at[0] - f.x, at[1] - f.z);
+    object.stand = offset(p, stand[0] - f.x, stand[1] - f.z);
+  }
+}
+
+/** The placement book and turn limits use the original surface. The model, marker and inspection use this pose. */
+export function placedSpot(spot: SpotId) {
+  const base = DISPLAY_SPOTS[spot];
+  const id = support(spot);
+  if (!id) return base;
+  const p = position(current, id);
+  const f = furnishing(id);
+  const [x, z] = offset(p, base.at[0] - f.x, base.at[2] - f.z);
+  return { ...base, at: [x, base.at[1] + level(p) - level(f), z] as const, turn: base.turn + p.turn * STEP_TURN };
+}

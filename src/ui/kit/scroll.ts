@@ -44,6 +44,24 @@ export function onZoomWheel(handle: (event: WheelEvent) => boolean): void {
   zoomers.add(handle);
 }
 
+/** A press or a wheel the page's own control takes whole (a model turned by a drag over its picture, a shelf paged by
+ *  the wheel): not told to the engine, so it doesn't scroll the panel under it too. */
+const claimers = new Set<(event: PointerEvent | WheelEvent) => boolean>();
+const claimed = new Set<number>();
+export function onClaimPress(claims: (event: PointerEvent | WheelEvent) => boolean): void {
+  claimers.add(claims);
+}
+
+/** Whether `e` is a pointer's event of a press claimed by the page (`onClaimPress`), noted as it's pressed. */
+function claimedPress(e: Event): boolean {
+  if (e instanceof WheelEvent) return [...claimers].some((claims) => claims(e));
+  if (!(e instanceof PointerEvent)) return false;
+  if (e.type === 'pointerdown' && [...claimers].some((claims) => claims(e))) claimed.add(e.pointerId);
+  const held = claimed.has(e.pointerId);
+  if (e.type === 'pointerup' || e.type === 'pointercancel') claimed.delete(e.pointerId);
+  return held;
+}
+
 /** The page's events told to the engine as this module loads, before the panels' presses (`press.ts`), so what the
  *  engine takes (a bar's press, a handle's drag, the wheel over a scroller) goes no further; the tooltips are held
  *  off while a thumb or a handle is dragged. The kit's own forwarded copies aren't the pointer's, and aren't told. */
@@ -59,6 +77,7 @@ function listen(): void {
         return;
       }
     }
+    if (claimedPress(e)) return;
     if (e.isTrusted && uiInput(e)) holdTooltips(uiHolding() === 1);
   };
   for (const type of ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'blur']) {

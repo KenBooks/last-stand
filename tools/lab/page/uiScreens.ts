@@ -62,6 +62,20 @@ const GEAR_LEVEL = 6;
 const OWNED = 6;
 /** the shop's clock held for the buy card (a day of its own, as `lab decor` holds one) */
 const SHOP_DAY = 20400 * 24 * 60 * 60 * 1000 + 9 * 60 * 60 * 1000;
+/** how far on each opening holds the shop's clock past the last (ms): the same day and stock, a time of its own */
+const OPENED_APART = 60_000;
+/** the openings of the shop held so far this run */
+let shopOpenings = 0;
+
+/**
+ * The shop's clock for an opening, a minute past the last: a delivery is announced once for its time, so a
+ * state ordering what an earlier one did at the same moment heard no notice (`furnitureDirections` after
+ * `furniture`: `announced` in src/ui/screens/merchant/delivery.ts).
+ */
+function shopOpened(): number {
+  shopOpenings += 1;
+  return SHOP_DAY + shopOpenings * OPENED_APART;
+}
 /** the trade's partner's peer id, and the trade's */
 const PARTNER = 'lab-partner';
 const TRADE_ID = 'lab-partner:1';
@@ -310,7 +324,7 @@ export const DECOR_LOOK: ScreenShown = {
 /** Inspect a small curio by E, keeping the shop clock still while the camera moves. */
 export async function openDecorLook(lab: Lab): Promise<void> {
   keepProfile();
-  holdShopClock(SHOP_DAY);
+  holdShopClock(shopOpened());
   await intoHouse(lab, 'merchant');
   shopDecor()!.show(1, 'snuffBox');
   await useObject(lab, 'shopDecor1');
@@ -327,7 +341,7 @@ export const DECOR_BUY: ScreenShown = {
 export async function openDecorState(lab: Lab): Promise<void> {
   keepProfile();
   G.profile.inventory = gear();
-  holdShopClock(SHOP_DAY);
+  holdShopClock(shopOpened());
   await intoHouse(lab, 'merchant');
   stockShop();
   const spot = shopShows().findIndex((id) => id !== null);
@@ -338,7 +352,11 @@ export async function openDecorState(lab: Lab): Promise<void> {
 
 /** The card put away, the shop's clock let go, the hero back in the village. */
 export async function closeDecorState(lab: Lab): Promise<void> {
+  const paused = G.paused;
   await escape(lab);
+  // (with nothing over the game, Escape opens the pause menu: a part that ends in the Homestead with nothing open
+  // left every state after it run paused, and the dove stood still in `furnitureGarden` after `furniturePieces`)
+  if (G.paused && !paused) await escape(lab);
   holdShopClock(null);
   restore();
   await backOutside(lab);
@@ -356,9 +374,9 @@ function owned(): DecorId[] {
 }
 
 /** In the hero's house with `OWNED` curios his, the curios lectern used. */
-export async function openCuriosState(lab: Lab): Promise<void> {
+export async function openCuriosState(lab: Lab, empty = false): Promise<void> {
   keepProfile();
-  G.profile.decor = owned();
+  G.profile.decor = empty ? [] : owned();
   await intoHouse(lab, 'home');
   await useObject(lab, 'homeCurios');
   await untilShown(lab, CURIOS);

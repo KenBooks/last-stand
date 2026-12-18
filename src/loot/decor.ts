@@ -8,11 +8,15 @@
 // (ui/screens/curios) and kept in the profile of the hero who arranged them last, the slot's newest shown. Decor
 // alone: nothing a run reads.
 import { CLASS_IDS } from '../data/classes/index';
+import { furnitureLot } from '../furniture/data/furnitureLot';
+import { CATALOGUE, CURIO_DELIVERY_MS, DELIVERY_MS, designs, type Design, type Orders } from '../furniture/data/joinery';
+import type { Layout } from '../furniture/data/furniture';
+import { position, readLayout } from '../furniture/game/furniture';
 import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, SPOT_IDS, type DecorId, type SpotId,
   type SpotOn,
 } from '../data/decor';
-import { VALUE_PER_LEVEL } from '../data/merchant';
+import { RARITY_VALUE, VALUE_PER_LEVEL } from '../data/merchant';
 import { peekProfile, saveProfile } from './profile';
 import { saveSlot } from './saveSlots';
 import { tradeLocked } from './trade';
@@ -24,10 +28,87 @@ const known = (id: string): id is DecorId => (DECOR_IDS as readonly string[]).in
 export const decorOf = (p: Profile): DecorId[] => (p.decor ?? []).filter((id): id is DecorId => known(id) && !DECOR[id].special);
 
 /** Every hero of the save slot in play: `current` (the hero played, freshest) and every other one as stored. */
-function slotHeroes(current: Profile): Profile[] {
+function slotHeroes(current: Profile, slot = saveSlot()): Profile[] {
   // (each other hero as stored is read once and kept till it's written: loot/savesKept.ts)
-  const others = CLASS_IDS.filter((id) => id !== current.classId).map((id) => peekProfile(id, saveSlot()));
+  const others = CLASS_IDS.filter((id) => id !== current.classId).map((id) => peekProfile(id, slot));
   return [current, ...others.filter((p): p is Profile => !!p)];
+}
+
+/** Furniture and curios have separate timestamps. Moving a stool must not overwrite a newer curio arrangement. */
+export function furnitureOf(current: Profile): Layout {
+  const latest = slotHeroes(current).map(p => p.furniture).filter(f => f && Number.isFinite(f.at))
+    .sort((a, b) => b!.at - a!.at)[0];
+  const layout = readLayout(latest?.layout) ?? {};
+  const orders = ordersOf(current);
+  for (const id of designs) if (orders[id] !== 0) delete layout[id];
+  return layout;
+}
+
+export interface HomePlan {
+  name: string;
+  at: number;
+  layout: Layout;
+  spots: Record<string, string>;
+  angles: Record<string, number>;
+}
+export const planSlots = [0, 1, 2] as const;
+export function plansOf(p: Profile) {
+  const heroes = slotHeroes(p);
+  return planSlots.map(i => heroes.map(h => h.homePlans?.[i])
+    .filter((v): v is HomePlan => !!v && typeof v.name === 'string' && Number.isSafeInteger(v.at))
+    .sort((a, b) => b.at - a.at)[0] as HomePlan | undefined);
+}
+
+/** `layout` with every design the slot doesn't own now (sold, traded away, still on its way) put back in storage:
+ *  the names of those it placed. */
+function ownedOnly(p: Profile, layout: Layout): string[] {
+  const orders = ordersOf(p), left: string[] = [];
+  for (const id of designs) {
+    if (orders[id] === 0 || !(id in layout)) continue;
+    if (!position(layout, id).stored) left.push(CATALOGUE[id].name);
+    delete layout[id];
+  }
+  return left;
+}
+
+export function rememberPlan(p: Profile, index: number, name: string, draft: Layout): boolean {
+  const validated = readLayout(draft, 'exact');
+  if (validated) ownedOnly(p, validated);
+  if (!validated || !Number.isInteger(index) || index < 0 || index >= planSlots.length) return false;
+  const title = name.trim().slice(0, 24) || 'Layout ' + (index + 1);
+  p.homePlans = (p.homePlans ?? []).slice(0, 3);
+  p.homePlans[index] = { name: title, at: Math.max(Date.now(), (plansOf(p)[index]?.at ?? 0) + 1),
+    layout: validated, spots: Object.fromEntries(arrangementOf(p)), angles: Object.fromEntries(turnsOf(p)) };
+  saveProfile(p);
+  return true;
+}
+
+/** What loading a saved layout did: `error` if nothing was restored, else the pieces it placed that the slot no
+ *  longer owns (sold to Odo, traded away), left in storage while the rest is restored. */
+export interface Restored { error: string; leftOut: string[] }
+
+/** Restore both floors and displays together, or leave everything unchanged. A piece of the layout the slot no
+ *  longer owns stays out of it and is named, so a sale or a trade never leaves a saved layout that can't load. */
+export function restorePlan(p: Profile, index: number): Restored {
+  const fail = (error: string): Restored => ({ error, leftOut: [] });
+  const saved = plansOf(p)[index], layout = readLayout(saved?.layout, 'exact');
+  if (!saved || !layout || !saved.spots || !saved.angles) return fail('This layout is unavailable.');
+  for (const id of designs) {
+    if (tradeLocked.has(homeKey(id)) && !position(layout, id).stored) return fail('Finish trading first.');
+  }
+  const leftOut = ownedOnly(p, layout);
+  const shown = heldTo(saved.spots, slotCopies(p));
+  if (shown.size !== Object.keys(saved.spots).length) return fail('A curio in this layout is missing.');
+  const turns: Turns = new Map();
+  for (const spot of shown.keys()) if (Number.isFinite(saved.angles[spot])) turns.set(spot, saved.angles[spot]);
+  p.furniture = { at: Date.now(), layout };
+  keepArrangement(p, shown, turns);
+  return { error: '', leftOut };
+}
+
+export function keepFurniture(current: Profile, layout: Layout): void {
+  current.furniture = { at: Date.now(), layout };
+  saveProfile(current);
 }
 
 /** Every copy of a curio the slot's heroes own: those bought, and Hollis's Circlet once any of them has done his hunt
@@ -226,15 +307,6 @@ export function autoPlaced(ids: readonly DecorId[]): Arrangement {
   return shown;
 }
 
-/** A curio just bought set out (a copy of one owned too): on its own spot, else the first free one, while the cap
- *  allows; else in storage. */
-function setOut(p: Profile, id: DecorId): void {
-  const shown = arrangementOf(p);
-  if (shownCopies(shown, id) >= (slotCopies(p).get(id) ?? 0) || shown.size >= DISPLAY_MOST) return;
-  const spot = !shown.has(DECOR[id].spot) ? DECOR[id].spot : SPOT_IDS.find((s) => !shown.has(s));
-  if (spot) keepArrangement(p, new Map([...shown, [spot, id]]));
-}
-
 /** What `item` is worth toward a curio: its rarity's worth (`CURIO_WORTH`: his trade's up to epic), a tenth more a
  *  level as in his trade (he gives no change). */
 export function curioWorth(item: Item): number {
@@ -253,7 +325,11 @@ export const payableFor = (p: Profile): Item[] =>
  * hero's best gear given for a trinket). Empty when all he carries that he'd take is worth too little.
  */
 export function payFor(p: Profile, id: DecorId): Item[] {
-  const asked = DECOR[id].price - 1e-6;
+  return offerFor(p, DECOR[id].price);
+}
+
+export function offerFor(p: Profile, price: number): Item[] {
+  const asked = price - 1e-6;
   const picked: Item[] = [];
   let total = 0;
   for (const it of payableFor(p)) {
@@ -274,16 +350,123 @@ export function payFor(p: Profile, id: DecorId): Item[] {
 /** The worth of `items` to him toward a curio. */
 export const worthOf = (items: readonly Item[]): number => items.reduce((sum, it) => sum + curioWorth(it), 0);
 
-/** Curio `id` bought by `p` with the inventory's pieces `ids`: they leave it for good, the curio is his; saved.
- *  False (nothing changed) when they aren't all in the inventory and his to give, or are worth less than he asks. */
-export function buyDecor(p: Profile, id: DecorId, ids: readonly string[]): boolean {
-  if (DECOR[id].special) return false;
+// A second copy may be ordered on a later day, even before the first is unpacked.
+export function buyDecor(p: Profile, id: DecorId, ids: readonly string[], now: number): boolean {
+  if (DECOR[id].special || !takePayment(p, DECOR[id].price, ids)) return false;
+  const key = p.classId + '/' + id + '/' + now;
+  p.curioOrders = { ...p.curioOrders, [key]: { id, at: now + CURIO_DELIVERY_MS } };
+  saveProfile(p);
+  return true;
+}
+
+export function curioOrdersOf(p: Profile) {
+  const all: NonNullable<Profile['curioOrders']> = {};
+  for (const hero of slotHeroes(p)) for (const [key, order] of Object.entries(hero.curioOrders ?? {})) {
+    if (!order || !known(order.id) || DECOR[order.id].special || !Number.isSafeInteger(order.at) || order.at < 0) continue;
+    if (!Object.hasOwn(all, key) || order.at < all[key].at) all[key] = order;
+  }
+  return all;
+}
+
+export const homeKey = (id: Design) => 'furniture:' + id;
+export function storedDesigns(p: Profile): Design[] {
+  const orders = ordersOf(p), layout = furnitureOf(p);
+  return designs.filter(id => orders[id] === 0 && position(layout, id).stored);
+}
+
+/** What a stored design is worth given back to Odo: its price where curios and furniture are bought (the curio
+ *  scale it was bought on), and in his gear trade its cost in that trade's own scale (`RARITY_VALUE`): on the curio
+ *  scale a legendary is 50 where the gear trade counts it 125, so a design bought for legendaries came back there at
+ *  40% of the gear it took, an ascendant's at 36% (the review of #1463). Equal from common to epic. */
+export function designCredit(id: Design, scale: 'curio' | 'gear' = 'curio'): number {
+  const [count, rarity] = CATALOGUE[id].cost;
+  return scale === 'gear' ? count * RARITY_VALUE[rarity] : CATALOGUE[id].price;
+}
+
+export function furniturePayment(p: Profile, ids: readonly string[], scale: 'curio' | 'gear' = 'curio') {
+  const pieces = ids.some(id => id.startsWith('furniture:'))
+    ? storedDesigns(p).filter(id => ids.includes(homeKey(id)) && !tradeLocked.has(homeKey(id))) : [];
+  return { pieces, credit: pieces.reduce((sum, id) => sum + designCredit(id, scale), 0) };
+}
+
+function takePayment(p: Profile, price: number, ids: readonly string[]): boolean {
   const unique = new Set(ids);
   const given = payableFor(p).filter((it) => unique.has(it.id));
-  if (!unique.size || given.length !== unique.size || worthOf(given) < DECOR[id].price - 1e-6) return false;
+  const used = furniturePayment(p, ids);
+  if (!unique.size || unique.size !== ids.length || given.length + used.pieces.length !== unique.size
+    || worthOf(given) + used.credit < price - 1e-6) return false;
+  exchangeFurniture(p, saveSlot(), used.pieces, []);
   p.inventory = p.inventory.filter((it) => !unique.has(it.id));
-  p.decor = [...decorOf(p), id];
-  saveProfile(p);
-  setOut(p, id);
   return true;
+}
+
+// A collected receipt always wins across the slot. A different hero may pick up the order.
+export function ordersOf(current: Profile): Orders {
+  const result: Orders = {};
+  for (const hero of slotHeroes(current)) {
+    const receipts = hero.furnitureOrders;
+    if (!receipts) continue;
+    for (const id of designs) {
+      const at = receipts[id];
+      if (at !== undefined && Number.isSafeInteger(at) && at >= 0) result[id] = Math.min(result[id] ?? Infinity, at);
+    }
+  }
+  return result;
+}
+
+// A hero may have ordered a piece that another collected. Remove both receipts
+// so the old order cannot reappear. The trade saves the accepting hero alongside
+// the gear. Never mutate another hero's cached read-only profile.
+export function exchangeFurniture(p: Profile, slot: number, give: Design[], get: Design[], live?: Profile): void {
+  if (!give.length && !get.length) return;
+  const changed = [...give, ...get];
+  for (const saved of slotHeroes(p, slot)) {
+    // (a stored `furniture` is read as it is: one with no layout threw here, after the gear was swapped)
+    if (saved !== p && !changed.some(id => saved.furnitureOrders?.[id] !== undefined || saved.furniture?.layout?.[id])) continue;
+    const hero = saved === p ? p : saved.classId === live?.classId ? live : structuredClone(saved);
+    hero.furnitureOrders = { ...hero.furnitureOrders };
+    for (const id of changed) {
+      delete hero.furnitureOrders[id];
+      if (hero.furniture?.layout) delete hero.furniture.layout[id];
+    }
+    if (hero === p) for (const id of get) hero.furnitureOrders[id] = 0;
+    else saveProfile(hero, slot);
+  }
+}
+
+export function orderFurniture(p: Profile, id: Design, ids: readonly string[], now: number, day: number): boolean {
+  if (tradeLocked.has(homeKey(id))) return false;
+  if (!furnitureLot(day).includes(id)) return false;
+  if (ordersOf(p)[id] !== undefined || !takePayment(p, CATALOGUE[id].price, ids)) return false;
+  p.furnitureOrders = { ...p.furnitureOrders, [id]: now + DELIVERY_MS };
+  saveProfile(p);
+  return true;
+}
+
+export function readyOrders(orders: Orders, now: number): Design[] {
+  return designs.filter(id => !!orders[id] && orders[id]! <= now);
+}
+
+export function collectDelivery(p: Profile, now: number) {
+  const furniture = readyOrders(ordersOf(p), now);
+  const parcels = Object.entries(curioOrdersOf(p)).filter(([, o]) => o.at > 0 && o.at <= now);
+  const curios = parcels.map(([, o]) => o.id);
+  if (furniture.length) {
+    p.furnitureOrders = { ...p.furnitureOrders };
+    for (const id of furniture) p.furnitureOrders[id] = 0;
+  }
+  if (parcels.length) {
+    // Preserve the previous positions and rotations. Set out each new copy only if there is room.
+    const shown = arrangementOf(p), turns = turnsOf(p);
+    p.curioOrders = { ...p.curioOrders };
+    p.decor = [...decorOf(p), ...curios];
+    for (const [key, { id }] of parcels) {
+      p.curioOrders[key] = { id, at: 0 };
+      if (shown.size >= DISPLAY_MOST) continue;
+      const spot = !shown.has(DECOR[id].spot) ? DECOR[id].spot : SPOT_IDS.find(s => !shown.has(s));
+      if (spot) shown.set(spot, id);
+    }
+    keepArrangement(p, shown, turns);
+  } else if (furniture.length) saveProfile(p);
+  return { furniture, curios };
 }

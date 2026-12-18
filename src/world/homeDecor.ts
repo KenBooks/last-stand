@@ -16,6 +16,7 @@ import { buildPiece, buildPieceSteps, ON_PAGE } from './decorPieces';
 import { asKept, ownBoxOf, ownBoxSteps, ownStone, takeCurio } from './curiosBuilt';
 // (the Marble Bust's model, the page's alone: decorPieces.ts `ON_PAGE`)
 import './decor/bust';
+import { placedSpot } from '../furniture/world/furniture';
 import { shelfBooks } from './homeFurniture';
 import { curiosLectern, writeRegister, writeRegisterSteps } from './curiosLectern';
 import type { Mats, Room } from './rooms';
@@ -119,7 +120,7 @@ export function quartersThatFit(id: DecorId, spot: SpotId): number[] {
 /** `p` stood on `spot`: in the group its furniture goes with, at the spot's middle, turned to the room and then
  *  `degrees` more (its own way where `degrees` doesn't fit there). */
 function standOn(p: HomePiece, spot: SpotId, degrees: number = ownWay(p.id)): void {
-  const at = DISPLAY_SPOTS[spot];
+  const at = placedSpot(spot);
   const holder = (at.on === 'bookcase' || at.on === 'caseShelf' || at.on === 'shelf') && westWall ? westWall : roomGroup!;
   // (the wall's holder stands in the room's frame, as everything gathered against a wall does: `finish` in rooms.ts)
   if (p.piece.parent !== holder) holder.add(p.piece);
@@ -138,7 +139,7 @@ function standOn(p: HomePiece, spot: SpotId, degrees: number = ownWay(p.id)): vo
 export function turnShown(spot: SpotId, degrees: number): void {
   const p = pieces.find((piece) => piece.spot === spot && piece.shown);
   if (!p) return;
-  p.piece.rotation.y = DISPLAY_SPOTS[spot].turn + degrees * DEGREE;
+  p.piece.rotation.y = placedSpot(spot).turn + degrees * DEGREE;
   p.piece.updateMatrixWorld(true);
 }
 

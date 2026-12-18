@@ -6,6 +6,8 @@ import { HOME_CHEST } from '../../data/houses/home';
 import { watchCurios } from '../../ui/trophyCard';
 import { preloadBust } from '../bustAhead';
 import { dressHomeDecor } from '../homeDecor';
+import { cabinet, movable } from '../../furniture/world/furnitureKit';
+import { furnishOrders } from '../../furniture/world/joinery/joinery';
 import { liveLoft } from '../homeLoftLive';
 import type { HomeBuilt } from '../houses/home';
 import { keepApart, type Built, type Room } from '../rooms';
@@ -22,7 +24,10 @@ export function life(made: Built<HomeBuilt>): ReturnType<RoomLife> {
   const chest = takeStashChest();
   chest.node.position.set(HOME_CHEST.x, 0, HOME_CHEST.z);
   chest.node.rotation.set(0, HOME_CHEST.facing, 0);
-  b.g.add(chest.node);
+  movable(b, 'home', 'chest', node => {
+    node.add(chest.node);
+    cabinet(b, 'chest');
+  });
   // (kept out of the room's merge: its lid swings and its hoard rises. Not merged within itself either, which is for
   // what stands still: frozen and merged a material, its lid's wood and iron joined the box's and stayed shut while
   // the lining swung up alone, and the gems, goblet and crown stood where they were built, through the shut lid; from
@@ -34,6 +39,7 @@ export function life(made: Built<HomeBuilt>): ReturnType<RoomLife> {
   liveLoft(b);
   return {
     *finishing(room: Room): FinishSteps<void> {
+      yield* furnishOrders(b);
       yield bust;
       yield;
       yield* dressHomeDecor(room, b.M);

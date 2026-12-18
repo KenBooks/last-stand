@@ -1,0 +1,108 @@
+// Odo commissions one of each design per Homestead. The price is paid in carried gear like a curio.
+import { HOME_LOFT, CURIO_WORTH, type DecorId } from '../../data/decor';
+
+export const CURIO_DELIVERY_MS = 2 * 60 * 1000;
+export const DELIVERY_MS = 5 * 60 * 1000;
+export const TABLETOPS = ['Bare', 'Field notes', 'Wildflowers', 'Star dial'] as const;
+export const FINISHES = {
+  floor: ['Honey oak', 'Walnut', 'White oak', 'Flagstone', 'Parquet', 'Check stone'],
+  walls: ['Limewash', 'Sage', 'Terracotta', 'Slate blue', 'Stone', 'Timber', 'Ivory', 'Sand', 'Greige', 'Ash grey', 'Charcoal'],
+  stairs: ['Oak', 'Turned wood', 'Ironwork'],
+  light: ['Firelight', 'Sunrise', 'Moonlight'],
+  colour: ['Claret', 'Peacock', 'Fir green', 'Saffron'],
+};
+export type Finish = keyof typeof FINISHES;
+export type Palette = Partial<Record<Finish, number>>;
+
+function piece(name: string, line: string, w: number, d: number, count: number, rarity: 'magic' | 'rare' | 'epic', top = 0, rug = false) {
+  return { name, line, w, d, cost: [count, rarity] as const, price: count * CURIO_WORTH[rarity], top, rug, interaction: '',
+    x: 0, z: 0, store: true, ordered: true };
+}
+
+function interactive(interaction: string, name: string, line: string, w: number, d: number,
+  count: number, rarity: 'magic' | 'rare' | 'epic') {
+  return { ...piece(name, line, w, d, count + 1, rarity), interaction };
+}
+
+export const birds = ['aviary', 'macaw', 'blueTit', 'barnOwl'] as const;
+export type Pavilion = typeof birds[number];
+
+const bed = HOME_LOFT.bed;
+const bedW = bed.x1 - bed.x0, bedD = bed.z1 - bed.z0;
+
+export const CATALOGUE = {
+  trestle: piece('Harvest table', 'Rustic · Pegged oak trestles, breadboard ends and a woven runner.', 1.68, .86, 3, 'magic', .82),
+  wing: interactive('Sit down', 'Regent’s chair', 'Noble · Buttoned velvet, brass nails and turned walnut feet.', .86, .84, 3, 'rare'),
+  atlas: piece('Atlas cabinet', 'Scholar · Bound volumes, map drawers and a brass orrery.', 1.32, .54, 4, 'rare'),
+  lodge: piece('Wayfarer’s trunk', 'Hunter · A rolled plaid, saddle leather and brass buckles.', 1.14, .64, 2, 'rare'),
+  beacon: piece('Vesper lamp', 'Arcane · A faceted crystal held in a cage of gilded rings.', .6, .6, 2, 'epic'),
+  marble: piece('Dawn console', 'Royal · A pale stone slab above a gilded sunburst.', 1.42, .6, 3, 'epic', .94),
+  sofa: piece('Garnet sofa', 'Regal · A scalloped crest, deep buttoned velvet and two piped cushions.', 1.92, .85, 4, 'epic'),
+  footstool: piece('Rose ottoman', 'Regal · Fluted velvet, a braided border and tasseled corners.', .88, .64, 2, 'magic'),
+  bench: piece('Cypress settle', 'Garden · A spindle bench with scrolled ends and embroidered bolsters.', 1.62, .68, 3, 'rare'),
+  clock: piece('Equinox clock', 'Scholar · A painted sun dial and a pendulum behind brass tracery.', .68, .5, 4, 'epic'),
+  apothecary: piece('Herbalist’s chest', 'Workshop · Labelled drawers, stopper jars and a mortar of green stone.', 1.25, .6, 3, 'rare'),
+  bureau: piece('Poet’s bureau', 'Scholar · Pigeonholes, sealed letters and an open writing slope.', 1.38, .81, 4, 'rare'),
+  tideGlobe: piece('Tide globe', 'Mariner · Charted coasts on a tilted sphere in a graduated ring.', .94, .94, 3, 'epic'),
+  telescope: piece('Star finder', 'Mariner · A telescoping brass tube with a leather cradle and tripod.', 1.35, 1.14, 4, 'rare'),
+  harp: piece('Lark harp', 'Music · A swept neck and gilded soundbox with copper strings.', 1.02, .54, 3, 'epic'),
+  citrus: piece('Sun orchard', 'Garden · A fruiting orange tree in a painted terracotta planter.', 1.14, 1.1, 3, 'rare'),
+  fern: piece('Fern pedestal', 'Garden · Arching fern fronds spilling over a fluted jade urn.', .97, .94, 3, 'magic'),
+  aviary: interactive('Call the bird to your shoulder', 'Dove pavilion', 'Garden · A white dove rests on a swing between wing stretches.', .76, .76, 3, 'rare'),
+  macaw: interactive('Call the bird to your shoulder', 'Scarlet macaw', 'Garden · A long-tailed parrot whistles from a copper palm house.', .84, .84, 4, 'epic'),
+  blueTit: interactive('Call the bird to your shoulder', 'Blue tit', 'Garden · A tiny songbird hops along the bough of a flowering cage.', .66, .66, 3, 'rare'),
+  barnOwl: interactive('Call the bird to your shoulder', 'Barn owl', 'Garden · A heart-faced owl watches from under a canopy of stars.', .81, .81, 3, 'epic'),
+  screen: piece('Heron screen', 'Dressing room · A three-panel landscape of reeds and flying herons.', 1.68, .52, 4, 'rare'),
+  mirror: piece('Moonglass', 'Dressing room · An oval of silvered glass in a freestanding frame.', .94, .61, 2, 'rare'),
+  vanity: piece('Pearl vanity', 'Dressing room · A triptych of mirrors, scent bottles and a jewel box.', 1.36, .64, 4, 'epic'),
+  cart: piece('Tea trolley', 'Hearth · Porcelain service on a two-tier cart with spoked wheels.', 1.23, .64, 3, 'rare'),
+  cellar: piece('Cellar rack', 'Hearth · Cross-braced oak cradles bottles under an iron-bound cask.', 1.23, .72, 4, 'rare'),
+  hutch: piece('Willow dresser', 'Hearth · Blue-rimmed plates, cups and glazed pitchers above paneled doors.', 1.42, .58, 4, 'rare'),
+  fountain: piece('Lily fountain', 'Court · Water spills between two stone bowls of floating lilies.', 1.18, 1.18, 4, 'epic'),
+  music: piece('Songbird box', 'Music · A pinned cylinder and a little gold bird on a marquetry stand.', .9, .58, 3, 'epic'),
+  mosaic: piece('Compass table', 'Mariner · A compass rose inlaid in a round table on a carved pedestal.', 1.1, 1.1, 3, 'rare', .79),
+  rack: piece('Weapons rack', 'Hall · One equipped weapon for each hero in this save.', 1.43, 0.54, 3, 'rare'),
+  weaponCase: piece('Weapon display case', 'Hall · Your equipped weapon, fitted under glass.', 1.57, 0.63, 4, 'epic'),
+  armour: piece('Armour stand', 'Hall · Your worn headgear, chest armour and gloves.', 0.94, 0.63, 4, 'epic'),
+  spinet: interactive('Play the piano', 'Rosewood spinet', 'Music · Sit at the keys and play Für Elise.', 1.68, 0.79, 4, 'epic'),
+  loom: piece('Tapestry loom', 'Workshop · A stag in moonlit woods and spools of dyed yarn.', 1.37, 0.69, 3, 'rare'),
+  wheel: piece('Spinning wheel', 'Workshop · A double-rimmed wheel, flax, treadle and bobbin.', 1.25, 0.64, 3, 'magic'),
+  voyager: piece('Voyager model', 'Mariner · A three-masted ship with billowing sails on a carved cradle.', 1.69, 0.66, 4, 'epic'),
+  chart: piece('Navigator’s board', 'Mariner · A framed sea chart, brass dividers and rolled maps.', 1.35, 0.73, 3, 'rare'),
+  orrery: piece('Celestial engine', 'Scholar · A brass solar system of tilted orbits, moons and planets.', 1.38, 1.38, 4, 'epic'),
+  kettle: interactive('Pour and drink a cup', 'Copper still', 'Workshop · A hammered copper vessel, coiled pipe and catching jug.', 1.24, 0.65, 3, 'rare'),
+  oven: piece('Baker’s counter', 'Hearth · Crusted loaves, braided bread, flour and a rolling pin.', 1.57, 0.79, 3, 'magic'),
+  pantry: piece('Hanging herb shelf', 'Hearth · Lavender, garlic, preserves and five spice drawers.', 1.3, 0.59, 3, 'rare'),
+  rose: piece('Rose trellis', 'Garden · Crimson climbing roses on an arched lattice in a stone trough.', 1.32, 0.56, 3, 'rare'),
+  lantern: interactive('Release the fireflies', 'Firefly lantern', 'Garden · A little constellation of lights in a pierced copper pagoda.', 0.83, 0.83, 3, 'epic'),
+  chaise: piece('Peacock chaise', 'Salon · Teal upholstery with a silk cushion and a fringed throw.', 1.87, 0.78, 4, 'rare'),
+  garnetWeave: piece('Garnet carpet', 'A knotted ruby field with ivory vines, gilt rosettes and a central star.', 2.8, 1.86, 3, 'rare', 0, true),
+  reedWeave: piece('Reed runner', 'Three lozenges in a trail of willow leaves. Narrow enough for the loft.', 1.7, .6, 2, 'magic', 0, true),
+  nightWeave: piece('Midnight carpet', 'An indigo garden of gilded stars, pale petals and woven borders.', 2.16, 1.44, 3, 'epic', 0, true),
+  briarBed: interactive('Lie down and sleep', 'Briar bed', 'Tufted wine velvet, a walnut crest and a quilt of garnet stars.', bedW, bedD, 4, 'epic'),
+  willowBed: interactive('Lie down and sleep', 'Willow bed', 'Honey oak spindles, leaf-green linen and a handwoven coverlet.', bedW, bedD, 3, 'rare'),
+  moonBed: interactive('Lie down and sleep', 'Moonrise bed', 'An arched iron headboard, brass moons and a blue silk quilt.', bedW, bedD, 3, 'epic'),
+  posyTable: piece('Posy table', 'An embroidered round top and a turned oak stem for a narrow corner.', .51, .51, 2, 'magic', .61),
+  pearlTable: piece('Pearl table', 'A small marble top, a deep drawer and a brass drop pull.', .56, .44, 2, 'rare', .62),
+  starTable: piece('Star table', 'An octagonal tray with a compass rose and an openwork brass base.', .52, .52, 2, 'epic', .64),
+  lancet: interactive('Sit down', 'Clover chair', 'A pointed oak back, pierced quatrefoils and wedged rails.', 0.8, 0.76, 3, 'rare'),
+  hart: interactive('Sit down', 'White Hart seat', 'A branching stag carved in relief above a knotted oak apron.', 0.85, 0.75, 4, 'rare'),
+  thorn: interactive('Sit down', 'Briar throne', 'A high emerald seat framed in polished antlers and young leaves.', 1, 0.88, 4, 'epic'),
+  coral: piece('Coral settee', 'Silk rolls, tasseled pillows and ivory columns on caster feet.', 2.02, 0.8, 3, 'epic'),
+  vesperBed: interactive('Lie down and sleep', 'Nightfall bed', 'Twisted black posts, a pointed arcade and a claret coverlet.', bedW, bedD, 4, 'epic'),
+  feast: piece('High hall table', 'Iron-bound oak boards on two pierced trestles.', 2.12, 0.96, 4, 'rare', 0.81),
+  octagon: piece('Cloister table', 'An eight-sided top of bookmatched walnut on a fluted column.', 1.18, 1.18, 3, 'rare', 0.78),
+  braid: piece('Knotwork table', 'A low oak table with a braided rail and pegged feet.', 1.24, 0.72, 3, 'magic', 0.49),
+  fold: piece('Campaign table', 'A compact leather writing surface with crossed legs and brass pins.', 0.62, 0.52, 2, 'magic', 0.64),
+  lily: piece('Waterlily stand', 'A jade top cradled by bronze leaves and curled lily stems.', 0.56, 0.56, 2, 'epic', 0.69),
+  wardens: piece('Wardens’ cupboard', 'Two carved sentinels guard a pair of painted shields.', 1.18, 0.59, 4, 'epic'),
+  coffer: piece('Pilgrim’s coffer', 'A barrel lid, iron straps and a great chased lock.', 1.15, 0.62, 3, 'rare'),
+  roseLight: piece('Rose window', 'Freestanding tracery filled with ruby and sapphire glass.', 1.23, 0.49, 4, 'epic'),
+  vigil: piece('Vigil lamp', 'Seven warm lights on scrolling arms of blackened brass.', 0.92, 0.57, 3, 'rare'),
+  bower: piece('Wisteria arch', 'Hanging sprays of lilac over a lattice planted in two urns.', 1.63, 0.77, 4, 'epic'),
+} satisfies Record<string, ReturnType<typeof piece>> & Partial<Record<DecorId, never>>;
+export type Design = keyof typeof CATALOGUE;
+export const designs = Object.keys(CATALOGUE) as Design[];
+export const isDesign = (id: string): id is Design => Object.hasOwn(CATALOGUE, id);
+/** Delivery due at this epoch millisecond, zero once collected. Absent means never ordered. */
+export type Orders = Partial<Record<Design, number>>;
