@@ -137,7 +137,8 @@ export function flights({ film, order }: { film: boolean; order: number }): Step
     canary: pieceHidden('missing tenant', 'aviary'),
   });
 }
-export default flights({
+const STATE: Steps = flights({
   order: 223,
   film: false,
 });
+export default STATE;
