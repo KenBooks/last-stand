@@ -149,6 +149,16 @@ function coverHalf(print: Mesh): () => void {
   return () => slab.removeFromParent();
 }
 
+/** The House of Records' own room as built: its group (`room records`) inside the house's scene, where the living
+ *  room is joined to it (`joinHouses`, world/houseScene.ts); the room's group where it stands alone. */
+function recordsHalf(): Node {
+  const group = builtRoom('records').group;
+  const halves = (group.userData.rooms as Node[] | undefined) ?? [group];
+  const own = halves.find((half) => half.name === 'room records');
+  if (!own) throw new Error('lab: the House of Records has no group of its own in its scene');
+  return own;
+}
+
 /** The curios lectern the player's house's own, none in the House of Records (its save-slot pedestal back), one circle
  *  of the room's obstacles at it, clear of the stash's chest and its user. `canary` adds a second circle. */
 function placed(f: Findings, canary: boolean): void {
@@ -162,9 +172,10 @@ function placed(f: Findings, canary: boolean): void {
   f.lines.push(`curios lecterns in: ${curiosIn.join(', ') || 'no house'}; the save-slot pedestal in: ${pedestal ?? 'none'}`);
   if (curiosIn.length !== 1 || curiosIn[0] !== 'home') f.problems.push(`the curios lecterns stand in ${curiosIn.join(', ')}`);
   if (pedestal !== 'records') f.problems.push('the House of Records has lost its save-slot pedestal');
-  // (the House of Records as before the curios: not one piece built in it)
+  // (the House of Records as before the curios: not one piece built in it. Its own half alone: joined with the
+  // living room into one scene, the room's group is the house's, and the living room's 40 pieces were counted)
   let inRecords = 0;
-  builtRoom('records').group.traverse((part) => {
+  recordsHalf().traverse((part) => {
     if (part.userData.curio) inRecords++;
   });
   f.lines.push(`curio pieces built in the House of Records: ${inRecords}`);

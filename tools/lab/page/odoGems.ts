@@ -19,7 +19,7 @@ import { canvasOf, readOpaque, type Area } from './pixels';
 import { toVillage } from './village';
 import { forgetPortrait, hurryPortrait, portrait, stepPortraits } from '../../../src/ui/guide/portraits';
 
-/** `--canary`: the bowl's purple gem's geometry disposed as his trade's picture disposed it on main (`plantOldGem`). */
+/** `--canary`: the bowl's purple gem left undrawn as his trade's picture once left it (`plantOldGem`). */
 export interface OdoGemsOptions {
   canary: boolean;
 }
@@ -150,10 +150,15 @@ function heldGems(odo: Odo): Mesh[] {
  *  nothing else glowing in the shop is as polished */
 const GEM_ROUGHEST = 0.35;
 
-/** Whether `mesh` is drawn in a gem's stone: a glow of its own colour, polished (`GemMaterials`). */
+/** Whether `mesh` is drawn in a gem's stone: a glow of its own colour along its facets' ramp, polished
+ *  (`GemMaterials`). The ramp tells it from Odo's own clothes: his brooch's stone and his gold glow and are as
+ *  polished, and counted as gems in his hand, 11 of them as he weighed one. */
 function isGemMaterial(mesh: Mesh): boolean {
-  const material = mesh.material as { emissive?: { r: number; g: number; b: number }; roughness?: number };
-  if (Array.isArray(mesh.material) || !material.emissive || (material.roughness ?? 1) > GEM_ROUGHEST) return false;
+  const material = mesh.material as {
+    emissive?: { r: number; g: number; b: number }; emissiveMap?: unknown; roughness?: number;
+  };
+  if (Array.isArray(mesh.material) || !material.emissive || !material.emissiveMap) return false;
+  if ((material.roughness ?? 1) > GEM_ROUGHEST) return false;
   return material.emissive.r + material.emissive.g + material.emissive.b > 0.01;
 }
 
@@ -306,10 +311,10 @@ function aimAt(odo: Odo, at: Vec3, eye: Eye): () => void {
 
 /** Each of `gems` read from each eye as the frame is drawn now, and judged: a line each, problems for those off. */
 async function readGems(lab: Lab, odo: Odo, gems: Mesh[], when: string, lines: string[], problems: string[],
-  least = LEAST_OF_DISC, eyes = EYES,
+  least = LEAST_OF_DISC, eyes = EYES, aim: Vec3 | null = null,
 ): Promise<void> {
   const shop = odo.root.parent!;
-  const at = shop.localToWorld(odo.life.shop.bowl.at.clone());
+  const at = aim ?? shop.localToWorld(odo.life.shop.bowl.at.clone());
   holdAdaptation(true);
   try {
     for (const eye of eyes) {
@@ -547,17 +552,16 @@ async function stepTill(lab: Lab, done: () => boolean, frames: number): Promise<
 /**
  * The canary: the bowl's purple gem as main left it once his trade's picture was made. Odo's gem in hand was a clone
  * of it, sharing its geometry, and the portrait's Odo disposed his geometries as it was done: the engine dropped the
- * mesh under the bowl's gem, whose draw still named it. Here its geometry is disposed as that did, which every read
- * after must catch as the gem not drawn at its size (or drawn as whatever took its mesh). Returns the undo: the gem
- * on a copy of its geometry made before.
+ * mesh under the bowl's gem, whose draw still named it. Here the gem is left undrawn as that left it (hidden), which
+ * every read after must catch as the gem not drawn at its size. Its geometry disposed, as this did first, plants
+ * nothing under the engine since: it hands the geometry over again and the gem is drawn. Returns the undo.
  */
 function plantOldGem(gems: Mesh[]): () => void {
   const purple = gems.find((gem) => colourName(gem) === 'purple');
   if (!purple) return () => {};
-  const kept = purple.geometry.clone();
-  purple.geometry.dispose();
+  purple.visible = false;
   return () => {
-    purple.geometry = kept;
+    purple.visible = true;
   };
 }
 
@@ -606,8 +610,10 @@ export async function odoGems(lab: Lab, options: OdoGemsOptions): Promise<Report
     await readGems(lab, odo, bowlGems(odo), 'while Odo holds his gem', lines, problems);
     const held = heldGems(odo);
     if (held.length !== 1) problems.push(`Odo holds ${held.length} gems as he weighs, not one`);
-    // (close up alone: from the room his fingers round it hide it whole)
-    await readGems(lab, odo, held, "in Odo's hand", lines, problems, LEAST_HELD, [EYES[EYES.length - 1]]);
+    // (close up alone: from the room his fingers round it hide it whole. Aimed at his hand as its picture is: aimed
+    // at the tray, the close up looked past the gem he'd lifted clear of it, and read none of it)
+    const inHand = held[0]?.getWorldPosition(new Vec3()) ?? null;
+    await readGems(lab, odo, held, "in Odo's hand", lines, problems, LEAST_HELD, [EYES[EYES.length - 1]], inHand);
     if (held.length === 1) moments.push(await pictureHeld(lab, odo, held[0]));
     moments.push(await pictureBowl(lab, odo, 'odo-gems-held', ['the bowl while Odo holds the gem he weighs']));
     await byTheDoor(lab, odo);
