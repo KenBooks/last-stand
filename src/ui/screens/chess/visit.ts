@@ -32,10 +32,11 @@ export function requestGame(id: Villager): void {
   G.player.sitting.takeSeat(G.player, spot);
 }
 
-export function finishVisit(): void {
+/** The visitor walks home independently. Only release the hero if no table is holding the seat. */
+export function finishVisit(keepSeat = false): void {
   const guest = visiting();
   if (!guest || guest.returning) return;
-  if (G.player?.sitting.guided) G.player.sitting.stand();
+  if (!keepSeat && G.player?.sitting.guided) G.player.sitting.stand();
   started = false;
   guest.leave();
 }
@@ -57,7 +58,7 @@ export function stepVisit(dt: number, open: boolean, carrying: boolean): void {
     return;
   }
   if (!G.player.sitting.guided || (!started && (m || guest.elapsed > 45 || watchedGame()))) {
-    finishVisit();
+    finishVisit(open);
     return;
   }
   const game = m?.game, pos = game?.pos;
@@ -65,11 +66,11 @@ export function stepVisit(dt: number, open: boolean, carrying: boolean): void {
     pos.board.reduce((n, p) => !p ? n : n + (p.c === guest.side ? 1 : -1) * ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[p.k], 0) >= 5);
   guest.update(dt, !!game && game.turn !== guest.side && !piecesMoving(), danger);
   if (started) {
-    if (!m?.visitor || (m.phase === 'over' && !carrying)) finishVisit();
+    if (!m?.visitor || (m.phase === 'over' && !carrying)) finishVisit(open);
     return;
   }
   if (!guest.seated || !G.player.sitting.sat || (!open && dialogOpen())) return;
   started = true;
   playGhost(PLAYERS[id].level, { id, venue }, guest.side);
-  if (!chessMatch()?.visitor) finishVisit();
+  if (!chessMatch()?.visitor) finishVisit(open);
 }

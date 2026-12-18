@@ -84,11 +84,17 @@ export async function filmExit(lab: Lab, id: Villager, canary: boolean) {
     click('#chess .ch-b2');
     if (chessMatch()?.game.ending?.why !== 'resigned') throw new Error('No resignation');
     if (canary) hush('chess');
+    const chair = G.player.sitting.seat;
+    const checkSeat = () => {
+      if (!G.player.sitting.sat || G.player.sitting.seat !== chair) throw new Error('Lost chair at ' + time());
+    };
     await reply('resign');
+    checkSeat();
     click('#chess .ch-close');
     await reply('leave');
     if (!chessOpen() || chessMatch() || !document.querySelector('#chess .ch-card')) problems.push('Lost picker');
     await hold(.8);
+    checkSeat();
     if (id === 'bertram') {
       // Open Friends from outside a party, keeping the health check on the local link.
       const url = location.href;
@@ -98,6 +104,7 @@ export async function filmExit(lab: Lab, id: Villager, canary: boolean) {
         click('#chess .ch-list .ch-card:last-child');
         await hold(2.25);
         if (chessOpen() || !document.querySelector('#coop:not(.hidden)')) throw new Error('Missing Friends');
+        checkSeat();
         click('#btn-coop-close');
       } finally { history.replaceState(history.state, '', url); }
       await hold(1.2);
@@ -112,9 +119,10 @@ export async function filmExit(lab: Lab, id: Villager, canary: boolean) {
       click('#chess [data-mode="duel"]');
       await hold(1);
     }
+    checkSeat();
     click('#chess .ch-x');
     await hold(1.65);
-    if (chessOpen()) problems.push('Picker did not close');
+    if (chessOpen() || G.player.sitting.under) problems.push('Did not leave the table');
     return { text: lines.join('\n'), problems };
   });
   return { text: result.text, problems: result.problems, clips: { [id]: result.clip } };

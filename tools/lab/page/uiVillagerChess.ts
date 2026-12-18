@@ -492,15 +492,17 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
       if (id === 'odo' && direct) {
         for (let i = 0; i < 60 && !addressing('odo'); i++) await realWait(20);
         if (!addressing('odo')) throw new Error('Odo never voiced the resignation');
-        await lab.until(() => !G.player.sitting.under, 500, 'Still seated after round');
+        await lab.until(() => !visiting() && !piecesMoving(), 2000, 'Odo did not return');
+        if (!chessOpen() || chessMatch()?.phase !== 'over' || !G.player.sitting.sat ||
+            G.player.sitting.seat !== chessTable()?.seats[side]) throw new Error('Lost seat or results after reset');
         const at = G.player.pos.clone();
-        await lab.step(15, () => ({ keys: ['s'] }));
+        await lab.step(95, () => ({ keys: ['s'] }));
         if (chessMatch() || G.player.idle || at.distanceTo(G.player.pos) < 0.03) throw new Error('Could not walk away after game');
       } else {
         document.querySelector<HTMLElement>('#chess .ch-close')!.click();
         await lab.step(6);
         if (!chessOpen() || chessMatch() || !document.querySelector('#chess .ch-card')) throw new Error('Leave skipped setup');
-        if (!offDuty(id) || !G.player.sitting.under || !piecesMoving()) throw new Error('Skipped return or board reset');
+        if (!offDuty(id) || !G.player.sitting.sat || !piecesMoving()) throw new Error('Lost seat or skipped return or board reset');
         document.querySelector<HTMLElement>('#chess .ch-x')!.click();
         const speaker = id === 'hollis' ? 'scholar' : id;
         for (let i = 0; i < 60 && !addressing(speaker); i++) await realWait(20);
@@ -643,7 +645,8 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
       resign.click();
       if (myRating().rating !== before || chessMatch()?.settled !== '') throw new Error('Practice settled as rated or paid');
       document.querySelector<HTMLElement>('#chess .ch-close')!.click();
-      if (!chessOpen() || !document.querySelector('#chess .ch-ghost')) throw new Error('Practice skipped setup');
+      await lab.step(150);
+      if (!chessOpen() || !G.player.sitting.sat || !document.querySelector('#chess .ch-ghost')) throw new Error('Practice lost seated setup');
       document.querySelector<HTMLElement>('#chess .ch-x')!.click();
       await lab.until(() => !G.player.sitting.under, 300, 'Still seated');
       await goOut(lab);

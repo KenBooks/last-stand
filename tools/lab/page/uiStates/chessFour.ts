@@ -162,12 +162,15 @@ const STATE: Steps = {
       }
       if (t.game.turn !== 0 || t.game.board.filter(Boolean).length > 64) problems.push('Broken turn order');
       lines.push(room + ' · auto-open, ' + mode + ', pawn and three Wisp replies');
-      if (room === 'home') break;
+      const chair = G.player.sitting.seat;
       click('.ch-close');
       await lab.step(70);
+      if (!G.player.sitting.sat || G.player.sitting.seat !== chair) problems.push('Lost chair in ' + room);
       if (fourMatch() || !chessTable()?.board.visible) problems.push('Duel set did not return');
       if (!document.querySelector('#chess:not(.hidden) .ch-modes:not(.hidden)')) problems.push('Leave skipped mode selection');
+      if (room === 'home') break;
       click('.ch-x');
+      await lab.until(() => !G.player.sitting.under, 200, 'Could not stand after closing picker');
       await goOut(lab);
     }
   },
@@ -175,7 +178,6 @@ const STATE: Steps = {
   check: () => ({ lines, problems }),
   canary: caught(wall),
   async close(lab) {
-    click('.ch-close');
     click('.ch-x');
     await lab.step(70);
     writeHome();

@@ -46,8 +46,12 @@ async function playTeams(pair, callPage, lines) {
   }
   await act(friends[1], 'leave');
   await pair.run(45);
-  if ((await read()).some(s => s.open || s.four)) return ['Four-player table still open'];
-  lines.push('Four teammates and rivals seated, four synchronized plies, guest exit closed every board.');
+  if ((await read()).some(s => !s.picker || s.four)) return ['Guest exit lost the seated picker'];
+  await act(host, 'leave');
+  await pair.run(90);
+  if ((await read()).some((s, i) => i ? !s.picker : s.open || s.guided)) return ['Host exit disturbed guest seats'];
+  await Promise.all(friends.map(page => act(page, 'leave')));
+  lines.push('Four seats, four synchronized plies, seated pickers after guest left, independent exits.');
   return [];
 }
 
@@ -92,8 +96,11 @@ async function playAt(pair, callPage, lines, canary, venue) {
   if (!moved.every(s => s.moves === 1 && !s.moving)) return ['Unfinished e4 ' + JSON.stringify(moved)];
   await act(guest, 'resign');
   await pair.run(45);
-  if (!(await both('read')).every(s => s.phase === 'over')) return ['Resignation did not reach both players'];
+  if (!(await both('read')).every(s => s.phase === 'over' && s.sat && s.open)) return ['Lost seat or result after resignation'];
   lines.push('Chess in ' + venue + ': invitation accepted, opposite seats, e4 landed on both boards, resignation received.');
+  await both('leave');
+  await pair.run(120);
+  if (!(await both('read')).every(s => s.picker)) return ['Lost seat after returning to setup'];
   await both('leave');
   await pair.run(120);
   if (venue === 'merchant') {

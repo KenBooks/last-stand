@@ -351,6 +351,17 @@ function listenNudge(): void {
   }, { capture: true, passive: false });
 }
 
+function clearRound(): void {
+  rematch = null;
+  chosen = null;
+  promoting = null;
+  resignAsked = false;
+  markSquares(null, null);
+  hidePrize();
+  satFor = '';
+  releaseHands();
+}
+
 /** The panel shown (used from `o`), or put away. */
 function showChess(on: boolean, o: VillageObject | null = null): void {
   const was = chessOpen();
@@ -358,18 +369,10 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
   document.body.classList.toggle('chess-shown', on);
   if (!on) {
     if (!was) return;
-    rematch = null;
+    clearRound();
     from = null;
-    chosen = null;
-    promoting = null;
-    resignAsked = false;
-    markSquares(null, null);
-    hidePrize();
     stageCamera(null, reduced());
     showSeatedArms(null);
-    if (G.player.sitting.guided) G.player.sitting.stand();
-    satFor = '';
-    releaseHands();
     G.player.show(heroShown);
     G.player.model.kit.u.uDissolve.value = 0;
     G.player.idle = heroIdle;
@@ -409,7 +412,7 @@ function leave(exitTable = false): void {
   if (m?.phase === 'asked') answerMatch(false);
   else if (m && (m.phase === 'asking' || m.phase === 'stakes')) cancelMatch('they called it off');
   else if (m?.phase === 'over') closeMatch();
-  if (m?.visitor || visiting()) finishVisit();
+  if (m?.visitor || visiting()) finishVisit(true);
   if (m?.visitor && (m.game.ending?.why !== 'resigned' || !speaking('chess'))) {
     commentary = null;
     leaveBoard(PLAYERS[m.visitor.id].home);
@@ -417,14 +420,20 @@ function leave(exitTable = false): void {
   finishTable(!exitTable && !!(m || four));
 }
 
-/** Clear the old game and its camera together, even when a partner ended it remotely. */
+/** The chair belongs to the table. Resetting the game or switching panels must never start a rise. */
 function finishTable(back: boolean): void {
   const source = from;
-  showChess(false);
   if (back && source && source.room === G.arena.room && G.mode === 'menu') {
+    clearRound();
+    fourPage = false;
+    cameraMenu(false);
+    if (panelSmall()) makeSmall(false);
     showChess(true, source);
   } else {
-    standingFrom = G.player.sitting.seat;
+    showChess(false);
+    const sitting = G.player.sitting;
+    standingFrom = sitting.seat;
+    if (sitting.guided || (standingFrom && (seatedSide() || fourSeats().includes(standingFrom)))) sitting.stand();
     closedFrom(source ?? undefined);
   }
 }
@@ -567,8 +576,9 @@ function whoList(): HTMLElement[] {
   if (guest) return [menuAction(card(p.name, 'Returning to work…', null, null), 'duel'), ...friendCards()];
   const tier = rarityOf(p.prize);
   const opponent = card(p.name, `${p.difficulty} · Est. ${GHOST_RATING[p.level]} · Rated`, tier.color, () => {
-    showChess(false);
     requestGame(id);
+    const invited = visiting();
+    if (invited && !invited.returning) showChess(false);
   });
   const prize = document.createElement('span');
   prize.className = 'ch-reward';
@@ -584,7 +594,7 @@ function resumeTable(): void {
   if (!inviting || dialogOpen() || document.querySelector('.modal:not(.hidden)')) return;
   inviting = false;
   $('#chess').classList.remove('hidden');
-  if (G.mode !== 'menu' || from?.room !== G.arena.room) { showChess(false); return; }
+  if (G.mode !== 'menu' || from?.room !== G.arena.room) { finishTable(false); return; }
   render();
   aim();
 }
@@ -1172,9 +1182,9 @@ function keepSat(m: Match | null): void {
     G.player.sitting.update(G.player, G.dt, true, false);
   }
   if (m?.phase === 'over' && boardFor.key === 'start' && !occupied()) {
-    if (G.player.sitting.guided) G.player.sitting.stand();
-    releaseHands();
-    if (chessOpen() && !G.player.sitting.under && !rematch &&
+    if (heroReach || peerReach) releaseHands();
+    // A deliberate walk away still exits after the reset. Otherwise leave the results up.
+    if (chessOpen() && !rematch &&
         (input.stick.x || input.stick.y || WALK_KEYS.some(isDown))) leave(true);
   }
 }
@@ -1385,7 +1395,7 @@ screen({
     resumeTable();
     stepTable();
     updateChessMatch();
-    // Start the final carry before either player can get up after checkmate.
+    // Start the final carry before the visiting opponent can head home.
     keepBoard();
     stepPress();
     tryRematch();
