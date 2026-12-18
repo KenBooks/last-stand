@@ -24,7 +24,10 @@ const BEZEL = { r: 0.0145, deep: 0.004, prongs: 6 };
 const PEARL = { r: 0.0042, angle: 0.32 };
 /** its cushion (m): half its width, its seam's height and its top's height at its middle, how far its corners stand
  *  out past a square's (a superellipse's power), its tassels' length, and how far the circlet sinks into its plush */
-export const CUSHION = { half: 0.112, seam: 0.016, top: 0.044, corners: 0.6, tassel: 0.03, sink: 0.003 };
+export const CUSHION = { half: 0.112, seam: 0.016, top: 0.044, corners: 0.6, tassel: 0.0078, sink: 0.003 };
+
+/** how far a tassel's bell hangs under its corner, its knot (m) */
+const TASSEL_KNOT = 0.008;
 
 /** the band's height at angle `a` round it (0 at the front, its brow) */
 const heightAt = (a: number): number => BAND.high + BAND.brow * Math.max(0, Math.cos(a)) ** BAND.point;
@@ -247,10 +250,14 @@ function restOnCushion(): number {
   return top / 64 - CUSHION.sink;
 }
 
-/** A tassel hanging from a cushion's corner: its knot, and its threads in a bell under it (one geometry, its top at 0). */
+/** A tassel hanging from a cushion's corner: its knot, and its threads in a bell under it (one geometry, its top at 0),
+ *  its foot on what the cushion rests on (`TASSEL_KNOT` and `CUSHION.tassel` the seam's height, `CUSHION.seam`): 38 mm
+ *  long, it went 22 mm into the cabinet's stand and any shelf it stood on (`lab decor`), and laid out from its corner
+ *  to clear the shelf it read as a stiff gold cone. */
 function tasselGeometry(): Geometry {
   const knot = shapes.sphere(0.005, 8, 6).translate(0, -0.004, 0);
-  const bell = shapes.cylinder(0.0035, 0.0075, CUSHION.tassel, 10, 1).translate(0, -0.008 - CUSHION.tassel / 2, 0);
+  const bell = shapes.cylinder(0.0035, 0.0075, CUSHION.tassel, 10, 1)
+    .translate(0, -TASSEL_KNOT - CUSHION.tassel / 2, 0);
   return joined([knot, bell]);
 }
 
@@ -321,9 +328,8 @@ export function buildDisplay(): Node {
   cushion.receiveShadow = cushion.castShadow = true;
   g.add(cushion);
   for (let i = 0; i < 4; i++) {
-    const corner = cushionPoint(0, Math.PI / 4 + (i * Math.PI) / 2);
     const tassel = new Mesh(k.tassel, k.thread);
-    tassel.position.copy(corner);
+    tassel.position.copy(cushionPoint(0, Math.PI / 4 + (i * Math.PI) / 2));
     g.add(tassel);
   }
   const circlet = buildCirclet();

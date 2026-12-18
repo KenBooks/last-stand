@@ -9,7 +9,7 @@ export default {
     + "it), as the shop opens, once his trade's picture is made, while he holds the gem he weighs (and that gem) and "
     + "after; the bowl and its stones close up, the display table's top, the bowl from the game's own views at the "
     + "counter and Odo's picture (in full in "
-    + "`commands/odogems.md`); `--canary` disposes the bowl's purple gem's geometry as the picture did on main.",
+    + "`commands/odogems.md`); `--canary` leaves the bowl's purple gem undrawn as the picture once left it.",
   help: "Odo's bowl of gems as the player sees it walking up to his counter and close up: each gem hidden in turn at "
     + 'one moment, the pixels it changes near it held to its size on the screen and none away from it, as the shop '
     + "opens, once his trade's picture is made, while he weighs a gem and after; pictured close up (and the stones "
@@ -17,8 +17,8 @@ export default {
   options: {
     canary: {
       kind: 'switch',
-      help: "dispose the bowl's purple gem's geometry once his picture is made, as main did: every read after must "
-        + 'catch it',
+      help: "leave the bowl's purple gem undrawn once his picture is made, as the picture once left it: every read "
+        + 'after must catch it',
     },
     ...COMMON_OPTIONS,
   },

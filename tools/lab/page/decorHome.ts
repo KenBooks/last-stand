@@ -17,11 +17,15 @@ import { onPr1076, seedPr1076Curios } from '../../../src/loot/pr1076Curios';
 import type { Profile } from '../../../src/types';
 import { goInto, standAt, type Findings } from './decorStand';
 
-/** The stash's chest in the house alone: its object's room the house's, no stash out of doors. `canary` takes a stash
- *  out of doors with it. */
+/** the one stash out of doors: its second chest on the hall's porch (data/places/hallstash.ts; from Kenneth, a stash
+ *  chest in front of the hall of heroes, so it's reached without the walk back to the house) */
+const PORCH_STASH = 'hallchest';
+
+/** The stash's chest in the house: its object's room the house's, no stash out of doors but the hall porch's.
+ *  `canary` takes the house's chest out of doors with it. */
 function stashMoved(f: Findings, canary: boolean): void {
   const chest = villageObject('chest');
-  const outdoors = VILLAGE_OBJECTS.filter((o) => o.use === 'stash').map((o) => o.id);
+  const outdoors = VILLAGE_OBJECTS.filter((o) => o.use === 'stash' && o.id !== PORCH_STASH).map((o) => o.id);
   if (canary) outdoors.push('chest');
   const inside = HOUSE_OBJECTS.filter((o) => o.use === 'stash').map((o) => `${o.id} in ${o.room}`);
   f.lines.push(`the stash: ${inside.join(', ') || 'in no house'}; out of doors: ${outdoors.join(', ') || 'none'}`);
