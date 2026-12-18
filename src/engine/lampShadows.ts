@@ -7,9 +7,8 @@ import {
   InstancedMesh, Mat4, Mesh, Node, PerspectiveCamera, PointLight, SkinnedMesh, Sphere, Vec3,
 } from './api/index.ts';
 import { lampList, LAMPS_MOST } from '../core/lamps';
-import { heroCastersOf } from '../entities/models/heroAsOne';
 import type { Core } from './core';
-import { GLOBALS, projectionOf, TUNE } from './globals';
+import { GLOBALS, projectionOf } from './globals';
 import { RUST } from './index';
 
 /** what's nearer a lamp than this casts nothing (m): `NEAR` in world/lampAtlas.ts, `LAMP_NEAR` in the engine's lit.wgsl */
@@ -138,17 +137,23 @@ export class LampShadows {
    * haven't jumped; when all movers stand still, faces refresh every 4th frame (~36 Hz for idle breathing), avoiding
    * 5 redundant WebGL2 `bake_lamp_face` submissions (~1.3 ms/frame) while standing in the village.
    */
-  moved(record: (mesh: Mesh) => void, movers: readonly Node[], hold = false): void {
+  moved(everyMover: readonly Node[], hold = false): void {
+    // (each mover's place read once: with a room of 64 heroes it was read again for every lamp, by every lamp)
+    const places = this.moverPlaces(everyMover);
     const by: { lamp: number; off: number }[] = [];
-    for (let lamp = 0; lamp < this.asked && movers.length; lamp++) {
+    for (let lamp = 0; lamp < this.asked && everyMover.length; lamp++) {
       const place = (1 + lamp * 2) * 4;
       if (lampList[place + 7] === 0 || !this.drawn.has(lamp)) continue;
       at.fromArray(lampList, place);
-      const off = Math.min(...movers.map((mover) => mover.getWorldPosition(centre).distanceTo(at)));
+      let off = Infinity;
+      for (let i = 0; i < everyMover.length; i++) off = Math.min(off, distanceAt(places, i, at));
       if (off < lampList[place + 3]) by.push({ lamp, off });
     }
     by.sort((a, b) => a.off - b.off);
     const chosen = by.slice(0, MOVER_LAMPS);
+    // (the movers the chosen lamps' light reaches alone: each was walked piece by piece and drawn into the lamps'
+    // faces, every player of the room, wherever he stood; with 63 partners that was half the bridge's frame)
+    const movers = everyMover.filter((_, i) => chosen.some(({ lamp }) => reachedBy(places, i, lamp)));
     const key = chosen.map((c) => c.lamp).join(',');
     const poseLen = movers.length * 4;
     if (key && key === this.moverKey && this.taking.length === chosen.length && this.moverPos.length === poseLen) {
@@ -180,25 +185,12 @@ export class LampShadows {
     }
     this.taking.length = 0;
     if (!chosen.length) return;
-    const core = this.core, camera = this.camera;
-    // (record movers once for all chosen lamps: every lamp sees the same hero meshes and bones)
-    core.count = core.boneFloats = 0;
-    // (a frame of its own to what's written once a frame: a skeleton's bones are written at its first mesh and
-    // found again by the frame's number. Written here and taken as written by the frame's own walk, which writes
-    // from the start again, a hero by a lamp was drawn by another skeleton's bones: his skin gone at some
-    // angles, his gear in the air)
-    core.frame++;
-    for (const mover of movers) {
-      if (!mover.visible) continue;
-      // (what casts the sun's shadow, by the bridge's own rule: a piece the quality cuts from casting casts none here)
-      mover.traverseVisible((part) => {
-        const mesh = part as Mesh;
-        if (mesh.isMesh && (mesh.castShadow || (TUNE.castAll > 0 && mesh.receiveShadow))) record(mesh);
-      });
-      for (const caster of heroCastersOf(mover)) {
-        if (caster.visible && caster.castShadow) record(caster);
-      }
-    }
+    const camera = this.camera;
+    // (the faces alone are told: the engine draws each from the frame's own records of what moves, `MOVER` in
+    // draws.ts, culled by the face's view. The page walked every mover's pieces and wrote their records again for
+    // the faces, a frame at a time: with 63 partners by the lamps, half the bridge's frame)
+    const faces = this.faces6;
+    faces.length = 0;
     for (const [k, { lamp }] of chosen.entries()) {
       const place = (1 + lamp * 2) * 4, reach = lampList[place + 3];
       at.fromArray(lampList, place);
@@ -216,19 +208,26 @@ export class LampShadows {
         camera.up.copy(up);
         camera.lookAt(ahead.copy(at).add(axis));
         camera.updateMatrixWorld();
-        core.freshViews();
-        faceView.multiplyMatrices(projectionOf(camera, projection), camera.matrixWorldInverse)
-          .toArray(core.globals, GLOBALS.shadowView);
-        at.toArray(core.globals, GLOBALS.camPos);
-        core.engine.bake_lamp_face(layer, inFace ? core.count : 0, inFace ? core.boneFloats : 0);
+        faceView.multiplyMatrices(projectionOf(camera, projection), camera.matrixWorldInverse);
+        faces.push(layer, inFace ? 1 : 0, at.x, at.y, at.z, ...faceView.elements, reach);
         if (inFace) this.facesNow.movers++;
       }
       this.taking.push({ lamp, slot: LAMPS_MOST + k });
     }
-    core.freshViews();
-    core.count = core.boneFloats = 0;
-    core.frame++;
+    if (faces.length) this.core.engine.set_mover_faces(new Float32Array(faces));
   }
+
+  /** the faces of what moves told to the engine this frame, `MOVER_FACE_FLOATS` (22) each: kept from frame to frame */
+  private faces6: number[] = [];
+
+  /** Each mover's place in the world, three numbers a mover, kept from frame to frame. */
+  private moverPlaces(movers: readonly Node[]): Float32Array {
+    if (this.placesKept.length < movers.length * 3) this.placesKept = new Float32Array(movers.length * 3);
+    for (let i = 0; i < movers.length; i++) movers[i].getWorldPosition(centre).toArray(this.placesKept, i * 3);
+    return this.placesKept;
+  }
+
+  private placesKept = new Float32Array(0);
 
   /** A lamp's place among the maps (its own number), or -1 while its faces aren't drawn. */
   slot(lamp: number): number {
@@ -317,6 +316,22 @@ const MOVER_ROUND = 2.5;
 
 /** Whether a mover whose feet are `off` from a lamp may fall in the face of its cube that looks along `axis`: ahead
  *  of the lamp that way, and no further to a side than ahead, by its round. */
+/** How far mover `i` (its place in `places`) stands from `point`. */
+function distanceAt(places: Float32Array, i: number, point: Vec3): number {
+  return Math.hypot(places[i * 3] - point.x, places[i * 3 + 1] - point.y, places[i * 3 + 2] - point.z);
+}
+
+/** How far past a lamp's reach a mover's middle may stand and his body still be in it (m): a hero's reach from his
+ *  middle, his arms and what he holds. */
+const MOVER_REACH = 1.5;
+
+/** Whether `lamp`'s light reaches mover `i` (his body, not his middle alone). */
+function reachedBy(places: Float32Array, i: number, lamp: number): boolean {
+  const place = (1 + lamp * 2) * 4;
+  at.fromArray(lampList, place);
+  return distanceAt(places, i, at) < lampList[place + 3] + MOVER_REACH;
+}
+
 function fallsIn(off: Vec3, axis: Vec3): boolean {
   const along = off.dot(axis);
   if (along < -MOVER_ROUND) return false;

@@ -644,6 +644,12 @@ export class Engine {
      */
     set_mesh_vertices(id: number, positions: Float32Array | number[], normals: Float32Array | number[], uvs: Float32Array | number[], colors: Float32Array | number[], color_size: number): boolean;
     /**
+     * The lamps' faces of what moves the next frame draws from its own records marked `MOVER`
+     * (`Engine::set_mover_faces`: 21 floats a face, its layer, whether anything is drawn into it, the lamp's place
+     * and the face's view).
+     */
+    set_mover_faces(faces: Float32Array | number[]): void;
+    /**
      * A record drawn on a node given other flags.
      */
     set_node_drawn_flags(id: number, flags: number): void;
@@ -1247,6 +1253,7 @@ export interface InitOutput {
     readonly engine_set_material_custom: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_material_params: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_mesh_vertices: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly engine_set_mover_faces: (a: number, b: number, c: number) => void;
     readonly engine_set_node_drawn_flags: (a: number, b: number, c: number) => void;
     readonly engine_set_node_parent: (a: number, b: number, c: number) => void;
     readonly engine_set_over_drawn: (a: number, b: number) => void;
@@ -1410,12 +1417,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1412: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1412_315: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1412_316: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2903: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2928: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1409: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1413: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1413_316: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1413_317: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2904: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2929: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1410: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

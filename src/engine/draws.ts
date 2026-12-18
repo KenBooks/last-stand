@@ -21,6 +21,16 @@ import { casterGeometry, casterHanded } from '../entities/models/farDetail';
 import { isLettered } from '../core/lettered';
 import { perfClock } from '../core/perfClock';
 
+/** Whether `mesh` is part of what moves through the lamps' light: a player's body (`userData.mover` on his node,
+ *  over the mesh or on the node a merged body is drawn on). */
+function movesThroughLamps(mesh: Mesh): boolean {
+  const drawnOn = mesh.userData.drawnOn as Node | undefined;
+  for (let node: Node | null = drawnOn ?? mesh; node; node = node.parent) {
+    if (node.userData.mover) return true;
+  }
+  return false;
+}
+
 /** a record's flags (plan.rs) */
 const CASTS_SHADOW = 1, NEVER_CULLED = 2, SHADOW_ONLY = 4, ARMS = 8, SOLID = 16, LOW_RES = 32;
 /** a record's flag: it takes no marks (`NO_MARKS` in plan.rs, engine/marks.ts) */
@@ -28,6 +38,9 @@ const NO_MARKS = 4096;
 /** a record's flag: it bears lettering, drawn again at the screen's pixels over a scene laid onto a larger screen
  *  (`SHARP` in plan.rs, Bulwark's gpu/sharp.rs; a material's `userData.lettered`, core/lettered.ts) */
 const SHARP = 8192;
+/** a record's flag: it's part of what moves through the lamps' light, drawn into their faces of what moves by the
+ *  engine from the frame's own records (`MOVER` in plan.rs, `lampShadows.ts`) */
+const MOVER = 16384;
 /** where a record says how many instances its mesh draws by itself (`RAW_INSTANCES` in plan.rs) */
 const RAW_INSTANCES = 7;
 /** how a record casts: as its mesh says, not at all (another record casts for it), or in the shadow alone */
@@ -694,7 +707,8 @@ export class Draws {
       // (a body built from a kit, a hero, a foe or the folk, moves through the marks on the ground: none on it)
       | (kitOf(material) ? NO_MARKS : 0)
       // (what bears lettering: drawn again at the screen's pixels where the scene is at a share of them)
-      | (TUNE.sharpDrawn && isLettered(material) ? SHARP : 0);
+      | (TUNE.sharpDrawn && isLettered(material) ? SHARP : 0)
+      | (movesThroughLamps(mesh) ? MOVER : 0);
     if (flags & SOLID && this.counting) this.solid++;
     // (his arms through his eyes: by their own view, never culled by the world's, casting nothing)
     if (role === 'arms' && cast !== 'only') {

@@ -602,6 +602,8 @@ export class Player {
     this.model.setHair?.(hairColour(this.heroLook.hair)?.rgb ?? null);
     this.obj.add(this.model.root);
     this.obj.name = `hero ${classId}`;   // names show up in the perf report
+    // (drawn into the lamps' faces of what moves, by the engine from the frame's own records: engine/lampShadows.ts)
+    this.obj.userData.mover = true;
     applyShadowDetail(this.obj);
     this.farDetail = farDetail(this.model.root);
     this.heroAsOne = new HeroAsOne(this.obj, this.model);
