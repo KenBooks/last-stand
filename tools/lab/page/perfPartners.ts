@@ -13,8 +13,22 @@ import type { Clip, Lab, Pictured } from './lab';
 /** the box round the hero a film frame is (css px): the ring of partners round him, 4 m out, from above */
 const FILM_BOX = { width: 1000, height: 760 };
 
-/** how far round the hero the partners walk (m), and at what pace (m/s) */
-const RING = { reach: 4, pace: 3 };
+/** how far round the hero the first ring of partners walks (m), how far out each next ring is (m), how far apart
+ *  two copies walk on a ring at the least (m), and at what pace (m/s): a room of 64 fits in four rings */
+const RING = { reach: 4, apart: 4, spacing: 1.6, pace: 3 };
+
+/** The ring copy `index` of `count` walks on: its radius, its place on it and how many share it. */
+function ringOf(index: number, count: number): { reach: number; slot: number; slots: number } {
+  let reach = RING.reach;
+  let first = 0;
+  for (;;) {
+    const room = Math.floor((Math.PI * 2 * reach) / RING.spacing);
+    const slots = Math.min(room, count - first);
+    if (index < first + slots) return { reach, slot: index - first, slots };
+    first += slots;
+    reach += RING.apart;
+  }
+}
 
 /** The partners standing, what their updates took and how to take them away. */
 export interface Partners {
@@ -28,10 +42,11 @@ export interface Partners {
 
 /** where a copy walks at time `t` (s): its place, its way (m/s) and its facing, on the ring round the hero */
 function onRing(hero: Player, index: number, count: number, t: number): { x: number; z: number; vx: number; vz: number } {
-  const start = (index / count) * Math.PI * 2;
-  const turn = start + (t * RING.pace) / RING.reach;
-  const x = hero.pos.x + Math.cos(turn) * RING.reach;
-  const z = hero.pos.z + Math.sin(turn) * RING.reach;
+  const ring = ringOf(index, count);
+  const start = (ring.slot / ring.slots) * Math.PI * 2;
+  const turn = start + (t * RING.pace) / ring.reach;
+  const x = hero.pos.x + Math.cos(turn) * ring.reach;
+  const z = hero.pos.z + Math.sin(turn) * ring.reach;
   const vx = -Math.sin(turn) * RING.pace;
   const vz = Math.cos(turn) * RING.pace;
   return { x, z, vx, vz };
@@ -78,15 +93,17 @@ export async function filmPartners(lab: Lab, frames: number): Promise<Pictured[]
   return moments;
 }
 
-/** `count` partners (1 to 7) added to the game's players, walking round its hero: of the other classes first, or
- *  all of class `only`. */
-export function addPartners(count: number, only?: string): Partners {
+/** `count` partners (1 to 63) added to the game's players, walking round its hero: of the other classes first, or
+ *  all of class `only`. `unseen`: each copy kept, moved and stepped but neither posed nor drawn (as a partner away
+ *  in a run is), the floor a cheaper way of drawing them is measured against. */
+export function addPartners(count: number, only?: string, unseen = false): Partners {
   const hero = G.player;
   const classes = partnerClasses(hero, count, only);
   const copies = classes.map((id) => new Player(id, loadProfile(id).equipped, false));
   for (const copy of copies) {
     G.players.push(copy);
     copy.reset();
+    if (unseen) copy.obj.visible = false;
   }
   const now = window.__labClock.realNow;
   const timed = { all: 0, own: 0, frames: 0, lastTime: -1, poses: 0 };
@@ -111,6 +128,7 @@ export function addPartners(count: number, only?: string): Partners {
     }
     const start = now();
     try {
+      if (unseen) args[1] = false;
       original.apply(this, args);
     } finally {
       timed.all += now() - start;

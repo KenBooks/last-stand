@@ -238,7 +238,7 @@ export class Bridge {
     // (only where the level reads the lamps' shadows at all: drawn at Very low, where nothing read them, the
     // movers' faces were 12 passes a frame for nothing, a phone's GPU split from 15% outside the frame to 48%)
     const moving = TUNE.lampShadows > 0 && TUNE.points && lampShadowsAllowed();
-    this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : [], shadowHeld);
+    this.lampShadows.moved(moving ? G.players.map((player) => player.obj) : [], shadowHeld);
   }
 
   /** The frame's lights: the world's shown, and in the game's own world the shown place's (asked of the game) and the

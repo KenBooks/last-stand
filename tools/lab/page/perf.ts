@@ -71,6 +71,7 @@ export interface PerfOptions {
   partners?: number;
   /** every partner of this class (`--partners-class`), else the other classes first */
   partnersClass?: string;
+  partnersUnseen?: boolean;
   /** with `--partners`, this many frames in a row of them filmed before the phases (`--partners-film`) */
   partnersFilm?: number;
   biome: BiomeId;
@@ -1106,7 +1107,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     return { text: [title, ...each.lines].join('\n'), problems: [], moments: each.moments };
   }
   const moments = crowdOf && options.pictures ? await crowdPictures(lab, crowdOf, options.coming!) : [];
-  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners, options.partnersClass) : null;
+  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners, options.partnersClass, options.partnersUnseen) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
   const budget = options.budget;

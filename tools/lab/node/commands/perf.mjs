@@ -121,14 +121,20 @@ export default {
     partners: {
       kind: 'number',
       usage: 'k',
-      help: 'k partners (1 to 7, the other classes first, then round the classes again) walking round the hero, '
-        + 'posed and drawn as a co-op game holds its others: the report\'s party of four, a room of eight',
+      help: 'k partners (1 to 63, the other classes first, then round the classes again) walking round the hero in '
+        + 'rings, posed and drawn as a co-op game holds its others: the report\'s party of four, a room of eight, '
+        + 'or of 64 (what a hero costs as their number grows)',
     },
     'partners-film': {
       kind: 'number',
       usage: 'frames',
       help: 'with --partners, that many frames in a row of them walking round the hero, before the phases, made '
         + 'into an mp4 at 60 a second (out/perf/film/partners.mp4)',
+    },
+    'partners-unseen': {
+      kind: 'switch',
+      help: 'with --partners, each copy kept and moved but neither posed nor drawn, as a partner away in a run is: '
+        + 'the floor a cheaper way of drawing them is measured against',
     },
     'partners-class': {
       kind: 'text',
@@ -188,8 +194,8 @@ export default {
     if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
     if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
     if (options.crowd !== undefined && !(options.crowd >= 1)) throw labError('perf --crowd: 1 or more');
-    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 7)) {
-      throw labError('perf --partners: 1 to 7');
+    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 63)) {
+      throw labError('perf --partners: 1 to 63');
     }
     if (options['partners-film'] !== undefined && options.partners === undefined) {
       throw labError('perf --partners-film: with --partners');
@@ -240,7 +246,7 @@ export default {
       budget: options.budget,
       crowd: options.crowd === undefined ? 1 : Math.round(options.crowd),
       partners: options.partners === undefined ? 0 : Math.round(options.partners),
-      partnersClass: options['partners-class'],
+      partnersClass: options['partners-class'], partnersUnseen: options['partners-unseen'],
       partnersFilm: options['partners-film'] === undefined ? undefined : Math.round(options['partners-film']),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
