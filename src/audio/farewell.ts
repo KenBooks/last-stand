@@ -18,6 +18,12 @@ const voices = {
   library: { ...farewells(), villager: 'hollis', speaker: 'scholar', recording: hollis },
 } as const;
 
+/** A short goodbye at the table. Door playback is suppressed while the host walks back. */
+export function leaveBoard(room: keyof typeof voices): void {
+  const { speaker, recording } = voices[room];
+  playVoice(speaker, 'chess', recording('leave1'));
+}
+
 let departing = false;
 let shorts: { abort: AbortController; hold1: Recording; hold2: Recording } | null = null;
 on('roomShown', room => {

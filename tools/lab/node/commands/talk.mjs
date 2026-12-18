@@ -20,11 +20,15 @@ export default {
     doors: { kind: 'switch', help: 'record the three exits with live voices and effects in out/talk/doors' },
     greetings: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
       help: 'film three invitations and check that each chess greeting plays once' },
+    resign: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
+      help: 'film a confirmed resignation, goodbye and return to chess with live audio' },
     voices: { kind: 'choice', choices: ['odo', 'bertram', 'hollis'], usage: 'villager',
       help: 'record a distance comparison and the approach to chess in out/talk/voices' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
+    if (options.resign) return side.command('chessExit', { id: options.resign, canary: !!options.canary },
+      { ms: 46000, at: 'recording the chess table' });
     const id = options.greetings ?? options.voices;
     if (id) return side.command('voiceClips', { id, greetings: !!options.greetings },
       { ms: options.greetings ? 75000 : 55000, at: 'filming a villager' });
@@ -33,8 +37,9 @@ export default {
   },
   // (its moments written: the card at a first meeting, the briefing, the ×'s presses)
   finish(results, options, session) {
-    if (!options.doors && !options.voices && !options.greetings) return textWithMoments(results, session.outFor('talk'), session.browser);
-    const dir = join(session.outFor('talk'), options.greetings ? 'greetings' : options.voices ? 'voices' : 'doors');
+    if (options.resign && options.canary) return results.map(([side, result]) => side.name + '\n' + asText(result)).join('\n\n');
+    if (!options.doors && !options.voices && !options.greetings && !options.resign) return textWithMoments(results, session.outFor('talk'), session.browser);
+    const dir = join(session.outFor('talk'), options.resign ? 'resign' : options.greetings ? 'greetings' : options.voices ? 'voices' : 'doors');
     mkdirSync(dir, { recursive: true });
     for (const [side, result] of results) {
       for (const [room, data] of Object.entries(result.clips)) {

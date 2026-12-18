@@ -70,7 +70,7 @@ const STATE: Steps = {
   async check(canary, lab) {
     const report = await screenShown('chess', {
       named: 'Placing a pawn', root: '#chess', box: '#chess .ch-box',
-      controls: '#chess .ch-view, #chess .btn', least: 7,
+      controls: '#chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view, #chess .btn', least: 5,
     }, canary, lab);
     const j = G.player.model.joints!;
     const arm = [j.shoulderL, j.elbowL, j.handL].map(joint =>

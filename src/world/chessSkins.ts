@@ -21,19 +21,21 @@ export function chessSkin(): Finish | undefined {
   return sets.get(name);
 }
 
+export const HOME_BOARD = { ivory: 0xfff1cd, ebony: 0x181216, frame: 0x211518, trim: 0xd4b589 } as const;
+
 function finish(owner: Owner) {
   if (owner === 'home') {
     const lacquer = (color: number) => new LitMaterial({ color, roughness: 0.39, metalness: 0.09 });
     const c = canvasOf(512), ctx = ctx2d(c);
     for (let i = 0; i < 64; i++) {
       const x = i % 8, y = Math.floor(i / 8);
-      ctx.fillStyle = (x + y) % 2 ? '#181216' : '#fff1cd';
+      ctx.fillStyle = '#' + ((x + y) % 2 ? HOME_BOARD.ebony : HOME_BOARD.ivory).toString(16).padStart(6, '0');
       ctx.fillRect(x * 64, y * 64, 64, 64);
     }
     // A satin playing surface keeps the loft lamp out of the back ranks in Top view.
     const field = enamel(c, 0xffffff, 0.075, 0.64);
     field.metalness = 0.02;
-    return { owner, trim: lacquer(0xd4b589), frame: lacquer(0x211518),
+    return { owner, trim: lacquer(HOME_BOARD.trim), frame: lacquer(HOME_BOARD.frame),
       white: lacquer(0xffe2ac), black: ebonyLacquer(), clear: null,
       field, border: null, jewels: null };
   }

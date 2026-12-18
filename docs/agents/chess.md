@@ -41,8 +41,10 @@ the free hand during a reach. In the lab the three `chess*Board` states show the
 dialogue starts show a piece in motion. Both test clearance from the outer frame.
 
 `chessTable.ts` builds the tavern board from individually cut maple and walnut veneers, alternating the grain.
-The moulded walnut frame has maple stringing and a single alpha-tested atlas of coordinates. The board draws
-as four meshes casting no shadow. The candle stands by the a-file. The keeper skips this table.
+Both sizes use `boardWoods` for the tavern stain and candle response. The Homestead takes both palettes
+from `HOME_BOARD`. The two sizes share the mitred rim, brass binding and engraved atlas. A square has
+equal end and half-width, so skip the cross's returns and inside fans. Batch by material with casting
+disabled. The candle stands by the a-file. The keeper skips this table.
 
 `showPosition` takes pieces from a pool per side and kind. `drawSet` batches the resting set by material
 (the 32 separate pieces once cost 44 of the tavern's draws). `pieceApart` separates a selection for outlining.

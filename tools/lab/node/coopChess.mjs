@@ -1,9 +1,57 @@
 // A local party at the shop and at home. The canary keeps the guest in the library.
 export async function chessTogether(pair, callPage, lines, canary) {
+  if (pair.pages.length === 4) return playTeams(pair, callPage, lines);
   for (const venue of ['merchant', 'home']) {
     const errors = await playAt(pair, callPage, lines, canary, venue);
     if (errors.length || canary) return errors;
   }
+  return [];
+}
+
+async function playTeams(pair, callPage, lines) {
+  const [host, ...friends] = pair.pages;
+  const act = (page, action) => callPage(page, 'coopChess', { action });
+  const read = () => Promise.all(pair.pages.map(page => act(page, 'read')));
+  // The fourth link starts after the duplicate-name check and the third's rejoin.
+  await pair.resync();
+  await Promise.all(pair.pages.map(page => callPage(page, 'coopEnterHouse', { id: 'tavern' })));
+  // Players enter separately. Wait until every page has received all three room changes.
+  const waitFor = async (ready, limit) => {
+    for (let n = 0; n < limit; n += 15) {
+      await pair.run(15);
+      if ((await read()).every(ready)) return true;
+    }
+    return false;
+  };
+  if (!await waitFor(s => s.partners === 3, 180)) return ['Party did not converge in the tavern'];
+  await act(host, 'teams');
+  await pair.run(25);
+  await act(host, 'inviteAll');
+  if (!await waitFor((s, i) => s.open && s.four === (i ? 'invite' : 'lobby'), 90)) {
+    return ['Missing invitations ' + JSON.stringify((await read()).map(({ position, ...s }) => s))];
+  }
+  await Promise.all(friends.map(page => act(page, 'accept')));
+  if (!await waitFor((s, i) => i ? s.four === 'waiting' : s.joined === 4, 90)) return ['Did not accept all three invitations'];
+  await act(host, 'ready');
+  await waitFor(s => s.seated, 400);
+  const seats = await read();
+  if (new Set(seats.map(s => s.army)).size !== 4 || seats.some(s => !s.seated || s.four !== 'play')) {
+    return ['Missing or duplicate seats ' + JSON.stringify(seats)];
+  }
+  for (let i = 0; i < 4; i++) {
+    await act(pair.pages[seats.findIndex(s => s.army === i)], 'pawn');
+    if (!await waitFor((s, _, all) => s.ply === i + 1 && s.position === all[0].position, 90)) {
+      return ['Positions differ at ply ' + (i + 1)];
+    }
+  }
+  await act(friends[1], 'leave');
+  await pair.run(45);
+  if ((await read()).some(s => !s.picker || s.four)) return ['Guest exit lost the seated picker'];
+  await act(host, 'leave');
+  await pair.run(90);
+  if ((await read()).some((s, i) => i ? !s.picker : s.open || s.guided)) return ['Host exit disturbed guest seats'];
+  await Promise.all(friends.map(page => act(page, 'leave')));
+  lines.push('Four seats, four synchronized plies, seated pickers after guest left, independent exits.');
   return [];
 }
 
@@ -48,8 +96,11 @@ async function playAt(pair, callPage, lines, canary, venue) {
   if (!moved.every(s => s.moves === 1 && !s.moving)) return ['Unfinished e4 ' + JSON.stringify(moved)];
   await act(guest, 'resign');
   await pair.run(45);
-  if (!(await both('read')).every(s => s.phase === 'over')) return ['Resignation did not reach both players'];
+  if (!(await both('read')).every(s => s.phase === 'over' && s.sat && s.open)) return ['Lost seat or result after resignation'];
   lines.push('Chess in ' + venue + ': invitation accepted, opposite seats, e4 landed on both boards, resignation received.');
+  await both('leave');
+  await pair.run(120);
+  if (!(await both('read')).every(s => s.picker)) return ['Lost seat after returning to setup'];
   await both('leave');
   await pair.run(120);
   if (venue === 'merchant') {

@@ -11,7 +11,7 @@ export function enamel(canvas: HTMLCanvasElement, color: number, glow: number, r
     metalness: 0.32, roughness, envMapIntensity: 0.35 });
 }
 
-export function lustre(tint: number, glass = false) {
+export function lustre(tint: number, glass = false, satin = false) {
   const c = canvasOf(128), ctx = ctx2d(c);
   const band = ctx.createLinearGradient(0, 0, 0, 128);
   const stops = glass ? ['#162033', '#eaf6ff', '#7390af', '#122039', '#d6f6ff', '#45556f', '#ffffff', '#162031']
@@ -31,6 +31,12 @@ export function lustre(tint: number, glass = false) {
     spot.addColorStop(1, '#fff0');
     ctx.fillStyle = spot;
     ctx.fillRect(x - 13, 21, 26, 26);
+  }
+  // A satin glaze scatters the reflection under the crown. Keep the
+  // army colour visible even where a polished metal would mirror black.
+  if (satin) {
+    ctx.fillStyle = '#fff6';
+    ctx.fillRect(0, 0, 128, 128);
   }
   const mat = enamel(c, tint, glass ? 0.45 : 0.32, glass ? 0.31 : 0.35);
   mat.emissive.set(tint);

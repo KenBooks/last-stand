@@ -32,7 +32,7 @@ function closeOn(d: Digit, target: Vec3, weight: number) {
   }
 }
 
-export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, npc = false) {
+export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, npc = false, cross = false) {
   const forward = new Vec3(Math.sin(spot.yaw), 0, Math.cos(spot.yaw));
   const left = new Vec3(forward.z, 0, -forward.x);
   const seat = new Vec3(spot.x, 0, spot.z);
@@ -43,7 +43,7 @@ export function chessReach(spot: SeatSpot, hands: readonly Hand[], board: Vec3, 
   // Keep the free hand at the rim while the other reaches. Its fingers point in along the edge,
   // clear of the corner pieces, the candle and the captured men.
   const edge = BOARD.sq * 4 + BOARD.frame;
-  const setback = npc ? edge + 0.19 : 0.375;
+  const setback = npc ? edge + 0.19 : cross ? 0.431 : 0.375;
   const rests = hands.map(h => ({
     h, at: board.clone().addScaledVector(forward, -setback).addScaledVector(left, h.s * 0.19).addScaledVector(up, 0.04),
     pads: [...h.f, h.thumb],

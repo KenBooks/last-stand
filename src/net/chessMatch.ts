@@ -36,6 +36,7 @@ import { ilvlReached, legalFrom } from '../loot/legal';
 import { newItemId } from '../loot/items';
 import { netLog } from './netlog';
 import { onMessages } from './messages';
+import { fourMatch } from './fourChess';
 import { isHost } from './role';
 import { hostOf, selfId, sendLook, sendPeer, sendTavern, session } from './session';
 import { ROOM_IDS } from '../data/houses';
@@ -138,7 +139,7 @@ function fresh(id: string, withId: string, phase: MatchPhase): Match {
 }
 
 /** Whether a game is under way or being set up (an ask, the stakes, the moves): one at a time. */
-export const matchBusy = (): boolean => !!match && match.phase !== 'over';
+export const matchBusy = (): boolean => !!fourMatch() || (!!match && match.phase !== 'over');
 
 // --- what this game's player does ------------------------------------------------------------------
 

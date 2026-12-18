@@ -4,8 +4,9 @@
 // module registers itself (`screen` in screenKit.ts) and, if it's a dialog, its open and close (ui/dialogs.ts).
 import { SCREENS } from './screenKit';
 
-// (every screen's modules, loaded for what they register)
-import.meta.glob('./screens/*/*.ts', { eager: true });
+// Worker entry points run only in their own scope. Importing them here would
+// install the chess search listener on window and build the Wisp mesh at boot.
+import.meta.glob(['./screens/*/*.ts', '!./screens/*/*.worker.ts'], { eager: true });
 
 /** Every screen started, as the game boots. */
 export function initScreens(): void {

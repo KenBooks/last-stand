@@ -214,7 +214,9 @@ export interface ShopSpotDef {
  *  counter, seems too cluttered so close to entry") */
 export const SHOP_TABLE = { x: -1.75, z: -0.4, top: 0.797 };
 /** Left of the shop entrance, clear of both chess chairs and the path to the display table. */
-export const SHOP_PACKING = { x: -1.36, z: 1.97 };
+// The guest walks between these crates and White's chair (-2.22, 3.1) to reach Black.
+// Allow both obstacle radii plus the hero's diameter and the room grid's clearance.
+export const SHOP_PACKING = { x: -1.14, z: 1.32 };
 /** the hero's place to buy before the table (m off its front edge, on the door's side, where the tag faces) */
 const TABLE_BEFORE = 0.5;
 /** the grand plinth on the shop's floor, a stone block with a cap, and a plain piece's stand, slimmer and taller so a

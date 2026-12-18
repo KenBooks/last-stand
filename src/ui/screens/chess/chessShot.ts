@@ -52,12 +52,13 @@ const SEAT_PITCH = { least: 0.3, most: 1.2 } as const;
 /** The shot for `view` from `side`'s side of the board (`side` null, both stools taken by others, the seat's view is
  *  the side's), framed in what `covered` leaves of a screen `aspect` wide. */
 export function chessShot(view: ChessView, side: Colour | null, aspect: number, covered: Covered,
-  nudge: Nudge = NO_NUDGE): Shot {
-  if (view === 'seat' && !side) view = 'side';
+  nudge: Nudge = NO_NUDGE, fourSeat?: number): Shot {
+  if (view === 'seat' && !side && fourSeat === undefined) view = 'side';
   const aim = boardWorld().clone();
   const underLoft = chessTable()?.venue === 'home';
   if (view === 'room') aim.y += ROOM.lift;
-  const s = sideOf(side ?? 'w');
+  const turn = (chessTable()?.white ?? 0) + (fourSeat ?? 0) * Math.PI / 2;
+  const s = fourSeat === undefined ? sideOf(side ?? 'w') : { x: Math.cos(turn), z: Math.sin(turn) };
   const pos = aim.clone();
   let fov: number = SHOT.fov;
   if (view === 'opponent') {
@@ -66,9 +67,11 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
     pos.set(aim.x - s.x * 0.32, aim.y + 0.62, aim.z - s.z * 0.32);
     aim.y += 0.018;
     const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
-    fov = 360 / Math.PI * Math.atan(0.29 / (pos.distanceTo(aim) * free));
+    fov = 360 / Math.PI * Math.atan((fourSeat === undefined ? 0.29 : 0.36) / (pos.distanceTo(aim) * free));
   } else if (view === 'seat') {
-    pos.set(aim.x + s.x * SHOT.back, aim.y + SHOT.over, aim.z + s.z * SHOT.back);
+    // Steepen the view over the extra ranks so the king doesn't cover its pawn.
+    const back = fourSeat === undefined ? SHOT.back : 0.46;
+    pos.set(aim.x + s.x * back, aim.y + (fourSeat === undefined ? SHOT.over : 0.69), aim.z + s.z * back);
     // (turned round the board's middle, up or down, and nearer or farther, as the player has it)
     const off = pos.clone().sub(aim), dist = off.length() * nudge.zoom;
     const yaw = Math.atan2(off.z, off.x) + nudge.yaw;
@@ -79,14 +82,14 @@ export function chessShot(view: ChessView, side: Colour | null, aspect: number, 
     aim.x += s.x * 0.052;
     aim.z += s.z * 0.052;
     const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
-    fov = 360 / Math.PI * Math.atan(Math.tan(42 * Math.PI / 360) * Math.max(1, SEAT_WIDTH / free));
+    fov = 360 / Math.PI * Math.atan(Math.tan((fourSeat === undefined ? 42 : 50) * Math.PI / 360) * Math.max(1, SEAT_WIDTH / free));
   }
   else if (view === 'top') {
     // (as wide as keeps the board whole in the part of the screen the panel leaves, and no wider: from 0.9 m over
     // it at 45 degrees, the board filled a third of the screen, "need a better topdown view", Kenneth's)
     const free = Math.min(1 - covered.foot, aspect * (1 - covered.side));
-    const high = underLoft ? 1.16 : SHOT.high;
-    fov = (360 / Math.PI) * Math.atan(SHOT.keep / (2 * high * free));
+    const high = underLoft ? 1.16 : fourSeat === undefined ? SHOT.high : 1.4;
+    fov = (360 / Math.PI) * Math.atan((fourSeat === undefined ? SHOT.keep : 0.66) / (2 * high * free));
     pos.set(aim.x + s.x * SHOT.nudge, aim.y + high, aim.z + s.z * SHOT.nudge);
   }
   // (from the board's h-file side whoever looks, black's left hand and white's right: the candle and the watcher's stool

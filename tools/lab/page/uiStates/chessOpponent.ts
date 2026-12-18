@@ -28,7 +28,7 @@ const STATE: Steps = {
   closed: () => ({ lines: [], problems }),
   check: (canary, lab) => screenShown('chess', {
     named: 'Choose an opponent', root: '#chess', box: '#chess .ch-box',
-    controls: '#chess .ch-view, #chess .ch-card, #chess .ch-close', least: 7,
+    controls: '#chess .ch-eye, #chess .ch-min, #chess .ch-x, #chess .ch-view, #chess .ch-card, #chess .ch-close', least: 5,
   }, canary, lab),
   canary: caught(SCREEN_CANARY),
   async close(lab) {

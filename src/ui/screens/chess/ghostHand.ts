@@ -1,51 +1,30 @@
-// The Ghost's play at the tavern's table (Kenneth: "ghost moves the pieces in a spooky way, like an invisble ish hand
-// that you can still see kinda ... hand behind piece, and hand goes with it so that is seems like his hand is moving
-// it with his magic powers. Ghost itslef should not be visible, only the hand, it should not cut off suddently, rather
-// very smoothly and slowly, so its not very noticable, when hand doing nothing its invisible"). On the Ghost's turn its
-// move is thought out off the page's thread (./ghost.worker.ts); a pale hand then comes up out of nothing over the
-// piece from the Ghost's side of the board, its palm toward it, a faint light under the piece; the piece goes, the hand
-// going with it a little behind and over it; set down, the hand rises a little and is gone as slowly as it came. The
-// hand is light added to what's behind it (core/materials.ts `additive`, its light by the vertex as blink's column is):
-// one smooth hand (./handShape.ts, no ball or tube of its own showing), about two squares long, held palm down
-// over the piece from the Ghost's side, reaching to take hold of it, its fingers curving down to the piece's top and
-// rippling slowly as if casting on it; the wrist fading to nothing. Each vertex is lit by how edge-on it is to the eye
-// (brightest at the outline, faint across a face turned to it), so the hand reads by its outline and not as a lit blob,
-// with a soft bloom round it (Kenneth's picture of a glowing hand: "hand still looks off"; then of the hand made of
-// balls and tubes: "the hand is really the last thing here that I aint happy about").
-import { Attribute, FrontSide, Mesh, Node, Vec3, type UnlitMaterial } from '../../../engine/api/index.ts';
+// All Wisp seats and practice levels share one hand. Reach from the mover's
+// side, close on the crown, track it throughout the carry and open as the
+// wrist fades. Villagers use the same search worker but their own hands.
+import { Attribute, FrontSide, Geometry, Mesh, Node, Vec3, type UnlitMaterial } from '../../../engine/api/index.ts';
 import * as shapes from '../../../engine/api/shapes/index.ts';
 import { additive } from '../../../core/materials';
 import { haloMap } from '../../../fx/effects';
 import { sideOf } from '../../../world/chessTable';
 import { chessMatch, ghostPlays, ghostSide, type Match } from '../../../net/chessMatch';
 import { toFen, type Kind, type Move, type Piece } from '../../../chess/rules';
-import { FINGERS, handShape } from './handShape';
+import { FINGERS, handShape, type HandShape } from '../../../chess/handShape';
 import { G } from '../../../state';
 
-/**
- * How the hand comes and goes (s): coming up out of nothing, and going; the least it waits after the player's move is
- * set down before it comes (and some more at random), so it never answers at once. Where it is (m): behind the piece
- * from the Ghost's side and over it, risen as it goes; its fingers turned down toward the piece (rad); a breath's sway.
- * Its light: colour and strength, and the light under the piece (as bright, against the hand's).
- */
 const HAND = {
-  comes: 1.2, goes: 1.8, think: 0.6, thinkMore: 0.7,
-  rises: 0.03, sway: 0.003, drift: 0.004,
-  // (how big against the hand as made (a grown man's), how far its fingers dip from level (rad), how far over the
-  // piece's top its fingertips hover (m) and how far short of its middle, on the Ghost's side)
-  size: 0.6, dip: 0.35, gap: 0.012, short: 0.008,
-  color: 0xc8eeff, light: 1.6, glow: 0.7, glowSize: 0.034,
-  // (each vertex's light: a faint fill across a face turned to the eye, and the edge-on outline's, how sharply; the
-  // bloom round the hand, how wide (m) and how bright)
-  fill: 0.22, rim: 2, rimPow: 1.6, bloom: 0.14, bloomLight: 0.25,
-  // (the fingers' ripple: how far each curls more and less (rad), how fast, and each one's lag behind the last)
-  ripple: 0.09, rippleSpeed: 1.4, rippleLag: 0.7,
+  think: .6, thinkMore: .7, color: 0xc8eeff, light: 2.15, glow: .7, glowSize: .034,
+  fill: .67, rim: 2, rimPow: 1.6, bloom: .14, bloomLight: .08,
 } as const;
 
 /** what the hand is doing: nothing (out of sight), coming up over the piece, carrying it, going */
 type Doing = 'idle' | 'coming' | 'carrying' | 'going';
 
 let doing: Doing = 'idle';
+// A shared hand can be used by all four seats because their moves are serial.
+// Keep the moving army, even after the rules have advanced to the next turn.
+let cross: { seat: number; angle: number } | undefined;
+const wispLight = [0xffb8a1, 0x93cfff, 0x92edcf, 0xddd8ff];
+const approach = .41, retreat = .42;
 /** the game and its move count the Ghost was asked for, and its answer when it came */
 let asked: { id: string; n: number } | null = null;
 let answer: Move | null = null;
@@ -58,21 +37,42 @@ const at = new Vec3();
 let worker: Worker | null = null;
 /** The hand: `tilt` holds it dipped toward the piece (`root` turned toward it); its mesh, each vertex as made (where
  *  and its slope), its share of the light (the wrist's fading to its end), the finger it's on and how much it bends with
- *  it; where its fingertips are (in `tilt`); the light under the piece, and the bloom round the hand. */
+ *  it, the light under the piece and the bloom round the hand. */
 let hand: { root: Node; tilt: Node; mat: UnlitMaterial; mesh: Mesh; base: Float32Array; baseNormal: Float32Array;
-  share: Float32Array; finger: Int8Array; bend: Float32Array; tips: Vec3;
+  share: Float32Array; finger: Int8Array; bend: Float32Array; web: Uint32Array; pinch: number; narrow: boolean;
   glow: Mesh; glowMat: ReturnType<typeof additive>; bloom: Mesh; bloomMat: ReturnType<typeof additive> } | null = null;
 const ease = (t: number): number => t * t * (3 - 2 * t);
 
-/** how tall each kind stands (m), for the hand to hover over its top (as ./chess.ts has them) */
-const KIND_HIGH: Record<Kind, number> = { p: 0.036, n: 0.048, b: 0.06, r: 0.042, q: 0.068, k: 0.078 };
+// Generate the surface during seating, never on the first visible frame.
+// Only one worker and one mesh are needed even across consecutive games.
+let building = false;
+export function prepareWisp(): void {
+  if (hand || building) return;
+  building = true;
+  try {
+    const builder = new Worker(new URL('./handShape.worker.ts', import.meta.url), { type: 'module' });
+    builder.onmessage = (event: MessageEvent<HandShape>) => {
+      builder.terminate();
+      hand = makeHand(event.data);
+    };
+    builder.onerror = () => {
+      builder.terminate();
+      hand = makeHand(handShape());
+    };
+  } catch {
+    hand = makeHand(handShape());
+  }
+}
+
+// Grip the ball, mane or crown below its highest point, in unscaled model space.
+const GRIP_HEIGHT: Record<Kind, number> = { p: .037, n: .048, b: .055, r: .042, q: .066, k: .072 };
 
 /** the wrist's light fading to nothing back from the palm (m, as made) */
-const WRIST = { full: 0.006, gone: -0.045 } as const;
+const WRIST = { full: 0.018, gone: -0.031 } as const;
 
 /** The hand made (once): the one smooth shape, lit by its own vertices; the light under the piece and the bloom round
  *  the hand (the halo's map). */
-function makeHand(): NonNullable<typeof hand> {
+function makeHand(shape: HandShape): NonNullable<typeof hand> {
   const mat = additive(HAND.color, HAND.light, 0);
   mat.vertexColors = true;
   // (each face lit once: both sides, the far side's outline lit through the near one, read as a blob)
@@ -80,11 +80,12 @@ function makeHand(): NonNullable<typeof hand> {
   const root = new Node(), tilt = new Node();
   root.name = 'ghost hand';
   root.add(tilt);
-  // (made lying palm down along +z: its fingers dipped toward the piece)
-  tilt.rotation.x = HAND.dip;
-  tilt.scale.setScalar(HAND.size);
-  const shape = handShape();
-  const g = shape.geometry, pos = g.attributes.position, n = pos.count;
+  // Roll the wrist back so the index and thumb meet opposite sides.
+  tilt.rotation.x = -.16;
+  const g = new Geometry(), pos = new Attribute(shape.positions.slice(), 3), n = pos.count;
+  g.setAttribute('position', pos);
+  g.setAttribute('normal', new Attribute(shape.normals.slice(), 3));
+  g.setIndex(shape.index);
   const share = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const t = Math.max(0, Math.min(1, (pos.getZ(i) - WRIST.gone) / (WRIST.full - WRIST.gone)));
@@ -107,18 +108,21 @@ function makeHand(): NonNullable<typeof hand> {
   const glow = new Mesh(shapes.plane(2, 2).rotateX(-Math.PI / 2), glowMat);
   glow.name = 'ghost glow';
   glow.scale.setScalar(HAND.glowSize);
-  return { root, tilt, mat, mesh, base: Float32Array.from(pos.array as Float32Array),
-    baseNormal: Float32Array.from(g.attributes.normal.array as Float32Array), share, finger: shape.finger,
-    bend: shape.bend, tips: new Vec3(...shape.tips), glow, glowMat, bloom, bloomMat };
+  return { root, tilt, mat, mesh, base: shape.positions, baseNormal: shape.normals, share, finger: shape.finger,
+    bend: shape.bend, web: shape.web, pinch: -1, narrow: false, glow, glowMat, bloom, bloomMat };
 }
 
-/** The fingers curled by `curls` (rad, each at its knuckle, index to thumb) from the hand as made. */
-function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[]): void {
+// On the carry the pose is fixed. Only the transform and rim light change.
+function curlFingers(h: NonNullable<typeof hand>, narrow: boolean, pinch: number): void {
+  if (pinch === h.pinch && narrow === h.narrow) return;
+  h.pinch = pinch;
+  h.narrow = narrow;
+  const curls = [narrow ? .49 : .41, .53, .6, .67, .06];
   const g = h.mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal;
   const p = pos.array as Float32Array, q = nor.array as Float32Array, b = h.base, bn = h.baseNormal;
   for (let i = 0; i < h.finger.length; i++) {
     const f = h.finger[i], k = i * 3;
-    const a = f < 0 ? 0 : curls[f] * h.bend[i];
+    const a = f < 0 ? 0 : (.04 + pinch * curls[f]) * h.bend[i];
     if (a === 0) {
       p[k] = b[k]; p[k + 1] = b[k + 1]; p[k + 2] = b[k + 2];
       q[k] = bn[k]; q[k + 1] = bn[k + 1]; q[k + 2] = bn[k + 2];
@@ -126,13 +130,34 @@ function curlFingers(h: NonNullable<typeof hand>, curls: readonly number[]): voi
     }
     // (turned about the knuckle's crosswise line, down)
     const at = FINGERS[f].at, c = Math.cos(a), s = Math.sin(a);
-    const y = b[k + 1] - at[1], z = b[k + 2] - at[2];
+    const y = b[k + 1] - at[1];
+    let z = b[k + 2] - at[2], nz = bn[k + 2];
     p[k] = b[k];
+    q[k] = bn[k];
+    if (f === 4 && pinch) {
+      // Pivot about the thumb base before curling. Swing its resting
+      // splay toward the index and carry the outline normals with it.
+      const turn = (FINGERS[4].yaw - .08) * pinch * h.bend[i];
+      const u = Math.cos(turn), v = Math.sin(turn), x = b[k] - at[0];
+      p[k] = at[0] + x * u - z * v;
+      z = x * v + z * u;
+      q[k] = bn[k] * u - nz * v;
+      nz = bn[k] * v + nz * u;
+    }
     p[k + 1] = at[1] + y * c - z * s;
     p[k + 2] = at[2] + y * s + z * c;
-    q[k] = bn[k];
-    q[k + 1] = bn[k + 1] * c - bn[k + 2] * s;
-    q[k + 2] = bn[k + 1] * s + bn[k + 2] * c;
+    q[k + 1] = bn[k + 1] * c - nz * s;
+    q[k + 2] = bn[k + 1] * s + nz * c;
+  }
+  // Share a quarter of the neighbouring finger's displacement, leaving
+  // the resting shape intact. This stops a fold at the edge of the web.
+  for (let i = 0; i < h.web.length; i += 2) {
+    for (let axis = 0; axis < 3; axis++) {
+      const u = h.web[i] + axis, v = h.web[i+1] + axis;
+      const delta = ((p[u] - b[u]) - (p[v] - b[v])) * .25;
+      p[u] -= delta;
+      p[v] += delta;
+    }
   }
   pos.needsUpdate = true;
   nor.needsUpdate = true;
@@ -199,9 +224,9 @@ export function stepGhost(dt: number, busy: boolean): void {
     ghostPlays(move.from, move.to, move.promo);
   }
   if (doing === 'coming') {
-    seen = Math.max(seen, ease(Math.min(1, since / HAND.comes)));
+    seen = ease(Math.min(1, since / approach));
     if (!piece?.userData.moving) go();
-    else if (since >= HAND.comes) {
+    else if (since >= approach) {
       doing = 'carrying';
       since = 0;
     }
@@ -212,14 +237,24 @@ export function stepGhost(dt: number, busy: boolean): void {
     go();
   }
   if (doing === 'going') {
-    seen = seenAsGone * (1 - ease(Math.min(1, since / HAND.goes)));
-    if (since >= HAND.goes) { doing = 'idle'; seen = 0; }
+    seen = seenAsGone * (1 - ease(Math.min(1, since / retreat)));
+    if (since >= retreat) { doing = 'idle'; seen = 0; cross = undefined; }
   }
   show(m);
 }
 
+/** A Wisp starts on its own side, independently of the local player's camera. */
+export function fourGrasp(target: Node, seat: number, white: number): boolean {
+  if (piece !== target || !cross) {
+    ghostGone();
+    cross = { seat, angle: white + seat * Math.PI / 2 };
+  }
+  return ghostGrasp(target);
+}
+
 /** The board asks again for each piece, including a victim and a castling rook. */
 export function ghostGrasp(target: Node): boolean {
+  if (!hand) { prepareWisp(); return false; }
   if (doing === 'idle') {
     piece = target;
     doing = 'coming';
@@ -242,30 +277,29 @@ function show(m: Match | null): void {
     if (hand?.root.parent) { hand.root.removeFromParent(); hand.glow.removeFromParent(); hand.bloom.removeFromParent(); }
     return;
   }
-  hand ??= makeHand();
+  if (!hand) return;
   if (!hand.root.parent) G.scene.add(hand.root, hand.glow, hand.bloom);
   if (doing !== 'going') {
     piece.updateWorldMatrix(true, false);
     piece.localToWorld(at.set(0, 0, 0));
   }
-  const side = sideOf(ghostSide(m) ?? 'b');
-  const t = performance.now() / 1000;
-  const rise = doing === 'going' ? HAND.rises * ease(Math.min(1, since / HAND.goes)) : 0;
-  // (its fingers from the Ghost's side toward the piece and the player beyond, swaying a little)
-  hand.root.rotation.set(0, Math.atan2(-side.x, -side.z), Math.sin(t * 1.1) * 0.05);
-  // (placed so its fingertips hover over the piece's top, a little short of its middle on the Ghost's side, with a slow
-  // drift round there, as if held up by nothing)
-  const top = KIND_HIGH[(piece.userData.piece as Piece | undefined)?.k ?? 'p'];
+  const side = cross ? { x: Math.cos(cross.angle), z: Math.sin(cross.angle) } : sideOf(ghostSide(m) ?? 'b');
+  const tone = cross ? wispLight[cross.seat] : HAND.color;
+  hand.mat.color.set(tone).multiplyScalar(cross ? HAND.light : 1.75);
+  hand.glowMat.color.set(tone).multiplyScalar(HAND.glow);
+  hand.bloomMat.color.set(tone).multiplyScalar(HAND.bloomLight);
+  hand.tilt.scale.setScalar(.7 * piece.scale.x);
+  const kind = (piece.userData.piece as Piece).k;
+  const grip = GRIP_HEIGHT[kind] * piece.scale.y;
+  const open = 1 - seen, pinch = ease(Math.max(0, 1 - open * 2.5));
+  const narrow = kind === 'p' || kind === 'b';
+  hand.root.rotation.set(0, Math.atan2(-side.x, -side.z), Math.sin(performance.now() * .0011) * .05);
   hand.root.position.set(0, 0, 0);
   hand.root.updateWorldMatrix(true, true);
-  hand.tilt.localToWorld(tipsAt.copy(hand.tips));
-  const dx = Math.sin(t * 0.63) * HAND.drift, dz = Math.cos(t * 0.47) * HAND.drift;
-  hand.root.position.set(at.x + side.x * HAND.short + dx - tipsAt.x,
-    at.y + top + HAND.gap + rise + Math.sin(t * 1.7) * HAND.sway - tipsAt.y, at.z + side.z * HAND.short + dz - tipsAt.z);
-  // (the fingers rippling one after another, curling in a little more while it carries, as if gripping by its will)
-  const grip = doing === 'carrying' ? 0.1 : 0;
-  curlFingers(hand, FINGERS.map((_, i) =>
-    grip + Math.sin(t * HAND.rippleSpeed - i * HAND.rippleLag) * HAND.ripple * (i === 4 ? 0.5 : 1)));
+  hand.tilt.localToWorld(tipsAt.set(.035, -.061, narrow ? .0905 : .094));
+  hand.root.position.set(at.x + side.x * .065 * open - tipsAt.x,
+    at.y + grip + .051 * open - tipsAt.y, at.z + side.z * .065 * open - tipsAt.z);
+  curlFingers(hand, narrow, pinch);
   hand.mat.opacity = seen;
   lightByEye(hand);
   // (the bloom round the middle of the hand, turned to the eye)
@@ -276,11 +310,11 @@ function show(m: Match | null): void {
   hand.glowMat.opacity = doing === 'going' ? seen * 0.5 : seen;
 }
 
-/** Whether the hand is coming up over the piece it will take. */
-export const ghostReaching = (): boolean => doing === 'coming';
 
 /** The hand put away at once (the panel's game closed, the room gone). */
 export function ghostGone(): void {
+  cross = undefined;
+  piece = null;
   doing = 'idle';
   seen = 0;
   asked = null;

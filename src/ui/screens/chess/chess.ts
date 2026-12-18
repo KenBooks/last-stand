@@ -8,7 +8,12 @@ import { villageUse } from '../../../game/villageUses';
 import { G } from '../../../state';
 import { sfx } from '../../../core/audio';
 import { input, isDown, wasPressed } from '../../../core/input';
-import { Vec3 } from '../../../engine/api/index.ts';
+import { Vec3, type Node } from '../../../engine/api/index.ts';
+import { fourMatch, joinFour, leaveFour, revision, setFourLevel, startFour, stepFour } from '../../../net/fourChess';
+import { movingSide, showFour } from '../../../world/fourBoard';
+import { menuAction } from './chessMenu';
+import { fourSeats, seatSpot } from '../../../world/chessTable';
+import { clearFour, fourCards, fourHint, fourStatus, fourOptions, listenFour, selectedFour } from './fourPanel';
 import { stageCamera, viewMode } from '../../../core/renderer';
 import { CLASSES } from '../../../data/classes';
 import { curioColour as colourOfCurio, DECOR, type DecorId } from '../../../data/decor';
@@ -40,10 +45,11 @@ import {
 import { cameraGliding, cameraNow, chessLens, chessShot, glideCamera, NUDGE, VIEWS, type ChessView, type Nudge } from './chessShot';
 import { markSquares, pickSquares, squareNear, type Mark } from './chessMarks';
 import { chessBox, drawChess } from './chessSheet';
-import { ghostGone, ghostGrasp, ghostReaching, stepGhost } from './ghostHand';
+import { fourGrasp, ghostGone, ghostGrasp, prepareWisp, stepGhost } from './ghostHand';
 import { PLAYERS } from '../../../chess/villagers';
 import { saveProfile } from '../../../loot/profile';
 import { atBoard } from '../../../audio/bertram';
+import { leaveBoard } from '../../../audio/farewell';
 import { ChessCommentary } from '../../../chess/hollis';
 import { recording } from '../../../audio/odo/poses';
 import { playVoice, speaking } from '../../../audio/speech';
@@ -88,24 +94,28 @@ let commentary: { match: Match; voice: ChessCommentary } | null = null;
 
 function hearVisitor(m: Match | null): void {
   if (commentary && (m !== commentary.match || !chessOpen())) {
-    hush('chess');
+    // A confirmed resignation can be followed by Leave in the very same frame.
+    if (commentary.match.game.ending?.why !== 'resigned') hush('chess');
     commentary = null;
   }
   const who = m?.visitor?.id;
-  if (!chessOpen() || !who || !m?.me || piecesMoving() || speaking('approach')) return;
+  const resigned = m?.game.ending?.why === 'resigned';
+  if (!chessOpen() || !who || !m?.me || (!resigned && (piecesMoving() || speaking('approach')))) return;
   commentary ??= { match: m, voice: new ChessCommentary() };
   const line = commentary.voice.hear(m.game, m.me);
   if (!line) return;
+  const again = m.game.ending && !resigned;
   if (who === 'bertram') {
     atBoard(G.profile, line, !!m.game.ending);
     if (m.game.ending) saveProfile(G.profile);
-  } else if (who === 'odo') playVoice('odo', 'chess', recording(`board${line}`), m.game.ending ? recording('boardagain') : undefined);
-  else speak('chess', line, m.game.ending ? 'again' : undefined);
+  } else if (who === 'odo') playVoice('odo', 'chess', recording(`board${line}`), again ? recording('boardagain') : undefined);
+  else speak('chess', line, again ? 'again' : undefined);
 }
 let heroReach: ReturnType<typeof seatReach>;
 let stepPress: () => void;
 let peerReach: ReturnType<typeof seatReach>;
 let listed = '';
+let arriving: keyof typeof PLAYERS | null = null;
 const occupied = () => piecesMoving() || !!heroReach?.busy || !!peerReach?.busy || !!visiting()?.reach.busy;
 /** the board as last set out: the table it was set on, and the game and its moves */
 let boardFor: { table: unknown; key: string } = { table: null, key: '' };
@@ -209,7 +219,7 @@ function aim(cut = false): void {
   if (!chessOpen()) return;
   aimedSide = viewSide(chessMatch());
   const side = view === 'room' && chessMatch()?.visitor ? 'b' : aimedSide;
-  const shot = chessShot(view, side, G.camera.aspect, covered(), nudgeAt);
+  const shot = chessShot(view, side, G.camera.aspect, covered(), nudgeAt, fourMatch()?.mine);
   glideCamera(shot, G.camera, performance.now(), cut || reduced());
   stageCamera(cameraNow(performance.now()), cut || reduced());
   showHero();
@@ -239,10 +249,8 @@ function setView(v: ChessView, quiet = false): void {
   aim();
 }
 
-/** whether the Ghost's hand was coming for its piece last frame */
-let ghostWasReaching = false;
 
-/** The view turned over the board as the other side moves, the Ghost's hand coming or a partner's move heard (Kenneth:
+/** The view turned over the board on a remote player's move (Kenneth:
  *  "automatically, when player opp. to you does a move, auto to Top view"); only while the panel's open. */
 function overTheBoard(): void {
   if (chessOpen() && view !== 'opponent' && !(view === 'seat' && viewMode() === 'first')) setView('top', true);
@@ -298,7 +306,7 @@ function followNudge(dt: number): void {
   nudgeAt.zoom += (nudgeTo.zoom - nudgeAt.zoom) * k;
   if (Math.abs(nudgeAt.yaw + nudgeAt.pitch * 7 + nudgeAt.zoom * 13 - before) < 1e-6) return;
   if (!chessOpen() || view !== 'seat' || cameraGliding(performance.now())) return;
-  const shot = chessShot(view, aimedSide ?? null, G.camera.aspect, covered(), nudgeAt);
+  const shot = chessShot(view, aimedSide ?? null, G.camera.aspect, covered(), nudgeAt, fourMatch()?.mine);
   glideCamera(shot, G.camera, performance.now(), true);
   stageCamera(cameraNow(performance.now()), true);
 }
@@ -343,6 +351,17 @@ function listenNudge(): void {
   }, { capture: true, passive: false });
 }
 
+function clearRound(): void {
+  rematch = null;
+  chosen = null;
+  promoting = null;
+  resignAsked = false;
+  markSquares(null, null);
+  hidePrize();
+  satFor = '';
+  releaseHands();
+}
+
 /** The panel shown (used from `o`), or put away. */
 function showChess(on: boolean, o: VillageObject | null = null): void {
   const was = chessOpen();
@@ -350,18 +369,10 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
   document.body.classList.toggle('chess-shown', on);
   if (!on) {
     if (!was) return;
-    rematch = null;
+    clearRound();
     from = null;
-    chosen = null;
-    promoting = null;
-    resignAsked = false;
-    markSquares(null, null);
-    hidePrize();
     stageCamera(null, reduced());
     showSeatedArms(null);
-    if (G.player.sitting.guided) G.player.sitting.stand();
-    satFor = '';
-    releaseHands();
     G.player.show(heroShown);
     G.player.model.kit.u.uDissolve.value = 0;
     G.player.idle = heroIdle;
@@ -372,6 +383,9 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
   }
   from = o ?? from;
   if (!was) {
+    fourPage = false;
+    cameraMenu(false);
+    if (panelSmall()) makeSmall(false);
     view = 'seat';
     heroShown = G.player.obj.visible;
     heroIdle = G.player.idle;
@@ -384,7 +398,10 @@ function showChess(on: boolean, o: VillageObject | null = null): void {
 }
 
 /** Leaving a rated game requires confirming resignation. Practice can end immediately. */
-function leave(): void {
+function leave(exitTable = false): void {
+  if (!chessOpen()) return;
+  const four = fourMatch();
+  if (four) { leaveFour(); fourSeen = revision; clearFour(); ghostGone(); showFour(); }
   const m = chessMatch();
   if (m?.phase === 'playing' && (m.practice || (!m.ghost && !m.with))) resignMatch();
   if (m?.phase === 'playing') {
@@ -395,10 +412,30 @@ function leave(): void {
   if (m?.phase === 'asked') answerMatch(false);
   else if (m && (m.phase === 'asking' || m.phase === 'stakes')) cancelMatch('they called it off');
   else if (m?.phase === 'over') closeMatch();
+  if (m?.visitor || visiting()) finishVisit(true);
+  if (m?.visitor && (m.game.ending?.why !== 'resigned' || !speaking('chess'))) {
+    commentary = null;
+    leaveBoard(PLAYERS[m.visitor.id].home);
+  }
+  finishTable(!exitTable && !!(m || four));
+}
+
+/** The chair belongs to the table. Resetting the game or switching panels must never start a rise. */
+function finishTable(back: boolean): void {
   const source = from;
-  showChess(false);
-  if (m?.visitor || visiting()) finishVisit();
-  closedFrom(source ?? undefined);
+  if (back && source && source.room === G.arena.room && G.mode === 'menu') {
+    clearRound();
+    fourPage = false;
+    cameraMenu(false);
+    if (panelSmall()) makeSmall(false);
+    showChess(true, source);
+  } else {
+    showChess(false);
+    const sitting = G.player.sitting;
+    standingFrom = sitting.seat;
+    if (sitting.guided || (standingFrom && (seatedSide() || fourSeats().includes(standingFrom)))) sitting.stand();
+    closedFrom(source ?? undefined);
+  }
 }
 
 // --- what the panel shows ------------------------------------------------------------------------------
@@ -453,7 +490,8 @@ function stakeCards(s: Stake, forClass: string | null): HTMLElement[] {
 
 let ghostPicked = 0;
 
-function ghostPicker(): HTMLElement {
+function ghostPicker(four = false): HTMLElement {
+  let picked = four ? GHOST_LEVEL_IDS.indexOf(fourMatch()!.level) : ghostPicked;
   const box = document.createElement('div');
   box.className = 'ch-ghost';
   box.setAttribute('role', 'listitem');
@@ -461,28 +499,34 @@ function ghostPicker(): HTMLElement {
   const stops = GHOST_LEVEL_IDS.map((level, i) => `<button class="ch-stop" data-at="${i}" style="--sc:${colours[i]}">`
     + `<span>${GHOST_LEVELS[level].difficulty}</span><span>${GHOST_RATING[level]}</span></button>`).join('');
   box.innerHTML = '<div class="ch-ghost-head"><div class="ch-ghost-said"><span class="ch-ghost-name"></span>'
-    + '<span class="ch-ghost-what"></span></div><button class="btn primary ch-ghost-play">Play</button></div>'
+    + '<span class="ch-ghost-what"></span></div>'
+    + (four ? '' : '<button class="btn primary ch-ghost-play">Play</button>') + '</div>'
     + '<label class="ch-level" aria-label="Wisp difficulty"><input class="pill" type="range" min="0" max="'
     + (GHOST_LEVEL_IDS.length - 1) + `" step="1" data-inset="${PILL_INSET}"></label><div class="ch-stops">${stops}</div>`;
   const range = $<HTMLInputElement>('input', box), name = $('.ch-ghost-name', box), what = $('.ch-ghost-what', box);
   const show = (): void => {
-    const level = GHOST_LEVEL_IDS[ghostPicked];
-    const colour = colours[ghostPicked];
-    range.value = String(ghostPicked);
+    const level = GHOST_LEVEL_IDS[picked];
+    const colour = colours[picked];
+    range.value = String(picked);
     range.dataset.colour = colour;
     box.style.setProperty('--rc', colour);
     name.textContent = 'Wisp';
     const difficulty = GHOST_LEVELS[level].difficulty;
     what.textContent = `${difficulty} · Est. ${GHOST_RATING[level]}`;
+    range.setAttribute('aria-label', 'Wisp difficulty');
     range.setAttribute('aria-valuetext', `${difficulty}, about ${GHOST_RATING[level]}`);
     for (const stop of box.querySelectorAll<HTMLElement>('.ch-stop')) {
-      stop.classList.toggle('on', Number(stop.dataset.at) === ghostPicked);
+      const active = Number(stop.dataset.at) === picked;
+      stop.classList.toggle('on', active);
+      stop.setAttribute('aria-pressed', String(active));
     }
   };
   const pick = (at: number): void => {
     at = Math.max(0, Math.min(GHOST_LEVEL_IDS.length - 1, at));
-    if (at === ghostPicked) return;
-    ghostPicked = at;
+    if (at === picked) return;
+    picked = at;
+    if (four) setFourLevel(GHOST_LEVEL_IDS[at]);
+    else ghostPicked = at;
     sfx.click();
     show();
   };
@@ -491,7 +535,10 @@ function ghostPicker(): HTMLElement {
   for (const stop of box.querySelectorAll<HTMLElement>('.ch-stop')) {
     stop.addEventListener('click', () => pick(Number(stop.dataset.at)));
   }
-  $('.ch-ghost-play', box).addEventListener('click', () => { sfx.click(); playGhost(GHOST_LEVEL_IDS[ghostPicked], undefined, seatedSide()); });
+  if (!four) $('.ch-ghost-play', box).addEventListener('click', () => {
+    sfx.click();
+    playGhost(GHOST_LEVEL_IDS[picked], undefined, seatedSide());
+  });
   show();
   return box;
 }
@@ -501,25 +548,55 @@ function seatedSide(): Colour | undefined {
   return t && seat === t.seats.b ? 'b' : t && seat === t.seats.w ? 'w' : undefined;
 }
 
+let fourPage = false;
+function cameraMenu(open: boolean) {
+  $('#chess .ch-cam').classList.toggle('hidden', !open);
+  $('#chess .ch-eye').setAttribute('aria-expanded', String(open));
+}
+
+function setupPage(open: boolean) {
+  const available = G.arena.room === 'tavern' || G.arena.room === 'home';
+  $('#chess .ch-modes').classList.toggle('hidden', !open || !available);
+  $('#chess .ch-row').classList.toggle('hidden', open);
+  for (const b of document.querySelectorAll<HTMLElement>('#chess .ch-mode')) {
+    const active = (b.dataset.mode === 'four') === fourPage;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+}
+
 function whoList(): HTMLElement[] {
   const guest = visiting();
-  if (guest) return [line('none', `${PLAYERS[guest.id].name} is ${guest.returning ? 'returning to work' : 'on his way'}. Please wait.`)];
+  if (fourPage) return fourOptions(card);
   if (G.arena.room === 'home') {
-    return [ghostPicker(), line('none', 'Wisp practice · No rewards or rating changes'), ...friendCards()];
+    return [ghostPicker(), line('none', 'Practice only · No rewards or rating changes'), ...friendCards()];
   }
   const id = G.arena.room === 'library' ? 'hollis' : G.arena.room === 'merchant' ? 'odo' : 'bertram';
   const p = PLAYERS[id];
+  if (guest) return [menuAction(card(p.name, 'Returning to work…', null, null), 'duel'), ...friendCards()];
   const tier = rarityOf(p.prize);
   const opponent = card(p.name, `${p.difficulty} · Est. ${GHOST_RATING[p.level]} · Rated`, tier.color, () => {
-    showChess(false);
     requestGame(id);
+    const invited = visiting();
+    if (invited && !invited.returning) showChess(false);
   });
   const prize = document.createElement('span');
   prize.className = 'ch-reward';
   prize.style.setProperty('--rc', tier.color);
   prize.textContent = `Win ${tier.name} gear`;
   opponent.append(prize);
-  return [opponent, ...friendCards()];
+  return [menuAction(opponent, 'duel'), ...friendCards()];
+}
+
+// Friends and the Homestead guest list temporarily own Escape and pointer input.
+let inviting = false;
+function resumeTable(): void {
+  if (!inviting || dialogOpen() || document.querySelector('.modal:not(.hidden)')) return;
+  inviting = false;
+  $('#chess').classList.remove('hidden');
+  if (G.mode !== 'menu' || from?.room !== G.arena.room) { finishTable(false); return; }
+  render();
+  aim();
 }
 
 function friendCards(): HTMLElement[] {
@@ -527,7 +604,8 @@ function friendCards(): HTMLElement[] {
   const here = chessPartners();
   const guests = G.arena.room === 'home' && !visitingHome && session.peers.size > 0;
   if (!here.length) out.push(card('Invite a friend', guests ? 'Invite a party member to your Homestead' : 'Open Friends to invite a player', null, () => {
-    leave();
+    inviting = true;
+    $('#chess').classList.add('hidden');
     if (guests) showHomestead('guests');
     else openCoop(true, 'friends');
   }));
@@ -536,7 +614,7 @@ function friendCards(): HTMLElement[] {
     out.push(card(partnerName(id), `${cls ? CLASSES[cls]?.name ?? 'Hero' : 'Hero'} · Rated ${partnerRating(id)}`,
       null, () => askMatch(id)));
   }
-  return out;
+  return out.map(b => menuAction(b, 'friends'));
 }
 
 /** The list while the stakes are put up: theirs, ours, and what of ours can be staked. */
@@ -699,17 +777,21 @@ function status(m: Match | null): string {
 function render(said?: string): void {
   if (!chessOpen()) return;
   const w = watchingNow();
+  setupPage(!w && !fourMatch() && !chessMatch());
   if (w) { renderWatched(w, said); return; }
   const m = chessMatch();
   const game = m && (m.phase === 'playing' || m.phase === 'over') ? m : null;
-  $('#ch-title').textContent = !m ? 'Choose opponent' : m.phase === 'over' ? 'Game over' : m.practice ? 'Practice' : 'Chess';
+  const four = fourMatch();
+  $('#ch-title').textContent = four ? four.game.teams ? 'Teams of two' : 'Free-for-all'
+    : !m ? 'Chess' : m.phase === 'over' ? 'Game over' : m.practice ? 'Practice' : 'Chess';
   $('#chess .ch-box').classList.toggle('ch-game', !!game);
-  const stands = status(m);
+  const stands = four ? fourStatus(four) : status(m);
   const st = $('#chess .ch-status');
   st.textContent = stands;
   st.classList.toggle('hidden', !stands);
   const list = $('#chess .ch-list');
-  const items = game ? [] : !m ? whoList() : m.phase === 'stakes' ? stakesList(m) : [];
+  const items = four ? fourCards(four, card) : game ? [] : !m ? whoList() : m.phase === 'stakes' ? stakesList(m) : [];
+  if (four?.phase === 'lobby' && four.players.some(id => !id)) items.push(ghostPicker(true));
   list.replaceChildren(...items);
   list.classList.toggle('hidden', !items.length);
   const mine = mySide(game);
@@ -718,7 +800,13 @@ function render(said?: string): void {
   showSide($('#chess .ch-us'), game, mine);
   $('#chess .ch-promo').classList.toggle('hidden', !promoting);
   const b1 = $<HTMLButtonElement>('#chess .ch-b1'), b2 = $<HTMLButtonElement>('#chess .ch-b2');
-  if (!m) { button(b1, null); button(b2, null); }
+  if (four?.phase === 'lobby') {
+    button(b1, 'Back', () => { leaveFour(); fourSeen = revision; showFour(); render(); aim(); });
+    button(b2, 'Start', four.invited.size ? null : startFour, 'primary');
+  } else if (four?.phase === 'invite') {
+    button(b1, null);
+    button(b2, 'Join', joinFour, 'primary');
+  } else if (!m) { button(b1, null); button(b2, null); }
   else if (m.phase === 'asking') { button(b1, 'Call off', () => cancelMatch('they called it off')); button(b2, null); }
   else if (m.phase === 'asked') {
     button(b1, 'Decline', () => answerMatch(false));
@@ -744,7 +832,7 @@ function render(said?: string): void {
       }, 'primary');
     } else button(b2, 'New game', (m.settled === null && !!m.with) || occupied() ? null : closeMatch, 'primary');
   }
-  $('#chess .ch-said').textContent = said ?? saidOf(m);
+  $('#chess .ch-said').textContent = four ? fourHint(four) : said ?? saidOf(m);
   marks = marked(m);
   watchChosen = null;
 }
@@ -967,7 +1055,7 @@ function keepBoard(): void {
   const same = table === boardFor.table && boardFor.key !== '';
   const glide = !!g && same && boardFor.key === `${b!.id}:${g.moves.length - 1}`;
   // (the other side's move: seen from over the board)
-  if (glide && !chessMatch()?.visitor && b!.me && g.turn === b!.me) overTheBoard();
+  if (glide && !chessMatch()?.ghost && b!.me && g.turn === b!.me) overTheBoard();
   const home = key === 'start' && same;
   boardFor = { table, key };
   if (!table) return;
@@ -1004,6 +1092,11 @@ const KIND_NAMES: Record<Kind, string> = { p: 'Pawn', n: 'Knight', b: 'Bishop', 
  *  is up (Kenneth: "When hovering over a chest pice, should have a small label saying which piece it is"); put away off
  *  the pieces, over a panel, on touch (no hover there), and as the panel shuts. */
 function nameUnderPointer(): void {
+  if (fourMatch()) {
+    if (named >= 0) hideTooltip();
+    named = -1;
+    return;
+  }
   const board = shownBoard();
   const { x, y } = input.mouse;
   const over = chessOpen() && !holdingPiece() && !input.touchMode && !input.mouse.overUI && !document.pointerLockElement
@@ -1050,7 +1143,7 @@ onPieceLanded((l) => {
 function seatReach(player: Player, spot: SeatSpot) {
   const hands = player.model.hands;
   if (!hands) return;
-  const reach = chessReach(spot, [hands.L, hands.R], boardWorld());
+  const reach = chessReach(spot, [hands.L, hands.R], boardWorld(), false, !!fourMatch());
   // Blend into the first-person reach during camera transitions. Other players
   // and all outside views keep their full-body pose.
   let seatWeight = 0;
@@ -1089,13 +1182,66 @@ function keepSat(m: Match | null): void {
     G.player.sitting.update(G.player, G.dt, true, false);
   }
   if (m?.phase === 'over' && boardFor.key === 'start' && !occupied()) {
-    if (G.player.sitting.guided) G.player.sitting.stand();
-    releaseHands();
-    if (chessOpen() && !G.player.sitting.under && !rematch &&
-        (input.stick.x || input.stick.y || WALK_KEYS.some(isDown))) leave();
+    if (heroReach || peerReach) releaseHands();
+    // A deliberate walk away still exits after the reset. Otherwise leave the results up.
+    if (chessOpen() && !rematch &&
+        (input.stick.x || input.stick.y || WALK_KEYS.some(isDown))) leave(true);
   }
 }
 const WALK_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'];
+
+let fourSeen = 0;
+let lastSeat: SeatSpot['seat'] | undefined;
+let standingFrom: SeatSpot['seat'] | undefined;
+
+function stepTable() {
+  stepFour();
+  const t = chessTable(), match = fourMatch(), sitting = G.player.sitting;
+  const seat = sitting.sat ? sitting.seat : undefined;
+  const arrived = seat && seat !== lastSeat;
+  lastSeat = seat;
+  const use = () => showChess(true, villageObject(t!.venue === 'tavern' ? 'chessTable' : t!.venue + 'Chess') ?? null);
+  // The chair owns E through the stand animation. Reopen this board without cancelling the rise.
+  if (standingFrom !== sitting.seat || sitting.guided || sitting.sat) standingFrom = undefined;
+  const reopen = standingFrom && wasPressed('e');
+  const chair = reopen ? standingFrom : arrived ? seat : undefined;
+  if (chair && t && t.venue === G.arena.room && G.mode === 'menu' &&
+      (chair === t.seats.w || chair === t.seats.b || fourSeats().includes(chair)) &&
+      !chessOpen() && !match && !chessMatch() && (!visiting() || visiting()?.returning) && !dialogOpen() && !document.querySelector('.modal:not(.hidden)')) use();
+  if (fourSeen !== revision) {
+    fourSeen = revision;
+    clearFour();
+    if (!match || !t) {
+      ghostGone();
+      showFour();
+      finishTable(!!t);
+      return;
+    }
+    if (!chessOpen()) use();
+    if (match.phase === 'play' && satFor !== match.id) {
+      const spot = seatSpot(fourSeats()[match.mine]);
+      if (!spot) { leaveFour(); return; }
+      if (match.players.some(id => !id)) prepareWisp();
+      satFor = match.id;
+      G.player.walkTo = null;
+      sitting.takeSeat(G.player, spot);
+      releaseHands();
+      heroReach = seatReach(G.player, spot);
+      view = 'top';
+      aim();
+    } else if (match.phase !== 'play') setView('top', true);
+    render();
+  }
+  if (t && match) {
+    const last = match.game.last;
+    const mover = last && match.game.board[last.to]?.side;
+    const reach = mover === match.mine ? heroReach?.take : mover != null && !match.players[mover]
+      ? (target: Node) => fourGrasp(target, mover, t.white) : undefined;
+    const moving = movingSide(match.game);
+    showFour(t, match.game, selectedFour, reach);
+    if (moving != null && movingSide(match.game) == null) render();
+  }
+}
 
 /** The panel opened by itself as a game is asked of us, its stakes begin, or it begins (no other window up). */
 function openOnNews(m: Match | null): void {
@@ -1177,6 +1323,8 @@ onChessWon((got) => {
 });
 onChessMatch(() => {
   const m = chessMatch();
+  if (m?.practice && m.ghost) prepareWisp();
+  if (m?.visitor && m.game.ending?.why === 'resigned') hearVisitor(m);
   if (!m || m.phase !== 'playing') {
     // A successful mating drop must still play out through keepBoard.
     if (chosen !== null) returnPiece();
@@ -1198,11 +1346,12 @@ dialog({
 villageUse('chess', {
   use(o) {
     selectTable(o.room ?? null);
-    if (visiting() && !chessMatch()) { requestGame(visiting()!.id); return; }
+    const guest = visiting();
+    if (guest && !guest.returning && !chessMatch()) return;
     if (chessMatch()?.venue !== o.room) closeMatch();
     showChess(true, o);
   },
-  leave() { if (chessOpen()) leave(); },
+  leave() { leave(true); },
   shows: (o) => chessOpen() && from === o,
 });
 
@@ -1213,14 +1362,27 @@ screen({
     $('#chess .ch-x').onclick = () => $<HTMLButtonElement>('#chess .ch-close').click();
     $('#chess .ch-min').onclick = () => { sfx.click(); makeSmall(!panelSmall()); };
     $('#chess .ch-close').onclick = () => { sfx.click(); leave(); };
+    $('#chess .ch-eye').onclick = () => {
+      sfx.click();
+      cameraMenu($('#chess .ch-cam').classList.contains('hidden'));
+    };
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-mode')) {
+      b.onclick = () => {
+        fourPage = b.dataset.mode === 'four';
+        sfx.click();
+        cameraMenu(false);
+        render();
+      };
+    }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-view')) {
-      b.onclick = () => setView(b.dataset.view as ChessView);
+      b.onclick = () => { setView(b.dataset.view as ChessView); cameraMenu(false); };
     }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#chess .ch-pick')) {
       b.onclick = () => { sfx.click(); promote(b.dataset.kind as Kind); };
     }
     $('#chess .ch-won-ok').onclick = () => { sfx.click(); hidePrize(); };
-    stepPress = pickSquares(chessOpen, pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
+    listenFour();
+    stepPress = pickSquares(() => chessOpen() && !fourMatch(), pick, (sq) => standing(shownBoard())(sq), () => chosen, sq => {
       const m = chessMatch();
       return !promoting && ours(m) && !!m.game.legal(sq).length;
     }, hold, drop);
@@ -1230,27 +1392,31 @@ screen({
   },
   frame() {
     selectTable(G.arena?.room ?? null);
+    resumeTable();
+    stepTable();
     updateChessMatch();
-    // Start the final carry before either player can get up after checkmate.
+    // Start the final carry before the visiting opponent can head home.
     keepBoard();
     stepPress();
     tryRematch();
-    const previous = visiting();
     stepVisit(Math.min(0.1, G.dt), chessOpen(), occupied() || boardFor.key !== 'start');
-    if (previous && !visiting() && chessOpen()) render();
+    const guest = visiting();
+    const arrival = guest && !guest.returning && !guest.seated ? guest.id : null;
+    if (arrival !== arriving) {
+      arriving = arrival;
+      $('#ch-arrival span').textContent = arrival ? PLAYERS[arrival].name + ' is on his way…' : '';
+      $('#ch-arrival').classList.toggle('hidden', !arrival);
+    }
     const m = chessMatch();
     if (!m && chessOpen()) {
       const players = chessPartners().map(p => p.id).join(',');
-      if (players !== listed) { listed = players; render(); }
+      const roster = guest ? players + '|' + guest.id + (fourPage && fourSeats().some(s => s.reserved) ? '|reserved' : '') : players;
+      if (roster !== listed) { listed = roster; render(); }
     }
     // (the Ghost's turn played by its hand, once the pieces have stopped)
     const now = performance.now();
     if (chessTable()) stepGhost(Math.min(0.1, (now - ghostAt) / 1000), goingHome() || occupied() || (chessOpen() && !G.player.sitting.sat));
     else ghostGone();
-    // (the Ghost's hand coming for its piece: seen from over the board)
-    const reaching = ghostReaching();
-    if (reaching && !ghostWasReaching) overTheBoard();
-    ghostWasReaching = reaching;
     ghostAt = now;
     openOnNews(m);
     hearVisitor(m);
