@@ -1,5 +1,7 @@
 # `talk`
 
+Use `npm run lab -- talk --resign bertram --screen 1280x720@1` (also `odo` and `hollis`) to record the game canvas and effects bus together in `out/talk/resign/`. Confirm Resign, let the reply finish, then Leave. Bertram’s take also opens the Friends tab on the local link and changes modes. `--canary` silences the resignation before it can reach the speaker.
+
 The browser renders three clicks through each house’s voice mix. The louder ear must switch when
 the camera turns, the level must drop between 1.5 and 7.5 m, and the short reflections must stop
 at the door. `--canary` bypasses the mix in the shop and tavern and leaves the library echo playing
