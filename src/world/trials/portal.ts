@@ -25,12 +25,11 @@ import {
   type LaidWall, type Sides,
 } from './masonry';
 import { carvedRune } from './runes';
+import { PORTAL_FACE as FACE } from './shape';
 
-/** its face (z, m) and depth back into the tunnel; the opening's half width (the tunnel keeps a body to 1.4) */
-const FACE = { z: 15.85, deep: 1.0, open: 1.75 } as const;
 /** the jambs: their plinth's height and how far it stands out past the face, where the arch springs, its impost (its
  *  height and how far proud), and how far out either side the masonry runs */
-const JAMB = { plinth: 0.45, proud: 0.08, spring: 2.6, impost: 0.2, impostProud: 0.06, out: 3.3 } as const;
+const JAMB = { plinth: 0.45, proud: FACE.proud, spring: 2.6, impost: 0.2, impostProud: 0.06, out: FACE.out } as const;
 /** the jambs' courses' tops over the plinth, up to the springing (m) */
 const JAMB_ROWS = [JAMB.plinth, 1.0, 1.55, 2.1, JAMB.spring] as const;
 /** the arch's ring: its voussoirs (the keystone the middle one), their depth radially, how far the keystone stands
@@ -117,7 +116,7 @@ function covered(x: number, y: number): boolean {
 const portalFace = coverShape('tunnel portal', (_at, x, y) => covered(x, y));
 
 /** The portal's stones and glyphs, built into `room`, its stones in `stone`. */
-export function buildPortal(room: Node, stone: LitMaterial): Portal {
+export function buildPortal(room: Node, stone: LitMaterial, bounds: Node): Portal {
   const rng = mulberry(4417), parts: Geometry[] = [], marks: Geometry[] = [], blocks: LaidBlock[] = [];
   let seed = 5300, runes = 0;
   // (a rune cut into a stone's face at (x, y), `proud` its face's stand before the wall's, its glow's thread along
@@ -190,7 +189,10 @@ export function buildPortal(room: Node, stone: LitMaterial): Portal {
     [3.9, 15.35, 1.3, 0, 'block'], [-5.2, 16.5, 2.6, 0, 'boulder'], [5.3, 16.6, 2.4, 0, 'wedge'],
   ];
   for (const [n, [x, z, size, lift, kind]] of heaped.entries()) {
-    parts.push(rockPiece(5500 + n, size, rng() * 6, kind, 0.25).translate(x, lift, z));
+    const rock = rockPiece(5500 + n, size, rng() * 6, kind, 0.25).translate(x, lift, z);
+    parts.push(rock);
+    // Keep each rock separate for the wall's body-height hulls, before merging for drawing.
+    bounds.add(new Mesh(rock, stone));
   }
   const stones = new Mesh(mergeGeometries(parts), stone);
   stones.name = 'tunnel portal';

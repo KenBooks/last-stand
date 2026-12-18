@@ -318,7 +318,7 @@ function canaryPortal(stone: LitMaterial): { lines: string[]; caught: boolean } 
   G.scene.add(holder);
   Object.assign(masonry.MASONRY_CANARY, { slide: 0.06, leaveOut: true });
   try {
-    const built = portalKit.buildPortal(holder, stone);
+    const built = portalKit.buildPortal(holder, stone, new Node());
     holder.updateMatrixWorld(true);
     const wall = (built.stones.userData.masonry as Masonry.LaidWall[])[0];
     const { lines } = wallRead(wall, built.stones);

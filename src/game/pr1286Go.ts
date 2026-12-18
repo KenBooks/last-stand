@@ -9,7 +9,8 @@
 import { G } from '../state';
 import { pr1130WayOpen } from '../loot/pr1130Trials';
 import { isReadying } from './warm';
-import { enterRoom } from './rooms';
+import { enterRoom, placeHero } from './rooms';
+import { PORTAL_FACE } from '../world/trials/shape';
 import { WAKE_MUSIC } from '../data/music';
 import { musicReady } from '../core/music';
 import { openRuinsForPage, trialsLock, trialsOf, wakeChamberForPage } from './trialsQuest';
@@ -28,11 +29,13 @@ let wanted = typeof location === 'undefined' ? null : new URLSearchParams(locati
 /** seconds the place must have stood ready before the next step, so each is seen arriving */
 const SETTLE = 1.5;
 let fights = wanted === 'boss' || wanted === 'win';
-let stage: 'lobby' | 'chamber' | 'fight' | 'library' | 'keyplay' | 'ruins' | 'done' = firstStage();
+let stage: 'lobby' | 'chamber' | 'fight' | 'library' | 'keyplay' | 'ruins' | 'stairs' | 'done' = firstStage();
 let ruinsArmed = false;
 
 /** The stage a `?go=` starts at. */
 function firstStage(): typeof stage {
+  if (wanted === 'stairs' && (location.hostname === 'pr-1493.ls.wellscoped.dev' || import.meta.env.DEV)
+      && !new URLSearchParams(location.search).has('room')) return 'lobby';
   if (wanted === 'ruins' && onPr1495Ruins()) return 'ruins';
   return wanted === 'cave' || fights ? 'lobby' : wanted === 'key' ? 'library' : 'done';
 }
@@ -70,7 +73,16 @@ export function stepPr1286Go(dt: number): void {
     trialsLock();
     return;
   }
-  if (!pr1130WayOpen()) return;
+  // Only the stair link bypasses the older preview gate. Leave a party's arrival alone.
+  if (wanted === 'stairs') {
+    if (G.players.length > 1) { stage = 'done'; return; }
+    if (stage === 'stairs') {
+      if (isReadying() || G.arena.room !== 'trials') return;
+      stage = 'done';
+      placeHero({ x: 0, z: PORTAL_FACE.z - 3, facing: 0 });
+      return;
+    }
+  } else if (!pr1130WayOpen()) return;
   // (`key`: into the library with the Trials not yet taken up and the scene not yet seen, the scene played there: the
   // player's first time at Hollis's reply)
   if (stage === 'library') {
@@ -103,7 +115,7 @@ export function stepPr1286Go(dt: number): void {
   if (ready < SETTLE) return;
   ready = 0;
   if (stage === 'lobby') {
-    stage = fights ? 'chamber' : 'done';
+    stage = wanted === 'stairs' ? 'stairs' : fights ? 'chamber' : 'done';
     // (the sunken door taken as open for this page: `?go=` skips its key and its cutscene as it skips the walk)
     openRuinsForPage();
     // (and the chamber taken as awake: its waking's cutscene skipped with the rest)

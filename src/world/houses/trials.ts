@@ -336,7 +336,7 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
   // --- the tunnel he comes in by: down from the blocked crack, round its bend, down its stairs to the chamber ---
   const tunnel = o.tunnel ? buildTunnel(group, { rock: M.rock, stone: M.dressed, iron: M.iron, panes: M.panes }) : null;
   // (its mouth framed in dressed stone, an arch on jambs into the cliff: round 15's 328, the flared rock read unmade)
-  const portal = o.tunnel ? buildPortal(group, M.dressed) : null;
+  const portal = tunnel ? buildPortal(group, M.dressed, tunnel.bounds) : null;
   const flags = new Mesh(brokenFlags(o.ruins ? shrineFloors() : []), M.flags);
   flags.receiveShadow = true;
   flags.name = 'flagstones';
@@ -408,6 +408,13 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
       undefined, undefined, KERB.spacing)
       .rotateZ(tip).rotateY(a + Math.PI / 2).translate(x, high / 2, z));
     if (kerb) kerbs.push(kerb);
+  }
+  if (o.tunnel) {
+    // The new guard follows the drop beyond the kerb. Keep each stone's own outline
+    // down to shin height (the wall normally starts at 40 cm), leaving the gaps open.
+    const rim = new Mesh(flags.geometry, M.stones);
+    rim.position.y = 0.25;
+    wall.add(rim, true, 'keep', [...fallen, ...chips, ...kerbs]);
   }
   // --- rock on the island: stalagmites and fallen boulders, clear of the stone and the way in, and of the Trial's
   // floor (`fightFloor`: among its columns, drums and shrines, a rock left pockets narrower than a guardian, which
@@ -607,6 +614,7 @@ export function buildIsland(group: Node, o: IslandOpts): Laid<IslandLaid> {
   if (tunnel) {
     camera = new Wall('village');
     camera.add(tunnel.bounds, true, 'wall', true, undefined, TUNNEL_HELD);
+    for (const face of cavern.entrance) camera.add(face, true, 'beyond');
     camera.seal();
   }
   return laid(id, group, {

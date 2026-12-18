@@ -48,7 +48,12 @@ export const BODY_SHORT = 0.45;
 /** the angles round the middle the tunnel's legs lie in (rad): the guard's band opened over them, the tunnel's own
  *  walls (`tunnelBounds`) keeping a body in it, out to the stair up's steps he climbs (at -0.345 the band met him 3
  *  steps up, x -7.6: Kenneth's round 17, "Allow to go up stairs a bit more") */
-const OPEN = { from: -0.4, to: 0.1, reach: 27 };
+// The east end must also clear the full jamb, not just the centre of the passage.
+const OPEN = { from: -0.4, to: 0.2, reach: 27 };
+// The pillar's face starts at the foot of the stairs. The plinth stands proud of the carved blocks.
+// The island guard opens over both jambs so only the actual stone stops a body there.
+export const PORTAL_FACE = { z: 15.85, open: 1.75, out: 3.3, deep: 1, proud: 0.08 } as const;
+const PLINTH_Z = PORTAL_FACE.z - PORTAL_FACE.proud;
 /** the crevices cut into the island's edge: each its way (rad), its half width there (rad) and how far in it cuts (m) */
 let CREVICES: readonly (readonly [number, number, number])[] = [
   [1.95, 0.075, 4.6], [-2.35, 0.09, 5.2], [3.02, 0.06, 3.6], [-1.25, 0.05, 2.8], [1.05, 0.045, 2.4],
@@ -139,7 +144,13 @@ export function bandReach(a: number): number {
   if (w > OPEN.from && w < OPEN.to) return OPEN.reach;
   // The wall already offsets by the body radius. A minimum over neighbouring angles
   // blocked metres of solid floor on both sides of a narrow crevice.
-  const rim = islandReach(a) - LIP, c = Math.cos(a);
+  // Behind the low kerb the floor slopes away. Stop at the inner edge of its
+  // footing, so a hero cannot be wedged between two end stones and the drop.
+  const footing = MOUTH.open && frontOf(a) <= 0.3 ? 0.61 : LIP;
+  const rim = islandReach(a) - footing, c = Math.cos(a);
+  // At the entrance the cliff and the six individual boulders bound the floor.
+  // The rectangular paving limit cut across both piles, leaving empty space in front.
+  if (MOUTH.open) return Math.min(rim, cavernReach(a) - LIP);
   return c > 0.05 ? Math.min(rim, (FRONT_Z - FRONT_KEEP) / c) : rim;
 }
 
@@ -179,7 +190,11 @@ const INNER = { x: -2, z: TUNNEL.stairs[1], r: 2 - TUNNEL.half };
  *  wall"; the boxes met there in a square corner 0.45 m off the rock as drawn). */
 export const TUNNEL_BOUNDS = {
   boxes: [
-    [-11, 14.5, -TUNNEL.half, INNER.z], [-11, 14.5, INNER.x, TUNNEL.north[0]], [TUNNEL.half, 14.5, 9, 26],
+    // Only the carved plinths are flat. The flanking heaps use the drawn rocks in portal.ts.
+    [-PORTAL_FACE.out, PLINTH_Z, -PORTAL_FACE.open, TUNNEL.mouth],
+    [PORTAL_FACE.open, PLINTH_Z, PORTAL_FACE.out, TUNNEL.mouth],
+    [-11, TUNNEL.mouth, -TUNNEL.half, INNER.z], [-11, TUNNEL.mouth, INNER.x, TUNNEL.north[0]],
+    [TUNNEL.half, TUNNEL.mouth, 9, 26],
     [-11, TUNNEL.north[1], 9, 27],
     // (the stair up's walls, either side of its treads)
     [-11, 19, UP_STAIR.from, WEST_Z - UP_STAIR.half],

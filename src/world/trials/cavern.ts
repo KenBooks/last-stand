@@ -31,7 +31,8 @@ import { gridGround } from './gridGround';
 /** the cavern's slices round the middle, its columns and rows (the walls up to `WALLS_TO`, the roof over them) */
 const SLICES = 16, AROUND = 160, WALL_ROWS = 68, ROOF_ROWS = 26;
 /** Share bearings across both joins. The wall starts half a slice back, an integral five columns. */
-const WALL_AROUND = AROUND, CLIFF_AROUND = AROUND;
+const WALL_AROUND = AROUND;
+export const CLIFF_AROUND = AROUND;
 /** the walls: their buttresses' depth (m), fissures' depth (m), strata's height and overhang (m), caves' depth (m) and
  *  the scree's reach out from their foot into the water (m) */
 const WALL = { buttress: 6, fissure: 2.25, strata: 4.2, overhang: 1.5, cave: 18, scree: 10 };
@@ -597,6 +598,8 @@ export interface Cavern {
   front: number;
   /** the guard round the edge, never shown: what the room's wall keeps a body inside of */
   guard: Node;
+  /** Faces near the portal that can come between the shoulder camera and the hero. */
+  entrance: Mesh[];
 }
 
 /** The crack the shaft of light comes through, flat and facing down: a ragged hole and jagged slivers out from it. */
@@ -630,12 +633,16 @@ function lightCrack(rng: () => number): Geometry {
 }
 
 /** Where a slice of the walls is cut away: its middle's way round (rad) and its nearest rock (m from the middle). */
-export interface SliceCut { mid: number; inner: number }
+export interface SliceCut { mid: number; inner: number; atPortal: boolean }
 
 /** Whether the eye at `e` stands out past a slice cut as `cut` says: within its own way round and out past its
  *  nearest rock. */
-export function sliceOutside(cut: SliceCut, e: { x: number; z: number }): boolean {
-  const d = Math.abs(wrap(Math.atan2(e.x, e.z) - cut.mid));
+export function sliceOutside(cut: SliceCut, e: { x: number; y: number; z: number }): boolean {
+  const a = Math.atan2(e.x, e.z);
+  // The shoulder camera is held inside the cliff. Its nearest point can be
+  // metres closer than the rock behind the hero when looking along the arch.
+  if (cut.atPortal && e.y < MOUTH.high && Math.hypot(e.x, e.z) <= cavernReach(a)) return false;
+  const d = Math.abs(wrap(a - cut.mid));
   return d < Math.PI / SLICES + SLICE_SLACK && Math.hypot(e.x, e.z) > cut.inner - 0.3;
 }
 
@@ -665,6 +672,7 @@ export function buildCavern(group: Node, M: { rock: LitMaterial; loose: LitMater
   group.add(cliffs);
   // --- the cavern's walls: its slices round the middle ---
   const slices: Cavern['slices'] = [], sliceRock: Geometry[] = [], at: RockPoint = { p: new Vec3(), pushed: 0 };
+  const entrance: Mesh[] = [];
   const wallShare = 0.72;
   for (let s = 0; s < SLICES; s++) {
     const a0 = (s / SLICES) * TAU - Math.PI / SLICES, mid = a0 + Math.PI / SLICES;
@@ -686,7 +694,9 @@ export function buildCavern(group: Node, M: { rock: LitMaterial; loose: LitMater
     // cut whenever the eye stood past the rock at the eye's own way, within 60° of it, every slice near the front went
     // as he stood by it, the far walls 30 m off among them, and the screen beside him went black: Kenneth's round 5)
     const inner = nearestRock(g);
-    slices.push({ group: slice, name: slice.name, cut: { mid, inner } });
+    const atPortal = MOUTH.open && Math.abs(wrap(mid)) <= TAU / SLICES + 0.001;
+    if (atPortal) entrance.push(mesh);
+    slices.push({ group: slice, name: slice.name, cut: { mid, inner, atPortal } });
   }
   // --- what makes each wall its own: the Wardens in their niches, the fall, the columns, the seam (`walls.ts`) ---
   const wallFace = (a: number, y: number): Vec3 =>
@@ -1030,7 +1040,7 @@ export function buildCavern(group: Node, M: { rock: LitMaterial; loose: LitMater
     return 0;
   }, (_p, _pushed, out, i) => out.set([0, 0, 0], i * 3), (u, p) => [u, p.y]), new LitMaterial({ color: 0x000000 }));
   guard.add(band);
-  return { slices, ceiling, front, guard };
+  return { slices, ceiling, front, guard, entrance };
 }
 
 /** The cavern built into its room `group` (`buildCavern`) made to move, its updaters into `updaters`: its crystals'

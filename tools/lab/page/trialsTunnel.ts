@@ -10,17 +10,21 @@
 // the eye too.
 import type { Lab, Pictured } from './lab';
 import { Vec3 } from './sceneApi.ts';
+import type { Mesh } from '../../../src/engine/api/index.ts';
 import { stand, viewAs } from './houses';
 import { G } from '../../../src/state';
 import { faceCamera, settleCamera } from '../../../src/core/renderer';
 import { freeCamOn, placeFreeCam, setFreeCam } from '../../../src/dev/freeCam';
+import { resolveWorld } from '../../../src/world/collision';
 import { groundHeight } from '../../../src/world/ground';
 import { insideOf } from '../../../src/data/houses';
 import { CLIMB, STONE } from '../../../src/data/houses/trials';
-import { guardReach, TUNNEL, UP_STAIR } from '../../../src/world/trials/shape';
+import { guardReach, islandReach, TUNNEL, UP_STAIR } from '../../../src/world/trials/shape';
 import { villageObject } from '../../../src/game/village';
 import { askTrick, SHARDS, trickNow } from '../../../src/world/trials/stone';
 import { PORTAL } from '../../../src/world/trials/portal';
+import { ROCKS_LAID } from '../../../src/world/houses/trials';
+import { CLIFF_AROUND } from '../../../src/world/trials/cavern';
 import { builtRoom } from './roomFrame';
 
 /** the frames a stand or a view settles for */
@@ -105,6 +109,134 @@ async function freeShot(lab: Lab, label: string, from: Vec3, to: Vec3, note: str
   setFreeCam(false);
   await lab.step(2);
   return shot;
+}
+
+/** Walk up to both carved faces and through the opening. Measure against the drawing, not the wall.
+ * The centre run catches either jamb accidentally closing the passage. */
+export async function portalWalk(lab: Lab, lines: string[], problems: string[], moments: Pictured[]): Promise<void> {
+  await viewAs(lab, 'third');
+  // Compare first contact with the drawn stone, independent of the collision hulls.
+  const portal = builtRoom('trials').group.getObjectByName('tunnel portal') as Mesh;
+  const vertices = portal.geometry.attributes.position;
+  const radius = G.player.radius;
+  for (const side of [-1, 1]) {
+    let best = Infinity, worst = -Infinity;
+    for (let i = 0; i <= 28; i++) {
+      const x = side * (2.7 + i * 0.1), p = { x, z: 12 };
+      for (let step = 1; step <= 205; step++) {
+        p.z += 0.02;
+        resolveWorld(p, radius);
+        if (Math.hypot(p.x - x, p.z - (12 + step * 0.02)) > 0.001) break;
+      }
+      let gap = Infinity;
+      for (let j = 0; j < vertices.count; j++) {
+        const y = vertices.getY(j);
+        if (y < 0.4 || y > 1.7) continue;
+        gap = Math.min(gap, Math.hypot(vertices.getX(j) - p.x, vertices.getZ(j) - p.z) - radius);
+      }
+      best = Math.min(best, gap);
+      worst = Math.max(worst, gap);
+      if (gap < -0.01 || gap > 0.2) problems.push(`rock at x ${x.toFixed(1)}: gap ${gap.toFixed(3)} m`);
+    }
+    lines.push(`${side < 0 ? 'west' : 'east'} rocks, 29 approaches: ${best.toFixed(3)} to ${worst.toFixed(3)} m to nearest vertex`);
+    await stand(lab, [side * 3, 12.7], 0);
+    faceCamera(0);
+    settleCamera(G.player.pos);
+    await lab.step(40, () => ({ keys: ['w'] }));
+    const at = G.player.pos.clone().setY(0.8);
+    moments.push(await freeShot(lab, side < 0 ? 'west-rock' : 'east-rock',
+      at.clone().add(new Vec3(-side * 2.6, 2, -1.4)), at, lines[lines.length - 1]));
+  }
+  // Sweep the rest of the island, including the notches between the longer cliff edges.
+  // The drawn edge is a chord between adjacent cliff vertices. The continuous
+  // noise function cuts deeper than the actual triangles between those samples.
+  const stepAngle = Math.PI * 2 / CLIFF_AROUND;
+  const edge = (a: number) => {
+    const lo = Math.floor(a / stepAngle) * stepAngle, hi = lo + stepAngle;
+    return Math.sin(stepAngle) / (Math.sin(hi - a) / islandReach(lo) + Math.sin(a - lo) / islandReach(hi));
+  };
+  const room = builtRoom('trials');
+  // A low shoulder view looking along the arch must still have a wall behind the rocks.
+  for (const sign of [-1, 1]) {
+    const eye = new Vec3(sign * 7.6, 2, 14.65);
+    await stand(lab, [sign * 5.9, 13.85], Math.PI);
+    moments.push(await freeShot(lab, 'arch-side-' + sign, eye, new Vec3(sign * 5.9, 1.35, 15.15), 'across the portal'));
+    room.cutAway(eye);
+    if (room.cutNow().includes(sign > 0 ? 'rock 1' : 'rock 15')) problems.push('open cliff beside portal ' + sign);
+    room.showAll();
+  }
+  // The drop alone doesn't catch walking into stones that stand in front of it.
+  const rim = [...ROCKS_LAID.trials!.rocks, ...ROCKS_LAID.trials!.chips].flatMap(g => {
+    const v = g.attributes.position, points: { x: number; z: number }[] = [];
+    for (let i = 0; i < v.count; i++) {
+      const x = v.getX(i), z = v.getZ(i);
+      if (v.getY(i) > 0.18 && Math.hypot(x, z) > edge(Math.atan2(x, z)) - 1.5) points.push({ x, z });
+    }
+    return points;
+  });
+  if (!rim.length) throw Error('No drawn rim stones sampled');
+  let deepest = -Infinity, worst = { x: 0, z: 0 }, contact = worst;
+  for (let degree = 0; degree < 360; degree++) {
+    const a = degree * Math.PI / 180, x = Math.sin(a), z = Math.cos(a);
+    if (z > 0 && Math.abs(x) < 0.17) continue;
+    // Approach from inside. A point planted inside the tunnel wall can be
+    // ejected through its back, a position a walking hero cannot reach.
+    const p = { x: x * 7, z: z * 7 };
+    for (let step = 0; step < 120; step++) {
+      p.x += x * 0.1;
+      p.z += z * 0.1;
+      resolveWorld(p, radius);
+      if (Math.hypot(p.x, p.z) + radius > edge(Math.atan2(p.x, p.z)) + 0.01) {
+        problems.push(`passed the rim at ${degree}° (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`);
+        break;
+      }
+    }
+    for (const v of rim) {
+      const depth = radius - Math.hypot(p.x - v.x, p.z - v.z);
+      if (depth > deepest) { deepest = depth; worst = p; contact = v; }
+    }
+  }
+  lines.push('Rim clearance ' + (-deepest).toFixed(3) + ' m at ' + worst.x.toFixed(2) + ', ' + worst.z.toFixed(2));
+  if (deepest > 0.01) {
+    problems.push(lines[lines.length - 1] + ' against stone at ' + contact.x.toFixed(2) + ', ' + contact.z.toFixed(2));
+  }
+  await stand(lab, [worst.x, worst.z], Math.atan2(worst.x, worst.z));
+  const at = new Vec3(worst.x, 0.8, worst.z);
+  moments.push(await freeShot(lab, 'rim-clearance', at.clone().add(new Vec3(worst.x * .18, 2, worst.z * .18)), at, 'rim stones'));
+  for (const side of [-1, 1, 0]) {
+    const x = side * (PORTAL.open + 0.45);
+    await stand(lab, [x, PORTAL.z - 3], 0);
+    faceCamera(0);
+    settleCamera(G.player.pos);
+    for (let frame = 0; frame < 90 && G.player.pos.z < TUNNEL.stairs[0] + 0.5; frame++)
+      await lab.step(1, () => ({ keys: ['w'] }));
+    await lab.step(6);
+    const z = G.player.pos.z;
+    if (!side) {
+      lines.push(`through the opening to z ${z.toFixed(2)}`);
+      if (z < TUNNEL.stairs[0]) problems.push('blocked before reaching the first step');
+      continue;
+    }
+    const which = side < 0 ? 'west' : 'east';
+    // Also drive the actual body solver straight at the masonry, independent of camera steering.
+    const p = { x, z: PORTAL.z - 3 };
+    for (let i = 0; i < 36; i++) {
+      p.z += 0.1;
+      resolveWorld(p, G.player.radius);
+    }
+    // Held against the corner the hero can slide round it. Read the distance to the
+    // nearest point of the carved face, including its inner edge.
+    const across = Math.max(0, PORTAL.open - side * G.player.pos.x);
+    const gap = Math.hypot(across, PORTAL.z - z) - G.player.radius;
+    const stop = PORTAL.z - p.z - G.player.radius;
+    lines.push(`${which} pillar: ${gap.toFixed(2)} m from body to carved face at x ${G.player.pos.x.toFixed(2)}`
+      + `, straight approach ${stop.toFixed(2)} m at x ${p.x.toFixed(2)}`);
+    if (z > PORTAL.z || gap < 0 || gap > 0.15 || stop < 0 || stop > 0.15 || Math.abs(p.x - x) > 0.01)
+      problems.push(`${which} pillar: the hero stopped off the stone or walked into it`);
+    const at = new Vec3(x, 0.85, PORTAL.z - 1);
+    const eye = new Vec3(x - side * 2.5, 2.3, PORTAL.z - 3.1);
+    moments.push(await freeShot(lab, `portal-${which}`, eye, at, lines[lines.length - 1]));
+  }
 }
 
 /** Ask for the one idle trick that follows him, at the doorway, and read the actual meshes

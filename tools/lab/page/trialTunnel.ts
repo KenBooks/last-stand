@@ -25,6 +25,7 @@ import type { Lab, Pictured, Report } from './lab';
 import { Node, Vec3 } from './sceneApi.ts';
 import { stand, viewAs, DOOR_FRAMES } from './houses';
 import { holdThroughDoor } from './housesDoor';
+import { portalWalk } from './trialsTunnel';
 import { toVillage } from './village';
 import { drawFrame, pixelLight, type Canvas, type CanvasBox } from './light';
 import { G } from '../../../src/state';
@@ -32,9 +33,11 @@ import { villageObject } from '../../../src/game/village';
 import { faceCamera, holdAdaptation, lookBy, settleCamera, zoomBy, type ViewMode } from '../../../src/core/renderer';
 import { groundHeight } from '../../../src/world/ground';
 import { acceptTrials, openRuins, trialsOf, wakeChamber } from '../../../src/game/trialsQuest';
+import { goAsLoadedWith } from '../../../src/game/pr1286Go';
 import { insideOf } from '../../../src/data/houses';
 import { CRACK, TRIALS_WAVE } from '../../../src/data/sunkenTrials';
 import { TUNNEL, TUNNEL_BOUNDS } from '../../../src/world/trials/shape';
+import * as shape from '../../../src/world/trials/shape';
 import { chamberSeenFrom } from '../../../src/world/houses/trials';
 import type { Room } from '../../../src/world/rooms';
 import type { PointLight } from '../../../src/engine/api/index.ts';
@@ -45,7 +48,7 @@ import { builtRoom } from './roomFrame';
 export type TunnelCanary = 'room' | 'chamber' | 'caps' | 'lights';
 
 /** `lab trialtunnel`'s options: the canary planted, if any. */
-export interface TrialTunnelOptions { canary: TunnelCanary | null }
+export interface TrialTunnelOptions { canary: TunnelCanary | null; portal: boolean }
 
 /** A stand along the tunnel: its name, where he stands (x, z), the way along it he faces, and how much of the
  *  chamber it opens onto (0 to 1: the room's `chamberSeenFrom`). */
@@ -475,7 +478,21 @@ export async function trialTunnel(lab: Lab, options: TrialTunnelOptions): Promis
   const problems: string[] = [];
   const moments: Pictured[] = [];
   try {
-    await intoChamber(lab);
+    // The main side of --ab predates the shared face and shortcut. Walk in there as before.
+    if (options.portal && !options.canary && 'PORTAL_FACE' in shape) {
+      const zStart = shape.PORTAL_FACE.z - 3;
+      goAsLoadedWith('stairs');
+      await lab.until(() => G.arena.room === 'trials' && Math.abs(G.player.pos.z - zStart) < 0.05,
+        900, 'the stairs preview never reached the portal');
+      await lab.step(15);
+      const { x, z } = G.player.pos;
+      lines.push(`?go=stairs at (${x.toFixed(2)}, ${z.toFixed(2)}), facing ${G.player.facing.toFixed(2)}`);
+      if (Math.abs(x) > 0.05 || Math.abs(z - zStart) > 0.05 || Math.cos(G.player.facing) < 0.99)
+        problems.push('stairs preview did not settle facing the opening');
+      moments.push(await lab.screen('stairs-preview', ['Arrival from the preview link']));
+    } else await intoChamber(lab);
+    if (!options.canary) await portalWalk(lab, lines, problems, moments);
+    if (options.portal && !options.canary) return { text: lines.join('\n'), problems, moments };
     judged(await eyesAlong(lab, room, options.canary), options.canary, lines, problems);
     const boom = await chamberBoom(lab);
     lines.push(`in the chamber before the mouth the boom reaches ${boom.toFixed(2)} m (the chamber's own)`);

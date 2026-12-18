@@ -10,9 +10,11 @@ export default {
     + 'drawn with him and the tunnel hidden must be dark and the frame as played must show him; the boom in the '
     + 'chamber before the mouth left long; from above, the chamber seen from the stands that open onto it (the '
     + 'steps, the mouth) and from no other, the cut walls capped and the chamber\'s lights out where it\'s unseen; the '
-    + 'views Kenneth pictured pictured; `--canary room|chamber|caps|lights` plants a fault each rule must catch',
+    + 'portal checked by walking to each pillar and up the centre (`--portal` for those walks alone); '
+    + '`--canary room|chamber|caps|lights` plants a fault each rule must catch',
   help: 'the dark round the Trials\' tunnel, every view, turn, pitch and zoom',
   options: {
+    portal: { kind: 'switch', help: 'only walk to the two rune pillars and through the opening' },
     canary: {
       kind: 'choice',
       usage: 'room|chamber|caps|lights',
@@ -23,7 +25,7 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('trialTunnel', { canary: options.canary ?? null });
+    return side.command('trialTunnel', { canary: options.canary ?? null, portal: Boolean(options.portal) });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('trialtunnel'), session.browser);
