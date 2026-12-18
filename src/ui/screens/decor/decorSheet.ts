@@ -17,6 +17,9 @@ import type { Painted, Sheet } from '../../kit/sheet';
 
 /** an upright phone (`(orientation: portrait) and (max-width: 600px)`): the cards two a row, the picture smaller */
 const UPRIGHT = mediaQuery('(orientation: portrait) and (max-width: 600px)');
+// On tall phones stack the two pieces. Leave the merchant header and paging controls in reach.
+const stacked = mediaQuery('(max-width: 600px) and (min-height: 620px) and (max-aspect-ratio: 2/3)');
+const tallPortrait = () => Math.min(408, innerHeight / uiScales.ui / 2 - 260);
 const GOLD = '#ffd27a';
 const PALE = '#ffe7b0';
 /** the cards' gap, and a tile's least width and gap in what's given (`minmax(124px, 1fr)`, `gap: 6px`) */
@@ -31,8 +34,11 @@ const roomOf = (list: Panel | null): number => (list?.rect()?.w ?? 0) / uiScales
 
 /** A card's width: four to a row, two on an upright phone (`repeat(4, minmax(0, 1fr))`). */
 function cardWidth(list: Panel | null, furniture: boolean): number {
-  const n = furniture ? (SHORT() || innerWidth <= 600 ? 2 : 5) : UPRIGHT() ? 2 : 4;
-  return Math.max(0, (roomOf(list) - CARD_GAP * (n - 1)) / n - 0.01);
+  if (furniture && stacked()) return Math.min(roomOf(list) - .01, tallPortrait() + 72);
+  const pair = furniture && (innerWidth < 500 || (!SHORT() && innerWidth <= 600));
+  const n = furniture ? (pair ? 2 : 5) : UPRIGHT() ? 2 : 4;
+  const width = Math.max(0, (roomOf(list) - CARD_GAP * (n - 1)) / n - 0.01);
+  return pair && SHORT() ? Math.min(width, 238) : width;
 }
 
 /** A tile's width in what's given: as many to a row as `auto-fill` fits at their least, sharing the row. */
@@ -69,9 +75,10 @@ const FRAMEWORK: Sheet = [
   // Fill the shared merchant page when a compact receipt replaces the payment grid.
   { at: '.db-box', flex: true, box: { width: '100%', maxWidth: 660, direction: 'column', gap: 8, grow: 1 },
     text: { align: 'start' } },
-  { at: '.db-furniture .db-box', box: { maxWidth: 910 } },
-  { at: '.db-kind', text: { size: 14, color: GOLD, align: 'center', weight: 700 } },
-  { at: '.db-furniture .db-list', box: { gap: 10 } },
+  { at: '.db-furniture .db-box', box: { maxWidth: 982 } },
+  { at: '.db-kind', box: { width: '100%', padding: [3, 0] },
+    text: { size: 13, color: GOLD, align: 'center', weight: 700, upper: true, spacing: .7 } },
+  { at: '.db-furniture .db-list', box: { gap: 6 } },
   { at: '.db-restock', box: { margin: 0 }, text: { size: 16, color: GOLD, align: 'center' } },
   { at: '.db-views', flex: true, box: { direction: 'row', alignItems: 'stretch', grow: 1 } },
   { at: '.db-view', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 4 : 8, width: '100%', shrink: 0,
@@ -120,6 +127,7 @@ const LIST: Sheet = [
   { at: '.db-sub', box: () => ({ margin: 0, display: SHORT() ? 'none' : 'flex' }),
     text: { size: 13, color: INK_DIM, align: 'center' } },
   { at: '.db-cards', flex: true, box: element => ({ direction: 'row', wrap: true, gap: CARD_GAP,
+    justify: element.closest('.db-furniture') ? 'center' : 'start',
     alignContent: element.closest('.db-furniture') ? 'center' : 'start', grow: element.closest('.db-furniture') ? 1 : 0,
     minHeight: SHORT() || UPRIGHT() ? 0 : 240 }) },
   {
@@ -132,7 +140,9 @@ const LIST: Sheet = [
     text: { color: INK },
     hover: { look: { fill: 'rgba(255,231,176,.08)', border: GOLD } },
   },
-  { at: '.db-furniture .db-card', look: { fill: ['#30241c', '#161110'], border: '#8e6841', radius: 6 } },
+  { at: '.db-furniture .db-card', box: { gap: 4, padding: [4, 5, 8, 5] },
+    look: { fill: ['#39291b', '#17110e'], border: '#89683e', radius: 5 },
+    hover: { look: { fill: ['#49351f', '#24190f'], border: GOLD } } },
   { at: '.db-furniture .db-card.db-paid', look: { fill: ['#162d2c', '#101919'], border: '#60867a' } },
   { at: '.db-action', hits: true, box: element => {
     const size = TOUCH() ? 36 : 27;
@@ -143,14 +153,16 @@ const LIST: Sheet = [
   { at: '.db-paid .db-gem', box: { display: 'none' } },
   { at: '.db-paid .db-tag b', text: { size: 13, color: '#a7ecd7', weight: 700 } },
   { at: '.db-card .db-tag', box: { padding: [1, 7] }, look: { fill: '#0c0a09', radius: 8 } },
-  { at: '.db-cpic', box: element => {
-    const furniture = element.closest('.db-furniture');
-    const side = furniture ? SHORT() ? 91 : innerWidth <= 600 ? 216 : 127 : SHORT() ? 64 : UPRIGHT() ? 96 : 140;
+  { at: '.db-cpic', box: (element, card) => {
+    const side = element.closest('.db-furniture')
+      ? Math.max(0, Math.min(roomOf(card) - 12, stacked() ? tallPortrait() : SHORT() ? 174 : innerWidth <= 600 ? 298 : 147))
+      : SHORT() ? 64 : UPRIGHT() ? 96 : 140;
     return { width: side, height: side, maxWidth: '100%', shrink: 0 };
   }, paint: curioPicture },
   { at: '.db-cname', box: { minHeight: 13 * 1.15 * 2, width: '100%' },
     text: { size: 13, line: 1.15, weight: 700, color: PALE, align: 'center' } },
-  { at: '.db-furniture .db-cname', box: { minHeight: 18 }, text: { size: 14, weight: 700 } },
+  { at: '.db-furniture .db-cname', box: { minHeight: 19 }, text: () => ({ size: stacked() ? 21 : 16, weight: 700 }) },
+  { at: '.db-furniture .db-card .db-tag b', text: () => ({ size: stacked() ? 18 : 14 }) },
   { at: '.db-empty', box: { margin: 0 }, text: { size: 14, color: INK_DIM, align: 'center' } },
   { at: ':is(.db-pic, .db-cpic) img', box: { display: 'none' } },
 ];

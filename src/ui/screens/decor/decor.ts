@@ -48,10 +48,11 @@ const goods = (id: Ware) => isDesign(id) ? CATALOGUE[id] : DECOR[id];
 let open: { spot: number; id: Ware } | null = null;
 let furniture = false, page = 0, nextTick = 0;
 let orders: Orders = {};
-const pages = categories.length;
-const small = window.matchMedia('(max-width: 600px), (max-height: 520px)');
+// The lot is two rows of five categories. Page by row in landscape and by column on narrow phones.
+const narrow = window.matchMedia('(max-width: 600px) and (min-height: 521px), (max-width: 499px)');
+const short = window.matchMedia('(max-height: 520px)');
+const pageCount = () => narrow.matches ? categories.length : short.matches ? 2 : 1;
 let offered: Design[] = [], day = -1;
-function rangeOf(spot: number) { return small.matches ? page : spot % pages; }
 
 let curioDue = 0;
 function delivery(id: Ware): string {
@@ -115,10 +116,10 @@ function card(spot: number, id: Ware): HTMLElement {
   b.style.setProperty('--rc', rarityOf(goods(id).cost[1]).color);
   b.innerHTML = '<span class="db-cpic"></span><span class="db-cname"></span>'
     + '<span class="db-tag"><i class="db-gem" aria-hidden="true"></i><b></b></span>';
-  if (furniture && (small.matches || spot < pages)) {
+  if (furniture && spot < categories.length) {
     const kind = document.createElement('span');
     kind.className = 'db-kind';
-    kind.textContent = categories[rangeOf(spot)];
+    kind.textContent = categories[narrow.matches ? page : spot];
     b.prepend(kind);
   }
   picture($('.db-cpic', b), id);
@@ -135,7 +136,9 @@ function card(spot: number, id: Ware): HTMLElement {
     mark.className = 'db-action';
     mark.setAttribute('aria-label', action);
     mark.onclick = e => e.stopPropagation();
-    bindTooltip(mark, () => ({ color: '#ffd27a', html: '<b>This furniture is interactive</b><br>' + action }));
+    bindTooltip(mark, () => ({ color: '#ffd27a',
+      html: '<div class="tt-card" style="--c:#d9a658"><div class="tt-name" style="color:#ffd27a">Interactive furniture</div>'
+        + '<div class="tt-stat implicit">' + action + '</div></div>' }));
     b.append(mark);
   }
   b.setAttribute('aria-label', [goods(id).name, $('.db-tag b', b).textContent, action].filter(Boolean).join(', '));
@@ -156,14 +159,19 @@ function autoFill(): void {
 /** The list drawn: a card for each piece still on his spots, or the day's sold out said. */
 function renderList(): void {
   $('#decor-buy').classList.toggle('db-furniture', furniture);
+  const pages = pageCount();
   if (furniture) {
     day = shopDay();
-    offered = furnitureLot(day).filter((_, i) => !small.matches || i % pages === page);
+    page %= pages;
+    const lot = furnitureLot(day);
+    const n = categories.length;
+    offered = narrow.matches ? [lot[page], lot[n + page]]
+      : short.matches ? lot.slice(page * n, (page + 1) * n) : lot;
   }
   const shows = furniture ? offered : shopShows();
   $('#decor-buy .db-list').setAttribute('aria-label', furniture ? 'Furniture' : "Today's curios");
   $('#decor-buy .db-sub').textContent = furniture ? 'Delivered to your Homestead in five minutes' : 'Fragile delivery to your Homestead in two minutes';
-  for (const item of document.querySelectorAll('#decor-buy .db-pages')) item.classList.toggle('hidden', !furniture || !small.matches);
+  for (const item of document.querySelectorAll('#decor-buy .db-pages')) item.classList.toggle('hidden', !furniture || pages === 1);
   $('#decor-buy .db-pages.db-count').textContent = (page + 1) + ' / ' + pages;
   drawn = shows.join();
   const cards = shows.map((id, spot) => (id ? card(spot, id) : null)).filter((b): b is HTMLElement => !!b);
@@ -384,7 +392,7 @@ dialog({ open: decorCardOpen, close: () => closeBox() });
 screen({
   init() {
     bindTurntable();
-    small.addEventListener('change', () => {
+    for (const layout of [narrow, short]) layout.addEventListener('change', () => {
       if (furniture && decorCardOpen() && view === 'list') renderList();
     });
     for (const tab of document.querySelectorAll<HTMLElement>('#merchant .mc-tab')) {
@@ -403,8 +411,8 @@ screen({
       render();
       scrollToTop($('#decor-buy .db-given'));
     };
-    $('#decor-buy .db-prev').onclick = () => { sfx.click(); showFurnitureList((page + pages - 1) % pages); };
-    $('#decor-buy .db-next').onclick = () => { sfx.click(); showFurnitureList((page + 1) % pages); };
+    $('#decor-buy .db-prev').onclick = () => { sfx.click(); showFurnitureList((page + pageCount() - 1) % pageCount()); };
+    $('#decor-buy .db-next').onclick = () => { sfx.click(); showFurnitureList((page + 1) % pageCount()); };
     $('#decor-buy .db-back').onclick = () => {
       sfx.click();
       if (furniture) showFurnitureList(page);

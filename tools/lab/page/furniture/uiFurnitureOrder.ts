@@ -19,8 +19,9 @@ import { unpacking, UNPACK_SECONDS } from '../../../../src/furniture/world/deliv
 import { furnitureNode } from '../../../../src/furniture/world/furniture';
 import { Vec3, type Node } from '../../../../src/engine/api/index.ts';
 import { inkOf } from '../decorPictures';
+import { drawnAt } from '../../../../src/ui/kit/press';
 import { goInto, goOut, standAt } from '../decorStand';
-import type { Lab } from '../lab';
+import { middleOf, type Lab } from '../lab';
 import type { Found } from '../uiKit';
 import { builtRoom } from '../roomFrame';
 import { action, el, everyFrame, pictures, previewFrame, reached, turnPreview, waitCards, type PartCanary }
@@ -96,8 +97,14 @@ class Order {
   }
 }
 
-/** Whether Odo's list is laid out a page of two at a time (a short screen). */
-const compact = (): boolean => !el('.db-prev').classList.contains('hidden');
+/** On short wide screens Odo shows a whole row. A narrow phone gets a pair at a time. */
+function stockPages(lot: Design[]): Design[][] {
+  const n = categories.length;
+  if (innerWidth < 500 || (innerHeight > 520 && innerWidth <= 600)) {
+    return categories.map((_, i) => [lot[i], lot[n + i]]);
+  }
+  return innerHeight <= 520 ? [lot.slice(0, n), lot.slice(n)] : [lot];
+}
 
 /** The list's page checked to show `ids` in order, each with a portrait drawn. */
 async function verifyPage(order: Order, ids: Design[]): Promise<void> {
@@ -108,28 +115,38 @@ async function verifyPage(order: Order, ids: Design[]): Promise<void> {
   }
   for (const img of cards) {
     if (await inkOf(img) < .016) order.fail(`Blank furniture portrait for ${img.dataset.curio}`);
+    const card = drawnAt(img.closest('.db-card')!)!, portrait = drawnAt(img.closest('.db-cpic')!)!;
+    if (portrait.w < .68 * card.w || Math.abs(portrait.w - portrait.h) > 2) {
+      order.fail(`Small or distorted furniture portrait for ${img.dataset.curio}`);
+    }
   }
 }
 
 /** Today's stock and tomorrow's, every design in some day's of the next eleven. */
-async function stock(order: Order): Promise<void> {
+export async function checkStock(lab: Lab, found: Found): Promise<void> {
+  const order = new Order(lab, found);
   const day = shopDay();
   const lot = furnitureLot(day);
   const full = new Set(Array.from({ length: 11 }, (_, i) => furnitureLot(day + i)).flat());
   if (full.size !== designs.length || new Set(lot).size !== 10) throw new Error('Incomplete stock rotation');
-  if (compact()) {
-    for (let col = 0; col < categories.length; col++) {
-      await verifyPage(order, [lot[col], lot[col + categories.length]]);
-      pictures.push(await order.lab.screen(`furniture-range-${col}`));
-      await order.click('.db-next');
+  const pages = stockPages(lot);
+  for (const [i, ids] of pages.entries()) {
+    await verifyPage(order, ids);
+    pictures.push(await lab.screen(`furniture-range-${i}`));
+    const mark = document.querySelector('.db-card .db-action');
+    if (mark && i === 0) {
+      await lab.mouseTo(middleOf(mark));
+      await lab.step(12);
+      pictures.push(await lab.screen('furniture-interaction'));
     }
-  } else await verifyPage(order, lot);
+    if (pages.length > 1) await order.click('.db-next');
+  }
   await order.click('.db-card[data-design=trestle]');
   holdShopClock(order.counter + RESTOCK_EVERY);
   await order.lab.step(6);
   if (!el('.db-one').classList.contains('off')) order.fail('Stale order across a daily refresh');
   const tomorrow = furnitureLot(day + 1);
-  await verifyPage(order, compact() ? [tomorrow[0], tomorrow[categories.length]] : tomorrow);
+  await verifyPage(order, stockPages(tomorrow)[0]);
   pictures.push(await order.lab.screen('furniture-second'));
   holdShopClock(order.counter);
   await order.lab.step(6);
@@ -187,7 +204,7 @@ async function buyTwo(order: Order, film: boolean): Promise<boolean> {
   }
   holdShopClock(counter + SECOND_LATER);
   await order.click('.db-back');
-  if (compact()) {
+  if (!document.querySelector('.db-card[data-design=beacon]')) {
     await order.click('.db-next');
     await order.click('.db-next');
   }
@@ -552,7 +569,7 @@ async function arrange(order: Order, way: OrderWay): Promise<void> {
 /** The order played from Odo's list open, its way past the purchase as `way` asks. */
 export async function playOrder(lab: Lab, found: Found, way: OrderWay = {}): Promise<void> {
   const order = new Order(lab, found);
-  await stock(order);
+  await checkStock(lab, found);
   reached('bought');
   if (!await buyTwo(order, !!way.film)) return;
   await lastSecond(order, !!way.film);
