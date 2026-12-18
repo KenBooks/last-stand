@@ -185,9 +185,17 @@ function render(): void {
   const def = goods(open.id);
   const receipt = bought;
   $('#decor-buy .db-tracking .db-side').textContent = furniture ? 'Furniture delivery' : 'Fragile delivery';
+  // (a curio's receipt keeps the card's size: what it hides keeps its room, the delivery shown over the payment's
+  // box; a furniture receipt fills the page, the payment's parts gone)
+  const inRoom = receipt && !furniture;
   for (const part of ['.db-pay', '.db-price', '.db-unit', '.db-warn', '.db-buy']) {
-    $('#decor-buy ' + part).classList.toggle('hidden', receipt);
+    $('#decor-buy ' + part).classList.toggle('hidden', receipt && !inRoom);
   }
+  for (const part of ['.db-price', '.db-unit', '.db-warn']) $('#decor-buy ' + part).classList.toggle('db-kept', inRoom);
+  const tracking = $('#decor-buy .db-tracking');
+  if (inRoom) $('#decor-buy .db-pay').append(tracking);
+  else $('#decor-buy .db-unit').after(tracking);
+  $('#decor-buy .db-pay').classList.toggle('db-room', inRoom);
   $('#decor-buy .db-one').classList.toggle('db-receipt', receipt);
   $('#decor-buy .db-back').textContent = furniture ? 'All furniture' : 'All curios';
   const pic = $('#decor-buy .db-pic');

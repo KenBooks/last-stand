@@ -72,15 +72,17 @@ function gem(element: Element, w: number, h: number): Painted {
 /** The page: the countdown over the two views, which lie in one cell, in the page's middle. */
 const FRAMEWORK: Sheet = [
   { at: '.mc-curios', flex: true, box: { direction: 'column', alignItems: 'center' } },
-  // Fill the shared merchant page when a compact receipt replaces the payment grid.
-  { at: '.db-box', flex: true, box: { width: '100%', maxWidth: 660, direction: 'column', gap: 8, grow: 1 },
+  { at: '.db-box', flex: true, box: { width: '100%', maxWidth: 660, direction: 'column', gap: 8 },
     text: { align: 'start' } },
-  { at: '.db-furniture .db-box', box: { maxWidth: 982 } },
+  // (furniture alone fills the shared merchant page, its compact receipt in the payment grid's place: grown, a
+  // curio's card took the tallest page's height and ran past a 1080 px window, `lab decor`)
+  { at: '.db-furniture .db-box', box: { maxWidth: 982, grow: 1 } },
   { at: '.db-kind', box: { width: '100%', padding: [3, 0] },
     text: { size: 13, color: GOLD, align: 'center', weight: 700, upper: true, spacing: .7 } },
   { at: '.db-furniture .db-list', box: { gap: 6 } },
   { at: '.db-restock', box: { margin: 0 }, text: { size: 16, color: GOLD, align: 'center' } },
-  { at: '.db-views', flex: true, box: { direction: 'row', alignItems: 'stretch', grow: 1 } },
+  { at: '.db-views', flex: true, box: { direction: 'row', alignItems: 'stretch' } },
+  { at: '.db-furniture .db-views', box: { grow: 1 } },
   { at: '.db-view', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 4 : 8, width: '100%', shrink: 0,
     minWidth: 0 }) },
   { at: '.db-view + .db-view', box: { margin: [0, 0, 0, '-100%'] } },
@@ -170,13 +172,20 @@ const LIST: Sheet = [
 /** One piece: its picture large beside its name, story and price; what's given; the buttons and his note. */
 const ONE: Sheet = [
   { at: '.db-receipt', box: { justify: 'center' } },
-  { at: '.db-receipt .db-said', box: { margin: [18, 0] }, text: { size: 17, color: GOLD, align: 'center' } },
+  { at: '.db-furniture .db-receipt .db-said', box: { margin: [18, 0] },
+    text: { size: 17, color: GOLD, align: 'center' } },
+  // (a curio's receipt in the card's own room, as large as before it was bought: what it hides keeps its place
+  // unseen, its delivery over the payment's box; from the owner, "keep it main's size")
+  { at: '.db-kept', hits: false, look: { opacity: 0 } },
+  { at: ':is(.db-room .db-head, .db-room .db-given, .db-room .db-need)', hits: false, look: { opacity: 0 } },
+  { at: '.db-room .db-tracking', box: { position: 'absolute', inset: [0, 0, 0, 0], justify: 'center',
+    alignItems: 'center' } },
   { at: '.db-top', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: SHORT() || UPRIGHT() ? 10
     : 14 }) },
   { at: '.db-stage', flex: true, box: { direction: 'column', alignItems: 'center', shrink: 0, gap: 6 } },
   { at: '.db-turn', text: { size: 14, color: GOLD, align: 'center' } },
   { at: '.db-pic', box: element => {
-    const receipt = element.closest('.db-receipt');
+    const receipt = element.closest('.db-furniture .db-receipt');
     const side = SHORT() ? (receipt ? 124 : 72) : UPRIGHT() ? 96 : receipt ? 246 : 150;
     return { width: side, height: side, shrink: 0, border: 1 };
   }, look: { border: alpha(FRAME, 0.35), radius: 4 }, paint: curioPicture },

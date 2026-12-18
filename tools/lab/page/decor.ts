@@ -16,7 +16,9 @@ import {
 } from '../../../src/data/decor';
 import { makeItem } from '../../../src/loot/items';
 import { loadProfile, saveProfile } from '../../../src/loot/profile';
-import { collectDelivery, curioOrdersOf, curioWorth, decorOf, payFor, worthOf } from '../../../src/loot/decor';
+import { curioWorth, decorOf, payFor, worthOf } from '../../../src/loot/decor';
+// (orders through the module: an A/B's other commit may not have them yet)
+import * as decorLoot from '../../../src/loot/decor';
 import { CLASSES } from '../../../src/data/classes/index';
 import { labelSays, objectNear, villageObject } from '../../../src/game/village';
 import { holdShopClock, shopShows } from '../../../src/game/decorShop';
@@ -314,7 +316,7 @@ function inventoryCharged(f: Findings, before: string[], pay: Item[], id: DecorI
   }
   if (decorOf(G.profile).includes(id)) f.problems.push('Curio granted before pickup');
   const saved = loadProfile(G.profile.classId);
-  if (!Object.values(curioOrdersOf(saved)).some(o => o.id === id && o.at === TODAY + 120000))
+  if (!Object.values(decorLoot.curioOrdersOf?.(saved) ?? {}).some(o => o.id === id && o.at === TODAY + 120000))
     f.problems.push('The two-minute order was not saved');
   if (saved.inventory.some((it) => gone.includes(it.id))) f.problems.push('the inventory saved still holds what was paid');
 }
@@ -392,7 +394,7 @@ async function rarityPays(lab: Lab, f: Findings, canary: boolean): Promise<void>
   await lab.step(SETTLE);
   if (canary) G.profile.inventory.push(...legendaries);
   const saved = loadProfile(G.profile.classId);
-  const pending = Object.values(curioOrdersOf(saved)).some(o => o.id === id && o.at > 0);
+  const pending = Object.values(decorLoot.curioOrdersOf?.(saved) ?? {}).some(o => o.id === id && o.at > 0);
   const taken = legendaries.filter((it) => !G.profile.inventory.some((left) => left.id === it.id)
     && !saved.inventory.some((left) => left.id === it.id)).length;
   const kept = commons.filter((it) => G.profile.inventory.some((left) => left.id === it.id)).length;
@@ -612,7 +614,7 @@ export async function decor(lab: Lab, options: DecorOptions): Promise<Report> {
   await restocked(lab, f, options.canary);
   await rarityPays(lab, f, options.canary);
   if (!options.shop) {
-    collectDelivery(G.profile, Infinity);
+    decorLoot.collectDelivery?.(G.profile, Infinity);
     await inTheRecords(lab, f, bought, options.canary);
     await saveSlotsReachable(lab, f, options.canary);
     await homeRead(lab, f, options.canary);
