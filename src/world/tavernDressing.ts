@@ -6,7 +6,8 @@ import {
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { mulberry } from '../util';
-import { candle, tankard, type Mats } from './rooms';
+import { box, candle, tankard, type Mats } from './rooms';
+import { woodTint } from './woodTint';
 import { CLAY } from './potShelf';
 import { GLAZED } from './pottery';
 import { facing, pitcher, tallJug } from './potForms';
@@ -342,6 +343,52 @@ export function mantel(g: Node, M: Mats, x: number, top: number, z: number): voi
       g.add(jug);
     }
   }
+}
+
+/** Copper and iron pans hung by their handles below the plate shelf. */
+export function panRack(wall: Node, M: Mats, x: number, y: number): void {
+  const copper = woodTint(M.brass, 0xc87849, 0.7);
+  box(wall, 1.84, 0.09, 0.065, x, y - 0.045, 0.0325, M.iron);
+  const profile = [[0, 0], [0.75, 0], [1, 0.28], [0.94, 0.31], [0.72, 0.08], [0, 0.08]];
+  const pans = [[-0.61, 0.19, 0.29, M.iron], [-0.02, 0.26, 0.36, copper], [0.56, 0.16, 0.27, copper]] as const;
+  for (const [dx, radius, handle, metal] of pans) {
+    const peg = new Mesh(shapes.cylinder(0.014, 0.014, 0.12, 6).rotateX(Math.PI / 2), M.iron);
+    peg.position.set(x + dx, y, 0.125);
+    wall.add(peg);
+    const ring = new Mesh(shapes.torus(0.035, 0.009, 4, 8), M.iron);
+    ring.position.set(x + dx, y - 0.012, 0.14);
+    wall.add(ring);
+    const top = y - 0.045;
+    box(wall, 0.048, handle, 0.028, x + dx, top - handle, 0.14, M.iron);
+    const pan = new Mesh(shapes.lathe(profile.map(([r, h]) => new Vec2(r * radius, h * radius)), 16), metal);
+    pan.rotation.x = Math.PI / 2;
+    pan.position.set(x + dx, top - handle - radius * 0.9, 0.14 - radius * 0.18);
+    pan.castShadow = pan.receiveShadow = true;
+    wall.add(pan);
+  }
+}
+
+/** A stack of dry oak on the left of the hearthstone. The twelve-sided logs rest flat on each other. */
+export function firewood(g: Node, M: Mats, cut: LitMaterial, x: number, y: number, z: number): void {
+  const radius = 0.085, flat = radius * Math.cos(Math.PI / 12), rng = mulberry(9371);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 3 - row; i++) {
+    const length = 0.39 + rng() * 0.1;
+    const bark = shapes.cylinder(radius, radius, length, 12, 1, false, Math.PI / 12);
+    const log = new Mesh(bark.rotateX(Math.PI / 2), i % 2 ? M.timber : M.panel);
+    log.position.set(x + (i * 2 + row - 2) * flat, y + flat * (1 + row * Math.sqrt(3)), z);
+    log.castShadow = log.receiveShadow = true;
+    g.add(log);
+    // The tables' pale oak, cropped inside one plank so no joint cuts through the log.
+    const end = new Mesh(shapes.circle(radius * 0.84, 12), cut);
+    const uv = end.geometry.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + 0.1 + uv.getX(k) * 0.8) / 6, uv.getY(k) * 0.08);
+    end.position.copy(log.position);
+    end.position.z += length / 2 + 0.001;
+    end.rotation.z = rng() * Math.PI;
+    end.receiveShadow = true;
+    g.add(end);
+  }
+  for (const side of [-1, 1]) box(g, 0.022, 0.18, 0.26, x + side * (flat * 3 + 0.011), y, z, M.iron);
 }
 
 /** how a herb grows, as it reads hung: broad soft leaves (sage, mint), many tiny ones (thyme), a flower spike at each

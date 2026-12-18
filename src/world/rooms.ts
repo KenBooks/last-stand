@@ -586,6 +586,16 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
     sides.push({ group: side, outside: w.outside, opening: inner });
   }
   if (!door) throw new Error(`room ${id} has no door`);
+  // Pick out a pale string inside the tavern's dark perimeter boards. Keep the floor's
+  // nail pairs, window light and contact shadows on one continuous surface.
+  if (id === 'tavern') {
+    const { position, color } = plane.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const edge = Math.min(hx - Math.abs(position.getX(i)), hz - Math.abs(position.getZ(i)));
+      const shade = edge < 0.32 ? 0.56 : edge < 0.45 ? 1.55 : 1;
+      color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
+    }
+  }
   // the ceiling: planks over beams across the room, a ridge beam along it
   const ceiling = new Node();
   ceiling.name = 'ceiling';

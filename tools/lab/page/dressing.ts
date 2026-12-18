@@ -75,6 +75,12 @@ async function pictured(lab: Lab): Promise<Pictured[]> {
       fire: { at: new Vec3(0.6, 1.1, -3.3), from: new Vec3(0, 0.12, 1), distance: 2.7, fov: 54 },
       shelves: { at: new Vec3(5.2, 1.65, -1), from: new Vec3(-1, 0.16, 0.1), distance: 2.54, fov: 64 },
     }),
+    shot(lab, 'dressing-woodwork', [], {
+      logs: { at: new Vec3(-0.3, 0.29, -2.85), from: new Vec3(0.3, 0.35, 1), distance: 1.2, fov: 44 },
+      pans: { at: new Vec3(4, 1.32, -3.86), from: new Vec3(-0.25, 0, 1), distance: 2.45, fov: 55 },
+      map: { at: new Vec3(-5.34, 1.67, -0.54), from: new Vec3(1, 0, 0), distance: 1.8, fov: 50 },
+      floor: { at: new Vec3(1.9, 0, 3.1), from: new Vec3(0, 1, -0.25), distance: 2.4, fov: 56 },
+    }),
     shot(lab, 'dressing-hearthfinch', [], {
       corner: { at: new Vec3(4.91, 1.4, 3.5), from: new Vec3(-0.87, 0.12, -0.66), distance: 2.42, fov: 55 },
       perch: { at: new Vec3(4.95, 1.67, 3.5), from: new Vec3(-0.745, 0.03, -0.667), distance: 1.05, fov: 40 },
