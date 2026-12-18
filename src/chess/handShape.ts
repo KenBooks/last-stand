@@ -4,8 +4,7 @@
 // is nothing found on a grid (surface nets: a vertex in each cell the surface passes through, a face across each edge it
 // crosses) and lit by its slope. No joint shows as a part of its own: the knuckles are where a finger bends, no more.
 // Made lying palm down along +z from the wrist (the origin), its back up (+y); each vertex knows the finger it's on, if
-// any, and how far along it, so the fingers can curl as one with the rest (./ghostHand.ts).
-import { Attribute, Geometry } from '../../../engine/api/index.ts';
+// any, and how far along it, so the fingers can curl as one with the rest (ui/screens/chess/ghostHand.ts).
 
 type V3 = readonly [number, number, number];
 
@@ -93,7 +92,10 @@ export function handDistance(x: number, y: number, z: number): number {
 
 /** The hand made: its geometry (positions and normals), and for each vertex the finger it's on (-1: the palm, wrist
  *  or pad) and how much it bends with that finger at its knuckle (0 at the knuckle, 1 a little along). */
-export interface HandShape { geometry: Geometry; finger: Int8Array; bend: Float32Array; web: Uint32Array; tips: V3 }
+export interface HandShape {
+  positions: Float32Array; normals: Float32Array; index: Uint32Array;
+  finger: Int8Array; bend: Float32Array; web: Uint32Array;
+}
 
 /** The hand found on a grid `cell` apart (m). */
 export function handShape(cell = 0.0028): HandShape {
@@ -194,15 +196,6 @@ export function handShape(cell = 0.0028): HandShape {
     const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
     if (a < b && finger[a] !== finger[b]) web.push(3*a, 3*b);
   }
-  const geometry = new Geometry();
-  geometry.setAttribute('position', new Attribute(new Float32Array(pos), 3));
-  geometry.setAttribute('normal', new Attribute(nor, 3));
-  geometry.setIndex(index);
-  // (where the four fingers' tips are, together)
-  const tip = [0, 0, 0];
-  for (let f = 0; f < 4; f++) {
-    const j = jointsOf(FINGERS[f]);
-    for (let a = 0; a < 3; a++) tip[a] += j[j.length - 1][a] / 4;
-  }
-  return { geometry, finger, bend, web: new Uint32Array(web), tips: [tip[0], tip[1], tip[2]] };
+  return { positions: new Float32Array(pos), normals: nor, index: new Uint32Array(index),
+    finger, bend, web: new Uint32Array(web) };
 }

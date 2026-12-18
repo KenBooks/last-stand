@@ -3,7 +3,8 @@ import { home } from '../../../../src/chess/four';
 import { G } from '../../../../src/state';
 import { fourSeatsFit, problem } from '../../../../src/furniture/game/furniture';
 import { writeHome } from '../../../../src/game/rooms';
-import { Mesh, Vec3 } from '../../../../src/engine/api/index.ts';
+import { Vec3 } from '../../../../src/engine/api/index.ts';
+import { checkWisp, gripView, wispHand } from '../uiWisp';
 import { stageCamera } from '../../../../src/core/renderer';
 import { fourMatch } from '../../../../src/net/fourChess';
 import { chessTable, fourSeats, seatSpot } from '../../../../src/world/chessTable';
@@ -30,23 +31,6 @@ export function point(type: string, rank: number, height = 0) {
     clientX: (p.x + 1) * innerWidth / 2, clientY: (1 - p.y) * innerHeight / 2,
   }));
 }
-// A closed surface has no single-use edges. A pulled knuckle can be
-// technically closed but stretch one triangle across the whole web.
-function checkGrip(mesh: Mesh) {
-  const { index, attributes: { position: p } } = mesh.geometry;
-  if (!index) throw new Error('Missing Wisp hand indices');
-  const edges = new Set<number>();
-  let longest = 0;
-  for (let i = 0; i < index.count; i++) {
-    const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
-    const key = Math.min(a,b) * p.count + Math.max(a,b);
-    if (!edges.delete(key)) edges.add(key);
-    longest = Math.max(longest, Math.hypot(p.getX(a)-p.getX(b), p.getY(a)-p.getY(b), p.getZ(a)-p.getZ(b)));
-  }
-  const report = 'Wisp grip · ' + edges.size + ' open edges, longest edge ' + (1000*longest).toFixed(1) + ' mm';
-  lines.push(report);
-  if (edges.size || longest > .01) problems.push(report);
-}
 
 function clearLayout() {
   for (let z = 1; z < 12; z += .5) for (let x = -3; x <= 3; x += .5) {
@@ -56,7 +40,7 @@ function clearLayout() {
   throw new Error('No accessible four-seat placement');
 }
 const STATE: Steps = {
-  order: 228,
+  order: 217,
   async open(lab) {
     shots.length = lines.length = problems.length = 0;
     for (const room of ['tavern', 'home'] as const) {
@@ -136,32 +120,31 @@ const STATE: Steps = {
       }
       // A move in the rules precedes the physical carry. Check all three
       // reaches in the scene, including the last one after our turn begins.
-      const hand = () => G.scene.children.find(n => n.name === 'ghost hand');
+      const hand = wispHand;
       for (let ply = 2; ply <= 4; ply++) {
-        await lab.until(() => t.game.ply === ply && !!hand(), 126, 'Missing Wisp hand on ply ' + ply);
-        await lab.step(25);
+        // Use the browser clock for game-frame CPU work, excluding the lab's
+        // screen reads. Keep the first visible frame separate from the carry.
+        const now = window.__labClock.realNow;
+        let begin = 0;
+        const before = () => { begin = now(); return {}; };
+        await lab.until(() => t.game.ply === ply && !!hand(), 126, 'Missing Wisp hand on ply ' + ply, before);
+        const first = now() - begin;
+        const elapsed = () => now() - begin;
+        const times = await lab.step(25, before, elapsed);
         const start = hand()?.position.clone();
-        await lab.step(13);
+        times.push(...await lab.step(13, before, elapsed));
+        if (asked.cost) {
+          times.sort((a, b) => a - b);
+          lines.push(room + ' Wisp ' + ply + ' · CPU ms first ' + first.toFixed(2) +
+            ', median ' + times[19].toFixed(2) + ', p95 ' + times[36].toFixed(2));
+        }
         const lifted = hand();
         if (!start || !lifted || lifted.position.y < start.y + .04) throw new Error('Wisp did not lift on ply ' + ply);
         if (movingSide(t.game) !== ply - 1) throw new Error('Wrong moving army on ply ' + ply);
         if (room === 'tavern') shots.push(await lab.screenNow('wisp-' + ply));
         else if (ply === 4) shots.push(await lab.screenNow('wisp-seat'));
-        if (ply === 2) {
-          const palm = lifted.children[0], mesh = palm.children[0];
-          if (!(mesh instanceof Mesh)) throw new Error('Missing Wisp mesh');
-          checkGrip(mesh);
-          const camera = G.camera;
-          const previous = { pos: camera.position.clone(), look: camera.getWorldDirection(new Vec3()).add(camera.position), fov: camera.fov };
-          const pos = lifted.localToWorld(new Vec3(.16, .035, .102));
-          const look = lifted.localToWorld(new Vec3(.019, -.045, .046));
-          stageCamera({ pos, look, fov: 38, near: .015 }, true);
-          try {
-            await lab.step(1);
-            if (innerWidth > innerHeight) shots.push(await lab.screenNow(room + '-grip', [],
-              { x: Math.round(innerWidth * .2), y: 0, width: Math.round(innerWidth * .54), height: innerHeight }));
-          } finally { stageCamera(previous, true); }
-        }
+        checkWisp(lifted, lines, problems);
+        if (ply === 2) await gripView(lab, lifted, room, shots);
         await lab.step(ply === 2 ? 37 : 38);
         await lab.until(() => !hand() && movingSide(t.game) == null, 10, 'Wisp did not release on ply ' + ply);
         if (ply === 2 && room === 'home') click('[data-view="seat"]');

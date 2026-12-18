@@ -12,7 +12,7 @@ import { click, point } from './chessFour';
 const missing = { name: 'round', what: 'skip the opening pawn move' };
 const frames: Pictured[] = [];
 const STATE: Steps = {
-  order: 224,
+  order: 216,
   screen: '1152x720@1',
   async open(lab) {
     frames.length = 0;

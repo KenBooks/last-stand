@@ -6,7 +6,9 @@ import { fromFen, squareAt, START_FEN } from '../../../src/chess/rules';
 import { useOf } from '../../../src/game/villageUses';
 import { BOARD, boardWorld, pieceOn, piecesMoving, chessTable, sideOf, showPosition } from '../../../src/world/chessTable';
 import type { Hand } from '../../../src/entities/models/hands';
-import { chessMatch, ghostPlays, moveMatch, myRating } from '../../../src/net/chessMatch';
+import { chessMatch, ghostPlays, moveMatch, myRating, playGhost, resignMatch } from '../../../src/net/chessMatch';
+import { GHOST_LEVEL_IDS } from '../../../src/chess/ghost';
+import { checkWisp, gripView, wispHand } from './uiWisp';
 import { openTalk } from '../../../src/ui/screens/talk/talk';
 import { visiting } from '../../../src/world/chessVisit';
 import { chessSkin } from '../../../src/world/chessSkins';
@@ -22,7 +24,7 @@ import { labelSays, villageObject } from '../../../src/game/village';
 import { villageMapWristCheck } from './uiVillageMapWrist';
 import { goInto, goOut, SETTLE, standAt } from './decorStand';
 import { SCREEN_CANARY, screenShown } from './uiScreens';
-import { caught, type Steps } from './uiKit';
+import { asked, caught, type Steps } from './uiKit';
 import { boxOf, type Lab, type Pictured, realWait } from './lab';
 import { mouthOpen } from '../../../src/audio/hollis';
 import { speechPose } from '../../../src/audio/speech';
@@ -492,12 +494,13 @@ export function villagerGame(id: Villager, scene: 'talk' | 'board' | 'victory' =
 export function homeGame(picker = false): Omit<Steps, 'order'> {
   let before = 0;
   let reaches: Pictured[] = [];
-  const problems: string[] = [];
+  const problems: string[] = [], lines: string[] = [];
   return {
     pictures: async () => reaches,
-    closed: () => ({ lines: [], problems }),
+    closed: () => ({ lines, problems }),
     async open(lab) {
       await goInto(lab, 'home');
+      document.querySelector<HTMLButtonElement>('#perf-ask:not(.hidden) .pa-later')?.click();
       const board = villageObject('homeChess')!;
       await standAt(lab, ...board.stand, Math.PI);
       before = myRating().rating;
@@ -533,9 +536,48 @@ export function homeGame(picker = false): Omit<Steps, 'order'> {
       }
       reaches = await sleeveViews(lab, 'home', problems);
       await dragOpening(lab);
-      for (let i = 0; i < 90 && m.game.moves.length < 2; i++) { await lab.step(6); await realWait(25); }
-      if (m.game.moves.length !== 2) throw new Error('Wisp never answered');
-      await lab.until(() => !piecesMoving(), 200, 'Practice move held');
+      // The normal check plays Medium. With --cost, repeat with the other
+      // search levels on the same page to catch stale hand state on replay.
+      for (const level of [m.ghost, ...GHOST_LEVEL_IDS.filter(l => asked.cost && l !== m.ghost)]) {
+        if (level !== m.ghost) {
+          resignMatch();
+          await lab.step(120);
+          playGhost(level, undefined, 'w');
+          await lab.until(() => G.player.sitting.sat && !piecesMoving(), 360, 'Rematch seat');
+          if (!moveMatch(squareAt('e2'), squareAt('e4'))) throw new Error('Rematch opening failed');
+        }
+        const game = chessMatch()!;
+        if (game.ghost !== level) throw new Error('Missing practice level ' + level);
+        for (let i = 0; i < 170 && game.game.moves.length < 2; i++) { await lab.step(6); await realWait(25); }
+        if (game.game.moves.length !== 2) throw new Error('Wisp never answered');
+        await lab.until(() => !!wispHand(), 50, 'No hand in practice');
+        await lab.step(36);
+        const lifted = wispHand();
+        const target = pieceOn(game.game.last!.to);
+        if (!lifted || !target?.userData.moving || target.position.y < BOARD.thick + .025) throw new Error('Missing Wisp lift');
+        if (!document.querySelector('#chess .ch-view.on[data-view="seat"]')) problems.push('Practice changed camera');
+        checkWisp(lifted, lines, problems);
+        if (target.userData.piece.k === 'p') {
+          // The pawn head is a 7.8 mm sphere. Check both opposing pads,
+          // even if the camera hides the gap behind the other fingers.
+          const mesh = lifted.children[0].children[0] as Mesh;
+          const p = mesh.geometry.attributes.position;
+          const centre = mesh.worldToLocal(target.localToWorld(new Vec3(0, .0365, 0)));
+          const nearest = [Infinity, Infinity];
+          for (let i = 0; i < p.count; i++) {
+            const dz = p.getZ(i) - centre.z, side = dz > 0 ? 1 : 0;
+            nearest[side] = Math.min(nearest[side], Math.hypot(p.getX(i) - centre.x, p.getY(i) - centre.y, dz));
+          }
+          const gaps = nearest.map(d => d * lifted.children[0].scale.x * 1000 - 7.8);
+          const report = level + ' pawn gaps (mm) ' + gaps.map(g => g.toFixed(2)).join(', ');
+          lines.push(report);
+          if (gaps.some(g => !Number.isFinite(g) || g > 1 || g < -2)) problems.push(report);
+        }
+        reaches.push(await lab.screenNow('practice-' + level));
+        await gripView(lab, lifted, 'practice-' + level, reaches);
+        await lab.until(() => !piecesMoving() && !wispHand(), 200, 'Practice move held');
+        lines.push(level + ' lifted and released in Seat view');
+      }
       document.querySelector<HTMLElement>('#chess [data-view="opponent"]')!.click();
       await lab.step(SETTLE * 6);
       checkOpponentView('w');
