@@ -164,4 +164,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-17 1536 A sword and crimson banner mark the Last Stand browser tab',
   '2026-12-17 1540 Lighter big co-op rooms: far-off partners animate less often',
   '2026-12-17 1544 Hollis’s Circlet: its cushion’s tassels rest on the shelf',
+  '2026-12-17 1548 Trial cutscenes now show your whole hero in first-person mode',
 ];
