@@ -160,4 +160,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-17 1531 Smoother startup after cloud sync and lower village CPU load',
   '2026-12-17 1533 Faster village click-to-walk and smoother Hero Selection screen',
   '2026-12-17 1540 Lighter big co-op rooms: far-off partners animate less often',
+  '2026-12-17 1544 Hollis’s Circlet: its cushion’s tassels rest on the shelf',
 ];
