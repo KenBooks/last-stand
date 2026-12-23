@@ -4,7 +4,7 @@
 // foe's. Each figure's brain moves and turns its root; this walks its legs under it. From play (#933): "Use the Same
 // Walking Animations as Player Characters for All NPCs in the Game. (not just Bertram Tunwell)": Bertram walked on it,
 // Odo on a heel-to-toe walker of his own and Hollis on the cycle's legs alone, his feet sliding under him.
-import { Quat, Vec3 } from '../../engine/api/index.ts';
+import { Quat, Vec3, type Node } from '../../engine/api/index.ts';
 import { damp } from '../../util';
 import { groundFeet, walkCycle, type Joints } from './rig';
 import { gaitRate, legLength, LegIK } from './ik';
@@ -55,6 +55,11 @@ export class FolkGait {
   /** how long it has been asked to walk (s) */
   private gathering = 0;
   private replant = true;
+  /** the legs' share over the pose's own last frame (`plant`), the joints they move, and those as posed */
+  private share = 1;
+  private readonly posed: Node[];
+  private readonly wasTurned: Quat[];
+  private readonly wasAt = new Vec3();
   private readonly legLong: number;
   private readonly calmLegs: CalmLegs | null;
   private readonly movedFrom = new Vec3();
@@ -71,6 +76,8 @@ export class FolkGait {
   constructor(private readonly j: Joints, calm: Calm | null = null) {
     this.calmLegs = calm && new CalmLegs(j, calm);
     this.legs = new LegIK(j);
+    this.posed = [j.body, j.hips, j.spine, j.chest, j.thighL, j.thighR, j.kneeL, j.kneeR, j.ankleL, j.ankleR];
+    this.wasTurned = this.posed.map(() => new Quat());
     this.legLong = legLength({ joints: j, root: j.root });
   }
 
@@ -192,33 +199,24 @@ export class FolkGait {
     this.saysWay = !!goal;
     this.gathering = goal && Math.hypot(goal.x, goal.z) >= SETTING_OFF.from ? this.gathering + dt : 0;
     legs.rooted = FOLK_SETS_OFF.on && this.gathering > 0 && this.gathering < SETTING_OFF.hold;
-    this.calmLegs?.before();
-    legs.update(dt, this.phase, -1, weight);
-    // (the pose's own legs, from standing to sat, don't come out at the floor on the way: his thighs and his hips each
-    // an even share of theirs, Hollis's boots were 15 cm under the boards half way down. Lifted till the solver shows
-    // its own, its share damped as `LegIK.update` damps it: let go of as the pose gave them back, they sank 4 cm again)
-    this.solved = damp(this.solved, weight, 10, dt);
-    const posed = this.solved < 0.999;
-    if (this.calmLegs && posed) groundFeet(j, this.calmLegs.calm.shoe);
-    this.calmLegs?.ease(dt, posed, seat);
+    if (weight >= 1 && this.share >= 1) { legs.update(dt, this.phase, -1); return; }
+    this.easeOff(dt, weight);
   }
 
-  /**
-   * Sat, its legs the pose's: its feet stood on the floor and stepped after it as its chair is drawn in, not dragged
-   * along (`CalmLegs`; nothing for a figure with none). Call last, its body posed.
-   */
-  sat(dt: number): void {
-    const { j, calmLegs, movedFrom } = this;
-    if (!calmLegs) return;
-    const moved = Math.hypot(j.root.position.x - movedFrom.x, j.root.position.z - movedFrom.z);
-    if (moved > PUT_AT_ONCE * Math.max(dt, 1 / 60)) calmLegs.reset();
-    movedFrom.copy(j.root.position);
-    calmLegs.sat(dt);
-  }
-
-  /** The legs on the feet again once the body has been posed anew after `plant` (a calm figure's). */
-  stand(): void {
-    this.calmLegs?.stand();
+  /** The legs a share of the way from the pose's to the gait's. The leg IK is asked for all of its own or none, and
+   *  blended here: under a full weight it leaves the legs wholly the pose's (`solveLeg` turns the pose toward itself),
+   *  and took them over in one frame, a sitter's knees by 23 to 54 degrees (`lab scholar`, sitting and getting up). */
+  private easeOff(dt: number, weight: number): void {
+    const { j, legs } = this;
+    const last = this.share;
+    this.share = weight;
+    if (weight <= 0) return;
+    for (const [k, o] of this.posed.entries()) this.wasTurned[k].copy(o.quaternion);
+    this.wasAt.copy(j.body.position);
+    // (its feet set down where the pose has them as it takes them up)
+    if (last <= 0) { legs.reset(); legs.update(1, this.phase, -1); } else legs.update(dt, this.phase, -1);
+    for (const [k, o] of this.posed.entries()) o.quaternion.slerp(this.wasTurned[k], 1 - weight);
+    j.body.position.lerp(this.wasAt, 1 - weight);
   }
 
   /** how far forward the right leg's side swings against the left's, as the walk has it (-1 to 1, by the cycle's
