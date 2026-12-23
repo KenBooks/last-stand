@@ -25,6 +25,7 @@ const PARTS = [
   'chess-walk-1: a villager walking to a game and back told to the party, ctl cgv (net/chessVisitors.ts)',
   'colossus-form-3: Colossus Form, colossusGrip and colossusQuake, StateMsg cs and ch for time and extra Health, optional carry kind after root in HitReport (1 grip, 2 quake)',
   'colour-wheel-1: a hero colour may be picked on the wheel, said as its #rrggbb (data/heroColours.ts customColourId)',
+  'crossbow-skills-1: a ranger\'s Powderhead and Rattlebox, cast and channelled by name, and the crossbow\'s bar (combat/skills/powderhead.ts, rattlebox.ts)',
   'emotes-5: hero gestures, ctl emote e and cheer, nod, shake, think or wave take (game/emotes.ts)',
   'expeditions-1: eight village members, independent portal parties with compact fight slots and scoped packets',
   'fight-gear-1: the fight\'s party says each player\'s worn gear and best wave, its hits held to them on the server (FightStart party, combat/hitMost.ts)',
