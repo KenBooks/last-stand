@@ -74,6 +74,7 @@ import { PROTOCOL } from './protocol';
 import { cleanRecord } from '../chess/rating';
 import { placeLife, type LifeMessage } from './placeLife';
 import { setTavernLink } from './tavernLink';
+import { setVillageLink } from './villageLink';
 import { partnerWatches, readWatch, runToWatch, watchingRun, type RunWatch } from './watchJoin';
 import { aiCountOf, heardSide, possessionsLeft, onMobSide, readVersusWelcome, resumePossessions, setVersusNet, sideLeft, versusOn, versusReset, VERSUS, versusRoom, versusSaid,
   versusWelcome } from './versus';
@@ -1968,17 +1969,12 @@ export function partnersInTavern(): { id: string; player: Player }[] {
 export const partnerPlayer = (id: string): Player | null => session.peers.get(id)?.player ?? null;
 // (the keeper's way to the party: net/tavernLink.ts)
 setTavernLink({ send: sendTavern, self: selfId, host: hostOf, inTavern: partnersInTavern, partner: partnerPlayer });
-// (and the village's life's: net/placeLife.ts)
-placeLife.setLink({
-  self: () => ({ id: selfId(), slot: villageSlot() }),
-  here: () => (G.mode === 'run' ? [] : [...session.peers.values()].filter((peer) => peer.player && !peer.player.away)),
-  inside: (place) => [...session.peers.values()]
-    .filter((peer) => !peer.inRun && !occupied(peer.id) && peer.room && !inOwnHouse(peer.room) && sceneOf(ROOM_IDS[peer.room - 1]) === place)
-    .map((peer) => peer.id),
-  now: stepNow,
-  send: (m, to) => send('ctl', m, to),
+// (and the village's life's: net/villageLink.ts)
+setVillageLink({
+  send: (m, to) => { if (to.length) send('ctl', m, to); },
+  slot: villageSlot,
+  outdoors: () => [...session.peers.values()].flatMap(({ id, slot, player, inRun, room }) => (player && !inRun && !room && !occupied(id) ? [{ id, slot, player }] : [])),
 });
-onMessages(['life'], (m, from) => { if (session.peers.has(from)) placeLife.heard(m as LifeMessage, from); });
 setVersusNet({
   key: () => active?.key ?? '',
   self: selfId,
