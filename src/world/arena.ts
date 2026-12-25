@@ -283,7 +283,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
    *  folk and what they do kept: handed over again as it's held, never built again). Not the one shown. */
   function letGoRoom(id: RoomId): boolean {
     const r = rooms[id];
-    if (!r || !r.group.parent || (room && rooms[room] === r)) return false;
+    if (!r || !r.group.parent || r.group === shownGroup()) return false;
     scene.remove(r.group);
     setsWhole(r.group);
     disposeGeometries(r.group);
@@ -366,8 +366,23 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   let hallShown = false;
   /** the house's room standing in the village's stead, if one does (`showRoom`) */
   let room: RoomId | null = null;
-  /** what's drawn now in the place's stead, or the place */
-  const shownGroup = (): Node => (room ? rooms[room]!.group : hallShown ? hallGroup : placeOf(shown).group);
+  // A tour shot changes only the picture and light. The hero keeps the village floor,
+  // collisions and co-op location, and no door or room events fire.
+  let cameraRoom: RoomId | null = null;
+  function viewRoom(id: RoomId | null): void {
+    if (id === cameraRoom) return;
+    if (id && !holdRoom(id)) throw new Error('Camera room must be built before the shot');
+    shownGroup().visible = false;
+    cameraRoom = id;
+    if (!id) { show(shown); return; }
+    const next = rooms[id]!;
+    next.group.visible = true;
+    setLook(next.look);
+  }
+  const shownGroup = (): Node => {
+    const visible = cameraRoom ?? room;
+    return visible ? rooms[visible]!.group : hallShown ? hallGroup : placeOf(shown).group;
+  };
   /** Every place's group built, the hall's room and the houses' rooms: what may stand where the player is. */
   const everyPlace = (): Node[] => [
     ...Object.values(places).map((place) => place!.group), hallGroup, ...scenes.map((r) => r.group),
@@ -491,6 +506,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     setBiome,
     /** The village shown (the lobby), or the run's biome (`on` false). Each has as many lights, so it compiles nothing. */
     showVillage(on: boolean) {
+      viewRoom(null);
       // (a run's start takes the hero out of a house's room: the run's biome shown in its stead at once)
       if (!on && room) {
         rooms[room]!.group.visible = false;
@@ -505,6 +521,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     /** The hall of heroes' room shown in the place's stead (`on`), or the place back: its plinths the floor's relief,
      *  its look the scene's. Its lights are as many as a place's, so the switch compiles nothing. */
     showHall(on: boolean) {
+      viewRoom(null);
       hallShown = on;
       if (!on) { show(shown); return; }
       for (const k of Object.keys(places) as PlaceId[]) placeOf(k).group.visible = false;
@@ -521,6 +538,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
      *  the scene's, its wall and circles what bodies meet. Its lights are as many as a place's, so it compiles nothing. */
     showRoom(id: RoomId | null) {
       if (id === room) return;
+      viewRoom(null);
       // (walked from one room of a house into the other: one scene, nothing shown or hidden, the same floor and look)
       const next = id ? rooms[id] : null;
       if (id && !next) throw new Error(`arena: the ${id}'s room shown before it's built (roomBuild)`);
@@ -557,6 +575,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     roomBuild,
     buildRoom,
     holdRoom,
+    viewRoom,
     letGoRoom,
     /** the village as built: its portals' ways out, its chest */
     village,
@@ -599,15 +618,16 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       placeLife.enter(shown !== 'village' || hallShown ? '' : room ? sceneOf(room) : 'village');
       placeLife.step(dt, draw);
       if (!draw) return;
-      if (room) rooms[room]!.update(dt, t);
+      const visibleRoom = cameraRoom ?? room;
+      if (visibleRoom) rooms[visibleRoom]!.update(dt, t);
       else if (hallShown) hall.update(dt, t); else active.update(dt, t);
-      if (shown === 'village' && !hallShown && !room) {
+      if (shown === 'village' && !hallShown && !visibleRoom) {
         village.daylight(hour, villageLook);
         setColours(villageLook);
       }
       // (the still shadows of its warmest lights, drawn again when what stands in it changed: shown, broken, rolled)
       // (a house's scene by its own room: walked from one of its rooms into the other, nothing it stands changed)
-      const now = (room && sceneOf(room)) ?? (hallShown ? 'hall' : shown);
+      const now = (visibleRoom && sceneOf(visibleRoom)) ?? (hallShown ? 'hall' : shown);
       // (and a lamp's, as it takes a casting light: `lampShadow`)
       const lamps = lampShadowsAsked();
       // Bulwark tracks the sun's view itself. Keep the lamp maps independent of the moving sky.
@@ -616,7 +636,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       const lampsMoved = stillDrawn.lamps !== lamps, sunMoved = stillDrawn.sunChanged;
       if (all || lampsMoved || sunMoved) {
         // (and its breakables' shadows cast as one, each standing prop's, a frame before: `world/breakableShadows.ts`)
-        if (!hallShown && !room && breakablesAt.get(shown) !== propState.rev) {
+        if (!hallShown && !visibleRoom && breakablesAt.get(shown) !== propState.rev) {
           placeOf(shown).breakables?.refresh();
           breakablesAt.set(shown, propState.rev);
           return;
