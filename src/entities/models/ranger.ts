@@ -1678,7 +1678,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     if (!fp && hasBow && !cross) stringOffThigh(1 - satBy(st.sit));
     if (st.sit?.tableTop !== undefined) tableHands(j, st.sit, handL, handR, 1, drinkOut);
     if (st.puts) {
-      st.puts.body(drinking ? 'R' : undefined);
+      st.puts.body(st.action?.name === 'drink' ? 'R' : undefined);
       st.puts.things();
       legBodies.place(hem);
     }
@@ -1708,6 +1708,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, weaponTip: limbTip, palm, arrowHead, height: 2,
     carried,
+    stows: () => (hasBow ? [{ node: carried[0], left: true, kind: 'bow' as const, long: true }] : []),
     // (the coat, its hem and the hat's felt: his green)
     dye: new Dye('green').cloth(coat, coatHem, felt, forest).cloth(jacket, tails),
     ...heads,

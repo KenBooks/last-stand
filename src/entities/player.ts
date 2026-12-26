@@ -853,7 +853,8 @@ export class Player {
       const base = this.cls.skills.find((s) => s.impl === 'nockShot');
       if (shot && base) shot.def = rangerShot(base, this.bowBase);
     }
-    if (this.loadout && style === this.style) return;
+    if (this.loadout && style === this.style && !this.keysStale) return;
+    this.keysStale = false;
     if (this.channel) this.stopChannel();
     this.style = style;
     this.frenzy = 0;

@@ -255,13 +255,15 @@ function fly(proj: Projectile, dt: number): void {
   _v.copy(proj.vel).normalize();
   proj.mesh.quaternion.setFromUnitVectors(FWD, _v);
   _p.copy(proj.pos).addScaledVector(_v, proj.tip);
-  // (the yard's fence holds arrows: past it they dissipate, never sticking outside it)
-  if (yardBinds() && yardClearance(_p.x, _p.z) < 0) { proj.kill(); return; }
-  if (_p.y <= groundHeight(_p.x, _p.z)) { intoGround(_p, proj.vel, proj.tip); proj.kill(); return; }
-  if (inWater(_p)) { intoWater(_p, proj.vel, proj.tip); proj.kill(); return; }
   _prev.addScaledVector(_v, proj.tip);
+  // (the yard's fence holds arrows: at it they dissipate, never sticking outside it)
+  const fenced = cutAtFence(_prev, _p);
+  if (fenced) proj.pos.copy(_p).addScaledVector(_v, -proj.tip);
+  // (where it crossed the ground, as its line has it: at the step's end, it stood up to a metre past the line's dot)
+  if (_p.y <= groundHeight(_p.x, _p.z)) { intoGround(whereItGoesUnder(_prev, _p, false, _under), proj.vel, proj.tip); proj.kill(); return; }
+  if (inWater(_p)) { intoWater(whereItGoesUnder(_prev, _p, true, _under), proj.vel, proj.tip); proj.kill(); return; }
   if (throughGate(_prev, _p)) { proj.kill(); return; }
-  if (!G.arena.wall.cast(_prev, _p, _hit)) return;
+  if (!G.arena.wall.cast(_prev, _p, _hit)) { if (fenced) proj.kill(); return; }
   if (_hit.stone) glance(_hit.point, proj.vel, _hit.normal, proj.tip);
   else { stickAt(_hit.point, _v, SINK.prop, undefined, proj.tip); sfx.arrowLand('wood'); }
   proj.kill();
@@ -278,9 +280,7 @@ function cameTo(o: Obstacle, from: Vec3, to: Vec3, wide: number): number {
 
 /** An arrow meeting a prop: where its point crossed into the prop's circle on its step from `from` to `to`. */
 function arrowProp(o: Obstacle, proj: Projectile, from: Vec3, to: Vec3): boolean {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  const t = Math.max(0, entry(from.x, from.z, dx, dz, o.x, o.z, o.r));
-  return intoProp(o, _p.lerpVectors(from, to, t), proj.vel, proj.tip);
+  return intoProp(o, _p.lerpVectors(from, to, cameTo(o, from, to, proj.radius * 0.5)), proj.vel, proj.tip);
 }
 
 /** An arrow's way off the bow: heading `yaw`, `pitch` above level. */
