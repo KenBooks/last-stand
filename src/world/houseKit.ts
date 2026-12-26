@@ -37,7 +37,7 @@ const PANE_GLOW = { day: 0.5, night: 1.75 };
 /** the squares the houses' walls, boards and tiles are merged in (m, `stillMerge.ts`) */
 const MERGE_CELL = 24;
 
-/** The houses' materials, on maps the village has made already; `glass` is the cottages' glass. */
+/** The houses' materials, on maps the village has made already; `glass` is the cottages' panes. */
 export function houseMats(glass: LitMaterial): HouseMats {
   const grain = () => new LitMaterial({ ...pbrMaterialMaps(grunge(), 1, 0.6), color: 0xffffff, vertexColors: true });
   const pane = glass.clone();

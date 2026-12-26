@@ -507,7 +507,15 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
     { length: hz * 2, at: new Vec3(hx, 0, 0), turn: -Math.PI / 2, door: false, windows: own('east'), outside: { axis: 'x', way: 1, beyond: hx + OUTSIDE } },
   ];
   const under = HOUSES[id].upper ?? Infinity;
-  windowLight(plane, walls.map((w) => ({ ...w, windows: w.windows.filter((o) => o.low < under) })), id === 'library');
+  if (round) {
+    // (a quarter of the way round each, and gone from before the camera as it's past that quarter: world/roundRoom.ts)
+    for (const w of walls) w.length = hx * Math.PI / 2;
+  }
+  const lit = walls.map((w) => ({ ...w, windows: w.windows.filter((o) => o.low < under) }));
+  windowLight(plane, round ? lit.flatMap((w) => w.windows.map((one) => {
+    const turn = w.turn - one.x / hx;
+    return { at: new Vec3(-Math.sin(turn) * hx, 0, -Math.cos(turn) * hx), turn, windows: [{ ...one, x: 0 }] };
+  })) : lit, id === 'library');
   for (const [i, w] of walls.entries()) {
     const side = new Node();
     side.name = `${SIDE_NAMES[i]} wall`;
