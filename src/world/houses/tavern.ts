@@ -13,7 +13,9 @@ import {
   piece, writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
-import { bottles, firewood, herbs, mantel, oldBottleDraws, panRack } from '../tavernDressing';
+import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
+import { firewood, panRack } from '../tavernHearth';
+import { drawMap } from '../tavernMap';
 import { buildFinch, type FinchParts } from '../finchPerch';
 import { bread } from '../tavernBread';
 import { barCounter } from '../tavernBar';
@@ -116,7 +118,7 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   hearth(g, M, new Vec3(0.6, 0, -hz), 0, high, b.updaters, obstacles, 0.015);
   fireside(g, M, 0.6, -hz);
   // The stack sits forward of the granite jamb, inside the slab and clear of the poker.
-  firewood(g, M, worn, -0.3, 0.015, -hz + 1.15);
+  firewood(g, M, -0.3, 0.015, -hz + 1.15);
   // (on its top at 1.45, jugs, tankards and candles: five tankards alike stood a centimetre over it)
   mantel(g, M, 0.6, MANTEL_TOP, -hz + 0.8);
   // --- the bar: a counter down the east wall, a shelf of bottles behind it, kegs on a rack ---
@@ -251,6 +253,14 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   const map = writing(M, 512, 384, 1.12, 0.84);
   framed(west, M, map, 0.54, 1.67, 1.12, 0.84);
   map.write(drawMap);
+  for (const side of [-1, 1]) {
+    box(west, 1.17, 0.014, 0.013, 0.54, 1.663 + side * 0.44, 0.056, M.brass);
+    box(west, 0.014, 0.866, 0.013, 0.54 + side * 0.578, 1.237, 0.056, M.brass);
+    for (const end of [-1, 1]) {
+      part(west, shapes.box(0.05, 0.05, 0.015), M.brass,
+        [0.54 + side * 0.59, 1.67 + end * 0.45, 0.064], [0, 0, Math.PI / 4]);
+    }
+  }
   // (the back wall: crossed axes and a shield beside the hearth, a shelf of plates and jugs the other side)
   const back = onWall(g, id, 'back');
   crossedAxes(back, M, -2.6, 2.0);
@@ -304,54 +314,6 @@ function supper(g: Node, M: Mats, x: number, z: number): void {
     part(tray, shapes.sphere(1, 8, 5), leaf, [0.088, 0.101, dz], [0.27, dz * 11, 0.36])
       .scale.set(0.021, 0.002, 0.009);
   }
-}
-
-/** The village and the roads to the two battlegrounds, inked on parchment. */
-function drawMap(cx: CanvasRenderingContext2D, w: number, h: number): void {
-  parchment(cx, w, h, 13);
-  cx.strokeStyle = '#4a2a10'; cx.lineWidth = 4; cx.strokeRect(12, 12, w - 24, h - 24);
-  cx.strokeStyle = '#6a3a14'; cx.lineWidth = 3;
-  cx.beginPath(); cx.ellipse(w / 2, h / 2, w * 0.3, h * 0.32, 0.2, 0, Math.PI * 2); cx.stroke();
-  cx.setLineDash([10, 8]);
-  cx.beginPath(); cx.moveTo(w / 2, h / 2); cx.quadraticCurveTo(w * 0.7, h * 0.35, w * 0.86, h * 0.2); cx.stroke();
-  cx.beginPath(); cx.moveTo(w / 2, h / 2); cx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.14, h * 0.8); cx.stroke();
-  cx.setLineDash([]);
-  // Little gables inside the palisade and the first stands of Thornwood beyond it.
-  cx.lineWidth = 3;
-  cx.fillStyle = '#8a4221';
-  for (const [x, y] of [[196, 139], [221, 125], [247, 143], [303, 211], [329, 224], [292, 238]]) {
-    cx.strokeRect(x - 7, y, 14, 11);
-    cx.beginPath(); cx.moveTo(x - 13, y); cx.lineTo(x, y - 12); cx.lineTo(x + 13, y); cx.fill();
-  }
-  cx.fillStyle = '#495026';
-  for (const [x, y] of [[49, 218], [77, 209], [64, 243], [90, 236], [42, 260], [143, 298], [171, 308]]) {
-    cx.fillRect(x - 2, y, 4, 8);
-    cx.beginPath(); cx.moveTo(x - 12, y); cx.lineTo(x, y - 26); cx.lineTo(x + 12, y); cx.fill();
-  }
-  // A compass rose in two inks in the clear corner.
-  cx.save();
-  cx.translate(67, 69);
-  cx.beginPath(); cx.arc(0, 0, 29, 0, Math.PI * 2); cx.stroke();
-  for (let k = 0; k < 8; k++) {
-    for (const side of [-1, 1]) {
-      cx.fillStyle = side < 0 ? '#492914' : '#a94b24';
-      cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(side * 5, -10); cx.lineTo(0, k % 2 ? -23 : -42); cx.fill();
-    }
-    cx.rotate(Math.PI / 4);
-  }
-  cx.restore();
-  cx.fillStyle = '#5a1a0a';
-  cx.font = `700 26px ${DISPLAY}`;
-  cx.textAlign = 'center';
-  cx.fillText('Crypt', w * 0.84, h * 0.14);
-  cx.fillText('Thornwood', w * 0.2, h * 0.9);
-  // (the party's marks: a cross on each way out, a ring round the village)
-  cx.lineWidth = 5;
-  for (const [x, y] of [[w * 0.86, h * 0.2], [w * 0.14, h * 0.8]]) {
-    cx.beginPath(); cx.moveTo(x - 12, y - 12); cx.lineTo(x + 12, y + 12); cx.moveTo(x + 12, y - 12); cx.lineTo(x - 12, y + 12); cx.stroke();
-  }
-  cx.fillStyle = '#3a200c';
-  cx.beginPath(); cx.arc(w / 2, h / 2, 9, 0, Math.PI * 2); cx.fill();
 }
 
 /** The party board's notices: a call to arms, and how to raise or join a party. */
