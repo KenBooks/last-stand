@@ -123,7 +123,6 @@ export interface ProjectileOpts {
 const _to = new THREE.Vector3(), _from = new THREE.Vector3(), _hits: Enemy[] = [], _along: number[] = [], _order: number[] = [];
 const _heads: boolean[] = [], _struck: Struck = { head: false };
 const _ahead = new THREE.Vector3(), _stepFrom = new THREE.Vector3(), _stepTo = new THREE.Vector3();
-const _flat = new THREE.Vector3();
 
 /** whether the props are met by a projectile's middle after its own flight, as before its `tip` (the lab's canary) */
 let propsLate = false;
@@ -207,8 +206,10 @@ export class Projectile {
 
   /** Advance; returns false once the projectile is gone. */
   update(dt: number): boolean {
-    this.life -= dt;
     if (this.life <= 0) return this.expire();
+    // The last fraction of a step can still hit something at the advertised range.
+    dt = Math.min(dt, this.life);
+    this.life -= dt;
 
     if (this.homing && !this.hostile) {
       const t = this.findTarget();
@@ -263,14 +264,19 @@ export class Projectile {
 
     // target collision
     if (this.hostile) {
+      let target: Player | undefined, first = Infinity;
       for (const p of G.players) {
-        if (p.active && this.distanceSq(p.pos.x, p.pos.z, px, pz) < (p.radius + this.radius) ** 2) {
-          this.onHit?.(p, this);
-          return this.kill();
-        }
+        if (!p.active) continue;
+        const t = entry(px, pz, this.pos.x - px, this.pos.z - pz, p.pos.x, p.pos.z, p.radius + this.radius);
+        if (t >= 0 && t < first) { target = p; first = t; }
+      }
+      if (target) {
+        this.pos.lerpVectors(_from.set(px, py, pz), this.pos, first);
+        this.onHit?.(target, this);
+        return this.kill();
       }
     } else if (!this.level && this.strikeFoes(_from.set(px, py, pz))) return false;
-    return true;
+    return this.life <= 0 ? this.expire() : true;
   }
 
   /**
@@ -281,8 +287,20 @@ export class Projectile {
     const ahead = _ahead.copy(this.vel).setLength(propsLate ? 0 : this.tip);
     const from = _stepFrom.set(px, py, pz).add(ahead), to = _stepTo.copy(this.pos).add(ahead);
     const low = to.y - this.radius * 0.5;
-    for (const o of G.arena.obstacles) {
-      if (o.h <= low || this.passed.has(o) || this.stepDistanceSq(o.x, o.z, from, to) >= (o.r + this.radius * 0.5) ** 2) continue;
+    // As in the bow preview, try the nearest circle first. A gap in its mesh may reveal another behind it.
+    for (;;) {
+      let o: Obstacle | undefined, first = Infinity;
+      for (const prop of G.arena.obstacles) {
+        if (prop.h <= low || this.passed.has(prop)) continue;
+        const r = prop.r + this.radius * 0.5;
+        if (!this.swept) {
+          if ((to.x - prop.x) ** 2 + (to.z - prop.z) ** 2 < r * r) { o = prop; break; }
+          continue;
+        }
+        const t = entry(from.x, from.z, to.x - from.x, to.z - from.z, prop.x, prop.z, r);
+        if (t >= 0 && t < first) { o = prop; first = t; }
+      }
+      if (!o) return false;
       if (this.onProp) {
         if (!this.onProp(o, this, from, to)) { this.passed.add(o); continue; }
         hurtProp(o, PROP_DAMAGE.bolt);
@@ -293,7 +311,6 @@ export class Projectile {
       this.expire();
       return true;
     }
-    return false;
   }
 
   /** The foes that see it coming within `SEEN_AHEAD` of its flight, each judged once (`evades`): one that blinks out
@@ -354,7 +371,8 @@ export class Projectile {
     const body = strikesBody(e, _stepFrom.copy(from).add(ahead), _stepTo.copy(this.pos).add(ahead), this.radius * 0.5, _struck);
     if (this.level) return body;
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, r = e.radius + this.radius;
-    const circle = this.swept ? entry(from.x, from.z, dx, dz, e.pos.x, e.pos.z, r) : (this.distanceSq(e.pos.x, e.pos.z, from.x, from.z) < r * r ? 1 : -1);
+    const circle = this.swept ? entry(from.x, from.z, dx, dz, e.pos.x, e.pos.z, r)
+      : ((this.pos.x - e.pos.x) ** 2 + (this.pos.z - e.pos.z) ** 2 < r * r ? 1 : -1);
     // (ducked, it's struck only where what's left of it stands over the ground: entities/evade.ts)
     if (circle < 0 || e.ducked > 0) return body;
     // (struck in its circle before its body is met this step, where its line goes on through the body says whether
@@ -376,25 +394,12 @@ export class Projectile {
     let best: Enemy | null = null, bd = 49;
     const fwd = this.vel;
     for (const e of G.enemies) {
-      if (!e.alive || this.ignore.has(e)) continue;
+      if (!e.alive || e.invulnerable || this.ignore.has(e) || !e.struckBy(this.by)) continue;
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       const d = dx * dx + dz * dz;
       if (d < bd && dx * fwd.x + dz * fwd.z > 0) { bd = d; best = e; }
     }
     return best;
-  }
-
-  private distanceSq(x: number, z: number, px: number, pz: number): number {
-    return this.stepDistanceSq(x, z, _flat.set(px, 0, pz), this.pos);
-  }
-
-  /** The square of the least distance on the ground from (x, z) to its step from `from` to `to`, or to `to` alone
-   *  unless it's `swept`. */
-  private stepDistanceSq(x: number, z: number, from: THREE.Vector3, to: THREE.Vector3): number {
-    if (!this.swept) return (to.x - x) ** 2 + (to.z - z) ** 2;
-    const dx = to.x - from.x, dz = to.z - from.z, lengthSq = dx * dx + dz * dz;
-    const t = lengthSq > 0 ? Math.max(0, Math.min(1, ((x - from.x) * dx + (z - from.z) * dz) / lengthSq)) : 0;
-    return (from.x + dx * t - x) ** 2 + (from.z + dz * t - z) ** 2;
   }
 
   expire(): false {

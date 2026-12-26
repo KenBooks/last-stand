@@ -2,5 +2,5 @@
 // (each hero's game banks its own spoils, as in co-op now).
 import type * as Real from '../../../loot/profile';
 
-export const saveProfile: typeof Real.saveProfile = () => undefined;
+export const saveProfile: typeof Real.saveProfile = () => false;
 export const bankItems: typeof Real.bankItems = () => ({ lost: [], replaced: [] });

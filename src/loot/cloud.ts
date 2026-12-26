@@ -162,6 +162,7 @@ const partNames = (): string[] => [...CLASS_IDS.map(partOf), SHARED];
 
 // --- signing in and out ----------------------------------------------------------------------------------
 function signedInAs(result: api.SignedIn): void {
+  pending = [];
   api.setToken(result.token);
   kept = { token: result.token, accountId: result.account.id, linked: false, base: {}, lastSync: 0,
     google: result.account.google, passkey: result.account.passkeys.length > 0, session: result.account.session };
@@ -315,8 +316,9 @@ export async function accountPlayId(): Promise<string | null> {
 
 /** Signed out on this device: slot 1 stays here as a local save. */
 export async function signOut(): Promise<void> {
+  const state = kept;
   try { await api.signOut(); } catch { /* offline: the session expires on its own */ }
-  forget();
+  if (kept === state) forget();
 }
 
 function forget(): void {
@@ -356,15 +358,25 @@ export async function addPasskey(): Promise<void> {
 
 /** The account and every save of it, gone from the server: this device keeps its slots. */
 export async function deleteAccount(): Promise<void> {
+  const state = kept;
   await api.deleteAccount();
-  forget();
+  if (kept === state) forget();
 }
 
 /** This site's cloud save, gone from the server: slot 1 stays here, and the account too. */
 export async function deleteCloudSave(): Promise<void> {
+  const state = kept;
   await api.deleteSave();
-  if (kept) { kept.linked = false; kept.base = {}; keep(); }
+  if (!state || kept !== state) return;
+  unlink(state);
   setStatus('unlinked');
+}
+
+function unlink(state: Kept): void {
+  state.linked = false;
+  state.base = {};
+  pending = [];
+  keep();
 }
 
 /** Production's heroes copied into this preview's cloud save, then down into slot 1. */
@@ -461,13 +473,16 @@ export function syncNow(): Promise<void> {
 async function sync(): Promise<void> {
   await ready;
   if (!kept?.linked) return;
+  const state = kept;
   setStatus('syncing');
   try {
-    await syncParts(kept);
-    kept.lastSync = Date.now();
+    await syncParts(state);
+    if (kept !== state || !state.linked) return;
+    state.lastSync = Date.now();
     keep();
     setStatus('synced');
   } catch (e) {
+    if (kept !== state || !state.linked) return;
     const error = e as api.CloudError;
     if (error.status === 401) {
       forget();
@@ -479,17 +494,17 @@ async function sync(): Promise<void> {
 
 async function syncParts(state: Kept): Promise<void> {
   const { parts: remote } = await api.listParts();
+  if (kept !== state || !state.linked) return;
   // the cloud save deleted from another device: slot 1 stays here as a local save
   if (Object.keys(state.base).length && !Object.keys(remote).length) {
-    state.linked = false;
-    state.base = {};
+    unlink(state);
     setStatus('unlinked', 'The cloud save was deleted from another device: slot 1 stays here as a local save.');
     return;
   }
   const device = deviceName();
-  const conflicts: Conflict[] = [];
-  let downloaded = false;
-  const heroes: string[] = [];
+  // Finish all network reads before changing storage. A later failed request must never leave a
+  // downloaded hero under the old one still in play, nor can a save made during a read be lost.
+  const downloads = new Map<string, Awaited<ReturnType<typeof api.readPart>>>();
   for (const name of partNames()) {
     const here = localPart(name);
     const base = state.base[name];
@@ -500,36 +515,42 @@ async function syncParts(state: Kept): Promise<void> {
     if (changedHere && !changedThere) {
       if (!Object.keys(here).length && !cloud) continue;
       try {
-        state.base[name] = { version: await api.writePart(name, here, base?.version ?? 0, device), value: here };
+        const version = await api.writePart(name, here, base?.version ?? 0, device);
+        if (kept !== state || !state.linked) return;
+        state.base[name] = { version, value: here };
         continue;
       } catch (e) {
+        if (kept !== state || !state.linked) return;
         if ((e as api.CloudError).status !== 409) throw e;
         // written meanwhile from another device: as if both changed
       }
     }
-    const theirs = await api.readPart(name);
-    const cloudValue = theirs.value as Entries;
-    if (!changedHere || canon(here) === canon(cloudValue)) {
-      if (changedHere || hooks?.canApply() !== false) {
-        if (canon(here) !== canon(cloudValue)) {
-          applyPart(name, cloudValue);
-          downloaded = true;
-          if (name !== SHARED) heroes.push(name.slice(HERO.length));
-        }
-        state.base[name] = { version: theirs.version, value: cloudValue };
-      }
-      continue;
-    }
-    if (name === SHARED) {
-      applyPart(name, cloudValue);
-      state.base[name] = { version: theirs.version, value: cloudValue };
-      downloaded = true;
-      continue;
-    }
-    conflicts.push({ classId: name.slice(HERO.length), here, cloud: cloudValue, base: base?.value ?? {},
-      cloudVersion: theirs.version, cloudDevice: theirs.device, cloudUpdated: theirs.updated });
+    downloads.set(name, await api.readPart(name));
+    if (kept !== state || !state.linked) return;
   }
-  if (downloaded) hooks?.reloaded(heroes);
+  const conflicts: Conflict[] = [];
+  let downloaded = false;
+  const heroes: string[] = [];
+  try {
+    for (const [name, theirs] of downloads) {
+      const here = localPart(name), base = state.base[name]?.value ?? {};
+      const value = theirs.value as Entries;
+      if (canon(here) !== canon(value)) {
+        if (name !== SHARED && canon(here) !== canon(base)) {
+          conflicts.push({ classId: name.slice(HERO.length), here, cloud: value, base,
+            cloudVersion: theirs.version, cloudDevice: theirs.device, cloudUpdated: theirs.updated });
+          continue;
+        }
+        if (hooks?.canApply() === false) continue;
+        applyPart(name, value);
+        downloaded = true;
+        if (name !== SHARED) heroes.push(name.slice(HERO.length));
+      }
+      state.base[name] = { version: theirs.version, value };
+    }
+  } finally {
+    if (downloaded) hooks?.reloaded(heroes);
+  }
   pending = conflicts;
   if (conflicts.length) hooks?.conflicted(conflicts);
 }
@@ -540,21 +561,37 @@ export const freeSlot = (): number => SAVE_SLOTS.find((n) => n !== 1 && slotEmpt
 /** The player's choice for one hero changed on both sides: `keep` 'here' uploads this device's over the cloud's,
  *  'cloud' takes the cloud's. The copy not kept goes to a free slot when there is one (`freeSlot`). */
 export async function resolve(conflict: Conflict, keepWhich: 'here' | 'cloud'): Promise<number> {
-  if (!kept) return 0;
+  const state = kept;
+  if (!state?.linked || !pending.includes(conflict)) return 0;
   const name = partOf(conflict.classId);
+  if (canon(localPart(name)) !== canon(conflict.here)) {
+    await syncNow();
+    return 0;
+  }
   const other = keepWhich === 'here' ? conflict.cloud : conflict.here;
   const spare = freeSlot();
+  const original = spare ? readHero(conflict.classId, spare) : {};
   if (spare) writeHero(conflict.classId, spare, other);
-  if (keepWhich === 'here') {
-    const version = await api.writePart(name, conflict.here, conflict.cloudVersion, deviceName());
-    kept.base[name] = { version, value: conflict.here };
-  } else {
-    writeHero(conflict.classId, 1, conflict.cloud);
-    kept.base[name] = { version: conflict.cloudVersion, value: conflict.cloud };
-    hooks?.reloaded([conflict.classId]);
+  try {
+    if (keepWhich === 'here') {
+      const version = await api.writePart(name, conflict.here, conflict.cloudVersion, deviceName());
+      if (kept !== state || !state.linked) return 0;
+      state.base[name] = { version, value: conflict.here };
+    } else {
+      writeHero(conflict.classId, 1, conflict.cloud);
+      state.base[name] = { version: conflict.cloudVersion, value: conflict.cloud };
+    }
+  } catch (e) {
+    // A refused upload must not consume a second slot on every retry. Preserve an uncertain
+    // upload's backup if the network went away before we heard the server's answer.
+    if (spare && (e as api.CloudError).status !== 0 && kept === state && canon(readHero(conflict.classId, spare)) === canon(other)) {
+      writeHero(conflict.classId, spare, original);
+    }
+    throw e;
   }
+  if (keepWhich === 'cloud') hooks?.reloaded([conflict.classId]);
   keep();
-  pending = pending.filter((c) => c !== conflict);
+  pending = pending.filter((c) => c.classId !== conflict.classId || c.cloudVersion !== conflict.cloudVersion);
   hooks?.changed();
   return spare;
 }

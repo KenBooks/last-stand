@@ -4,9 +4,11 @@ import { LOOT } from '../data/waves';
 import { pick, rand, randInt, weighted } from '../util';
 import type { BaseStats, ClassDef, DerivedStats, Gear, Item, Profile, RarityId, School, Slot, StatBlock, StatKey } from '../types';
 
-let uid = Date.now() % 1e6;
+// Stashes survive reloads and travel between devices. A short clock-based counter repeated every 1000 s.
+const session = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+let uid = 0;
 /** A fresh item id (an item from a co-op host gets one here, so it can't clash with the stash). */
-export const newItemId = (): string => `i${(uid++).toString(36)}`;
+export const newItemId = (): string => `i${session}-${(uid++).toString(36)}`;
 
 const STAT_KEYS = Object.keys(STATS) as StatKey[];
 /** Typed Object.entries for a stat block. */

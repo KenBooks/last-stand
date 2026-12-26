@@ -168,7 +168,9 @@ export async function readPart(name: string): Promise<{ value: unknown; version:
 
 /** Writes a part over the version `base` (0: new). A stale base fails with 409, its body the version kept. */
 export async function writePart(name: string, value: unknown, base: number, device: string): Promise<number> {
+  const session = token;
   const packed = await new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  if (session !== token) throw new CloudError(0, 'The account changed while preparing the save.');
   const answer = await call('PUT', `/save/${name}`, { body: packed, headers: { 'x-save-base': String(base), 'x-save-device': device } });
   return (await answer.json() as { version: number }).version;
 }

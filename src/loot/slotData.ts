@@ -28,6 +28,7 @@ export function heroEntries(classId: string): Entry[] {
     { name: `last-stand.pr423-gear.${classId}`, cookie: false },
     { name: `last-stand.pr499-gear.${classId}`, cookie: false },
     { name: `last-stand.pr487-staffs.${classId}`, cookie: false },
+    { name: `last-stand.pr527-gear.${classId}`, cookie: false },
     ...STYLES.map((style) => ({ name: `last-stand-loadout-${classId}${style ? '-' + style : ''}`, cookie: true })),
   ];
 }
@@ -72,9 +73,20 @@ function readAll(entries: Entry[], slot: number): Entries {
 /** A hero's entries in `slot` ({} if he never played there). */
 export const readHero = (classId: string, slot: number): Entries => readAll(heroEntries(classId), slot);
 
-/** A hero's entries written to `slot` as given: any of his not given are removed. */
+/** A cloud download must stick before sync can mark it as the new baseline. Undo a partial write on failure. */
 export function writeHero(classId: string, slot: number, entries: Entries): void {
-  for (const entry of heroEntries(classId)) write(entry, slot, entries[entry.name] ?? null);
+  const before = readHero(classId, slot);
+  const changed: Entry[] = [];
+  for (const entry of heroEntries(classId)) {
+    const value = entries[entry.name] ?? null;
+    if ((before[entry.name] ?? null) === value) continue;
+    write(entry, slot, value);
+    if (read(entry, slot) !== value) {
+      for (const previous of changed.reverse()) write(previous, slot, before[previous.name] ?? null);
+      throw new Error('Could not store the downloaded hero. Check browser storage space and permissions.');
+    }
+    changed.push(entry);
+  }
 }
 
 /** Whether a hero ever played in `slot` (his profile is kept). */
