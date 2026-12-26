@@ -2,7 +2,7 @@
 // the player stays in place and no village interaction is sent to the party.
 import { G } from '../state';
 import { GREETING } from '../data/tour';
-import { setAway } from '../chess/villagers';
+import { offDuty, setAway } from '../chess/villagers';
 import { emotePose } from '../entities/models/emotePose';
 import { CanvasTexture, Mesh, UnlitMaterial, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
@@ -108,7 +108,8 @@ export function gatherVillagers() {
   const work = { ...scholar.act };
   Object.assign(scholar.act, { sit: 0, walk: 0, look: null, reachL: 0, reachR: 0, grip: 0, lean: 0 });
   const tucked = keeper.ragTucked;
-  setAway('bertram');
+  const wasAway = offDuty('bertram');
+  setAway('bertram', true);
   keeper.tuckRag(true);
   keeper.placed();
   const hands = found.hands.map(({ hand }) => hand);
@@ -161,7 +162,7 @@ export function gatherVillagers() {
       Object.assign(scholar.act, work);
       keeper.tuckRag(tucked);
       keeper.placed();
-      setAway(null);
+      setAway('bertram', wasAway);
     },
   };
 }

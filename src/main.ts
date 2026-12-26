@@ -2036,7 +2036,7 @@ function frame(timestamp: number, prepareOnExit: boolean): void {
     const compiled = programsCompiledInGame();
     const loading = loadingFrame({
       // (and the village tour's: a level switched under its camera showed, from a review)
-      warming: isWarming(), readying: isReadying() || tourOn(),
+      warming: isWarming(), readying: isReadying() || fightCovered() || tourOn(),
       compiled: compiled !== compiledBefore || rustSwitching(),
     });
     compiledBefore = compiled;
