@@ -9,7 +9,9 @@ A state is a module of its own, `page/uiStates/<state>.ts` (`page/AGENTS.md`): a
 `controlsInput` opens the village pause menu with a mouse, taps the title, then clicks it without closing the
 menu. The Controls tab must switch from the keyboard and mouse diagram to gestures and back. It checks the hold
 markers against the current skill bindings and tries both layouts at desktop, tablet and phone sizes. The extra
-pictures are `controlsTouch`, `controlsPhone` (landscape) and `controlsMouse`. The canary puts the old keyboard back after the tap.
+pictures are `controlsTouch`, `controlsPhone` (landscape), `controlsPortrait` and `controlsMouse`.
+The canary puts the old keyboard back after the tap. The `help` state repeats the change on the notice
+board and pictures its touch layout on the original screen, a landscape phone and a portrait tablet.
 
 `pauseAdvancedGraphics` and `pauseAdvancedGraphicsTouch` open the Settings disclosure with mouse and touch input.
 They check the selected buttons and the typed cookie values for all six choices, then switch presets and restore

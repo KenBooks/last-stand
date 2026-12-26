@@ -30,7 +30,7 @@ export function touchHelp(): HTMLElement {
   guide.innerHTML = `
     <div class="thumb-move">
       ${stick}
-      <div><strong>Move</strong>Drag on the left half of the screen. Lift to stop.</div>
+      <div><strong>Move</strong>Drag on the left side. Lift to stop.</div>
     </div>
     <div class="thumb-attack">
       <div><strong>${main?.name ?? 'Unbound'}</strong>${action}</div>
@@ -40,7 +40,7 @@ export function touchHelp(): HTMLElement {
       <strong>${camera} Camera</strong>
       <div><b>Tap the camera</b> to change view.</div>
       <div><b>Pinch</b> to zoom. <b>Twist</b> to turn.</div>
-      <div><b>Drag</b> to look around in close views.</div>
+      <div><b>Drag on the right</b> to look in close views.</div>
     </div>
     <div class="thumb-gestures">
       <strong>${target} Skills</strong>

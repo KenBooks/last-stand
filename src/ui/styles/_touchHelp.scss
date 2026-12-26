@@ -16,7 +16,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .thumb-attack { text-align: right; justify-content: flex-end; }
 .thumb-stick {
@@ -53,16 +53,37 @@
 @container (max-width: 710px) {
   .thumb-guide { gap: 18px; padding-inline: 0; font-size: 16px; }
   .thumb-move, .thumb-attack { flex-direction: column; text-align: center; gap: 8px; }
+  .thumb-stick { width: 150px; }
   .thumb-attack { flex-direction: column-reverse; justify-content: flex-end; }
   .thumb-actions { display: grid; grid-template-columns: 1fr 1fr; }
 }
 @media (max-height: 520px) {
   .thumb-guide {
-    gap: 12px 32px; padding: 0 8px; font-size: 16px;
-    strong { font-size: 16px; margin-bottom: 2px; }
+    gap: 16px 32px; padding: 4px 8px; font-size: 18px;
+    strong { font-size: 18px; margin-bottom: 2px; }
   }
-  .thumb-stick { width: 94px; }
-  .thumb-skills { zoom: .36; }
-  .thumb-gestures { gap: 2px; }
-  .thumb-actions { padding-block: 8px; font-size: 15px; }
+  .thumb-stick { width: 126px; }
+  .thumb-skills { zoom: .47; }
+  .thumb-gestures { gap: 4px; }
+  .thumb-actions { padding-block: 10px; }
+}
+
+/* Keep the exit buttons in view while the player reads a long notice on a phone. */
+#help .help-cols:has(.thumb-guide) {
+  overflow-y: auto;
+  .help-text { margin-top: 12px; }
+  p { margin: 0 0 8px; break-inside: avoid; }
+  @container (min-width: 740px) {
+    .help-text { columns: 2; column-gap: 40px; }
+  }
+}
+@media (max-height: 520px) {
+  #help .modal-box:has(.thumb-guide) {
+    padding-block: 10px; gap: 6px;
+    .sm-title { font-size: 24px; }
+    .help-tour { margin: 0; padding-block: 6px; }
+    .ht-stations { margin-top: 3px; }
+    .help-actions { flex-wrap: wrap; }
+    .help-text { font-size: 18px; }
+  }
 }

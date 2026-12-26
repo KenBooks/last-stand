@@ -10,16 +10,20 @@ const PANEL = '#pause .controls-help';
 // Both the dev shortcuts and the extra title row are absent in production.
 const DEV_ROWS = '#pause .dv-help, #pause .dv-mode-label';
 let gestures: Pictured;
-let phone: Pictured | undefined;
+const layouts: Pictured[] = [];
 
 /** Check the same open tab at desktop, phone and tablet sizes without booting the village for each one. */
 const SIZES = [[1024, 700], [1920, 1080], [844, 390], [1180, 820], [820, 1180], [3840, 2160], [1280, 720, 3]];
 
-/** The title takes no action and stays put when the diagram changes size. */
+/** The visible title takes no action. Find its new centre after each change in menu height. */
 function titleCentre() {
   const box = document.querySelector('#pause .pb-title')!.getBoundingClientRect();
   if (!box.width || !box.height) throw new Error('controlsInput: the pause title is hidden');
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  if (!document.elementFromPoint(at.x, at.y)?.closest('#pause .pb-title')) {
+    throw new Error('controlsInput: the pause title is covered');
+  }
+  return at;
 }
 
 function controls(touch: boolean): Found {
@@ -52,7 +56,9 @@ async function sizes(lab: Lab): Promise<Found> {
       await lab.showOn({ width, height, ratio });
       const label = `${width}x${height}@${ratio}`;
       const touch = controls(true);
-      if (height === 390) phone = await lab.screen('controlsPhone');
+      if (height === 390 || height === 1180) {
+        layouts.push(await lab.screen(height === 390 ? 'controlsPhone' : 'controlsPortrait'));
+      }
       await lab.click(titleCentre());
       const mouse = controls(false);
       const keys = keyboardWhole();
@@ -83,7 +89,7 @@ function holdCues(lab: Lab): string[] {
 }
 
 async function switchToTouch(canary: boolean, lab: Lab): Promise<Found> {
-  phone = undefined;
+  layouts.length = 0;
   const mouse = controls(false);
   const keys = keyboardWhole();
   keys.problems.push(...holdCues(lab));
@@ -93,7 +99,7 @@ async function switchToTouch(canary: boolean, lab: Lab): Promise<Found> {
   if (before) panel.replaceWith(before);
   const touch = controls(true);
   gestures = await lab.screen('controlsTouch');
-  const fit = canary || touch.problems.length ? { lines: [], problems: [] } : await sizes(lab);
+  const fit = canary ? { lines: [], problems: [] } : await sizes(lab);
   await lab.click(titleCentre());
   const back = controls(false);
   return {
@@ -111,7 +117,7 @@ const STATE: Steps = {
   },
   check: switchToTouch,
   async pictures(lab) {
-    return [gestures, await lab.screen('controlsMouse'), ...(phone ? [phone] : [])];
+    return [gestures, await lab.screen('controlsMouse'), ...layouts];
   },
   close() {
     document.querySelectorAll(DEV_ROWS).forEach(row => row.classList.remove('hidden'));
