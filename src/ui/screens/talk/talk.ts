@@ -105,7 +105,7 @@ export function openTalk(id: string, replayGift?: () => void): void {
   const person = villagerFor(id);
   if (person && (offDuty(person) || onErrand(person))) {
     if (id === 'shopCounter') takeAsked();
-    banner(PLAYERS[person].name, onErrand(person) ?? (visiting()?.returning ? 'On his way back to work' : 'Away playing chess'));
+    banner(PLAYERS[person].name, onErrand(person) ?? (headingHome(person) ? 'On his way back to work' : 'Away playing chess'));
     closedFrom(villageObject(id));
     return;
   }
