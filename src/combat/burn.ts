@@ -45,10 +45,11 @@ export function updateBurns(dt: number): void {
     // (a foe taken out of the arena unkilled, a wave cleared away: its burn goes with it; kept, it bit a foe no
     // longer there, and the battle log listed the bites, `lab log`)
     if (!G.enemies.includes(b.enemy)) { burns.splice(i, 1); continue; }
+    b.due -= Math.min(dt, b.left);
     b.left -= dt;
-    b.due -= dt;
     b.shown -= dt;
-    if (b.due <= 0 && b.enemy.alive) {
+    // The last tick and expiry can differ by a rounding error (39 ticks instead of 40 at 25 fps).
+    while (b.due <= 1e-9 && b.enemy.alive) {
       b.due += BURN_TICK;
       b.dealt += hitEnemy(b.enemy, b.perSecond * BURN_TICK, { by: b.by, skill: b.skill, tags: ['fire'], type: 'fire', unnumbered: true, blow: { dir: { x: 0, z: 0 }, lift: 0.2, style: 'burn' } });
     }
