@@ -250,15 +250,22 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   // (marked once it's built: `keepApart` marks the meshes there as it's called, and called first it marked none)
   keepApart(tavernSign, true);
   // Leave Wordwatch on the table and hang the map clear of the stair and window.
-  const map = writing(M, 512, 384, 1.12, 0.84);
+  const map = writing(M, 1024, 768, 1.12, 0.84);
   framed(west, M, map, 0.54, 1.67, 1.12, 0.84);
   map.write(drawMap);
+  // Keep a little of the paper's own light, as on the Known Lands chart. The lantern
+  // otherwise turns the river and the woods the same brown when seen across the room.
+  const paper = map.mesh.material as LitMaterial;
+  paper.color.setScalar(0.42);
+  paper.emissive = 0xffffff;
+  paper.emissiveMap = paper.map;
+  paper.emissiveIntensity = 0.58;
   for (const side of [-1, 1]) {
-    box(west, 1.17, 0.014, 0.013, 0.54, 1.663 + side * 0.44, 0.056, M.brass);
-    box(west, 0.014, 0.866, 0.013, 0.54 + side * 0.578, 1.237, 0.056, M.brass);
+    box(west, 1.18, 0.03, 0.021, 0.54, 1.655 + side * 0.436, 0.059, M.oak);
+    box(west, 0.03, 0.842, 0.021, 0.54 + side * 0.576, 1.249, 0.059, M.oak);
     for (const end of [-1, 1]) {
-      part(west, shapes.box(0.05, 0.05, 0.015), M.brass,
-        [0.54 + side * 0.59, 1.67 + end * 0.45, 0.064], [0, 0, Math.PI / 4]);
+      part(west, shapes.sphere(0.013, 10, 6), M.brass,
+        [0.54 + side * 0.576, 1.67 + end * 0.436, 0.069]).scale.z = 0.48;
     }
   }
   // (the back wall: crossed axes and a shield beside the hearth, a shelf of plates and jugs the other side)
