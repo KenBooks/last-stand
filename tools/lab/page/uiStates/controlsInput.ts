@@ -10,6 +10,7 @@ const PANEL = '#pause .controls-help';
 // Both the dev shortcuts and the extra title row are absent in production.
 const DEV_ROWS = '#pause .dv-help, #pause .dv-mode-label';
 let gestures: Pictured;
+let phone: Pictured | undefined;
 
 /** Check the same open tab at desktop, phone and tablet sizes without booting the village for each one. */
 const SIZES = [[1024, 700], [1920, 1080], [844, 390], [1180, 820], [820, 1180], [3840, 2160], [1280, 720, 3]];
@@ -25,11 +26,18 @@ function controls(touch: boolean): Found {
   const panel = document.querySelector(PANEL)!;
   const keyboard = panel.querySelector('.kb');
   const mouse = panel.querySelector('.ms');
-  const list = panel.querySelector('.k');
+  const guide = panel.querySelector('.thumb-guide');
   const input = touch ? 'touch' : 'mouse';
-  const correct = touch ? list && !keyboard && !mouse : keyboard && mouse && !list;
+  const correct = touch ? guide && !keyboard && !mouse : keyboard && mouse && !guide;
   if (document.body.classList.contains('touch') !== touch) found.problems.push(`input did not change to ${input}`);
   if (!correct) found.problems.push(`${STALE.name} for ${input}`);
+  if (touch && guide) {
+    const diagram = guide.querySelector('.thumb-skills');
+    if (!guide.querySelector('.thumb-stick') || !diagram || diagram.children.length !== SKILL_KEYS.length) {
+      found.problems.push('incomplete touch diagram');
+    }
+    if (guide.scrollWidth > guide.clientWidth + 1) found.problems.push('touch guide too wide');
+  }
   found.lines.push(`  ${input}: ${keyboard ? 'keyboard and mouse' : 'gestures'}`);
   return found;
 }
@@ -43,6 +51,7 @@ async function sizes(lab: Lab): Promise<Found> {
       await lab.showOn({ width, height, ratio });
       const label = `${width}x${height}@${ratio}`;
       const touch = controls(true);
+      if (height === 390) phone = await lab.screen('controlsPhone');
       await lab.click(titleCentre());
       const mouse = controls(false);
       const keys = keyboardWhole();
@@ -73,6 +82,7 @@ function holdCues(lab: Lab): string[] {
 }
 
 async function switchToTouch(canary: boolean, lab: Lab): Promise<Found> {
+  phone = undefined;
   const mouse = controls(false);
   const keys = keyboardWhole();
   keys.problems.push(...holdCues(lab));
@@ -100,7 +110,7 @@ const STATE: Steps = {
   },
   check: switchToTouch,
   async pictures(lab) {
-    return [gestures, await lab.screen('controlsMouse')];
+    return [gestures, await lab.screen('controlsMouse'), ...(phone ? [phone] : [])];
   },
   close() {
     document.querySelectorAll(DEV_ROWS).forEach(row => row.classList.remove('hidden'));

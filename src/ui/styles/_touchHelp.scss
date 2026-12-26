@@ -1,0 +1,68 @@
+// Touch legend in the pause menu and How to play.
+@use 'theme' as *;
+@use 'mixins' as *;
+
+.thumb-guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 48px;
+  padding: 14px 12px 6px;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+  strong { display: block; font: 700 20px var(--font-display); color: var(--accent); margin-bottom: 5px; }
+}
+.thumb-move, .thumb-attack {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-wrap: pretty;
+}
+.thumb-attack { text-align: right; justify-content: flex-end; }
+.thumb-stick {
+  flex: none;
+  width: 144px;
+  position: relative;
+  background: radial-gradient(circle, rgba($frame, .24), transparent 70%);
+  svg { display: block; color: var(--accent); }
+  &::after {
+    content: ''; position: absolute; left: 49%; top: 20%; width: 31%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #fff2c8, $accent 34%, #926733 75%, $frame-dark);
+    box-shadow: inset 0 0 0 2px rgba($accent, .6), 0 0 0 3px $frame-dark, 0 4px 15px #000, 0 0 24px rgba($accent-glow, .45);
+  }
+}
+/* Include the potion to the left of the arc. The positions come from the HUD in _touch.scss. */
+.thumb-skills {
+  flex: none; position: relative; width: 318px; height: 268px; zoom: .56; pointer-events: none;
+  .slot { box-shadow: inset 0 0 0 2px var(--frame), 0 0 10px #000; }
+  .tk-mouse0 { box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 4px var(--frame-dark), 0 0 32px rgba($accent-glow, .45); }
+}
+.thumb-gestures {
+  display: grid; align-content: start; gap: 6px;
+  strong { @include section-head; font-size: 16px; letter-spacing: 2px; }
+  svg { width: 23px; height: 23px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+  b { color: #f8dfb1; }
+}
+.thumb-actions {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-evenly;
+  gap: 8px 16px; padding: 15px 0; font-size: 16px;
+  border-block: 1px solid rgba($frame, .35);
+  background: linear-gradient(90deg, transparent, rgba($frame, .08), transparent);
+  b { font: 700 14px var(--font-display); color: var(--accent); margin-right: 5px; }
+}
+@container (max-width: 710px) {
+  .thumb-guide { gap: 18px; padding-inline: 0; font-size: 16px; }
+  .thumb-move, .thumb-attack { flex-direction: column; text-align: center; gap: 8px; }
+  .thumb-attack { flex-direction: column-reverse; justify-content: flex-end; }
+  .thumb-actions { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (max-height: 520px) {
+  .thumb-guide {
+    gap: 12px 32px; padding: 0 8px; font-size: 16px;
+    strong { font-size: 16px; margin-bottom: 2px; }
+  }
+  .thumb-stick { width: 94px; }
+  .thumb-skills { zoom: .36; }
+  .thumb-gestures { gap: 2px; }
+  .thumb-actions { padding-block: 8px; font-size: 15px; }
+}

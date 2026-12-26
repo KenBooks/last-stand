@@ -27,8 +27,7 @@
 /* the rarest tier's count and name framed in its orange, told from the rest at a glance (#403) */
 .sm-items .chip[data-r="ascendant"], .dc-bag .chip[data-r="ascendant"] { border-color: rgba(255, 116, 23, .6); }
 .sm-items .chip[data-r="ultimate"], .dc-bag .chip[data-r="ultimate"] { border-color: rgba(255, 43, 69, .7); }
-.controls-help { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; text-align: left; font-size: 14px; }
-.controls-help .k { font-family: var(--font-display); color: var(--accent); text-align: right; }
+.controls-help { text-align: left; }
 .controls-help.diagrams { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 /* keyboard: the left of a real one, staggered rows; lit keys show what they do (ui/menus.ts keyboardDiagram) */
 /* (each row as far as P and M in their places: keys as narrow as P in its place needs, within its
@@ -130,7 +129,7 @@ body.touch #item-sheet .dc-buttons .btn { min-height: calc(32px / var(--ui, 1));
 /* (a container: the keyboard is sized by its column) */
 .pb-page { grid-area: 1 / 1; min-width: 0; padding: 2px 12px; container-type: inline-size; }
 .pb-page.off { visibility: hidden; }
-.pause-box .controls-help { gap: 4px 14px; font-size: 14px; width: fit-content; margin: 0 auto; }
+.pause-box .controls-help.diagrams { gap: 4px 14px; font-size: 14px; width: fit-content; margin: 0 auto; }
 .pb-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-content: start; }
 .pb-opt-col { display: flex; flex-direction: column; min-width: 0; }
 .pb-opts .opt-row { justify-content: flex-start; margin: 4px 0 14px; }
@@ -180,8 +179,9 @@ body.touch .recording-controls .btn { min-height: calc(36px / var(--ui, 1)); }
   &[data-status='latest'] { color: #8fae7c; }
   &[data-status='newer'] { color: $highlight; }
 }
-/* How to play: the diagrams beside the rules (one column when narrow, or with the touch list) */
-#help .modal-box:has(.diagrams) { width: 960px; max-width: calc(94vw / var(--ui, 1)); max-height: calc(94vh / var(--ui, 1)); }
+/* How to play: the keyboard beside the rules, the touch diagram above them. */
+#help .modal-box { width: 960px; max-width: calc(94vw / var(--ui, 1)); max-height: calc(94vh / var(--ui, 1)); }
+.help-cols:not(:has(.diagrams)) { container-type: inline-size; }
 .help-cols:has(.diagrams) { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
 @media (max-width: 720px) { .help-cols:has(.diagrams) { grid-template-columns: 1fr; } }
 /* the notice board's tutorial (ui/menus.ts `renderTour`): its lead and its way in, then a row a station */
@@ -203,11 +203,9 @@ body.touch .recording-controls .btn { min-height: calc(36px / var(--ui, 1)); }
 @media (max-height: 520px) {
   .pause-box { padding: 10px 22px 10px; gap: 6px; }
   .pb-title { width: 210px; }
-  .pause-box .controls-help { gap: 1px 12px; font-size: 13px; }
   /* On landscape phones give the touch controls the space used by the ornamental divider. */
   body.touch .pb-rule { display: none; }
   body.touch .pb-title { width: 180px; }
-  .pause-box .controls-help:not(.diagrams) { line-height: 1.15; }
   /* the keyboard and the mouse under it, smaller: full size they ran under the buttons (lab ui pause) */
   .pause-box .controls-help.diagrams { zoom: .6; gap: 8px; }
   .pb-opts .opt-row { margin: 1px 0 5px; gap: 4px; }

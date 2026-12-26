@@ -18,6 +18,7 @@ import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
 import { bindTooltip, hideTooltip, itemTooltip } from './tooltip';
 import { rarityChips } from './hud';
+import { touchHelp } from './touchHelp';
 import { photoAllowed } from './photo';
 import { skillArt, skillIconHTML } from './skillArt';
 import { renderLoadoutEditor, openBook } from './loadoutEditor';
@@ -96,18 +97,11 @@ const toss = (it: Item | undefined, at?: { x: number; z: number } | null): void 
 /** Controls help reflects the current key bindings (or the touch controls, when a finger is the input). */
 export function renderControlsHelp(): void {
   if (isTouch()) {
-    const main = G.player.skillAt('mouse0')?.def;
-    const action = !main ? 'No skill bound' : main.draw ? 'Hold to draw, release to shoot'
-      : main.aimed ? 'Hold to aim, release to cast' : main.channel ? 'Hold to channel' : 'Hold to repeat';
-    const rows = [['Left half', 'Drag to move'], ['Big button', main ? `${main.name} · ${action}` : action],
-      ['Skill buttons', 'Tap: cast at the nearest foe'], ['', 'Drag, then let go: cast where you aim'], ['', 'Hold a channelled skill to keep it going'],
-      ['Two fingers', 'Pinch to zoom, twist to turn'], ['Camera', 'Tap to change view. In close views, drag to look around.'],
-      ['❚❚', 'Pause'], ['Guide', "Every foe, hero and tip: the pause menu's Guide tab"],
-      ...(G.mode === 'menu'
-        ? [['Use', 'What the hero is near (a tap on it walks him there)'], ['Bag', 'The inventory'], ['Map', "The village's map"]]
-        : [['Bank / Continue', 'The buttons after each wave'], ['Revive', 'Hold it by a downed partner (co-op)']])];
-    const html = rows.map(([k, v]) => `<span class="k">${k}</span><span>${v}</span>`).join('');
-    document.querySelectorAll('.controls-help').forEach((el) => { el.classList.remove('diagrams'); el.innerHTML = html; });
+    const diagram = touchHelp();
+    document.querySelectorAll('.controls-help').forEach((el) => {
+      el.classList.remove('diagrams');
+      el.replaceChildren(diagram.cloneNode(true));
+    });
     return;
   }
   // each copy (pause menu, How to play) gets its own SVG ids: a hidden copy's gradients don't paint
