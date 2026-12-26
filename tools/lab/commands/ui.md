@@ -6,6 +6,11 @@ options every command takes) for its size.
 A state is a module of its own, `page/uiStates/<state>.ts` (`page/AGENTS.md`): adding one touches no shared list, its
 `order` line placing it in the run and in `--states`.
 
+`controlsInput` opens the village pause menu with a mouse, taps the title, then clicks it without closing the
+menu. The Controls tab must switch from the keyboard and mouse diagram to gestures and back. It checks the hold
+markers against the current skill bindings and tries both layouts at desktop, tablet and phone sizes. The extra
+pictures are `controlsTouch` and `controlsMouse`. The canary puts the old keyboard back after the tap.
+
 `pauseAdvancedGraphics` and `pauseAdvancedGraphicsTouch` open the Settings disclosure with mouse and touch input.
 They check the selected buttons and the typed cookie values for all six choices, then switch presets and restore
 Auto. Bloom, lamp shadows and particle output are checked in the running game. The canary plants the wrong selected

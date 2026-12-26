@@ -25,7 +25,7 @@ import { itemIconSVG, slotPlaceholderSVG } from './itemIcons';
 import { renderAttributes } from './attributes';
 import { initStashFilter, renderStashFilter, openStashFilter, sortStash, matchesFilter } from './stashFilter';
 import { setVolumes, sfx, volumeSettings, type Volumes } from '../core/audio';
-import { isTouch } from './touch';
+import { isTouch, onTouchMode } from './touch';
 import { perfHudSize, setPerfHudSize, type PerfHudSize } from './perfHud';
 import { netHudEnabled, setNetHud } from './netHud';
 import { battleLogEnabled, setBattleLog } from './battleLog';
@@ -96,9 +96,13 @@ const toss = (it: Item | undefined, at?: { x: number; z: number } | null): void 
 /** Controls help reflects the current key bindings (or the touch controls, when a finger is the input). */
 export function renderControlsHelp(): void {
   if (isTouch()) {
-    const rows = [['Left half', 'Drag to move'], ['Big button', 'Attack (hold to keep attacking)'],
+    const main = G.player.skillAt('mouse0')?.def;
+    const action = !main ? 'No skill bound' : main.draw ? 'Hold to draw, release to shoot'
+      : main.aimed ? 'Hold to aim, release to cast' : main.channel ? 'Hold to channel' : 'Hold to repeat';
+    const rows = [['Left half', 'Drag to move'], ['Big button', main ? `${main.name} · ${action}` : action],
       ['Skill buttons', 'Tap: cast at the nearest foe'], ['', 'Drag, then let go: cast where you aim'], ['', 'Hold a channelled skill to keep it going'],
-      ['Pinch', 'Zoom'], ['❚❚', 'Pause'], ['Guide', "Every foe, hero and tip: the pause menu's Guide tab"],
+      ['Two fingers', 'Pinch to zoom, twist to turn'], ['Camera', 'Tap to change view. In close views, drag to look around.'],
+      ['❚❚', 'Pause'], ['Guide', "Every foe, hero and tip: the pause menu's Guide tab"],
       ...(G.mode === 'menu'
         ? [['Use', 'What the hero is near (a tap on it walks him there)'], ['Bag', 'The inventory'], ['Map', "The village's map"]]
         : [['Bank / Continue', 'The buttons after each wave'], ['Revive', 'Hold it by a downed partner (co-op)']])];
@@ -113,7 +117,10 @@ export function renderControlsHelp(): void {
 /** What a skill key does, for the diagrams: the skill's icon (an element, and its picture if it has one), name and whether it is held. */
 function skillOn(k: SkillKey): { icon: string; art?: string; color: string; name: string; hold: boolean } | null {
   const s = G.player.skillAt(k);
-  return s ? { icon: skillIconHTML(s.def), art: skillArt(s.def), color: s.def.icon.color, name: s.def.name, hold: !!s.def.channel } : null;
+  if (!s) return null;
+  const { def } = s;
+  return { icon: skillIconHTML(def), art: skillArt(def), color: def.icon.color, name: def.name,
+    hold: !!(def.channel || def.draw || def.aimed) };
 }
 
 /** A control's icon drawn, where no glyph says it (#519): one path in the key's colour, its holes cut by even-odd. */
@@ -230,6 +237,9 @@ export const changeHero = whenWarm(['heroes'], () => hooks.changeHero(), READYIN
 
 export function initMenus(h: MenuHooks): void {
   hooks = h;
+  onTouchMode(() => {
+    if (helpOpen() || !$('#pause').classList.contains('hidden')) renderControlsHelp();
+  });
   $('#btn-start').onclick = () => { sfx.click(); hooks.start(); };
   $('#btn-summary').onclick = () => { sfx.click(); hooks.summaryDone(); };
   // (a click or a tap anywhere on the summary but its button opens every cache still to open, #734)
