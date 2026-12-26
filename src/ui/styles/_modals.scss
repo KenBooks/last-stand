@@ -204,7 +204,9 @@ body.touch .recording-controls .btn { min-height: calc(36px / var(--ui, 1)); }
   .pause-box { padding: 10px 22px 10px; gap: 6px; }
   .pb-title { width: 210px; }
   .pause-box .controls-help { gap: 1px 12px; font-size: 13px; }
-  /* Keep the touch gestures and the village actions on screen together on landscape phones. */
+  /* On landscape phones give the touch controls the space used by the ornamental divider. */
+  body.touch .pb-rule { display: none; }
+  body.touch .pb-title { width: 180px; }
   .pause-box .controls-help:not(.diagrams) { line-height: 1.15; }
   /* the keyboard and the mouse under it, smaller: full size they ran under the buttons (lab ui pause) */
   .pause-box .controls-help.diagrams { zoom: .6; gap: 8px; }
