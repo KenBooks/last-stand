@@ -14,6 +14,7 @@ export const EVERY_HERO = 'ranger';
  */
 export const EVERY_SKIPS = {
   // sorted
+  controlsfilm: 'real-time recording requires explicit tab capture and local FFmpeg',
   parity: 'pictures for two sides to be compared by (--ab): it finds nothing on one side alone',
   village: 'a check\'s own jobs in shards (--commands village)',
 };

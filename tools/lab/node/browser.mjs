@@ -17,7 +17,7 @@ export function useLocalTemp(dir) {
 }
 
 /** the browsers tried, in order: Playwright's Chromium, then Edge, then Chrome */
-const CHANNELS = ['chromium', 'msedge', 'chrome'];
+const CHANNELS = process.env.LAB_TAB_CAPTURE === '1' ? ['chrome'] : ['chromium', 'msedge', 'chrome'];
 
 /**
  * The browser's flags: muted, and the GPU's: the machine's own graphics through ANGLE (Direct3D 11 on Windows, Metal
@@ -32,6 +32,10 @@ function gpuArgs() {
   // is an interruption, "did you start with sound? its annoying"; the page's audio still runs, its cost measured)
   const args = ['--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-domain-blocking-for-3d-apis'];
   if (angle) args.unshift(`--use-angle=${angle}`);
+  // Opt-in for controlsfilm only. Chrome can grant capture of the requesting tab alone.
+  if (process.env.LAB_TAB_CAPTURE === '1') {
+    args.push('--auto-accept-this-tab-capture', '--screen-info={1920x1080}', '--window-size=1920,1080');
+  }
   return args;
 }
 
