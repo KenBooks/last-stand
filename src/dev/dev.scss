@@ -86,7 +86,7 @@
   background: rgba($accent, .12); font: 700 14px $font-display; letter-spacing: 2px; text-transform: uppercase; }
 #pause .build-info::before { content: 'DEV MODE · '; color: $highlight; font-weight: 700; }
 #pause .pb-pages { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba($frame, .55) transparent; }
-.dv-help { padding: 10px 12px; margin-bottom: 14px; border: 1px solid rgba($frame, .6); background: rgba($panel, .8); font-size: 13px;
+.dv-help { padding: 10px 12px; margin-top: 14px; border: 1px solid rgba($frame, .6); background: rgba($panel, .8); font-size: 13px;
   h3 { margin: 0 0 5px; font: 700 14px $font-display; color: $accent; }
   dl + h3 { margin-top: 12px; }
   p { margin: 4px 0 8px; color: $ink-dim; }

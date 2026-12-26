@@ -340,6 +340,8 @@ async function textOf(page, text) {
 
 /** The DevTools protocol's fields for the key whose code is `code`: a letter's (`KeyW`), or a named key's. */
 function keyFields(code) {
+  const digit = /^Digit([0-9])$/.exec(code);
+  if (digit) return { code, key: digit[1], windowsVirtualKeyCode: digit[1].charCodeAt(0) };
   const letter = /^Key([A-Z])$/.exec(code);
   if (letter) {
     const upper = letter[1];
