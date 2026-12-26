@@ -67,6 +67,7 @@ import { HOUSES } from '../data/houses';
 import { TAVERN_LOFT } from '../data/houses/tavern';
 import { addressing } from '../audio/speech';
 import { offDuty } from '../chess/villagers';
+import { KeeperTold, type KeeperFrame } from './keeperTold';
 import { storeyApart } from './ground';
 import { stepVelocity } from '../entities/movement';
 import type { Player } from '../entities/player';

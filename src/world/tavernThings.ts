@@ -200,4 +200,3 @@ export function sideTable(g: Node, M: Mats, cloths: Cloths): void {
   heldCandle(g, M, -0.25, h, d / 2, 0.15, undefined, 1.2);
   fruitBowl(g, M, 0.235, h, d / 2, 0.098);
 }
-

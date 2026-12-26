@@ -504,7 +504,15 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
     { length: hz * 2, at: new Vec3(hx, 0, 0), turn: -Math.PI / 2, door: false, windows: own('east'), outside: { axis: 'x', way: 1, beyond: hx + OUTSIDE } },
   ];
   const under = HOUSES[id].upper ?? Infinity;
-  windowLight(plane, walls.map((w) => ({ ...w, windows: w.windows.filter((o) => o.low < under) })), id === 'library');
+  if (round) {
+    // (a quarter of the way round each, and gone from before the camera as it's past that quarter: world/roundRoom.ts)
+    for (const w of walls) w.length = hx * Math.PI / 2;
+  }
+  const lit = walls.map((w) => ({ ...w, windows: w.windows.filter((o) => o.low < under) }));
+  windowLight(plane, round ? lit.flatMap((w) => w.windows.map((one) => {
+    const turn = w.turn - one.x / hx;
+    return { at: new Vec3(-Math.sin(turn) * hx, 0, -Math.cos(turn) * hx), turn, windows: [{ ...one, x: 0 }] };
+  })) : lit, id === 'library');
   for (const [i, w] of walls.entries()) {
     const side = new Node();
     side.name = `${SIDE_NAMES[i]} wall`;
@@ -607,14 +615,19 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): Pick<Build, 'sides' | 
   const ceiling = new Node();
   ceiling.name = 'ceiling';
   g.add(ceiling);
-  box(ceiling, hx * 2 + 0.6, 0.08, hz * 2 + 0.6, 0, high, 0, M.panel);
+  if (round) {
+    // (boards laid across the tower, cut round its wall)
+    const top = roundAt(hx, high) + WALL_THICK;
+    for (let x = -top + 0.11, k = 0; x < top; x += 0.22, k++) box(ceiling, 0.224, 0.08 + (k % 3) * 0.004, Math.sqrt(Math.max(0.01, top * top - Math.max(0, Math.abs(x) - 0.106) ** 2)) * 2, x, high - (k % 2) * 0.006, 0, M.panel);
+  } else box(ceiling, hx * 2 + 0.6, 0.08, hz * 2 + 0.6, 0, high, 0, M.panel);
   const deep = id === 'tavern' ? LOFT_UNDER : CROSS_UNDER;
-  for (let x = -hx + 0.9; x < hx - 0.5; x += 1.6) box(ceiling, 0.22, deep, hz * 2, x, high - deep, 0, M.timber);
+  const long = (off: number): number => (round ? chordAt(hx, high, Math.abs(off) + 0.11) * 2 + 0.06 : hz * 2);
+  for (let x = -hx + 0.9; x < hx - 0.5; x += 1.6) box(ceiling, 0.22, deep, long(x), x, high - deep, 0, M.timber);
   // (no ridge beam across a room open at its back to the room behind it: under the Hall of Records' 3.3 m ceiling
   // it ran across the room at 2.8 to 3.04 m, where the eye stands over the shoulder, and stood edge on across the
   // middle of the view looking through to the living room, a black band; its chandeliers hang from the planks)
   if (id === 'tavern') box(ceiling, hx * 2, 0.045, 0.2, 0, high - 0.045, 0, M.timber);
-  else if (!roomBehind(id)) box(ceiling, hx * 2, 0.24, 0.26, 0, high - 0.5, 0, M.timber);
+  else if (!roomBehind(id)) box(ceiling, round ? long(0.02) : hx * 2, 0.24, 0.26, 0, high - 0.5, 0, M.timber);
   wall.add(ceiling, false);
   sides.push({ group: ceiling, outside: { axis: 'y', way: 1, beyond: high - 0.05 } });
   return { sides, door };
