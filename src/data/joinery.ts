@@ -100,6 +100,12 @@ export function supperTableProp(w: number, d: number, high: number, worn: number
     rows: [
       { size: [w, 0.06, d], at: [0, laid - 0.06, 0], role: 'rail', wood: 'oak' },
       ...tableFrame(w, d, laid - 0.06),
+      // The low stretcher goes through both end rails, wedged on the outside.
+      { size: [0.055, 0.045, d - 0.08], at: [0, 0.205, 0], role: 'rail', wood: 'oak' },
+      { size: [0.018, 0.085, 0.016], at: [0, 0.185, lz + 0.039], role: 'rail', mirror: 'z', wood: 'timber' },
+      { size: [0.094, 0.076, 0.012], at: [0, 0.192, lz + 0.025], role: 'rail', mirror: 'z', wood: 'brass' },
+      { size: [0.065, 0.058, 0.034], at: [0, 0.199, lz - 0.055], role: 'rail', mirror: 'z', wood: 'brass' },
+      collar([0.093, 0.013, 0.093], 0.075, 'brass'),
       { size: [w - 0.12, worn, d - 0.12], at: [0, laid, 0], role: 'rail', casts: false, wood: 'top' },
       { size: [0.006, worn, d - 0.12], at: [w / 2 - 0.057, laid, 0], role: 'rail', mirror: 'x', casts: false, wood: 'brass' },
       { size: [w - 0.108, worn, 0.006], at: [0, laid, d / 2 - 0.057], role: 'rail', mirror: 'z', casts: false, wood: 'brass' },

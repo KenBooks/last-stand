@@ -14,6 +14,8 @@ import {
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
 import { bottles, herbs, mantel, oldBottleDraws } from '../tavernDressing';
+import { firewood, panRack } from '../tavernHearth';
+import { drawMap } from '../tavernMap';
 import { buildFinch, type FinchParts } from '../finchPerch';
 import { bread } from '../tavernBread';
 import { barCounter } from '../tavernBar';
@@ -115,6 +117,8 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   // (its slab level with the boards before the breast, where its keeper stands to stoke it: his boots were sunk in it)
   hearth(g, M, new Vec3(0.6, 0, -hz), 0, high, b.updaters, obstacles, 0.015);
   fireside(g, M, 0.6, -hz);
+  // The stack sits forward of the granite jamb, inside the slab and clear of the poker.
+  firewood(g, M, -0.3, 0.015, -hz + 1.15);
   // (on its top at 1.45, jugs, tankards and candles: five tankards alike stood a centimetre over it)
   mantel(g, M, 0.6, MANTEL_TOP, -hz + 0.8);
   // --- the bar: a counter down the east wall, a shelf of bottles behind it, kegs on a rack ---
@@ -245,6 +249,25 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   sign(tavernSign, M, 1.4, 2.55, 'THE EMBER & OAK', 'Hearth, ale and good company');
   // (marked once it's built: `keepApart` marks the meshes there as it's called, and called first it marked none)
   keepApart(tavernSign, true);
+  // Leave Wordwatch on the table and hang the map clear of the stair and window.
+  const map = writing(M, 1024, 768, 1.12, 0.84);
+  framed(west, M, map, 0.54, 1.67, 1.12, 0.84);
+  map.write(drawMap);
+  // Keep a little of the paper's own light, as on the Known Lands chart. The lantern
+  // otherwise turns the river and the woods the same brown when seen across the room.
+  const paper = map.mesh.material as LitMaterial;
+  paper.color.setScalar(0.42);
+  paper.emissive = 0xffffff;
+  paper.emissiveMap = paper.map;
+  paper.emissiveIntensity = 0.58;
+  for (const side of [-1, 1]) {
+    box(west, 1.18, 0.03, 0.021, 0.54, 1.655 + side * 0.436, 0.059, M.oak);
+    box(west, 0.03, 0.842, 0.021, 0.54 + side * 0.576, 1.249, 0.059, M.oak);
+    for (const end of [-1, 1]) {
+      part(west, shapes.sphere(0.013, 10, 6), M.brass,
+        [0.54 + side * 0.576, 1.67 + end * 0.436, 0.069]).scale.z = 0.48;
+    }
+  }
   // (the back wall: crossed axes and a shield beside the hearth, a shelf of plates and jugs the other side)
   const back = onWall(g, id, 'back');
   crossedAxes(back, M, -2.6, 2.0);
@@ -254,6 +277,7 @@ export function* build(group: Node): Generator<void, Built<TavernBuilt>, undefin
   plateShelf(back, pottery, M, -4.3, 2.35, 1.4, potter);
   // (between the wall's posts at 2.7 and 5.3: at 3.0 its board ran through the first, from play)
   plateShelf(back, pottery, M, 4.0, 1.95, 1.6, potter);
+  panRack(back, M, 4.0, 1.76);
   keepPotteryApart(pottery);
   // (dried herbs from the beams)
   // (over the bar alone: over the long table they hung before the sign)
