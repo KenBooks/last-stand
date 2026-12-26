@@ -7,6 +7,8 @@ import { closePause, openPause, pauseShown } from '../uiPause';
 
 const STALE = { name: 'wrong controls', what: 'the keyboard kept after a tap' };
 const PANEL = '#pause .controls-help';
+// Both the dev shortcuts and the extra title row are absent in production.
+const DEV_ROWS = '#pause .dv-help, #pause .dv-mode-label';
 let gestures: Pictured;
 
 /** Check the same open tab at desktop, phone and tablet sizes without booting the village for each one. */
@@ -93,13 +95,17 @@ const STATE: Steps = {
   order: 145,
   async open(lab) {
     openPause('controls', false);
+    document.querySelectorAll(DEV_ROWS).forEach(row => row.classList.add('hidden'));
     await lab.click(titleCentre());
   },
   check: switchToTouch,
   async pictures(lab) {
     return [gestures, await lab.screen('controlsMouse')];
   },
-  close: closePause,
+  close() {
+    document.querySelectorAll(DEV_ROWS).forEach(row => row.classList.remove('hidden'));
+    closePause();
+  },
   canary: caught(STALE),
 };
 export default STATE;
