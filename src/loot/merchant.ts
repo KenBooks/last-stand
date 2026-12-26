@@ -9,11 +9,12 @@ import {
 } from '../data/merchant';
 import { makeItem } from './items';
 import { saveProfile } from './profile';
+import { tradeLocked } from './trade';
 import { randInt } from '../util';
 import type { Item, Profile, Slot } from '../types';
 
-/** Whether he deals in `item`'s rarity (none above epic). */
-export const takes = (item: Item): boolean => (TRADED as readonly string[]).includes(item.rarity);
+/** Nothing above epic, and nothing still promised to a trade partner. */
+export const takes = (item: Item): boolean => !tradeLocked.has(item.id) && (TRADED as readonly string[]).includes(item.rarity);
 
 /** What `item` is worth to the merchant, in the cheapest common's (nothing, for what he doesn't take). */
 export const worth = (item: Item): number => (takes(item) ? RARITY_VALUE[item.rarity as TradedRarity] : 0)

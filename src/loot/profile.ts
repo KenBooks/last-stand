@@ -5,7 +5,8 @@ import { RUN } from '../data/balance';
 import { readCookie, writeCookie, removeCookie } from '../core/cookies';
 import { saveKey, saveSlot } from './saveSlots';
 import { cloudTouched } from './cloud';
-import { makeItem, byValue, isTwoHanded, fitsOffhand } from './items';
+import { basesFor, makeItem, byValue, isTwoHanded, fitsOffhand } from './items';
+import { pick } from '../util';
 import { tradeLocked } from './trade';
 import { seedPr423Gear } from './pr423Gear'; // PR 423's test gear: to remove, unbind these lines only (pr423Gear.ts says why)
 import { seedPr499Gear } from './pr499Gear'; // PR 499's test gear: to remove, unbind these lines only
@@ -23,10 +24,9 @@ function fresh(classId: string): Profile {
   const cls = CLASSES[classId];
   const equipped: Profile['equipped'] = {};
   for (const g of cls.starterGear) {
-    // Prefer a one-handed starter only when the class also starts with an off-hand.
-    let it = makeItem({ ...g, cls, school: cls.schools?.roll[0] });
-    for (let i = 0; i < 20 && cls.starterGear.some((s) => s.slot === 'offhand') && isTwoHanded(it, cls); i++) it = makeItem({ ...g, cls });
-    equipped[g.slot] = it;
+    const needsOneHand = g.slot === 'weapon' && cls.starterGear.some((s) => s.slot === 'offhand');
+    const base = needsOneHand ? pick(basesFor(g.slot, cls).filter((b) => !cls.twoHanded?.includes(b))) : undefined;
+    equipped[g.slot] = makeItem({ ...g, cls, base, school: cls.schools?.roll[0] });
   }
   const p: Profile = {
     classId: cls.id,
@@ -61,12 +61,21 @@ function attune(p: Profile, classId: string): void {
   for (const it of [...Object.values(p.equipped), ...p.stash]) if (it?.slot === 'weapon') it.school ??= first;
 }
 
+/** A lone blade is a main weapon. Leaving it in the off-hand enabled Twin Fangs and cut its damage. */
+function moveLoneWeapon(gear: Profile['equipped']): void {
+  if (!gear.weapon && gear.offhand?.slot === 'weapon') {
+    gear.weapon = gear.offhand;
+    delete gear.offhand;
+  }
+}
+
 function read(key: string, classId: string): Profile | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
   const p = JSON.parse(raw);
   if (!p || !p.equipped || !Array.isArray(p.stash)) return null;
   attune(p, classId);
+  moveLoneWeapon(p.equipped);
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
   return p;
@@ -89,8 +98,7 @@ export function loadProfile(classId: string): Profile {
       const old = read(LEGACY, classId);
       if (old) {
         old.classId = classId;
-        saveProfile(old);
-        localStorage.removeItem(LEGACY);
+        if (saveProfile(old)) localStorage.removeItem(LEGACY);
         return old;
       }
     }
@@ -99,10 +107,11 @@ export function loadProfile(classId: string): Profile {
 }
 
 /** Saves `p` in the save slot in use, or in `slot` (a trade settled after the player switched slot: loot/trade.ts). */
-export function saveProfile(p: Profile, slot = saveSlot()): void {
+export function saveProfile(p: Profile, slot = saveSlot()): boolean {
   p.saved = Date.now();
-  try { localStorage.setItem(KEY(p.classId, slot), JSON.stringify(p)); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY(p.classId, slot), JSON.stringify(p)); } catch { return false; }
   if (slot === 1) cloudTouched();
+  return true;
 }
 
 /** A class's profile in a save slot as stored, without touching it (null: never played there). */
@@ -166,6 +175,7 @@ export function equipFromStash(p: Profile, itemId: string, to?: Slot): void {
   if (prev) p.stash.splice(idx, 0, prev);
   if (bumped) { delete p.equipped[clash!]; p.stash.unshift(bumped); }
   p.equipped[slot] = item;
+  moveLoneWeapon(p.equipped);
   saveProfile(p);
   emit('itemEquipped', item);
 }
@@ -174,6 +184,7 @@ export function unequip(p: Profile, slot: Slot): void {
   const it = p.equipped[slot];
   if (!it || p.stash.length >= RUN.bagLimit) return;
   delete p.equipped[slot];
+  moveLoneWeapon(p.equipped);
   p.stash.unshift(it);
   saveProfile(p);
 }
@@ -190,6 +201,7 @@ export function discard(p: Profile, itemId: string): Item | undefined {
 export function discardEquipped(p: Profile, slot: Slot): Item | undefined {
   const it = p.equipped[slot];
   delete p.equipped[slot];
+  moveLoneWeapon(p.equipped);
   saveProfile(p);
   return it;
 }
