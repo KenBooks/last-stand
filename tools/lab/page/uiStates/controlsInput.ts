@@ -17,7 +17,8 @@ const SIZES = [[1024, 700], [1920, 1080], [844, 390], [1180, 820], [820, 1180], 
 
 /** The title takes no action and stays put when the diagram changes size. */
 function titleCentre() {
-  const box = document.querySelector('.pb-title')!.getBoundingClientRect();
+  const box = document.querySelector('#pause .pb-title')!.getBoundingClientRect();
+  if (!box.width || !box.height) throw new Error('controlsInput: the pause title is hidden');
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }
 
