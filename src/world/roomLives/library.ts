@@ -16,10 +16,11 @@ import { placeLife } from '../../net/placeLife';
 import type { Built, Room } from '../rooms';
 import { libraryHearths, OPEN_HELD, scholarTalk, type LibraryBuilt } from '../houses/library';
 import { buildVault } from '../hollisVault';
-import { scholarRounds, type Rounds, type RoundsRoom } from '../scholarRounds';
+import { heroesHere, nearestHero, placeOfHero, Talks } from '../heroesHere';
+import { scholarRounds, type HollisWhole, type Rounds, type RoundsRoom } from '../scholarRounds';
 import { liveLibraryGallery } from '../libraryGalleryLive';
 import { inTower } from '../libraryTower';
-import { standsAloft } from '../ground';
+import { aloftAt } from '../ground';
 import { liveStudy, study, studyHidden } from '../studyBooks';
 import { liveKnownLands } from '../knownLandsLive';
 import { letChartGo } from '../knownLands';
@@ -91,7 +92,7 @@ export function life(made: Built<LibraryBuilt>): ReturnType<import('../roomFinis
   let heeds = HEEDS_NO_ONE;
   /** Whom he heeds now, read off the heroes here (the lead's to say), told as it changes. */
   function heedNow(): void {
-    const heroes = heroesHere(), talk = talks.now(heeds.talk);
+    const heroes = heroesHere().filter(({ player }) => !aloftAt(player.pos.y)), talk = talks.now(heeds.talk);
     const [lines, offer] = talks.wordOf<string>(talk)?.split(' ') ?? [];
     const now: Heeds = {
       eye: nearestHero(heroes, scholar!.root.getWorldPosition(hollisAt), heeds.eye)?.id ?? '', talk,
@@ -142,9 +143,13 @@ export function life(made: Built<LibraryBuilt>): ReturnType<import('../roomFinis
       gift.visible = giftMedallion.visible = held.visible = openHeld.visible = cloth.visible = false;
       return;
     }
-    // (a hero up on the gallery is over his head: neither looked up at nor waited for as one in his way)
-    rounds.update(dt, me && !standsAloft() ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer,
-      addressing('scholar'));
+    // (talked to by this game's hero, he looks into the talk's camera: his glance adds a hero's eyes to where he stands)
+    const eye = talking ? G.talkEye : null, heroes = heroesHere().filter(({ player }) => !aloftAt(player.pos.y));
+    const seen = placeOfHero(heroes, heeds.talk || heeds.eye) ?? heroes[0]?.player.pos;
+    if (eye) hero.copy(eye).setY(eye.y - 1.55);
+    else if (seen) hero.copy(seen);
+    rounds.update(placeLife.livedBy('hollis'), seen ? hero : null, !!heeds.talk, talking ? scholarTalk.lines : heeds.lines,
+      talking ? scholarTalk.offer : heeds.offer, addressing('scholar'));
   };
   // (where the builder's own stood among the room's: the dust, then Hollis)
   b.updaters.splice(built.updatersAt, 0, driftingDust(hx, hz), hollis);

@@ -199,8 +199,38 @@ export class FolkGait {
     this.saysWay = !!goal;
     this.gathering = goal && Math.hypot(goal.x, goal.z) >= SETTING_OFF.from ? this.gathering + dt : 0;
     legs.rooted = FOLK_SETS_OFF.on && this.gathering > 0 && this.gathering < SETTING_OFF.hold;
-    if (weight >= 1 && this.share >= 1) { legs.update(dt, this.phase, -1); return; }
-    this.easeOff(dt, weight);
+    if (!this.calmLegs) {
+      if (weight >= 1 && this.share >= 1) legs.update(dt, this.phase, -1);
+      else this.easeOff(dt, weight);
+      return;
+    }
+    this.calmLegs.before();
+    legs.update(dt, this.phase, -1, weight);
+    // (the pose's own legs, from standing to sat, don't come out at the floor on the way: his thighs and his hips each
+    // an even share of theirs, Hollis's boots were 15 cm under the boards half way down. Lifted till the solver shows
+    // its own, its share damped as `LegIK.update` damps it: let go of as the pose gave them back, they sank 4 cm again)
+    this.solved = damp(this.solved, weight, 10, dt);
+    const posed = this.solved < 0.999;
+    if (this.calmLegs && posed) groundFeet(j, this.calmLegs.calm.shoe);
+    this.calmLegs?.ease(dt, posed, seat);
+  }
+
+  /**
+   * Sat, its legs the pose's: its feet stood on the floor and stepped after it as its chair is drawn in, not dragged
+   * along (`CalmLegs`; nothing for a figure with none). Call last, its body posed.
+   */
+  sat(dt: number): void {
+    const { j, calmLegs, movedFrom } = this;
+    if (!calmLegs) return;
+    const moved = Math.hypot(j.root.position.x - movedFrom.x, j.root.position.z - movedFrom.z);
+    if (moved > PUT_AT_ONCE * Math.max(dt, 1 / 60)) calmLegs.reset();
+    movedFrom.copy(j.root.position);
+    calmLegs.sat(dt);
+  }
+
+  /** The legs on the feet again once the body has been posed anew after `plant` (a calm figure's). */
+  stand(): void {
+    this.calmLegs?.stand();
   }
 
   /** The legs a share of the way from the pose's to the gait's. The leg IK is asked for all of its own or none, and
